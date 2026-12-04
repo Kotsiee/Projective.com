@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 /**
- * The Discovery Score (Decisions #670, #675) — a seller's one earned 0–1000 score, for a solo
+ * The Discovery Score (Decisions #670, #675) — a seller's one earned 0–100 score, for a solo
  * freelancer or a team (PRODUCT_SPEC §Reputation & Discovery 2, "Discovery Score"; every weight, tier
  * and threshold is in finance-model.md §16.7). For a seller it is the only setup and discovery number
  * the app shows: Home's Overview, the account popover, the own profile and a team console all draw
@@ -13,8 +13,8 @@ import { z } from "zod";
  * door. These schemas parse those shapes 1:1, and `discovery-score.contract.test.ts` pins every step,
  * factor, signal and weight below to the SQL.
  *
- * Two phases. Phase 1 (setup, 0–400) is four checklist steps; Phase 2 (growth, +600) is four factors
- * of signals, and counts only once every step is complete, so a score under 400 always means setup
+ * Two phases. Phase 1 (setup, 0–40) is four checklist steps; Phase 2 (growth, +60) is four factors
+ * of signals, and counts only once every step is complete, so a score under 40 always means setup
  * is unfinished. Beside the score sits the binary eligibility gate (`isMarketplaceEligible`, its unmet
  * conditions in `blockers`). The score is earned only: no plan, entitlement, subscription or promotion
  * is read, and neither the score nor the gate moves the ranking — together they decide only whether
@@ -43,7 +43,7 @@ export const DiscoveryBlocker = z.enum([
 export type DiscoveryBlocker = z.infer<typeof DiscoveryBlocker>;
 
 /** The four tiers, lowest first. */
-export const DiscoveryTier = z.enum(["getting_started", "emerging", "established", "top_tier"]);
+export const DiscoveryTier = z.enum(["foundation", "emerging", "established", "top_tier"]);
 export type DiscoveryTier = z.infer<typeof DiscoveryTier>;
 
 /** `setup` until every Phase 1 step is complete, then `growth`. */
@@ -55,22 +55,22 @@ export const DiscoveryFactorId = z.enum(["catalog", "ratings", "standing", "sear
 export type DiscoveryFactorId = z.infer<typeof DiscoveryFactorId>;
 
 /** The top of the scale. */
-export const DISCOVERY_SCORE_MAX = 1000;
+export const DISCOVERY_SCORE_MAX = 100;
 
 /** Phase 1's points: the setup threshold the progress bar marks. */
-export const DISCOVERY_SETUP_POINTS = 400;
+export const DISCOVERY_SETUP_POINTS = 40;
 
 /** Where each tier starts (`search.fn_discovery_tier`). */
 export const DISCOVERY_TIER_FLOOR: Readonly<Record<DiscoveryTier, number>> = {
-	getting_started: 0,
-	emerging: 400,
-	established: 600,
-	top_tier: 800,
+	foundation: 0,
+	emerging: 50,
+	established: 75,
+	top_tier: 90,
 };
 
 /** Each tier's name as the product says it. */
 export const DISCOVERY_TIER_LABEL: Readonly<Record<DiscoveryTier, string>> = {
-	getting_started: "Getting Started",
+	foundation: "Foundation",
 	emerging: "Emerging",
 	established: "Established",
 	top_tier: "Top Tier",
@@ -81,15 +81,16 @@ export function discoveryTierOf(score: number): DiscoveryTier {
 	if (score >= DISCOVERY_TIER_FLOOR.top_tier) return "top_tier";
 	if (score >= DISCOVERY_TIER_FLOOR.established) return "established";
 	if (score >= DISCOVERY_TIER_FLOOR.emerging) return "emerging";
-	return "getting_started";
+	return "foundation";
 }
 
 /**
  * The score a ready seller needs to stand on a curated rail — the default of the
- * `discovery_rail_min_score` platform param (Phase 1 complete, Decision #675 ruling (b)). The door
- * returns the live value (`railMinScore`); this is for fixtures and the dev switcher only.
+ * `discovery_rail_min_score` platform param: the Emerging floor, so Phase 1's 40 and ten growth
+ * points (Decision #675, re-ruled 2026-12-03). The door returns the live value (`railMinScore`); this
+ * is for fixtures and the dev switcher only.
  */
-export const DISCOVERY_RAIL_MIN_SCORE_DEFAULT = 400;
+export const DISCOVERY_RAIL_MIN_SCORE_DEFAULT = 50;
 
 /** How many growth actions the momentum strip offers at most. */
 export const DISCOVERY_GROWTH_ACTIONS = 3;
@@ -111,20 +112,20 @@ export interface DiscoveryWeight {
 	points: number;
 }
 
-/** A freelancer's Phase 1 steps, in order (50 · 120 · 100 · 130 = 400). */
+/** A freelancer's Phase 1 steps, in order (5 · 12 · 10 · 13 = 40). */
 export const FREELANCER_SETUP_STEPS: readonly DiscoveryWeight[] = [
-	{ id: "setup_account", points: 50 },
-	{ id: "setup_payouts", points: 120 },
-	{ id: "setup_profile", points: 100 },
-	{ id: "setup_first_offer", points: 130 },
+	{ id: "setup_account", points: 5 },
+	{ id: "setup_payouts", points: 12 },
+	{ id: "setup_profile", points: 10 },
+	{ id: "setup_first_offer", points: 13 },
 ];
 
-/** A team's Phase 1 steps, in order (50 · 120 · 100 · 130 = 400). */
+/** A team's Phase 1 steps, in order (5 · 12 · 10 · 13 = 40). */
 export const TEAM_SETUP_STEPS: readonly DiscoveryWeight[] = [
-	{ id: "setup_team_profile", points: 50 },
-	{ id: "setup_roster", points: 120 },
-	{ id: "setup_team_identity", points: 100 },
-	{ id: "setup_first_offer", points: 130 },
+	{ id: "setup_team_profile", points: 5 },
+	{ id: "setup_roster", points: 12 },
+	{ id: "setup_team_identity", points: 10 },
+	{ id: "setup_first_offer", points: 13 },
 ];
 
 /** One Phase 2 factor's weight and its signals'. */
@@ -134,43 +135,43 @@ export interface DiscoveryFactorWeight {
 	signals: readonly DiscoveryWeight[];
 }
 
-/** The Phase 2 factors, the same for a freelancer and a team (200 · 180 · 140 · 80 = 600). */
+/** The Phase 2 factors, the same for a freelancer and a team (20 · 18 · 14 · 8 = 60). */
 export const DISCOVERY_FACTORS: readonly DiscoveryFactorWeight[] = [
 	{
 		id: "catalog",
-		points: 200,
+		points: 20,
 		signals: [
-			{ id: "catalog_listings", points: 80 },
-			{ id: "catalog_portfolio", points: 50 },
-			{ id: "catalog_media", points: 40 },
-			{ id: "catalog_rated", points: 30 },
+			{ id: "catalog_listings", points: 8 },
+			{ id: "catalog_portfolio", points: 5 },
+			{ id: "catalog_media", points: 4 },
+			{ id: "catalog_rated", points: 3 },
 		],
 	},
 	{
 		id: "ratings",
-		points: 180,
+		points: 18,
 		signals: [
-			{ id: "ratings_average", points: 90 },
-			{ id: "ratings_volume", points: 50 },
-			{ id: "ratings_repeat", points: 40 },
+			{ id: "ratings_average", points: 9 },
+			{ id: "ratings_volume", points: 5 },
+			{ id: "ratings_repeat", points: 4 },
 		],
 	},
 	{
 		id: "standing",
-		points: 140,
+		points: 14,
 		signals: [
-			{ id: "standing_score", points: 60 },
-			{ id: "standing_delivery", points: 50 },
-			{ id: "standing_stages", points: 30 },
+			{ id: "standing_score", points: 6 },
+			{ id: "standing_delivery", points: 5 },
+			{ id: "standing_stages", points: 3 },
 		],
 	},
 	{
 		id: "search",
-		points: 80,
+		points: 8,
 		signals: [
-			{ id: "search_skills", points: 30 },
-			{ id: "search_available", points: 20 },
-			{ id: "search_response", points: 30 },
+			{ id: "search_skills", points: 3 },
+			{ id: "search_available", points: 2 },
+			{ id: "search_response", points: 3 },
 		],
 	},
 ];
@@ -179,6 +180,34 @@ export const DISCOVERY_FACTORS: readonly DiscoveryFactorWeight[] = [
 // #region Wire shapes
 /** An internal path the owner opens to act (a settings section, a profile block, a console module). */
 const internalHref = z.string().max(300).regex(/^\/(?!\/)/, "an internal path");
+
+/**
+ * One atomic part of a composite Phase 1 step as the SQL emits it (`search.fn_discovery_part`,
+ * Decision #687): a single thing to do — `Add a profile photo` — with the points it earns on its
+ * own and the address that opens its one editor. Only a step scored part by part carries any (a
+ * freelancer's `setup_profile`: photo, headline, bio, skills, working hours, 2 points each).
+ */
+export const DiscoveryStepPartSchema = z.object({
+	id: z.string().min(1).max(40),
+	title: z.string().min(1).max(120),
+	points: z.number().int().min(1).max(DISCOVERY_SETUP_POINTS),
+	done: z.boolean(),
+	/** Where this one part is done (`/@handle#skills` opens the skills editor in place). */
+	href: internalHref,
+});
+export type DiscoveryStepPart = z.infer<typeof DiscoveryStepPartSchema>;
+
+/**
+ * A freelancer's `setup_profile` parts, in order (2 · 2 · 2 · 2 · 2 = the step's 10). Pinned to the
+ * SQL by the contract test.
+ */
+export const FREELANCER_PROFILE_PARTS: readonly DiscoveryWeight[] = [
+	{ id: "photo", points: 2 },
+	{ id: "headline", points: 2 },
+	{ id: "bio", points: 2 },
+	{ id: "skills", points: 2 },
+	{ id: "hours", points: 2 },
+];
 
 /** One Phase 1 step as the SQL emits it (`search.fn_discovery_step`). */
 export const DiscoveryChecklistItemSchema = z.object({
@@ -192,6 +221,8 @@ export const DiscoveryChecklistItemSchema = z.object({
 	href: internalHref,
 	/** What completing it opens: `explore` on the step that opens the eligibility gate. */
 	unlocks: z.enum(["explore"]).nullable(),
+	/** The step's atomic parts when it is scored part by part; empty for a single-action step. */
+	parts: z.array(DiscoveryStepPartSchema).max(8).default([]),
 }).refine((item) => item.earned <= item.points, {
 	message: "earned exceeds points",
 	path: ["earned"],
@@ -202,8 +233,8 @@ export type DiscoveryChecklistItem = z.infer<typeof DiscoveryChecklistItemSchema
 export const DiscoverySignalSchema = z.object({
 	id: z.string().min(1).max(40),
 	title: z.string().min(1).max(120),
-	points: z.number().int().min(1).max(200),
-	earned: z.number().int().min(0).max(200),
+	points: z.number().int().min(1).max(DISCOVERY_SCORE_MAX - DISCOVERY_SETUP_POINTS),
+	earned: z.number().int().min(0).max(DISCOVERY_SCORE_MAX - DISCOVERY_SETUP_POINTS),
 	/** `null`: earned only by doing the work (reviews, Standing) — never offered as an action. */
 	href: internalHref.nullable(),
 }).refine((s) => s.earned <= s.points, { message: "earned exceeds points", path: ["earned"] });
@@ -213,8 +244,8 @@ export type DiscoverySignal = z.infer<typeof DiscoverySignalSchema>;
 export const DiscoveryFactorSchema = z.object({
 	id: DiscoveryFactorId,
 	title: z.string().min(1).max(80),
-	points: z.number().int().min(1).max(600),
-	earned: z.number().int().min(0).max(600),
+	points: z.number().int().min(1).max(DISCOVERY_SCORE_MAX - DISCOVERY_SETUP_POINTS),
+	earned: z.number().int().min(0).max(DISCOVERY_SCORE_MAX - DISCOVERY_SETUP_POINTS),
 	signals: z.array(DiscoverySignalSchema),
 });
 export type DiscoveryFactor = z.infer<typeof DiscoveryFactorSchema>;
@@ -296,7 +327,7 @@ export const DiscoveryScoreSchema = z.object({
 	factors: z.array(DiscoveryFactorSchema),
 	railMinScore: score,
 	railEligible: z.boolean(),
-	weekDelta: z.number().int().nullable(),
+	weekDelta: z.number().int().min(-DISCOVERY_SCORE_MAX).max(DISCOVERY_SCORE_MAX).nullable(),
 });
 export type DiscoveryScore = z.infer<typeof DiscoveryScoreSchema>;
 

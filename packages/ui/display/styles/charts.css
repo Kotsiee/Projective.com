@@ -227,6 +227,47 @@
 	fill: none;
 }
 
+/* A dashed series (`dash`): a second, non-colour channel between two lines. The stroke does not scale,
+   so the dash keeps its length in screen pixels. */
+.ui-chart__line[data-dash="true"] {
+	stroke-dasharray: 6 4;
+}
+
+.ui-chart__key[data-dash="true"]::before {
+	background: none;
+	border-block-start: var(--space-px) dashed var(--ui-chart-ink);
+}
+
+/*
+ * The floating readout (`readout="tooltip"`): a raised panel beside the crosshair, flipped to the
+ * guide's start side past 60% of the plot so it never leaves the frame. It overlaps the plot, so it
+ * may rise (one shadow) above the region it floats over; it never takes pointer events.
+ */
+.ui-chart__tip {
+	position: absolute;
+	inset-block-start: var(--space-2);
+	inset-inline-start: var(--space-3);
+	z-index: 1;
+	display: grid;
+	gap: var(--space-1);
+	min-inline-size: 9rem;
+	padding: var(--space-2) var(--space-3);
+	border: var(--hairline);
+	border-radius: var(--radius-md);
+	background: var(--surface-1);
+	box-shadow: var(--elevation-medium);
+	font-size: var(--text-sm);
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+	color: var(--on-surface);
+	pointer-events: none;
+}
+
+.ui-chart__tip[data-flip="true"] {
+	inset-inline-start: auto;
+	inset-inline-end: var(--space-3);
+}
+
 .ui-chart__cross {
 	position: absolute;
 	inset-block: 0;

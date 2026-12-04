@@ -89,6 +89,11 @@ export interface ComposerEditor {
 	ops(): unknown[];
 	/** Empty the field. */
 	clear(): void;
+	/**
+	 * Replace the field with raw Delta ops: a draft handed back after a send the server refused for its
+	 * words (Decision #684), so the person edits what they wrote rather than retyping it.
+	 */
+	setOps(ops: unknown[]): void;
 	/** The selection's box in viewport pixels, or null. */
 	selectionRect(): { left: number; top: number; width: number; height: number } | null;
 }
@@ -348,6 +353,15 @@ export function useComposerEditor(options: UseComposerEditorOptions): ComposerEd
 		range.value = null;
 	}
 
+	function setOps(next: unknown[]): void {
+		const quill = quillRef.current;
+		if (!quill) return;
+		quill.setContents(next as never, "user");
+		quill.history.clear();
+		text.value = quill.getText().replace(/\n$/, "");
+		range.value = null;
+	}
+
 	function selectionRect(): { left: number; top: number; width: number; height: number } | null {
 		const quill = quillRef.current;
 		const sel = range.value;
@@ -379,6 +393,7 @@ export function useComposerEditor(options: UseComposerEditorOptions): ComposerEd
 		toggleMark,
 		ops,
 		clear,
+		setOps,
 		selectionRect,
 	};
 }

@@ -199,7 +199,7 @@ those tags (B) and the description (C). Kept by `search.sync_service_to_index` a
 
 ## `search.discovery_readiness` — a seller's Discovery Score (Decisions #670, #675)
 
-One row per freelancer and per team (`00000018`): the cached Discovery Score, the earned 0–1000
+One row per freelancer and per team (`00000018`): the cached Discovery Score, the earned 0–100
 score that replaced Get set up and Discovery Readiness for sellers (PRODUCT_SPEC §Reputation &
 Discovery 2, "Discovery Score"). Written only by `search.fn_refresh_discovery_readiness`, the
 triggers of `00001800`, the daily `discovery-readiness-sweep` job (`00005060`) and
@@ -210,10 +210,10 @@ It never moves ranking. The table keeps its #670 name.
 | :------------------------ | :---------------------------- | :------------------------------------------------------------------------------------------------------ |
 | `subject_type`            | `search.profile_entity_type`  | PK part; `freelancer` or `team` only (`ck_discovery_readiness_subject`)                                 |
 | `subject_id`              | `uuid`                        | PK part; the person's `user_id` or the team's `id` (no FK: the row is deleted when the subject stops qualifying) |
-| `discovery_score`         | `smallint` 0–1000             | the Discovery Score (`ck_discovery_readiness_score`)                                                    |
+| `discovery_score`         | `smallint` 0–100              | the Discovery Score (`ck_discovery_readiness_score`)                                                    |
 | `discovery_breakdown`     | `jsonb` object                | the score document without its subject keys: `score`, `tier`, `phase`, `setup_points`, `growth_points`, `is_marketplace_eligible`, `blockers`, `checklist`, `factors` (`DiscoveryScoreDocSchema`) |
 | `is_marketplace_eligible` | `boolean`                     | the binary gate: no blocker                                                                             |
-| `rail_eligible`           | `boolean`                     | gate **and** score ≥ `discovery_rail_min_score` (400); `ck_discovery_readiness_rail` forbids it without the gate |
+| `rail_eligible`           | `boolean`                     | gate **and** score ≥ `discovery_rail_min_score` (50, the Emerging floor); `ck_discovery_readiness_rail` forbids it without the gate |
 | `computed_at`             | `timestamptz`                 | when the row was last computed                                                                          |
 
 Private to its owner: RLS on with no policy, and no client role is granted the table (`00002520`
@@ -233,7 +233,7 @@ as the cache, pruned to 35 days by `search.fn_sweep_discovery_readiness`.
 | `subject_type` | `search.profile_entity_type` | PK part; `freelancer` or `team` (`ck_discovery_score_history_subject`) |
 | `subject_id`   | `uuid`                       | PK part; no FK (polymorphic, like the cache)                          |
 | `day`          | `date`                       | PK part; the UTC day                                                  |
-| `score`        | `smallint` 0–1000            | the day's latest score (`ck_discovery_score_history_score`)           |
+| `score`        | `smallint` 0–100             | the day's latest score (`ck_discovery_score_history_score`)           |
 | `recorded_at`  | `timestamptz`                | when the day's row was last written                                   |
 
 Private like the cache: RLS on with no policy, every privilege revoked from `PUBLIC`, `anon` and

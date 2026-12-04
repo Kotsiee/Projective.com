@@ -1,8 +1,10 @@
 import type { JSX } from "preact";
-import { InlineNotice } from "@projective/ui/feedback";
+import { useSignal } from "@preact/signals";
+import { InlineNotice, Popover } from "@projective/ui/feedback";
 import { MoneyView } from "@projective/ui/display/money";
 import { Button } from "@projective/ui/fields";
-import type { BillRow, InvoicesView, StatementRow } from "../types/wallet-types.ts";
+import { Icon } from "@projective/ui/icons";
+import type { BillRow, InvoicesView, StatementRow, WalletRef } from "../types/wallet-types.ts";
 import type { DocumentDownload } from "../hooks/useDocumentDownload.ts";
 import { DocumentNotice } from "./DocumentNotice.tsx";
 import type { FeeStatementLink } from "../core/fee-statements.ts";
@@ -23,6 +25,84 @@ export interface InvoicesPanelProps {
 	 * the tax inside the platform's fees is switched on; `null` or absent hides the section.
 	 */
 	feeStatements?: readonly FeeStatementLink[] | null;
+	/** The business vaults the viewer can open — where a wallet that is not billed sends them. */
+	businesses: readonly WalletRef[];
+	/** A vault's own invoices page, keeping the page's display currency. */
+	hrefFor: (ref: WalletRef) => string;
+}
+
+/** Where a new business is started (ROUTING.md: `/businesses/create`). */
+const CREATE_BUSINESS_HREF = "/businesses/create";
+
+/**
+ * The one step a wallet that is not billed offers (Decision #681): with one business vault, a link
+ * straight to that vault's invoices; with several, a menu of them; with none, starting a business.
+ */
+function UnbilledAction(
+	{ businesses, hrefFor }: {
+		businesses: readonly WalletRef[];
+		hrefFor: (ref: WalletRef) => string;
+	},
+): JSX.Element {
+	const open = useSignal(false);
+	if (businesses.length === 0) {
+		return (
+			<Button
+				variant="outlined"
+				severity="neutral"
+				size="sm"
+				href={CREATE_BUSINESS_HREF}
+				label="Create a business"
+				icon={<Icon name="arrow-right" size="xs" class="wlt-mirror" />}
+				iconPos="right"
+			/>
+		);
+	}
+	if (businesses.length === 1) {
+		const only = businesses[0];
+		return (
+			<Button
+				size="sm"
+				href={hrefFor(only)}
+				label={`Switch to ${only.name}`}
+				icon={<Icon name="switch" size="xs" />}
+			/>
+		);
+	}
+	return (
+		<Popover
+			open={open}
+			placement="bottom"
+			label="Business vaults"
+			class="wlt-unbilled-pop"
+			trigger={(api) => (
+				<Button
+					size="sm"
+					triggerRef={api.ref}
+					label="Switch to a business vault"
+					icon={<Icon name="chevron-down" size="xs" />}
+					iconPos="right"
+					aria-haspopup="dialog"
+					aria-expanded={api.expanded}
+					aria-controls={api.panelId}
+					onClick={api.toggle}
+				/>
+			)}
+		>
+			<ul class="wlt-scope-menu">
+				{businesses.map((ref) => (
+					<li key={ref.id}>
+						<a class="ui-menu-item wlt-scope-menu__item" href={hrefFor(ref)}>
+							<Icon name="building" size="sm" class="ui-menu-item__icon" />
+							<span class="wlt-scope-menu__text">
+								<span class="wlt-scope-menu__name">{ref.name}</span>
+							</span>
+						</a>
+					</li>
+				))}
+			</ul>
+		</Popover>
+	);
 }
 
 /**
@@ -129,12 +209,15 @@ export function InvoicesPanel(props: InvoicesPanelProps): JSX.Element {
 	if (!props.billed) {
 		return (
 			<div class="wlt-statements wlt-statements--page">
-				<section class="wlt-section" aria-labelledby="wlt-bills-title">
+				<section class="wlt-section wlt-unbilled" aria-labelledby="wlt-bills-title">
+					<span class="wlt-unbilled__mark" aria-hidden="true">
+						<Icon name="receipt" size="sm" />
+					</span>
 					<h2 id="wlt-bills-title" class="wlt-section__title">Invoices & statements</h2>
-					<p class="wlt-empty">
-						Only a business vault is billed and receives monthly statements. Switch to one with the
-						wallet switcher above to see its invoices.
+					<p class="wlt-unbilled__note">
+						Only a business vault is billed and receives monthly statements.
 					</p>
+					<UnbilledAction businesses={props.businesses} hrefFor={props.hrefFor} />
 				</section>
 				{fees}
 				{fees && <DocumentNotice download={props.documents} />}

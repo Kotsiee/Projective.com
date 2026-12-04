@@ -1,0 +1,98 @@
+import type { JSX } from "preact";
+import { useSignal } from "@preact/signals";
+import { MetaLine } from "@projective/ui/display";
+import { Icon } from "@projective/ui/icons";
+import { useId } from "@projective/ui/hooks";
+import type { ScoreRow } from "../core/score-model.ts";
+
+/**
+ * DiscoveryStepGroup — a composite setup step as an accordion (Decision #687): the step is one
+ * control row (`Add your photo, headline, bio, skills & working hours · 2 of 5 · +6 pts`) that opens
+ * to its atomic parts, each a single action that goes straight to its one editor (`Upload a profile
+ * photo · +2 pts`). It sits in the same `.ui-checklist` as the single-action `ChecklistRow`s and wears
+ * their surface, so the list reads as one set.
+ *
+ * The header is a `<button>` stretched over the row (`aria-expanded`, `aria-controls`). The parts are
+ * plain links INSIDE that one box — never boxed themselves, so no card sits in a card (§B.4.2): a ring,
+ * the part, its points as MetaLine text, a chevron. The panel opens on a `grid-template-rows` spring
+ * that both reduced-motion channels remove.
+ */
+export interface DiscoveryStepGroupProps {
+	row: ScoreRow;
+	/** Open on first paint — the group holding the strip's next step starts open. */
+	defaultOpen?: boolean;
+	/** Called when a part's link is followed (the modal closes so the editor is in view). */
+	onNavigate?: () => void;
+}
+
+export function DiscoveryStepGroup(props: DiscoveryStepGroupProps): JSX.Element {
+	const { row, onNavigate } = props;
+	const open = useSignal(props.defaultOpen ?? false);
+	const panelId = useId(undefined, "discovery-parts");
+	const expanded = open.value;
+	return (
+		<li
+			class="ui-checklist-row discovery-group"
+			data-done={String(row.done)}
+			data-open={expanded ? "true" : "false"}
+		>
+			<div class="discovery-group__head">
+				<span class="ui-checklist-row__check" aria-hidden="true">
+					{row.done ? <Icon name="check" size="xs" /> : null}
+				</span>
+				<span class="ui-checklist-row__text">
+					<button
+						type="button"
+						class="discovery-group__toggle"
+						aria-expanded={expanded ? "true" : "false"}
+						aria-controls={panelId}
+						onClick={() => (open.value = !open.peek())}
+					>
+						{row.title}
+						{row.done ? <span class="ui-visually-hidden">(done)</span> : null}
+					</button>
+					{!row.done && row.subtitle
+						? <span class="ui-checklist-row__subtitle">{row.subtitle}</span>
+						: null}
+				</span>
+				<span class="ui-checklist-row__end">
+					<MetaLine
+						as="span"
+						class="discovery-row__meta"
+						items={[
+							row.partsDone && { text: row.partsDone, tabular: true },
+							{ text: row.points, tabular: true },
+						]}
+					/>
+				</span>
+				<Icon name="chevron-down" size="xs" class="discovery-group__chevron" aria-hidden="true" />
+			</div>
+			<div class="discovery-group__panel" id={panelId} inert={!expanded}>
+				<ol class="discovery-group__parts" aria-label={`${row.title}: steps`}>
+					{row.parts.map((part) => (
+						<li key={part.id} class="discovery-part" data-done={String(part.done)}>
+							<span class="discovery-part__check" aria-hidden="true">
+								{part.done ? <Icon name="check" size="xs" /> : null}
+							</span>
+							<a class="discovery-part__link" href={part.href} onClick={onNavigate}>
+								{part.title}
+								{part.done ? <span class="ui-visually-hidden">(done)</span> : null}
+							</a>
+							<MetaLine
+								as="span"
+								class="discovery-part__meta"
+								items={[{ text: part.points, tabular: true }]}
+							/>
+							<Icon
+								name="chevron-right"
+								size="xs"
+								class="discovery-part__chevron"
+								aria-hidden="true"
+							/>
+						</li>
+					))}
+				</ol>
+			</div>
+		</li>
+	);
+}

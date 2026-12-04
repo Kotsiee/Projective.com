@@ -1,0 +1,166 @@
+/*
+ * message-delivery — an outgoing message's delivery states (Decision #684; DESIGN_SYSTEM §C.1
+ * "Message delivery states"). The bubble carries `data-delivery` on its row; `MessageDelivery` draws
+ * the one line under it.
+ */
+
+/* #region The bubble while it is not stored */
+/* Not delivered yet (or not at all): the bubble steps back, so the stored history reads first. */
+.msg-row[data-delivery="sending"] .msg-bubble,
+.msg-row[data-delivery="failed"] .msg-bubble,
+.msg-row[data-delivery="flagged"] .msg-bubble {
+	opacity: 0.78;
+}
+
+/*
+ * The stored row takes the local copy's place as a new node, so its arrival is an animation that runs
+ * on mount (a transition would have no "before" to start from). `--ease-standard` decelerates.
+ */
+.msg-row[data-delivery="sent"] .msg-bubble {
+	animation: msg-delivery-land var(--dur-fast) var(--ease-standard) both;
+}
+
+@keyframes msg-delivery-land {
+	from {
+		opacity: 0.78;
+	}
+
+	to {
+		opacity: 1;
+	}
+}
+/* #endregion */
+
+/* #region The line under the bubble */
+.msg-delivery {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: flex-end;
+	gap: var(--space-1) var(--space-2);
+	margin-block-start: 2px;
+	padding-inline: 0.3rem;
+	font-size: var(--text-xs);
+	line-height: 1.35;
+	font-variant-numeric: tabular-nums;
+	color: var(--text-secondary);
+}
+
+.msg-row:not([data-own="true"]) .msg-delivery {
+	justify-content: flex-start;
+}
+
+.msg-delivery__mark {
+	display: inline-flex;
+	align-items: center;
+	color: var(--text-secondary);
+}
+
+.msg-delivery__mark--alert {
+	color: var(--danger);
+}
+
+.msg-delivery__reason {
+	color: var(--danger);
+	min-inline-size: 0;
+}
+
+.msg-delivery .ui-button {
+	min-block-size: 0;
+}
+
+/* Why Edit did nothing: on its own line, in the meta register. */
+.msg-delivery__note {
+	flex-basis: 100%;
+	text-align: end;
+	color: var(--text-secondary);
+}
+
+/*
+ * A stored message keeps its check for the outbox's linger (`SENT_LINGER_MS`, which is
+ * `--dur-ambient`), then the line folds away rather than vanishing under the reader.
+ */
+.msg-delivery[data-status="sent"] {
+	overflow: hidden;
+	animation: msg-delivery-settle var(--dur-ambient) var(--ease-standard) both;
+}
+
+@keyframes msg-delivery-settle {
+	0%,
+	72% {
+		opacity: 1;
+		max-block-size: 2em;
+	}
+
+	100% {
+		opacity: 0;
+		max-block-size: 0;
+		margin-block-start: 0;
+	}
+}
+/* #endregion */
+
+/* #region Upload progress */
+.msg-delivery__progress {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-1);
+}
+
+/* An indeterminate sweep: the uploader reports files, never bytes, so there is no percentage to draw. */
+.msg-delivery__track {
+	position: relative;
+	inline-size: 1.75rem;
+	block-size: 2px;
+	border-radius: var(--radius-full);
+	background: var(--surface-2);
+	overflow: hidden;
+}
+
+.msg-delivery__track::before {
+	content: "";
+	position: absolute;
+	inset-block: 0;
+	inline-size: 40%;
+	border-radius: inherit;
+	background: var(--primary);
+	animation: msg-delivery-sweep var(--dur-ambient) var(--ease-standard) infinite;
+}
+
+@keyframes msg-delivery-sweep {
+	from {
+		transform: translateX(-100%);
+	}
+
+	to {
+		transform: translateX(250%);
+	}
+}
+/* #endregion */
+
+/* #region Reduced motion: final states at once */
+@media (prefers-reduced-motion: reduce) {
+	.msg-row[data-delivery] .msg-bubble,
+	.msg-delivery[data-status="sent"] {
+		animation: none;
+	}
+
+	.msg-delivery__track::before {
+		animation: none;
+		inline-size: 100%;
+		opacity: 0.5;
+	}
+}
+
+/* The check stays put until the entry leaves (a jump, not a fade). */
+:root[data-motion="reduced"] .msg-row[data-delivery] .msg-bubble,
+:root[data-motion="reduced"] .msg-delivery[data-status="sent"] {
+	animation: none;
+}
+
+:root[data-motion="reduced"] .msg-delivery__track::before {
+	animation: none;
+	inline-size: 100%;
+	opacity: 0.5;
+}
+/* #endregion */

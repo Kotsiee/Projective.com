@@ -42,7 +42,11 @@ counters (`fn_recompute_usage`, `fn_record_download`).
 | `fn_resolve_share(text) → TABLE`                     | `STABLE`   | ✅      | `anon` · `authenticated` · svc  | The only **visitor** door from a slug into `share_links`; a file link opens only while the file is `link` or `public`. |
 | `fn_revoke_links_on_tier_drop()`                     | trigger    | ✅      | trigger only (`REVOKE`d)        | A file going to `private` / `restricted` revokes its share links (Decision #570). |
 | `fn_mint_share_slug() → text`                        | `VOLATILE` | —       | `service_role`                  | Mints the opaque capability token.                          |
-| `fn_public_media_ref(uuid) → jsonb`                  | `STABLE`   | ✅      | `service_role` (+ definers)     | One PUBLIC stored image as a storage reference + its tiers. |
+| `fn_is_suggestive(uuid) → boolean`                   | `STABLE`   | ✅      | `service_role` (+ definers)     | The publication gate's suggestive mark on a picture or its library original (Decision #686). |
+| `fn_withholds_suggestive() → boolean`                | `STABLE`   | ✅      | `authenticated` · svc           | Is the caller withheld marked pictures? `org.fn_is_minor(auth.uid())` (Decision #686). |
+| `fn_public_suggestive(uuid) → boolean`               | `STABLE`   | ✅      | `anon` · `authenticated` · svc  | The mark on a picture that is already public and live; `org.profiles_index` projects it (Decision #686). |
+| `fn_withheld_from_caller(uuid) → boolean`            | `STABLE`   | ✅      | `anon` · `authenticated` · svc  | A public marked picture the caller is withheld; `org.profiles_index` joins a picture only when false; the media proxy asks it (Decision #686). |
+| `fn_public_media_ref(uuid) → jsonb`                  | `STABLE`   | ✅      | `service_role` (+ definers)     | One PUBLIC stored image as a storage reference + its tiers; `NULL` for a marked picture under a caller under 18. |
 | `get_public_media(uuid[]) → TABLE`                   | `STABLE`   | ✅      | `anon` · `authenticated` · svc  | The batch door onto `fn_public_media_ref` (≤ 500 ids).      |
 | `fn_guard_pipeline_columns()`                        | trigger    | —       | trigger only (`REVOKE`d)        | Only the server may claim an asset was processed.           |
 | `fn_folder_in_library(uuid, owner_kind, uuid, uuid)` | `STABLE`   | —       | `PUBLIC` (the guards call it)   | Is this a live folder of that library?                      |
@@ -296,7 +300,7 @@ with no copy cut, nothing. An anonymous caller always gets the copy, so `anon` n
 rendition or a seeded object in a public bucket is published already and answers false. Probe:
 `supabase/probes/publication_screenings.sql`.
 
-## 🧪 `files.record_publication_screening(p_item_id, p_purpose, p_verdict, p_scores, p_model_versions, p_actor_user_id, p_notify) → uuid`
+## 🧪 `files.record_publication_screening(p_item_id, p_purpose, p_verdict, p_scores, p_model_versions, p_actor_user_id, p_notify, p_suggestive) → uuid`
 
 `VOLATILE` · `SECURITY DEFINER` · `service_role` only. The publication gate's only writer
 (`services/media/publication-gate.ts`, T&S SN3, EPI §6.3): inserts one `files.publication_screenings`
@@ -307,6 +311,41 @@ person who asked, in the same transaction, naming what was found and where the p
 (`comms.fn_notify`, entity `files.items` / the file). The gate passes categories on the one flagged
 verdict that refuses a publication, so an animation screened twice sends one notice. Refusals:
 `22023` (a field missing), `23514` (an unknown purpose or verdict), `23503` (no such file).
+`p_suggestive` (`DEFAULT false`, Decision #686) is the verdict's suggestive mark, stored in
+`suggestive`; `suggestive` in `p_notify` is the refusal of a publisher under 18 and reads "suggestive
+content" in the notice.
+
+## 🔞 `files.fn_is_suggestive(p_item_id uuid) → boolean` · `files.fn_withholds_suggestive() → boolean`
+
+The owner's rule (2026-12-03), applied to the public zone (Decision #686): explicit or suggestive
+content is never shown to anyone under 18. Explicit pictures never publish; a suggestive one
+publishes **marked**, and these two decide who is shown it.
+
+- `fn_is_suggestive` · `STABLE` · `SECURITY DEFINER` · `service_role` (+ the definer reads). True
+  when a `files.publication_screenings` row with `suggestive` names the item or the library original
+  it was cut from (`derived_from_id`), so an avatar, a showcase slot, a listing picture, a group photo
+  or a Public copy cut from a marked original is marked. A fact about the picture, the same for every
+  viewer. Not granted to clients: it answers for any id, a private one included.
+- `fn_withholds_suggestive` · `STABLE` · `SECURITY DEFINER` · `authenticated` · `service_role`.
+  `org.fn_is_minor(auth.uid())`: the caller is signed in and not provably 18 by their stored date of
+  birth (failing closed for an identity with none). Never a request flag or a token claim. A
+  signed-out caller and the service role are no person and answer false (#686 flag (a)). The shared
+  reads ask it once per request, under the viewer's own session, for their viewer pass
+  (`services/files/suggestive-media.ts`).
+- `fn_public_suggestive` · `STABLE` · `SECURITY DEFINER` · `anon` · `authenticated` ·
+  `service_role`. `fn_is_suggestive` for a picture that is `public` and live, false for anything
+  else, so it tells a guest nothing about a private file. `org.profiles_index` projects it as
+  `avatar_suggestive` · `banner_suggestive` · `showcase_suggestive` (a view's function calls run as its
+  reader, so both client roles hold it).
+- `fn_withheld_from_caller` · `STABLE` · `SECURITY DEFINER` · `anon` · `authenticated` ·
+  `service_role`. `fn_public_suggestive(item) AND fn_withholds_suggestive()`: false for every guest.
+  `org.profiles_index` joins an avatar, banner or showcase picture only when it is false, so a read made
+  under a withheld viewer's own session projects no bucket or path for it; the media proxy
+  (`services/files/live-objects.ts`) refuses a Public picture's bytes when it is true.
+
+`fn_public_media_ref` answers `NULL` for a marked picture when `fn_withholds_suggestive()` is true,
+and otherwise adds `"suggestive": true` to a marked picture's reference. Probe:
+`supabase/probes/suggestive_media.sql`.
 
 ---
 
@@ -582,7 +621,13 @@ numbers are read defensively (`^[0-9]{1,6}$` before the `integer` cast for width
 `^[0-9]{1,10}$` before the `bigint` cast for `duration_ms`) because `metadata` on older rows is a
 client-extracted document and one malformed value must cost that field, not the whole profile read.
 Definer because the caller may be anonymous and the item row is not theirs to read — the
-visibility test is what makes that safe: nothing it returns is not already world-readable. Not
+visibility test is what makes that safe: nothing it returns is not already world-readable.
+
+**The suggestive mark (Decision #686).** A picture `files.fn_is_suggestive` marks is `NULL` for a
+caller under 18 (`files.fn_withholds_suggestive()`), the same honest absence, so every read that runs
+under the viewer's own session withholds it with no change of its own. Any other caller gets
+`"suggestive": true` in the reference (present only when marked), so a read shared across viewers or
+run as the service role can drop it for a viewer under 18 in its own viewer pass. Not
 granted to any client role directly; clients reach it through `get_public_media`, `org.get_party_cards`
 and the profile reads. Its Zod mirror is `MediaRefSchema` (`@projective/types/files`).
 

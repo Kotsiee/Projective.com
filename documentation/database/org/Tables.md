@@ -1015,6 +1015,11 @@ Trending window forever.
 
 `UNIQUE (user_id, entity_type, entity_id)` (`uq_recent_views`) — the upsert key.
 
+`idx_recent_views_entity (entity_id, entity_type)` serves the reverse lookup: who has opened one
+entity. `org.get_my_profile_reach` (00001040, Decision #680) reads one profile's viewers through it on
+every Home Analytics load. The table holds no per-view history, only each viewer's first and latest
+view, so that read answers window totals and no daily series ([Functions.md](Functions.md)).
+
 ---
 
 ## 🔎 `org.profiles_index` — the public profile directory (view)
@@ -1058,6 +1063,7 @@ may only add trailing columns):
 | `verification_stamp`                | _(appended 2026-10-12, Decision #227)_ The owner's verification crest (Decision #155): a person's `org.entity_standing.verification_stamp` (`none` when no row exists, read whether or not they sell), a business's `corporate_verified` once its KYB is `verified`, and `none` for a team. The same rule `org.get_profile_view` applies, so explore cards, review bylines and listing seller lines draw the crest the profile hero draws (resolves Decision #155(g)). |
 | `contact_handle` / `contact_name`   | _(appended 2026-11-18, Decision #422 (b))_ Who a Message to the entity reaches when that is not the entity itself: a team's or a business's **owner** (`owner_user_id` → `org.users_public.username`, and first + last name, NULL when blank), the `contact` `org.get_profile_view` answers (#244 (C)); NULL for a person, who is their own recipient. Discovery reads it as `ExploreOwner.messageTo`, so a card's Message and a brief's Message client never address `dm-{slug}`. Probe `explore_owner_contact.sql`. |
 | `reliability_efficiency`            | _(appended 2026-11-30, COMMS SR4, Decisions #587, #615)_ A seller's delivery-efficiency composite, 0–1, which the ranking's efficiency term weighs (`ranking.ts`, `reliability_efficiency` 1.75). Projected for the reason the rung is: a guest cannot read `org.entity_standing`. A freelancer's is their own `org.entity_standing.reliability_efficiency` (Standing's baseline below its minimum history); a team's is its ACTIVE members' mean, each member at their row or the newcomer's baseline, falling back to the team's own row when it has no active member; a seller with no Standing row reads the newcomer's baseline (`org.fn_reliability_efficiency_baseline`, each efficiency term at the platform median; #609, closing #615 flag (a)), as one reads rung 1. NULL for a buyer and a business. |
+| `avatar_suggestive` / `banner_suggestive` / `showcase_suggestive` | _(appended 2026-12-03, Decision #686)_ The publication gate's suggestive mark on the avatar, banner and showcase picture (`files.fn_public_suggestive`): true only for a public, live picture that is marked, false otherwise. A read shared across viewers (the explore catalogue, read once as `anon`) carries it so its viewer pass can leave a marked picture out for a viewer under 18 (`live-catalog.ts` `withheldCatalog`). The three picture joins also take `NOT files.fn_withheld_from_caller(…)`, so a read made under a withheld viewer's own session projects no bucket or path for a marked picture at all (and its mark reads false). |
 
 ---
 

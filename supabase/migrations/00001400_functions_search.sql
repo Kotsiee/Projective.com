@@ -1062,20 +1062,24 @@ COMMENT ON FUNCTION search.trg_interest_events_view() IS
 -- #endregion
 
 -- #region Discovery Score (Decisions #670, #675)
--- A seller's Discovery Score: one earned 0–1000 number for a freelancer or a team (PRODUCT_SPEC
+-- A seller's Discovery Score: one earned 0–100 number for a freelancer or a team (PRODUCT_SPEC
 -- §Reputation & Discovery 2, "Discovery Score"; every weight, tier and threshold is in
 -- finance-model.md §16.7). For a seller it replaces the setup checklist, Discovery Readiness's 0–100
 -- checklist and the account popover's setup percentage (Decision #675); a buyer-only account keeps
 -- org.fn_compute_profile_setup_progress (Decision #155).
 --
---   PHASE 1 — SETUP (0–400) is four checklist steps: the account (50), the earning gate's identity
---   and payout checks (120), the profile (100) and a first offer (130). Phase 2's points count only
---   once all four are complete, so a score under 400 always means setup is unfinished.
+--   PHASE 1 — SETUP (0–40) is four checklist steps: the account (5), the earning gate's identity
+--   and payout checks (12), the profile (10) and a first offer (13). Phase 2's points count only
+--   once all four are complete, so a score under 40 always means setup is unfinished.
 --
---   PHASE 2 — GROWTH (+600) is four factors, each a set of signals: catalogue & offerings (200),
---   ratings & buyer reviews (180), Standing & delivery (140), search & responsiveness (80).
+--   PHASE 2 — GROWTH (+60) is four factors, each a set of signals: catalogue & offerings (20),
+--   ratings & buyer reviews (18), Standing & delivery (14), search & responsiveness (8).
 --
---   TIERS: Getting Started under 400, Emerging from 400, Established from 600, Top Tier from 800.
+--   Points are whole numbers. A count signal worth half a point or less per unit rounds down, so it
+--   earns in full exactly at the count its title names; a share-based signal rounds to the nearest
+--   point. Every other split that does not divide evenly is noted where it is scored.
+--
+--   TIERS: Foundation under 50, Emerging from 50, Established from 75, Top Tier from 90.
 --
 --   THE GATE (`is_marketplace_eligible`) stays binary (Decision #675 ruling (c)): a freelancer passes
 --   the earning gate (KYC verified AND a verified payout account — the two halves
@@ -1090,9 +1094,35 @@ COMMENT ON FUNCTION search.trg_interest_events_view() IS
 -- writes the cache and the day's history row; the owner reads a fresh computation, with the week's
 -- movement, through search.get_discovery_readiness.
 
+-- One atomic part of a composite Phase 1 step (Decision #687): a single thing to do, the points it
+-- earns on its own, whether it is done, and the address that opens its one editor. A step scored part
+-- by part (a freelancer's profile: photo, headline, bio, skills, working hours) lists them, so the
+-- owner's checklist can offer each as its own row instead of one five-part task.
+CREATE OR REPLACE FUNCTION search.fn_discovery_part(
+    p_id text,
+    p_title text,
+    p_points integer,
+    p_done boolean,
+    p_href text
+)
+RETURNS jsonb
+LANGUAGE sql
+IMMUTABLE
+SET search_path = ''
+AS $$
+    SELECT jsonb_build_object(
+        'id', p_id,
+        'title', p_title,
+        'points', p_points,
+        'done', COALESCE(p_done, false),
+        'href', p_href
+    );
+$$;
+
 -- One Phase 1 checklist step. `earned` is clamped to [0, points] and `completed` is earned = points.
 -- `href` is where the step is done (or, once done, where it lives); `unlocks` names what completing it
--- opens (`explore` on the step that opens the eligibility gate), else NULL.
+-- opens (`explore` on the step that opens the eligibility gate), else NULL. `parts` is the step's
+-- atomic parts (search.fn_discovery_part) when it is scored part by part, else an empty array.
 CREATE OR REPLACE FUNCTION search.fn_discovery_step(
     p_id text,
     p_title text,
@@ -1100,7 +1130,8 @@ CREATE OR REPLACE FUNCTION search.fn_discovery_step(
     p_points integer,
     p_earned integer,
     p_href text,
-    p_unlocks text DEFAULT NULL
+    p_unlocks text DEFAULT NULL,
+    p_parts jsonb DEFAULT '[]'::jsonb
 )
 RETURNS jsonb
 LANGUAGE sql
@@ -1115,7 +1146,8 @@ AS $$
         'earned', LEAST(GREATEST(COALESCE(p_earned, 0), 0), p_points),
         'completed', LEAST(GREATEST(COALESCE(p_earned, 0), 0), p_points) = p_points,
         'href', p_href,
-        'unlocks', p_unlocks
+        'unlocks', p_unlocks,
+        'parts', COALESCE(p_parts, '[]'::jsonb)
     );
 $$;
 
@@ -1173,10 +1205,10 @@ IMMUTABLE
 SET search_path = ''
 AS $$
     SELECT CASE
-        WHEN p_score >= 800 THEN 'top_tier'
-        WHEN p_score >= 600 THEN 'established'
-        WHEN p_score >= 400 THEN 'emerging'
-        ELSE 'getting_started'
+        WHEN p_score >= 90 THEN 'top_tier'
+        WHEN p_score >= 75 THEN 'established'
+        WHEN p_score >= 50 THEN 'emerging'
+        ELSE 'foundation'
     END;
 $$;
 
@@ -1208,7 +1240,7 @@ BEGIN
     SELECT COALESCE(sum((f ->> 'earned')::integer), 0)::integer
     INTO v_growth
     FROM jsonb_array_elements(p_factors) AS f;
-    v_score := LEAST(GREATEST(v_setup + CASE WHEN v_done THEN v_growth ELSE 0 END, 0), 1000);
+    v_score := LEAST(GREATEST(v_setup + CASE WHEN v_done THEN v_growth ELSE 0 END, 0), 100);
     RETURN jsonb_build_object(
         'subject_type', p_subject_type,
         'subject_id', p_subject_id,
@@ -1226,8 +1258,8 @@ BEGIN
 END;
 $$;
 
--- The score a ready seller needs to appear on the curated rails (`discovery_rail_min_score`, 400:
--- Phase 1 complete, Decision #675 ruling (b)).
+-- The score a ready seller needs to appear on the curated rails (`discovery_rail_min_score`, 50: the
+-- Emerging floor, so Phase 1's 40 and ten growth points; Decision #675, re-ruled 2026-12-03).
 CREATE OR REPLACE FUNCTION search.fn_discovery_rail_min_score()
 RETURNS integer
 LANGUAGE sql
@@ -1237,7 +1269,7 @@ AS $$
     SELECT COALESCE((
         SELECT (p.value #>> '{}')::integer FROM security.platform_params p
         WHERE p.key = 'discovery_rail_min_score'
-    ), 400);
+    ), 50);
 $$;
 
 -- A person's median first response, in hours, over the last 90 days of direct and service-inquiry
@@ -1290,7 +1322,7 @@ AS $$
     ) x;
 $$;
 
--- Catalogue & offerings (200), for a freelancer's own listings (p_team_id NULL) or a team's.
+-- Catalogue & offerings (20), for a freelancer's own listings (p_team_id NULL) or a team's.
 -- `p_work` is the pieces of work the subject shows (a freelancer's public portfolio, a team's
 -- showcase); `p_console` is the catalogue console the listings are managed from.
 CREATE OR REPLACE FUNCTION search.fn_discovery_catalog_factor(
@@ -1329,21 +1361,22 @@ BEGIN
             ELSE l.owner_team_id = p_team_id
         END;
 
-    RETURN search.fn_discovery_factor('catalog', 'Catalogue & offerings', 200, jsonb_build_array(
-        search.fn_discovery_signal('catalog_listings', 'Publish four services or digital products', 80,
-            20 * LEAST(v_listings, 4), p_console || '?create=1'),
-        search.fn_discovery_signal('catalog_portfolio', 'Show three pieces of work', 50,
-            round(50 * LEAST(COALESCE(p_work, 0), 3) / 3.0)::integer, p_work_href),
-        search.fn_discovery_signal('catalog_media', 'Give every listing a cover image', 40,
-            CASE WHEN v_listings = 0 THEN 0 ELSE round(40.0 * v_covered / v_listings)::integer END,
+    RETURN search.fn_discovery_factor('catalog', 'Catalogue & offerings', 20, jsonb_build_array(
+        search.fn_discovery_signal('catalog_listings', 'Publish four services or digital products', 8,
+            2 * LEAST(v_listings, 4), p_console || '?create=1'),
+        -- 2 for one piece, 3 for two, 5 for three.
+        search.fn_discovery_signal('catalog_portfolio', 'Show three pieces of work', 5,
+            round(5 * LEAST(COALESCE(p_work, 0), 3) / 3.0)::integer, p_work_href),
+        search.fn_discovery_signal('catalog_media', 'Give every listing a cover image', 4,
+            CASE WHEN v_listings = 0 THEN 0 ELSE round(4.0 * v_covered / v_listings)::integer END,
             CASE WHEN v_listings = 0 THEN NULL ELSE p_console END),
-        search.fn_discovery_signal('catalog_rated', 'Earn a rating on every service', 30,
-            CASE WHEN v_services = 0 THEN 0 ELSE round(30.0 * v_rated / v_services)::integer END, NULL)
+        search.fn_discovery_signal('catalog_rated', 'Earn a rating on every service', 3,
+            CASE WHEN v_services = 0 THEN 0 ELSE round(3.0 * v_rated / v_services)::integer END, NULL)
     ));
 END;
 $$;
 
--- Ratings & buyer reviews (180) for a freelancer or a team: the visible reviews that rate the subject
+-- Ratings & buyer reviews (18) for a freelancer or a team: the visible reviews that rate the subject
 -- as a provider, and the buyers whose escrow released to it more than once.
 CREATE OR REPLACE FUNCTION search.fn_discovery_ratings_factor(p_subject_type text, p_subject_id uuid)
 RETURNS jsonb
@@ -1382,21 +1415,22 @@ BEGIN
     INTO v_buyers, v_repeat
     FROM per_buyer b;
 
-    RETURN search.fn_discovery_factor('ratings', 'Ratings & buyer reviews', 180, jsonb_build_array(
-        search.fn_discovery_signal('ratings_average', 'Hold a 4.8★ average', 90,
+    RETURN search.fn_discovery_factor('ratings', 'Ratings & buyer reviews', 18, jsonb_build_array(
+        search.fn_discovery_signal('ratings_average', 'Hold a 4.8★ average', 9,
             CASE WHEN v_reviews = 0 THEN 0
-                ELSE round(90 * LEAST(GREATEST((v_weighted - 4.0) / 0.8, 0), 1))::integer END, NULL),
-        search.fn_discovery_signal('ratings_volume', 'Collect ten reviews', 50,
-            round(50 * LEAST(v_reviews, 10) / 10.0)::integer, NULL),
+                ELSE round(9 * LEAST(GREATEST((v_weighted - 4.0) / 0.8, 0), 1))::integer END, NULL),
+        -- A point for every two reviews, rounded down: in full at the tenth.
+        search.fn_discovery_signal('ratings_volume', 'Collect ten reviews', 5,
+            LEAST(v_reviews, 10) / 2, NULL),
         -- A 30% repeat-buyer rate earns the signal in full.
-        search.fn_discovery_signal('ratings_repeat', 'Win repeat buyers', 40,
+        search.fn_discovery_signal('ratings_repeat', 'Win repeat buyers', 4,
             CASE WHEN v_buyers = 0 THEN 0
-                ELSE round(40 * LEAST((v_repeat::numeric / v_buyers) / 0.3, 1))::integer END, NULL)
+                ELSE round(4 * LEAST((v_repeat::numeric / v_buyers) / 0.3, 1))::integer END, NULL)
     ));
 END;
 $$;
 
--- Standing & delivery (140) for a freelancer or a team, from org.entity_standing: the Standing score
+-- Standing & delivery (14) for a freelancer or a team, from org.entity_standing: the Standing score
 -- (nothing while a trust penalty is active), deadline adherence and estimate accuracy once Standing's
 -- minimum delivery history is met (`standing_min_delivery_history`), and completed stages.
 CREATE OR REPLACE FUNCTION search.fn_discovery_standing_factor(
@@ -1422,21 +1456,22 @@ BEGIN
         WHERE p.key = 'standing_min_delivery_history'
     ), 5);
 
-    RETURN search.fn_discovery_factor('standing', 'Standing & delivery', 140, jsonb_build_array(
-        search.fn_discovery_signal('standing_score', 'Raise your Standing', 60,
+    RETURN search.fn_discovery_factor('standing', 'Standing & delivery', 14, jsonb_build_array(
+        search.fn_discovery_signal('standing_score', 'Raise your Standing', 6,
             CASE WHEN NOT v_found OR v_es.penalty_severity > 0 THEN 0
-                ELSE round(60 * v_es.score / 100.0)::integer END, NULL),
+                ELSE round(6 * v_es.score / 100.0)::integer END, NULL),
         -- On-time delivery weighs half; estimate accuracy (on-time when no estimate was given) and the
         -- load-and-efficiency composite a quarter each.
-        search.fn_discovery_signal('standing_delivery', 'Deliver on time and on estimate', 50,
+        search.fn_discovery_signal('standing_delivery', 'Deliver on time and on estimate', 5,
             CASE WHEN NOT v_found OR v_es.delivery_samples < v_min THEN 0
-                ELSE round(50 * (
+                ELSE round(5 * (
                     0.5 * v_es.on_time_rate
                     + 0.25 * COALESCE(v_es.estimate_accuracy, v_es.on_time_rate)
                     + 0.25 * v_es.reliability_efficiency
                 ))::integer END, NULL),
-        search.fn_discovery_signal('standing_stages', 'Complete ten stages', 30,
-            CASE WHEN NOT v_found THEN 0 ELSE 3 * LEAST(v_es.stages_completed, 10) END, NULL)
+        -- Pro rata to ten stages, rounded down: 1 at four, 2 at seven, 3 at ten.
+        search.fn_discovery_signal('standing_stages', 'Complete ten stages', 3,
+            CASE WHEN NOT v_found THEN 0 ELSE 3 * LEAST(v_es.stages_completed, 10) / 10 END, NULL)
     ));
 END;
 $$;
@@ -1506,7 +1541,7 @@ BEGIN
     );
     v_details := NULLIF(btrim(concat_ws(' ', v_user.first_name, v_user.last_name)), '') IS NOT NULL
         AND v_user.dob IS NOT NULL;
-    v_avatar := v_user.avatar_file_id IS NOT NULL;
+    v_avatar := org.fn_has_profile_picture(p_user_id);
     v_headline := btrim(COALESCE(v_user.headline, '')) <> '';
     v_bio := org.fn_bio_has_text(v_user.bio);
     v_skills := COALESCE(cardinality(v_fp.skills), 0) > 0;
@@ -1540,7 +1575,7 @@ BEGIN
                 WHEN NOT v_email THEN 'Confirm your email address'
                 ELSE 'Add your full name and date of birth'
             END,
-            50, CASE WHEN v_email THEN 30 ELSE 0 END + CASE WHEN v_details THEN 20 ELSE 0 END,
+            5, CASE WHEN v_email THEN 3 ELSE 0 END + CASE WHEN v_details THEN 2 ELSE 0 END,
             CASE
                 WHEN NOT v_email THEN '/settings/account#emails'
                 WHEN NOT v_details THEN v_profile || '#basics'
@@ -1553,7 +1588,7 @@ BEGIN
                 WHEN NOT v_kyc THEN 'Your payout account is ready; verify your identity next'
                 ELSE 'Identity verified; add the account escrow pays into'
             END,
-            120, CASE WHEN v_kyc THEN 60 ELSE 0 END + CASE WHEN v_payout THEN 60 ELSE 0 END,
+            12, CASE WHEN v_kyc THEN 6 ELSE 0 END + CASE WHEN v_payout THEN 6 ELSE 0 END,
             CASE
                 WHEN NOT v_kyc THEN '/settings/verification#identity-check'
                 WHEN NOT v_payout THEN '/settings/verification#payouts'
@@ -1565,21 +1600,31 @@ BEGIN
                 WHEN cardinality(v_missing) = 0 THEN 'Photo, headline, bio, skills and hours are all in'
                 ELSE 'Still to add: ' || array_to_string(v_missing, ', ')
             END,
-            100, 20 * (v_avatar::integer + v_headline::integer + v_bio::integer + v_skills::integer + v_hours::integer),
+            10, 2 * (v_avatar::integer + v_headline::integer + v_bio::integer + v_skills::integer + v_hours::integer),
             CASE
-                WHEN NOT v_avatar THEN v_profile
+                WHEN NOT v_avatar THEN v_profile || '#photo'
                 WHEN NOT v_headline OR NOT v_bio THEN v_profile || '#about'
                 WHEN NOT v_skills THEN v_profile || '#skills'
                 WHEN NOT v_hours THEN v_profile || '#availability'
                 ELSE v_profile
-            END),
+            END,
+            NULL,
+            -- Each part opens its own editor in place on the owner's page (`#photo` the photo picker,
+            -- `#about` the headline and story, `#skills`, `#availability`).
+            jsonb_build_array(
+                search.fn_discovery_part('photo', 'Add a profile photo', 2, v_avatar, v_profile || '#photo'),
+                search.fn_discovery_part('headline', 'Write your headline', 2, v_headline, v_profile || '#about'),
+                search.fn_discovery_part('bio', 'Tell your story', 2, v_bio, v_profile || '#about'),
+                search.fn_discovery_part('skills', 'Choose your skills', 2, v_skills, v_profile || '#skills'),
+                search.fn_discovery_part('hours', 'Publish your working hours', 2, v_hours, v_profile || '#availability')
+            )),
         search.fn_discovery_step('setup_first_offer', 'Publish a service, digital product, or send your first proposal',
             CASE
                 WHEN v_listings > 0 THEN 'You have a live listing in the catalogue'
                 WHEN v_proposals > 0 THEN 'Your first proposal is out'
                 ELSE 'A live listing or a proposal puts you in front of buyers'
             END,
-            130, CASE WHEN v_listings > 0 OR v_proposals > 0 THEN 130 ELSE 0 END,
+            13, CASE WHEN v_listings > 0 OR v_proposals > 0 THEN 13 ELSE 0 END,
             CASE WHEN v_listings > 0 THEN '/catalogue' ELSE '/catalogue?create=service' END)
     );
 
@@ -1599,15 +1644,16 @@ BEGIN
         search.fn_discovery_catalog_factor(p_user_id, NULL, v_work, v_profile || '#work', '/catalogue'),
         search.fn_discovery_ratings_factor('freelancer', p_user_id),
         search.fn_discovery_standing_factor('freelancer'::org.standing_subject, p_user_id),
-        search.fn_discovery_factor('search', 'Search & responsiveness', 80, jsonb_build_array(
-            search.fn_discovery_signal('search_skills', 'List six skills from the skills catalogue', 30,
-                5 * LEAST(v_catalogue_skills, 6), v_profile || '#skills'),
-            search.fn_discovery_signal('search_available', 'Show as available for work', 20,
+        -- Skills: a point for every two, rounded down, in full at six. A reply under two days earns 2 of 3.
+        search.fn_discovery_factor('search', 'Search & responsiveness', 8, jsonb_build_array(
+            search.fn_discovery_signal('search_skills', 'List six skills from the skills catalogue', 3,
+                LEAST(v_catalogue_skills, 6) / 2, v_profile || '#skills'),
+            search.fn_discovery_signal('search_available', 'Show as available for work', 2,
                 CASE COALESCE(v_fp.availability_status, 'available')
-                    WHEN 'available' THEN 20 WHEN 'limited' THEN 10 ELSE 0 END,
+                    WHEN 'available' THEN 2 WHEN 'limited' THEN 1 ELSE 0 END,
                 v_profile || '#availability'),
-            search.fn_discovery_signal('search_response', 'Reply to new messages within a day', 30,
-                CASE WHEN v_response IS NULL OR v_response < 24 THEN 30 WHEN v_response < 48 THEN 15 ELSE 0 END,
+            search.fn_discovery_signal('search_response', 'Reply to new messages within a day', 3,
+                CASE WHEN v_response IS NULL OR v_response < 24 THEN 3 WHEN v_response < 48 THEN 2 ELSE 0 END,
                 '/messages')
         ))
     );
@@ -1683,6 +1729,7 @@ BEGIN
     WHERE a.applicant_type = 'team' AND a.applicant_profile_id = p_team_id;
 
     v_checklist := jsonb_build_array(
+        -- Five points that do not halve: the headline and story 3, active and public 2.
         search.fn_discovery_step('setup_team_profile', 'Introduce the team and make it public',
             CASE
                 WHEN v_intro AND v_live THEN 'Headline and story written; the team is public'
@@ -1690,7 +1737,7 @@ BEGIN
                 WHEN NOT v_intro THEN 'Write the team''s headline and story'
                 ELSE 'Publish the team and make it public'
             END,
-            50, CASE WHEN v_intro THEN 25 ELSE 0 END + CASE WHEN v_live THEN 25 ELSE 0 END,
+            5, CASE WHEN v_intro THEN 3 ELSE 0 END + CASE WHEN v_live THEN 2 ELSE 0 END,
             CASE WHEN NOT v_intro OR v_live THEN v_console || '/profile' ELSE v_console || '/settings' END),
         search.fn_discovery_step('setup_roster', 'Seat two verified members in different roles',
             CASE
@@ -1699,9 +1746,10 @@ BEGIN
                 WHEN v_ready_members = 1 THEN 'One verified member seated; one more to go'
                 ELSE 'Members count once their identity and payout account are verified'
             END,
-            120, 40 * LEAST(v_ready_members, 2) + CASE WHEN v_ready_roles >= 2 THEN 40 ELSE 0 END,
+            12, 4 * LEAST(v_ready_members, 2) + CASE WHEN v_ready_roles >= 2 THEN 4 ELSE 0 END,
             v_console || '/members',
             'explore'),
+        -- A cover 3, the showcase 3 (2 for the first piece, 3 for two), a payout split 4.
         search.fn_discovery_step('setup_team_identity', 'Add a cover, two showcase pieces and a payout split',
             CASE
                 WHEN v_cover AND v_showcase >= 2 AND v_split THEN 'Cover, showcase and payout split are in'
@@ -1711,7 +1759,8 @@ BEGIN
                     CASE WHEN NOT v_split THEN 'payout split' END
                 ], NULL), ', ')
             END,
-            100, CASE WHEN v_cover THEN 30 ELSE 0 END + 15 * LEAST(v_showcase, 2) + CASE WHEN v_split THEN 40 ELSE 0 END,
+            10, CASE WHEN v_cover THEN 3 ELSE 0 END + round(1.5 * LEAST(v_showcase, 2))::integer
+                + CASE WHEN v_split THEN 4 ELSE 0 END,
             CASE
                 WHEN NOT v_cover OR v_showcase < 2 THEN v_console || '/profile'
                 WHEN NOT v_split THEN v_console || '/payouts'
@@ -1724,7 +1773,7 @@ BEGIN
                 WHEN v_proposals > 0 THEN 'The team''s first proposal is out'
                 ELSE 'A live listing or a proposal puts the team in front of buyers'
             END,
-            130, CASE WHEN v_listings > 0 OR v_proposals > 0 THEN 130 ELSE 0 END,
+            13, CASE WHEN v_listings > 0 OR v_proposals > 0 THEN 13 ELSE 0 END,
             CASE WHEN v_listings > 0 THEN v_console || '/catalogue' ELSE v_console || '/catalogue?create=service' END)
     );
 
@@ -1746,7 +1795,7 @@ BEGIN
     ) x;
     -- The best availability among active members: one available member keeps the team bookable.
     SELECT COALESCE(max(CASE COALESCE(f.availability_status, 'available')
-            WHEN 'available' THEN 20 WHEN 'limited' THEN 10 ELSE 0 END), 0)::integer
+            WHEN 'available' THEN 2 WHEN 'limited' THEN 1 ELSE 0 END), 0)::integer
     INTO v_available
     FROM org.team_members m
     JOIN org.freelancer_profiles f ON f.user_id = m.user_id
@@ -1765,13 +1814,14 @@ BEGIN
         search.fn_discovery_catalog_factor(NULL, p_team_id, v_showcase, v_console || '/profile', v_console || '/catalogue'),
         search.fn_discovery_ratings_factor('team', p_team_id),
         search.fn_discovery_standing_factor('team'::org.standing_subject, p_team_id),
-        search.fn_discovery_factor('search', 'Search & responsiveness', 80, jsonb_build_array(
-            search.fn_discovery_signal('search_skills', 'Cover six catalogue skills across the team', 30,
-                5 * LEAST(v_skills, 6), v_console || '/catalogue'),
-            search.fn_discovery_signal('search_available', 'Keep a member available for work', 20,
+        -- As a freelancer's: a point for every two skills, and 2 of 3 for a reply under two days.
+        search.fn_discovery_factor('search', 'Search & responsiveness', 8, jsonb_build_array(
+            search.fn_discovery_signal('search_skills', 'Cover six catalogue skills across the team', 3,
+                LEAST(v_skills, 6) / 2, v_console || '/catalogue'),
+            search.fn_discovery_signal('search_available', 'Keep a member available for work', 2,
                 v_available, v_console || '/members'),
-            search.fn_discovery_signal('search_response', 'Reply to new messages within a day', 30,
-                CASE WHEN v_response IS NULL OR v_response < 24 THEN 30 WHEN v_response < 48 THEN 15 ELSE 0 END,
+            search.fn_discovery_signal('search_response', 'Reply to new messages within a day', 3,
+                CASE WHEN v_response IS NULL OR v_response < 24 THEN 3 WHEN v_response < 48 THEN 2 ELSE 0 END,
                 '/messages')
         ))
     );

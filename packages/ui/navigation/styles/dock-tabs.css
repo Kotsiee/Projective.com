@@ -1,0 +1,223 @@
+/*
+ * DockTabs (Decision #680; extracted from the profile's tab bar, Decision #96) — a page's section tabs
+ * in two states, one box. Token-only, strict BEM.
+ *
+ * UNSTUCK (in flow) it is a full-width strip: transparent, sharp-cornered, closed by ONE shared
+ * hairline. The strip draws the hairline, the active tab draws a 2px `--on-surface` underline that
+ * lands exactly on it (`inset-block-end: -1px`), so the boundary is one device (§B.4 / §D.4). No pill,
+ * no box, no teal.
+ *
+ * STUCK it is a floating pill: the strip lets go of its hairline while `.ui-docktabs__pill` takes
+ * chrome glass — a `--surface-1` veil at `--glass-veil-chrome`, `--glass-blur`, `--glass-saturate` and
+ * a `--hairline` contour — on a `::before` underlay (§B.4.3), plus `--elevation-medium`, because a pill
+ * that genuinely floats over scrolling content is owed the shadow. It is the tabs' own content width,
+ * centred.
+ *
+ * ONE BOX FOR BOTH. The pill has the same geometry in both states, so the transition moves only
+ * `border-color`, `opacity` and `box-shadow`: the tabs do not move a pixel and the page beneath never
+ * shifts (CLS 0 by construction — `position: sticky` keeps the bar in flow). While stuck the
+ * transparent strip lets pointer events fall through to the content beneath; the pill takes them back.
+ *
+ * THE HOST'S KNOBS. `--ui-docktabs-top` is the pinned line (default: one `--space-2` under the top
+ * bar); `--ui-docktabs-inset` the pill's inline padding; `--ui-docktabs-bleed` how far the strip
+ * reaches past the host's gutter on each side, so its hairline spans the page. The component reads the
+ * resolved pinned line back from the computed `top`, so the offset lives in CSS and nowhere else.
+ *
+ * The list is centred on the OUTER row, never on the scroller: `justify-content: center` on an
+ * overflowing scroll container strands the first tab, so the row centres and the list shrinks to
+ * content, degrading to a start-anchored scroller only when the tabs genuinely do not fit.
+ */
+
+/* #region Dock + sentinel */
+/* No box of its own: the bar's sticky containing block must be the host section, or it never pins. */
+.ui-docktabs-dock {
+	display: contents;
+}
+
+/* Zero height, no margin — it marks the bar's natural position and nothing else. */
+.ui-docktabs__sentinel {
+	block-size: 0;
+}
+/* #endregion */
+
+/* #region Strip */
+.ui-docktabs {
+	--ui-docktabs-top: calc(var(--shell-topbar-h, 3rem) + var(--space-2));
+	--ui-docktabs-inset: var(--space-6);
+	--ui-docktabs-bleed: 0px;
+
+	position: sticky;
+	inset-block-start: var(--ui-docktabs-top);
+	z-index: var(--z-raised, 2);
+	display: flex;
+	justify-content: center;
+	margin-inline: calc(-1 * var(--ui-docktabs-bleed));
+	background: transparent;
+	border-block-end: var(--hairline);
+	transition: border-color var(--dur-medium) var(--ease-standard);
+}
+
+/* Stuck: the strip's hairline goes, and the strip stops catching the pointer around the pill. */
+.ui-docktabs[data-stuck="true"] {
+	border-block-end-color: transparent;
+	pointer-events: none;
+}
+
+/*
+ * On the glass an inactive tab takes `--on-surface-variant`: the pill's veil composites against
+ * whatever scrolls beneath it, and over a white tile in dark mode `--text-secondary` measures 3.59:1
+ * where the variant measures 4.83:1. The ink follows the ground; the active tab is already the ink.
+ */
+.ui-docktabs[data-stuck="true"] .ui-docktab:not([data-active="true"]) {
+	color: var(--on-surface-variant);
+}
+
+.ui-docktabs[data-stuck="true"] .ui-docktab:hover {
+	color: var(--on-surface);
+}
+/* #endregion */
+
+/* #region Pill */
+.ui-docktabs__pill {
+	position: relative;
+	display: flex;
+	flex: 0 1 auto;
+	min-inline-size: 0;
+	max-inline-size: 100%;
+	padding-inline: var(--ui-docktabs-inset);
+	border-radius: var(--radius-full);
+	pointer-events: auto;
+	transition: box-shadow var(--dur-medium) var(--ease-standard);
+}
+
+/*
+ * The glass, on an underlay — never `backdrop-filter` on the pill itself, which would re-base any
+ * `position: fixed` descendant. Invisible in flow; it fades in when stuck. The hairline is drawn HERE,
+ * inside the underlay's box, so it costs the pill no border width and the active underline still lands
+ * where it always has.
+ */
+.ui-docktabs__pill::before {
+	content: "";
+	position: absolute;
+	inset: 0;
+	z-index: -1;
+	border-radius: inherit;
+	border: var(--hairline);
+	background: color-mix(in srgb, var(--surface-1) var(--glass-veil-chrome), transparent);
+	backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+	-webkit-backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+	opacity: 0;
+	pointer-events: none;
+	transition: opacity var(--dur-medium) var(--ease-standard);
+}
+
+.ui-docktabs[data-stuck="true"] .ui-docktabs__pill {
+	box-shadow: var(--elevation-medium);
+}
+
+.ui-docktabs[data-stuck="true"] .ui-docktabs__pill::before {
+	opacity: 1;
+}
+
+/* With nothing to blur, or less transparency asked for, the stuck pill is the solid step itself. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+	.ui-docktabs__pill::before {
+		background: var(--surface-1);
+	}
+}
+
+@media (prefers-reduced-transparency: reduce) {
+	.ui-docktabs__pill::before {
+		background: var(--surface-1);
+		backdrop-filter: none;
+		-webkit-backdrop-filter: none;
+	}
+}
+
+.ui-docktabs__list {
+	display: flex;
+	flex: 0 1 auto;
+	align-items: stretch;
+	gap: var(--space-6);
+	margin: 0;
+	padding: 0;
+	min-inline-size: 0;
+	list-style: none;
+	overflow-x: auto;
+	scrollbar-width: none;
+}
+
+.ui-docktabs__list::-webkit-scrollbar {
+	display: none;
+}
+
+.ui-docktabs__item {
+	flex: none;
+}
+/* #endregion */
+
+/* #region Tab */
+.ui-docktab {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-2);
+	padding-block: var(--space-3);
+	font-size: var(--text-sm);
+	font-weight: var(--fw-medium);
+	letter-spacing: var(--tracking-normal);
+	color: var(--text-secondary);
+	text-decoration: none;
+	white-space: nowrap;
+	transition: color var(--dur-fast) var(--ease-standard);
+}
+
+.ui-docktab::after {
+	content: "";
+	position: absolute;
+	inset-inline: 0;
+	inset-block-end: -1px;
+	block-size: 2px;
+	background: var(--on-surface);
+	transform: scaleX(0);
+	transform-origin: center;
+	transition: transform var(--dur-medium) var(--ease-standard);
+}
+
+.ui-docktab:hover,
+.ui-docktab[data-active="true"] {
+	color: var(--on-surface);
+}
+
+.ui-docktab[data-active="true"]::after {
+	transform: scaleX(1);
+}
+
+.ui-docktab:focus-visible {
+	outline: none;
+	box-shadow: var(--focus-ring-shadow);
+	border-radius: var(--radius-xs);
+}
+
+.ui-docktab__icon {
+	display: inline-flex;
+}
+/* #endregion */
+
+/* #region Motion */
+@media (prefers-reduced-motion: reduce) {
+	.ui-docktabs,
+	.ui-docktabs__pill,
+	.ui-docktabs__pill::before,
+	.ui-docktab::after {
+		transition: none;
+	}
+}
+
+:root[data-motion="reduced"] .ui-docktabs,
+:root[data-motion="reduced"] .ui-docktabs__pill,
+:root[data-motion="reduced"] .ui-docktabs__pill::before,
+:root[data-motion="reduced"] .ui-docktab::after {
+	transition: none;
+}
+/* #endregion */

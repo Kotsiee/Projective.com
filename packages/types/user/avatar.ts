@@ -25,7 +25,8 @@ import { z } from "zod";
 /**
  * Hosts whose images may be rendered as an OAuth-provided avatar: Google's profile-photo CDN, plus
  * the mock corpus host so the OAuth simulation (`MOCK_OAUTH_AVATAR`) renders while the auth backend
- * is gated off.
+ * is gated off. `org.fn_has_profile_picture` (00001040) holds the same list, so a picture drawn here
+ * also earns the setup ladders' photo step (Decision #687 (h)); `avatar.test.ts` pins the two.
  */
 export const OAUTH_AVATAR_HOSTS: readonly string[] = [
 	"lh3.googleusercontent.com",

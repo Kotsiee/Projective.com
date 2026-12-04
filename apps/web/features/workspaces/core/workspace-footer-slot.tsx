@@ -28,7 +28,7 @@ import { entityDriveView } from "./files-module-model.ts";
 
 /**
  * workspace-footer-slot — the SSR-idiomatic resolver for the middle-nav FOOTER band across the
- * workspace surface (mirrors `catalogueFooterFor` / `walletFooterFor`).
+ * workspace surface (mirrors `catalogueFooterFor`).
  *
  * The band is resolved on BOTH the index (density + New, or below `--bp-md` and beside the collapsed
  * rail the plan's reason in New's place, Decision #245 (k)) and inside a console (view switching +

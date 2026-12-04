@@ -16,6 +16,7 @@ import { nextId } from "../../fields/core/ids.ts";
 import { closeIcon, severityIcon } from "../core/icons.tsx";
 import { resolveToastAnchor } from "../core/toast-position.ts";
 import type { ToastPosition } from "../core/toast-position.ts";
+import { upsertToast } from "../core/toast-store.ts";
 import type { ToastMessage } from "../types/mod.ts";
 
 // #region Shared store
@@ -23,7 +24,11 @@ import type { ToastMessage } from "../types/mod.ts";
 const toasts = signal<ToastMessage[]>([]);
 
 export interface ToastApi {
-	/** Push a new toast; returns its id (auto-generated when `message.id` is omitted). */
+	/**
+	 * Push a toast; returns its id (auto-generated when `message.id` is omitted). Passing an `id` that
+	 * is already showing renews that toast in place (new content, countdown restarted, announced
+	 * again) instead of stacking a copy, so a repeated trigger stays one toast.
+	 */
 	show: (message: Omit<ToastMessage, "id"> & { id?: string }) => string;
 	/** Remove a single toast immediately (no exit animation). */
 	remove: (id: string) => void;
@@ -36,7 +41,7 @@ export function useToast(): ToastApi {
 	return {
 		show: (message) => {
 			const id = message.id ?? nextId("toast");
-			toasts.value = [...toasts.value, { life: 3000, closable: true, ...message, id }];
+			toasts.value = upsertToast(toasts.value, { life: 3000, closable: true, ...message, id });
 			return id;
 		},
 		remove: (id) => {
@@ -70,6 +75,10 @@ function ToastRow({ item }: RowProps): JSX.Element {
 	const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 	const dragging = useRef(false);
 	const dragStartX = useRef(0);
+	/** Times this row's message was renewed in place — keys the body and the countdown bar. */
+	const renewals = useSignal(0);
+	/** The message this row last armed for; a different object means it was renewed. */
+	const shown = useRef(item);
 
 	const requestClose = () => {
 		closing.value = true;
@@ -103,6 +112,19 @@ function ToastRow({ item }: RowProps): JSX.Element {
 			clearTimeout(watchdog);
 		};
 	}, []);
+
+	// The same id pushed again arrives as a NEW item in this same row (`upsertToast`): restart its life,
+	// call back a close already under way, and re-key the body so assistive technology hears it again.
+	// A row under the pointer stays paused; leaving it arms the fresh life.
+	useEffect(() => {
+		if (shown.current === item) return;
+		shown.current = item;
+		clearTimer();
+		closing.value = false;
+		remainingMs.current = item.sticky ? 0 : item.life ?? 3000;
+		renewals.value += 1;
+		if (!paused.value) arm();
+	}, [item]);
 
 	useEffect(() => {
 		if (!closing.value) return;
@@ -177,7 +199,7 @@ function ToastRow({ item }: RowProps): JSX.Element {
 			onPointerCancel={endDrag}
 		>
 			{icon && <span class="ui-toast__icon" aria-hidden="true">{icon}</span>}
-			<span class="ui-toast__body">
+			<span key={`body-${renewals.value}`} class="ui-toast__body">
 				{item.summary && <span class="ui-toast__summary">{item.summary}</span>}
 				{item.detail && <span class="ui-toast__detail">{item.detail}</span>}
 			</span>
@@ -193,6 +215,7 @@ function ToastRow({ item }: RowProps): JSX.Element {
 			)}
 			{!item.sticky && (item.life ?? 3000) > 0 && (
 				<span
+					key={`progress-${renewals.value}`}
 					class={cx("ui-toast__progress", paused.value && "ui-toast__progress--paused")}
 					aria-hidden="true"
 				/>

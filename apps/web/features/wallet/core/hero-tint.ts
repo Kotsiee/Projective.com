@@ -25,15 +25,17 @@ const NEUTRAL_CHROMA = 0.08;
 const NEUTRAL = { h: 220, s: 0.12 };
 
 /**
- * Each stop's hue offset, saturation factor and lightness: one hue with a narrow analogous spread
- * either side, so a warm source does not walk into the yellows the ceiling would darken to olive.
+ * Each stop's hue offset, saturation factor and lightness. The picture's hue is the corner's light and
+ * nothing else (Decision #680): the glow, the bridge and the shade are that one hue stepped down, with
+ * no analogous spread to walk a blue into violet, and the deep and the base stay near-neutral charcoal,
+ * so a team's or a business's hero reads as the default one lit in its own colour.
  */
 const STOPS: Readonly<Record<keyof HeroPalette, readonly [number, number, number]>> = {
-	cyan: [0, 1, 0.55],
-	cobalt: [-22, 0.95, 0.45],
-	violet: [28, 0.85, 0.4],
-	deep: [0, 0.7, 0.14],
-	base: [0, 0.6, 0.06],
+	glow: [0, 1, 0.55],
+	bridge: [0, 0.85, 0.34],
+	shade: [0, 0.5, 0.22],
+	deep: [0, 0.18, 0.1],
+	base: [0, 0.14, 0.14],
 };
 
 function hsl(h: number, s: number, l: number): Rgb {

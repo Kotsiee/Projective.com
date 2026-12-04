@@ -5,7 +5,9 @@ import {
 	DISCOVERY_SCORE_MAX,
 	DISCOVERY_SETUP_POINTS,
 	DISCOVERY_TIER_FLOOR,
+	DiscoveryChecklistItemSchema,
 	discoveryTierOf,
+	FREELANCER_PROFILE_PARTS,
 	FREELANCER_SETUP_STEPS,
 	growthActions,
 	TEAM_SETUP_STEPS,
@@ -13,7 +15,7 @@ import {
 
 /**
  * The Discovery Score's contract (Decisions #670, #675): every step, factor, signal, weight and tier
- * cut-off in `discovery-score.ts` is the SQL's (00001400), the phases sum to 400 and 600, and the
+ * cut-off in `discovery-score.ts` is the SQL's (00001400), the phases sum to 40 and 60, and the
  * engine reads no plan, entitlement, subscription, promotion, billing or wallet — the score is earned
  * only (zero pay-to-win). A drift on either side fails here.
  */
@@ -59,7 +61,7 @@ function factors(text: string): [string, number][] {
 // #endregion
 
 // #region Weights
-Deno.test("the setup steps are the SQL's, in order, and each subject's sum to 400", () => {
+Deno.test("the setup steps are the SQL's, in order, and each subject's sum to 40", () => {
 	assertEquals(
 		steps("fn_compute_freelancer_discovery_score"),
 		FREELANCER_SETUP_STEPS.map((s) => [s.id, s.points]),
@@ -73,7 +75,7 @@ Deno.test("the setup steps are the SQL's, in order, and each subject's sum to 40
 	}
 });
 
-Deno.test("the growth factors and their signals are the SQL's, and sum to 600", () => {
+Deno.test("the growth factors and their signals are the SQL's, and sum to 60", () => {
 	const shared = [
 		body("fn_discovery_catalog_factor"),
 		body("fn_discovery_ratings_factor"),
@@ -97,6 +99,32 @@ Deno.test("the growth factors and their signals are the SQL's, and sum to 600", 
 	);
 });
 
+Deno.test("the profile step's parts are the SQL's, in order, and sum to the step (Decision #687)", () => {
+	const parts = [
+		...body("fn_compute_freelancer_discovery_score").matchAll(
+			/fn_discovery_part\('([a-z_]+)', '(?:[^']|'')+', (\d+),/g,
+		),
+	].map((m) => [m[1], Number(m[2])]);
+	assertEquals(parts, FREELANCER_PROFILE_PARTS.map((p) => [p.id, p.points]));
+	const profile = FREELANCER_SETUP_STEPS.find((s) => s.id === "setup_profile")!;
+	assertEquals(FREELANCER_PROFILE_PARTS.reduce((sum, p) => sum + p.points, 0), profile.points);
+	assert(body("fn_discovery_step").includes("'parts'"), "a step carries its parts");
+});
+
+Deno.test("a step from an older cached document parses with no parts", () => {
+	const item = DiscoveryChecklistItemSchema.parse({
+		id: "setup_account",
+		title: "Verify email & account details",
+		subtitle: "",
+		points: 5,
+		earned: 5,
+		completed: true,
+		href: "/settings/account",
+		unlocks: null,
+	});
+	assertEquals(item.parts, []);
+});
+
 Deno.test("the tier cut-offs are fn_discovery_tier's", () => {
 	const cuts = [...body("fn_discovery_tier").matchAll(/WHEN p_score >= (\d+) THEN '([a-z_]+)'/g)]
 		.map((m) => [m[2], Number(m[1])]);
@@ -108,23 +136,31 @@ Deno.test("the tier cut-offs are fn_discovery_tier's", () => {
 			["emerging", DISCOVERY_TIER_FLOOR.emerging],
 		],
 	);
-	assertEquals(discoveryTierOf(0), "getting_started");
-	assertEquals(discoveryTierOf(399), "getting_started");
-	assertEquals(discoveryTierOf(400), "emerging");
-	assertEquals(discoveryTierOf(799), "established");
-	assertEquals(discoveryTierOf(1000), "top_tier");
+	assert(body("fn_discovery_tier").includes("ELSE 'foundation'"), "the lowest tier is foundation");
+	assertEquals(discoveryTierOf(0), "foundation");
+	assertEquals(discoveryTierOf(49), "foundation");
+	assertEquals(discoveryTierOf(50), "emerging");
+	assertEquals(discoveryTierOf(74), "emerging");
+	assertEquals(discoveryTierOf(75), "established");
+	assertEquals(discoveryTierOf(89), "established");
+	assertEquals(discoveryTierOf(90), "top_tier");
+	assertEquals(discoveryTierOf(100), "top_tier");
 });
 
-Deno.test("the rail bar's default is the seeded platform param and Phase 1's points", () => {
+Deno.test("the rail bar's default is the seeded platform param and the Emerging floor", () => {
 	const seed = Deno.readTextFileSync(
 		new URL("../../../supabase/migrations/00005001_seed_platform_params.sql", import.meta.url),
 	);
 	assert(
-		/'discovery_rail_min_score',\s*'400'/.test(seed),
-		"discovery_rail_min_score is seeded 400",
+		/'discovery_rail_min_score',\s*'50'/.test(seed),
+		"discovery_rail_min_score is seeded 50",
 	);
-	assertEquals(DISCOVERY_RAIL_MIN_SCORE_DEFAULT, DISCOVERY_SETUP_POINTS);
-	assert(body("fn_discovery_rail_min_score").includes("400"));
+	assertEquals(DISCOVERY_RAIL_MIN_SCORE_DEFAULT, DISCOVERY_TIER_FLOOR.emerging);
+	assert(/\), 50\);/.test(body("fn_discovery_rail_min_score")), "the SQL fallback is the same bar");
+	assert(
+		DISCOVERY_RAIL_MIN_SCORE_DEFAULT > DISCOVERY_SETUP_POINTS,
+		"setup alone does not reach the rails: the bar asks for growth points too",
+	);
 });
 // #endregion
 
@@ -146,15 +182,15 @@ Deno.test("growthActions — the open signals the owner can act on, the most poi
 			id: s.id,
 			title: s.id,
 			points: s.points,
-			earned: s.id === "catalog_listings" ? 60 : 0,
+			earned: s.id === "catalog_listings" ? 6 : 0,
 			href: s.id === "catalog_rated" || /^(ratings|standing)_/.test(s.id) ? null : "/x",
 		})),
 	}));
 	const actions = growthActions(factorsDoc);
 	assertEquals(actions.map((a) => [a.id, a.gain]), [
-		["catalog_portfolio", 50],
-		["catalog_media", 40],
-		["search_skills", 30],
+		["catalog_portfolio", 5],
+		["catalog_media", 4],
+		["search_skills", 3],
 	]);
 	assert(actions.every((a) => a.href === "/x"), "a signal with no href is never offered");
 	assertEquals(growthActions(factorsDoc, 0), []);

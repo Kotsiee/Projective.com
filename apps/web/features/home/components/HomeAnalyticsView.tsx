@@ -1,32 +1,524 @@
+import type { ComponentChildren } from "preact";
 import type {
+	HomeAnalyticsRange,
 	HomeBuyerAnalytics,
+	HomeFlow,
+	HomeKeyword,
+	HomeOffering,
+	HomeReach,
+	HomeRead,
+	HomeRevenueSlice,
 	HomeSellerAnalytics,
 	HomeStandingTerm,
 	HomeViewModel,
 } from "@projective/types/home";
 import { MetaLine, MoneyView, StatTile, StatTileRow } from "@projective/ui/display";
 import { ProgressBar } from "@projective/ui/feedback";
+import { Icon } from "@projective/ui/icons";
+import HomeMoneyChart from "../islands/HomeMoneyChart.island.tsx";
+import HomeReachChart from "../islands/HomeReachChart.island.tsx";
 import HomeSeriesChart from "../islands/HomeSeriesChart.island.tsx";
 import { formatDate } from "../core/home-view.ts";
-import { HomeNotice, HomeSection } from "./HomeSection.tsx";
+import { HomeEmpty, HomeNotice, HomeSection } from "./HomeSection.tsx";
 
 /**
- * HomeAnalyticsView — `/home/analytics` (Decisions #633, #676): an unboxed row of stat tiles parted
- * by hairlines (`StatTileRow`), then the last 30 days on an `AreaChart` (a `--primary` wash over a dashed
- * £0 baseline; a sentence when nothing came in), what is expected next, Standing's pillars as
- * segmented gauges beside the commission ladder they earn down and, for a business, the bench's
- * re-hire rate. Every figure is a `MoneyView`; a metric with no source is absent, never faked. The
- * page adds no fill (§B.8.2).
+ * HomeAnalyticsView — `/home/analytics` (Decision #680, refining #633 and #676): the same asymmetric
+ * bento as the Overview and the Wallet, `1.65fr / 1fr`, in rows.
+ *
+ * A seller's: the four figures that matter (net earnings, escrow held, who looked, how inquiries
+ * convert); money in over a chosen window beside where it came from and the commission Standing earns
+ * down (8.0% → 6.5%, earned only); profile and discovery reach beside the best-performing listings;
+ * how people find them — sources and search phrases; then what is on its way beside Standing's
+ * pillars. A buyer's: what is committed, spend over a window, and the bench.
+ *
+ * Owner ruling (C): every figure is what the platform recorded. What is not measured yet — traffic
+ * sources, viewers who are hiring now, portfolio views — says so with an icon-led note, never a
+ * placeholder number. Every amount is a `MoneyView`; every region a bento tile that fails alone.
  */
 
 type Analytics = Extract<HomeViewModel, { tab: "analytics" }>;
+
+// #region Shared
+/** The Money chart's windows, each the tab's own address (`?range=`). */
+const RANGES: readonly { key: HomeAnalyticsRange; label: string }[] = [
+	{ key: "7d", label: "7D" },
+	{ key: "30d", label: "30D" },
+	{ key: "90d", label: "90D" },
+	{ key: "12m", label: "1Y" },
+];
+
+const RANGE_WORDS: Readonly<Record<HomeAnalyticsRange, string>> = {
+	"7d": "the last 7 days",
+	"30d": "the last 30 days",
+	"90d": "the last 90 days",
+	"12m": "the last year",
+};
 
 /** A money tile's value: the figure as a `MoneyView`, pinned to its own currency. */
 function money(cents: number, currency: string) {
 	return <MoneyView minor={cents} currency={currency} displayCurrency={currency} size="figure" />;
 }
 
-// #region Seller
+/** A whole number with its thousands grouped, in the viewer's locale. */
+function count(n: number, locale: string): string {
+	return new Intl.NumberFormat(locale).format(n);
+}
+
+/** The reach tile's qualifier: what the figure counts, and the listing views beside it when read. */
+function reachCaption(read: boolean, listingViews: number | null, locale: string): string {
+	if (!read) return "Profile viewers not read";
+	return listingViews === null
+		? "Distinct profile viewers"
+		: `Distinct profile viewers, and ${count(listingViews, locale)} listing views`;
+}
+
+/** A region with no heading of its own (a chart carries its title): the tile alone. */
+function Tile({ children, class: cls }: { children: ComponentChildren; class?: string }) {
+	return (
+		<div class={cls ? `home-sec home-sec--tile ${cls}` : "home-sec home-sec--tile"}>{children}</div>
+	);
+}
+
+/**
+ * The money chart, or what stands in for it: the shared `CashFlowChart` over the chosen window when
+ * the flow was read, its failure in its place when it was not, and — for a view model built before
+ * Decision #680 — the 30-day series it carried.
+ */
+function MoneyChart(
+	{ flow, title, emptyText, legacy, locale, outOnly }: {
+		flow: HomeRead<HomeFlow> | undefined;
+		title: string;
+		emptyText: string;
+		legacy: { dates: string[]; values: number[]; currency: string; seriesLabel: string };
+		locale: string;
+		outOnly?: boolean;
+	},
+) {
+	if (flow && !flow.ok) {
+		return (
+			<HomeSection id="home-money" title={title} tile>
+				<HomeNotice text={flow.message} />
+			</HomeSection>
+		);
+	}
+	if (!flow) {
+		return (
+			<HomeSection id="home-money" title={`${title}, last 30 days`} tile class="home-chart">
+				<HomeSeriesChart
+					caption={`${legacy.seriesLabel} per day over the last 30 days`}
+					seriesLabel={legacy.seriesLabel}
+					dates={legacy.dates}
+					values={legacy.values}
+					currency={legacy.currency}
+					locale={locale}
+					empty={emptyText}
+				/>
+			</HomeSection>
+		);
+	}
+	const data = flow.data;
+	return (
+		<Tile class="home-chart">
+			<HomeMoneyChart
+				title={title}
+				points={data.points}
+				currency={data.currency}
+				totals={{
+					in: data.totals.in.cents,
+					out: data.totals.out.cents,
+					net: data.totals.net.cents,
+				}}
+				periods={RANGES.map((r) => ({
+					key: r.key,
+					label: r.label,
+					href: r.key === "30d" ? "/home/analytics" : `/home/analytics?range=${r.key}`,
+				}))}
+				period={data.range}
+				defaultSeries={outOnly ? ["out"] : ["in", "out"]}
+				emptyText={`${emptyText.replace(/\.$/, "")} in ${RANGE_WORDS[data.range]}.`}
+				locale={locale}
+			/>
+		</Tile>
+	);
+}
+// #endregion
+
+// #region Seller — figures
+/** The bento's first row: net earnings, escrow held, who looked, and how inquiries convert. */
+function SellerFigures({ data, locale }: { data: HomeSellerAnalytics; locale: string }) {
+	const net = data.netEarnings30d;
+	const reach = data.reach?.ok ? data.reach.data : null;
+	const listingViews = reach?.listings?.views ?? null;
+	const conversion = data.conversion30d ?? null;
+	return (
+		<section class="home-sec home-sec--tile home-analytics__full" aria-label="The last 30 days">
+			<StatTileRow label="The last 30 days" class="home-stats">
+				<StatTile
+					label="Net earnings (30 days)"
+					value={net ? money(net.cents, net.currency) : "—"}
+					caption={net ? "Earned, less fees and refunds" : "Couldn't be read just now"}
+				/>
+				<StatTile
+					label="In escrow"
+					value={money(data.inEscrowCents, data.currency)}
+					caption="Held for active work"
+				/>
+				<StatTile
+					label="Profile & listing views"
+					value={reach && !reach.floored && reach.viewers !== null
+						? count(reach.viewers, locale)
+						: reach?.floored
+						? "Under 3"
+						: "—"}
+					caption={reachCaption(reach !== null, listingViews, locale)}
+				/>
+				<StatTile
+					label="Inquiry conversion"
+					value={conversion?.ratePct !== null && conversion?.ratePct !== undefined
+						? `${conversion.ratePct}%`
+						: "—"}
+					caption={conversion
+						? conversion.inquiries === 0
+							? "No inquiries in 30 days"
+							: `${conversion.converted} of ${conversion.inquiries} became paid work`
+						: "Couldn't be read just now"}
+				/>
+			</StatTileRow>
+		</section>
+	);
+}
+// #endregion
+
+// #region Seller — revenue and commission
+/** Where the window's earnings came from: each line's share of what was earned, as a bar and a figure. */
+function RevenueMix({ slices }: { slices: HomeRevenueSlice[] | null | undefined }) {
+	if (slices === undefined) return null;
+	const earned = (slices ?? []).filter((s) => s.amount.cents > 0);
+	return (
+		<HomeSection id="home-mix" title="Revenue mix, 30 days" tile>
+			{slices === null
+				? <HomeNotice text="Where your earnings came from couldn't be read just now." />
+				: earned
+						.length === 0
+				? (
+					<HomeEmpty
+						icon="wallet"
+						title="Nothing earned yet"
+						text="Stage releases, service orders and product sales split out here as they clear."
+					/>
+				)
+				: (
+					<ul class="home-mix">
+						{earned.map((slice) => {
+							const pct = Math.round(slice.shareBp / 100);
+							return (
+								<li key={slice.key} class="home-mix__line" data-source={slice.key}>
+									<div class="home-mix__head">
+										<span class="home-mix__name">{slice.label}</span>
+										<span class="home-mix__figure">
+											<MoneyView
+												minor={slice.amount.cents}
+												currency={slice.amount.currency}
+												displayCurrency={slice.amount.currency}
+												size="body"
+											/>
+											<span class="home-mix__share">{pct}%</span>
+										</span>
+									</div>
+									<ProgressBar value={pct} aria-label={`${slice.label}: ${pct}% of earnings`} />
+								</li>
+							);
+						})}
+					</ul>
+				)}
+		</HomeSection>
+	);
+}
+
+type Commission = NonNullable<NonNullable<HomeSellerAnalytics["standing"]>["commission"]>;
+
+/** A basis-point rate as the page prints it: one decimal place ("8.0%", "6.5%"). */
+export function rateText(bp: number): string {
+	return `${(bp / 100).toFixed(1)}%`;
+}
+
+/** What the next rung still needs, in words — "15 more Reliability points and 12 more completed stages". */
+export function nextRungNeeds(c: Pick<Commission, "scoreToNext" | "stagesToNext">): string | null {
+	const points = Math.ceil(c.scoreToNext);
+	const parts = [
+		points > 0 ? `${points} more Reliability ${points === 1 ? "point" : "points"}` : null,
+		c.stagesToNext > 0
+			? `${c.stagesToNext} more completed ${c.stagesToNext === 1 ? "stage" : "stages"}`
+			: null,
+	].filter((p): p is string => p !== null);
+	return parts.length > 0 ? parts.join(" and ") : null;
+}
+
+/**
+ * The marketplace commission Standing earns down (finance-model.md §16.3, 8.0% → 6.5%): the current
+ * rate in the figure register, the ladder with the current rung marked, what the next rung needs, and
+ * the two rules that frame it — no plan buys a lower rate, and the flat project fee never tapers.
+ */
+function CommissionTier({ commission, level }: { commission: Commission; level: number }) {
+	const needs = nextRungNeeds(commission);
+	return (
+		<HomeSection id="home-commission" title="Commission tracker" tile>
+			<div class="home-commission">
+				<div class="home-commission__now">
+					<p class="home-commission__rate">{rateText(commission.currentBp)}</p>
+					<p class="home-row__note">On your product sales in the marketplace.</p>
+				</div>
+				<ol class="home-ladder" aria-label="Commission by Standing">
+					{commission.ladder.map((rung) => (
+						<li
+							key={rung.level}
+							class="home-ladder__rung"
+							data-state={rung.level < level
+								? "passed"
+								: rung.level === level
+								? "current"
+								: "ahead"}
+							aria-current={rung.level === level ? "step" : undefined}
+						>
+							<span class="home-ladder__name">{rung.label}</span>
+							<span class="home-ladder__rate">{rateText(rung.commissionBp)}</span>
+						</li>
+					))}
+				</ol>
+				<MetaLine
+					items={[
+						commission.nextLabel && commission.nextBp !== null
+							? `${commission.nextLabel} takes it to ${rateText(commission.nextBp)}${
+								needs ? `: ${needs}` : ""
+							}`
+							: commission.nextLabel
+							? `Next rung: ${commission.nextLabel}${needs ? `, with ${needs}` : ""}`
+							: "You are on the top rung",
+					]}
+				/>
+				<p class="home-row__note">
+					Standing is earned from delivered work (completed stages, on-time delivery, reviews), and
+					no plan buys a lower rate. The {rateText(commission.platformFeeBp)}{" "}
+					project fee on each stage never tapers.
+				</p>
+			</div>
+		</HomeSection>
+	);
+}
+// #endregion
+
+// #region Seller — reach, offerings, discovery
+/** Who looked over the last 30 days, behind the privacy floor, with the listings' own reach. */
+function Reach(
+	{ read, locale }: { read: HomeRead<HomeReach> | null | undefined; locale: string },
+) {
+	if (read === undefined) return null;
+	return (
+		<HomeSection id="home-reach" title="Profile & discovery reach" tile>
+			{read === null
+				? (
+					<HomeEmpty
+						icon="eye"
+						title="Not measured for a team yet"
+						text="Who views a team's profile isn't recorded yet; its listings' reach is under Top performing."
+					/>
+				)
+				: !read.ok
+				? <HomeNotice text={read.message} />
+				: (
+					<>
+						{read.data.floored
+							? (
+								<HomeEmpty
+									icon="eye"
+									title="Fewer than three viewers so far"
+									text="Figures appear once three different people have viewed your profile in 30 days, so no single visit can be traced."
+								/>
+							)
+							: (
+								<>
+									<MetaLine
+										items={[
+											{ text: `${count(read.data.viewers ?? 0, locale)} viewers`, tabular: true },
+											{
+												text: `${count(read.data.returning ?? 0, locale)} returning`,
+												tabular: true,
+											},
+										]}
+									/>
+									{read.data.series.length > 0
+										? <HomeReachChart series={read.data.series} locale={locale} />
+										: null}
+								</>
+							)}
+						{read.data.listings
+							? (
+								<MetaLine
+									items={[
+										"Your listings",
+										{
+											text: `${count(read.data.listings.impressions, locale)} search impressions`,
+											tabular: true,
+										},
+										{ text: `${count(read.data.listings.clicks, locale)} clicks`, tabular: true },
+										{
+											text: `${count(read.data.listings.views, locale)} page views`,
+											tabular: true,
+										},
+									]}
+								/>
+							)
+							: null}
+						<p class="home-row__note home-reach__gap">
+							<Icon name="clock" size="xs" aria-hidden="true" /> {read.data.series.length > 0
+								? "Viewers who are hiring now aren't measured yet."
+								: "Views by day and viewers who are hiring now aren't measured yet."}
+						</p>
+					</>
+				)}
+		</HomeSection>
+	);
+}
+
+/** The listings that did the most over the last 30 days: orders first, then views. */
+function TopOfferings(
+	{ read, locale }: { read: HomeRead<HomeOffering[]> | null | undefined; locale: string },
+) {
+	if (read === undefined) return null;
+	return (
+		<HomeSection id="home-offerings" title="Top performing" tile>
+			{read === null || (read.ok && read.data.length === 0)
+				? (
+					<HomeEmpty
+						icon="service"
+						title="No listing has been seen yet"
+						text="Publish a service or a product and its views and orders rank here."
+						action={{ label: "Your catalogue", href: "/catalogue" }}
+					/>
+				)
+				: !read.ok
+				? <HomeNotice text={read.message} />
+				: (
+					<ol class="home-list">
+						{read.data.map((offering) => (
+							<li key={offering.id}>
+								<div class="home-row">
+									<span class="home-row__glyph" aria-hidden="true">
+										<Icon name={offering.kind === "service" ? "service" : "box"} size="sm" />
+									</span>
+									<div class="home-row__text">
+										<p class="home-row__title">
+											<a href={offering.href}>{offering.title}</a>
+										</p>
+										<MetaLine
+											items={[
+												offering.kind === "service" ? "Service" : "Product",
+												{ text: `${count(offering.views, locale)} views`, tabular: true },
+												{
+													text: offering.orders === 1
+														? "1 order"
+														: `${count(offering.orders, locale)} orders`,
+													tabular: true,
+												},
+											]}
+										/>
+									</div>
+									<div class="home-row__end home-row__figure">
+										{offering.gross
+											? (
+												<MoneyView
+													minor={offering.gross.cents}
+													currency={offering.gross.currency}
+													displayCurrency={offering.gross.currency}
+													size="body"
+												/>
+											)
+											: null}
+									</div>
+								</div>
+							</li>
+						))}
+					</ol>
+				)}
+			<p class="home-row__note">Portfolio pieces' views aren't measured yet.</p>
+		</HomeSection>
+	);
+}
+
+/** The search phrases the listings were shown for, with how often they were clicked. */
+function Keywords(
+	{ read, locale }: { read: HomeRead<HomeKeyword[]> | null | undefined; locale: string },
+) {
+	if (read === null || (read?.ok && read.data.length === 0)) {
+		return (
+			<HomeEmpty
+				icon="search"
+				title="No search phrases yet"
+				text="When your listings show in Explore search, the phrases people typed rank here."
+			/>
+		);
+	}
+	if (!read) return null;
+	if (!read.ok) return <HomeNotice text={read.message} />;
+	const top = Math.max(1, ...read.data.map((k) => k.impressions));
+	return (
+		<ol class="home-list">
+			{read.data.map((keyword) => {
+				const ctr = keyword.impressions > 0
+					? Math.round((keyword.clicks / keyword.impressions) * 100)
+					: 0;
+				return (
+					<li key={keyword.query}>
+						<div class="home-keyword">
+							<div class="home-keyword__head">
+								<span class="home-keyword__query">{keyword.query}</span>
+								<MetaLine
+									as="span"
+									items={[
+										{ text: `${count(keyword.impressions, locale)} shown`, tabular: true },
+										{ text: `${ctr}% clicked`, tabular: true },
+									]}
+								/>
+							</div>
+							<ProgressBar
+								value={Math.round((keyword.impressions / top) * 100)}
+								aria-label={`${keyword.query}: shown ${keyword.impressions} times`}
+							/>
+						</div>
+					</li>
+				);
+			})}
+		</ol>
+	);
+}
+
+/** How people find the seller: where they come from (not measured yet) and what they searched. */
+function Discovery(
+	{ keywords, locale }: { keywords: HomeRead<HomeKeyword[]> | null | undefined; locale: string },
+) {
+	if (keywords === undefined) return null;
+	return (
+		<HomeSection id="home-discovery" title="How people find you" tile class="home-analytics__full">
+			<div class="home-discovery">
+				<div class="home-discovery__part">
+					<h3 class="home-sub">Sources</h3>
+					<HomeEmpty
+						icon="globe"
+						title="Not measured yet"
+						text="Where visitors arrive from (Explore, search, a shared link) will show here once it is tracked."
+					/>
+				</div>
+				<div class="home-discovery__part">
+					<h3 class="home-sub">Search keywords</h3>
+					<Keywords read={keywords} locale={locale} />
+				</div>
+			</div>
+		</HomeSection>
+	);
+}
+// #endregion
+
+// #region Seller — what is on its way, Standing
 /** How many segments a Standing gauge is drawn in: one per ten points. */
 const GAUGE_SEGMENTS = 10;
 
@@ -68,190 +560,126 @@ function Pillar({ label, term }: { label: string; term: HomeStandingTerm | null 
 	);
 }
 
-type Commission = NonNullable<NonNullable<HomeSellerAnalytics["standing"]>["commission"]>;
-
-/** A basis-point rate as the page prints it: one decimal place ("8.0%", "6.5%"). */
-export function rateText(bp: number): string {
-	return `${(bp / 100).toFixed(1)}%`;
-}
-
-/** What the next rung still needs, in words — "15 more Reliability points and 12 more completed stages". */
-export function nextRungNeeds(c: Pick<Commission, "scoreToNext" | "stagesToNext">): string | null {
-	const points = Math.ceil(c.scoreToNext);
-	const parts = [
-		points > 0 ? `${points} more Reliability ${points === 1 ? "point" : "points"}` : null,
-		c.stagesToNext > 0
-			? `${c.stagesToNext} more completed ${c.stagesToNext === 1 ? "stage" : "stages"}`
-			: null,
-	].filter((p): p is string => p !== null);
-	return parts.length > 0 ? parts.join(" and ") : null;
-}
-
-/**
- * The marketplace commission Standing earns down (finance-model.md §16.3): the current rate in the
- * figure register, the five-rung ladder with the current rung marked, what the next rung needs, and
- * the two rules that frame it — no plan buys a lower rate, and the flat project fee never tapers.
- */
-function CommissionTier({ commission, level }: { commission: Commission; level: number }) {
-	const needs = nextRungNeeds(commission);
+function OnItsWay(
+	{ data, locale, timeZone }: { data: HomeSellerAnalytics; locale: string; timeZone: string },
+) {
 	return (
-		<div class="home-commission" aria-labelledby="home-commission-title">
-			<div class="home-commission__now">
-				<p id="home-commission-title" class="home-commission__label">Your commission</p>
-				<p class="home-commission__rate">{rateText(commission.currentBp)}</p>
-				<p class="home-row__note">On product sales in the marketplace.</p>
-			</div>
-			<ol class="home-ladder" aria-label="Commission by Standing">
-				{commission.ladder.map((rung) => (
-					<li
-						key={rung.level}
-						class="home-ladder__rung"
-						data-state={rung.level < level ? "passed" : rung.level === level ? "current" : "ahead"}
-						aria-current={rung.level === level ? "step" : undefined}
-					>
-						<span class="home-ladder__name">{rung.label}</span>
-						<span class="home-ladder__rate">{rateText(rung.commissionBp)}</span>
-					</li>
-				))}
-			</ol>
-			<MetaLine
-				items={[
-					commission.nextLabel && commission.nextBp !== null
-						? `${commission.nextLabel} takes it to ${rateText(commission.nextBp)}${
-							needs ? `: ${needs}` : ""
-						}`
-						: commission.nextLabel
-						? `Next rung: ${commission.nextLabel}${needs ? `, with ${needs}` : ""}`
-						: "You are on the top rung",
-				]}
-			/>
-			<p class="home-row__note">
-				Standing is earned from delivered work (completed stages, on-time delivery, reviews), and no
-				plan buys a lower rate. The {rateText(commission.platformFeeBp)}{" "}
-				project fee on each stage never tapers.
-			</p>
-		</div>
+		<HomeSection id="home-pipeline" title="On its way" tile>
+			{data.pipeline.length === 0
+				? (
+					<HomeEmpty
+						icon="clock"
+						title="Nothing waiting to clear"
+						text="Escrow due on delivery and releases in their clearing window line up here by date."
+					/>
+				)
+				: (
+					<ol class="home-list">
+						{data.pipeline.map((item, index) => (
+							<li key={`${item.label}-${index}`}>
+								<div class="home-row">
+									<span class="home-row__glyph" aria-hidden="true">
+										<Icon name={item.basis === "clearing" ? "clock" : "lock"} size="sm" />
+									</span>
+									<div class="home-row__text">
+										<p class="home-row__title">
+											{item.href ? <a href={item.href}>{item.label}</a> : item.label}
+										</p>
+										<MetaLine
+											items={[
+												item.basis === "clearing"
+													? "Clearing"
+													: item.basis === "stage_due"
+													? "In escrow, due on delivery"
+													: "Awaiting the client's approval",
+												item.date
+													? {
+														text: formatDate(`${item.date}T12:00:00Z`, locale, timeZone),
+														tabular: true,
+													}
+													: null,
+											]}
+										/>
+									</div>
+									<div class="home-row__end home-row__figure">
+										<MoneyView
+											minor={item.cents}
+											currency={data.currency}
+											displayCurrency={data.currency}
+											size="body"
+										/>
+									</div>
+								</div>
+							</li>
+						))}
+					</ol>
+				)}
+		</HomeSection>
 	);
 }
 
+function StandingPillars({ standing }: { standing: NonNullable<HomeSellerAnalytics["standing"]> }) {
+	return (
+		<HomeSection
+			id="home-standing"
+			title="Standing"
+			tile
+			aside={
+				<MetaLine
+					as="span"
+					items={[
+						standing.label,
+						{ text: `Reliability ${Math.round(standing.score)} / 100`, tabular: true },
+					]}
+				/>
+			}
+		>
+			<ul class="home-pillars">
+				<Pillar label="Velocity" term={standing.pillars.velocity} />
+				<Pillar label="Accuracy" term={standing.pillars.accuracy} />
+				<Pillar label="Deadline adherence" term={standing.pillars.deadlineAdherence} />
+			</ul>
+		</HomeSection>
+	);
+}
+// #endregion
+
+// #region Seller
 function SellerAnalytics(
 	{ data, locale, timeZone }: { data: HomeSellerAnalytics; locale: string; timeZone: string },
 ) {
 	const standing = data.standing;
 	return (
 		<>
-			<section class="home-sec" aria-label="Money in flight">
-				<StatTileRow label="Money in flight and workload" class="home-stats">
-					<StatTile label="In escrow" value={money(data.inEscrowCents, data.currency)} />
-					<StatTile label="Clearing (7 days)" value={money(data.clearing7dCents, data.currency)} />
-					<StatTile label="Available" value={money(data.availableCents, data.currency)} />
-					{data.workload
-						? (
-							<StatTile
-								label="Workload"
-								value={`${data.workload.currentWi.toFixed(1)} / ${data.workload.maxWi.toFixed(1)}`}
-								srValue={`${data.workload.currentWi.toFixed(1)} of ${
-									data.workload.maxWi.toFixed(1)
-								}`}
-								caption="Live capacity"
-							/>
-						)
-						: standing
-						? (
-							<StatTile
-								label="Standing"
-								value={standing.label}
-								caption={`Reliability ${Math.round(standing.score)} / 100`}
-							/>
-						)
-						: null}
-				</StatTileRow>
-			</section>
+			<SellerFigures data={data} locale={locale} />
 
-			<HomeSection id="home-earnings" title="Money in, last 30 days" class="home-chart">
-				<HomeSeriesChart
-					caption="Money in per day over the last 30 days"
-					seriesLabel="Money in"
-					dates={data.earnings30d.map((p) => p.date)}
-					values={data.earnings30d.map((p) => p.cents)}
-					currency={data.currency}
+			<div class="home-analytics__main">
+				<MoneyChart
+					flow={data.flow}
+					title="Money in"
+					emptyText="Nothing came in. Stage releases and sales chart here as they clear."
+					legacy={{
+						dates: data.earnings30d.map((p) => p.date),
+						values: data.earnings30d.map((p) => p.cents),
+						currency: data.currency,
+						seriesLabel: "Money in",
+					}}
 					locale={locale}
-					empty="Nothing came in over the last 30 days. Stage payouts released from escrow and product sales chart here as they clear."
 				/>
-			</HomeSection>
+				<Reach read={data.reach} locale={locale} />
+				<OnItsWay data={data} locale={locale} timeZone={timeZone} />
+			</div>
 
-			<HomeSection id="home-pipeline" title="On its way">
-				{data.pipeline.length === 0
-					? <MetaLine class="home-sec__empty" items={["Nothing is waiting to clear or release."]} />
-					: (
-						<ol class="home-list">
-							{data.pipeline.map((item, index) => (
-								<li key={`${item.label}-${index}`}>
-									<div class="home-row">
-										<span class="home-row__glyph" aria-hidden="true" />
-										<div class="home-row__text">
-											<p class="home-row__title">
-												{item.href ? <a href={item.href}>{item.label}</a> : item.label}
-											</p>
-											<MetaLine
-												items={[
-													item.basis === "clearing"
-														? "Clearing"
-														: item.basis === "stage_due"
-														? "In escrow, due on delivery"
-														: "Awaiting the client's approval",
-													item.date
-														? {
-															text: formatDate(`${item.date}T12:00:00Z`, locale, timeZone),
-															tabular: true,
-														}
-														: null,
-												]}
-											/>
-										</div>
-										<div class="home-row__end home-row__figure">
-											<MoneyView
-												minor={item.cents}
-												currency={data.currency}
-												displayCurrency={data.currency}
-												size="body"
-											/>
-										</div>
-									</div>
-								</li>
-							))}
-						</ol>
-					)}
-			</HomeSection>
+			<div class="home-analytics__aside">
+				<RevenueMix slices={data.revenueMix} />
+				{standing?.commission
+					? <CommissionTier commission={standing.commission} level={standing.level} />
+					: null}
+				<TopOfferings read={data.offerings} locale={locale} />
+				{standing ? <StandingPillars standing={standing} /> : null}
+			</div>
 
-			{standing
-				? (
-					<HomeSection
-						id="home-standing"
-						title="Standing and commission"
-						aside={
-							<MetaLine
-								as="span"
-								items={[
-									`${standing.label} standing`,
-									{ text: `Reliability ${Math.round(standing.score)} / 100`, tabular: true },
-								]}
-							/>
-						}
-					>
-						<div class="home-standing">
-							<ul class="home-pillars">
-								<Pillar label="Velocity" term={standing.pillars.velocity} />
-								<Pillar label="Accuracy" term={standing.pillars.accuracy} />
-								<Pillar label="Deadline adherence" term={standing.pillars.deadlineAdherence} />
-							</ul>
-							{standing.commission
-								? <CommissionTier commission={standing.commission} level={standing.level} />
-								: null}
-						</div>
-					</HomeSection>
-				)
-				: null}
+			<Discovery keywords={data.keywords} locale={locale} />
 		</>
 	);
 }
@@ -261,7 +689,7 @@ function SellerAnalytics(
 function BuyerAnalytics({ data, locale }: { data: HomeBuyerAnalytics; locale: string }) {
 	return (
 		<>
-			<section class="home-sec" aria-label="Money committed">
+			<section class="home-sec home-sec--tile home-analytics__full" aria-label="Money committed">
 				<StatTileRow label="Money committed and engagements" class="home-stats">
 					<StatTile label="Active escrow" value={money(data.activeEscrowCents, data.currency)} />
 					<StatTile label="Available pool" value={money(data.availablePoolCents, data.currency)} />
@@ -279,42 +707,49 @@ function BuyerAnalytics({ data, locale }: { data: HomeBuyerAnalytics; locale: st
 				</StatTileRow>
 			</section>
 
-			<HomeSection id="home-spend" title="Spend, last 30 days" class="home-chart">
-				<HomeSeriesChart
-					caption="Money out per day over the last 30 days"
-					seriesLabel="Spend"
-					dates={data.spend30d.map((p) => p.date)}
-					values={data.spend30d.map((p) => p.cents)}
-					currency={data.currency}
+			<div class={data.bench ? "home-analytics__main" : "home-analytics__full"}>
+				<MoneyChart
+					flow={data.flow}
+					title="Spend"
+					emptyText="Nothing was spent."
+					legacy={{
+						dates: data.spend30d.map((p) => p.date),
+						values: data.spend30d.map((p) => p.cents),
+						currency: data.currency,
+						seriesLabel: "Spend",
+					}}
 					locale={locale}
-					empty="Nothing was spent over the last 30 days."
+					outOnly
 				/>
-			</HomeSection>
+			</div>
 
 			{data.bench
 				? (
-					<HomeSection
-						id="home-bench"
-						title="Bench"
-						link={{ label: "Open the bench", href: data.bench.href }}
-					>
-						<div class="home-pillar">
-							<div class="home-pillar__head">
-								<span>Hired again</span>
-								<span class="home-pillar__score">{data.bench.rehireRatePct}%</span>
+					<div class="home-analytics__aside">
+						<HomeSection
+							id="home-bench"
+							title="Bench"
+							tile
+							link={{ label: "Open the bench", href: data.bench.href }}
+						>
+							<div class="home-pillar">
+								<div class="home-pillar__head">
+									<span>Hired again</span>
+									<span class="home-pillar__score">{data.bench.rehireRatePct}%</span>
+								</div>
+								<ProgressBar
+									value={data.bench.rehireRatePct}
+									aria-label={`${data.bench.rehireRatePct}% of the bench hired again`}
+								/>
+								<MetaLine
+									items={[
+										{ text: `${data.bench.size} on the bench`, tabular: true },
+										{ text: `${data.bench.rehired} hired more than once`, tabular: true },
+									]}
+								/>
 							</div>
-							<ProgressBar
-								value={data.bench.rehireRatePct}
-								aria-label={`${data.bench.rehireRatePct}% of the bench hired again`}
-							/>
-							<MetaLine
-								items={[
-									{ text: `${data.bench.size} on the bench`, tabular: true },
-									{ text: `${data.bench.rehired} hired more than once`, tabular: true },
-								]}
-							/>
-						</div>
-					</HomeSection>
+						</HomeSection>
+					</div>
 				)
 				: null}
 		</>
@@ -327,7 +762,7 @@ export function HomeAnalyticsView({ home }: { home: Analytics }) {
 	const read = home.analytics;
 	if (!read.ok) {
 		return (
-			<HomeSection id="home-analytics" title="Analytics">
+			<HomeSection id="home-analytics" title="Analytics" tile>
 				<HomeNotice text={read.message} />
 			</HomeSection>
 		);

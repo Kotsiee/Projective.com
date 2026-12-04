@@ -2,16 +2,18 @@ import type {
 	AnalyticsPeriod,
 	AnalyticsScope,
 	CatalogueAnalytics,
+	CatalogueDigest,
 } from "@projective/types/catalogue";
 import { isCatalogueBackendLive } from "../../core/supabase.ts";
 import { fail, ok, type ServiceResult } from "../ServiceResult.ts";
 import { canReadLive, type ReadActor } from "../read-actor.ts";
 import {
 	type CatalogueAnalyticsSim,
+	fixtureDigest,
 	fixtureOverview,
 	isCatalogueAnalyticsSim,
 } from "./analytics-fixtures.ts";
-import { liveOverview } from "./live-catalogue-analytics.ts";
+import { liveDigest, liveOverview } from "./live-catalogue-analytics.ts";
 
 /**
  * CatalogueAnalyticsBackendService — the FAT read behind the console's Analytics view and the item
@@ -57,6 +59,35 @@ export class CatalogueAnalyticsBackendService {
 			return data ? ok(data) : fail(404, { message: NO_LISTING });
 		} catch (error) {
 			console.error("[catalogue:analytics]", error instanceof Error ? error.message : error);
+			return fail(503, { message: UNREACHABLE });
+		}
+	}
+
+	/**
+	 * The Home Analytics tab's digest of the acting seller's whole catalogue (Decision #680), over the
+	 * last thirty rolled-up days.
+	 *
+	 * - `totals`: search impressions, result clicks and page views.
+	 * - `listings`: the five best listings by orders, then views.
+	 * - `keywords`: the eight search phrases with the most impressions.
+	 *
+	 * `display` is the viewer's display currency, used only when gross spans currencies.
+	 */
+	static async digest(
+		actor: ReadActor,
+		display: string,
+		options: { sim?: string | null; now?: Date } = {},
+	): Promise<ServiceResult<CatalogueDigest>> {
+		const now = options.now ?? new Date();
+		if (!isCatalogueBackendLive()) {
+			if (!actor.userId) return fail(401, { message: SIGNED_OUT });
+			return ok(fixtureDigest(effectiveAnalyticsSim(options.sim), display, now));
+		}
+		if (!canReadLive(actor)) return fail(401, { message: SIGNED_OUT });
+		try {
+			return ok(await liveDigest(actor, display, now));
+		} catch (error) {
+			console.error("[catalogue:digest]", error instanceof Error ? error.message : error);
 			return fail(503, { message: UNREACHABLE });
 		}
 	}

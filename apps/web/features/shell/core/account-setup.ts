@@ -30,13 +30,22 @@ export {
 // #endregion
 
 // #region Presence (derived, never asserted)
-/** The pip's two tones — inside a published working band now, or outside it. */
-export type PresenceTone = "available" | "away";
+/**
+ * The pip's three tones (Decision #680 ruling (B)): inside a published working band now, inside it
+ * with the held workload at the Global Soft Cap, or outside it.
+ */
+export type PresenceTone = "available" | "busy" | "away";
 
-/** The presence line + its tooltip, derived from published hours and the clock. */
+/** The held Workload Intensity against the Global Soft Cap (`ProjectWorkloadService.mine`). */
+export interface PresenceLoad {
+	current: number;
+	cap: number;
+}
+
+/** The presence line + its tooltip, derived from published hours, the clock and the held load. */
 export interface Presence {
 	tone: PresenceTone;
-	/** `Available now` / `Away`. */
+	/** `Available now` / `Busy` / `Away`. */
 	label: string;
 	/** The next edge: `Until 5:30 PM` / `Back Mon 9:00 AM`, or `null` when there is none. */
 	next: string | null;
@@ -55,19 +64,31 @@ function zoneLabel(timezone: string, now: number): string {
 	}
 }
 
+/** Whether a held load has reached its soft cap — a cap of 0 is unset, never "always full". */
+export function atSoftCap(load: PresenceLoad | null | undefined): boolean {
+	return !!load && load.cap > 0 && load.current >= load.cap;
+}
+
 /**
  * The owner's presence at `now`, derived from the SAME published working hours a visitor's
- * "Available now ⁄ Away" badge reads (`PRODUCT_SPEC.md` — availability is derived, never asserted).
- * `null` when no hours are published: there is then nothing to say, and the pip is not drawn.
+ * "Available now ⁄ Away" badge reads (`PRODUCT_SPEC.md` — availability is derived, never asserted),
+ * and from the owner's held workload: inside the band with the load at the Global Soft Cap reads
+ * `Busy` (Decision #680 ruling (B)). Outside the band is `Away` whatever the load. `null` when no
+ * hours are published: there is then nothing to say, and the pip is not drawn.
  */
-export function presenceAt(hours: ProfileHours | null, now: number): Presence | null {
+export function presenceAt(
+	hours: ProfileHours | null,
+	now: number,
+	load?: PresenceLoad | null,
+): Presence | null {
 	if (!hours || hours.rules.length === 0) return null;
 	const state = availabilityAt(hours, now);
 	const lines = hoursSummary(hours.rules).map((line) => `${line.days}, ${line.times}`);
 	if (lines.length === 0) return null;
+	const tone: PresenceTone = !state.available ? "away" : atSoftCap(load) ? "busy" : "available";
 	return {
-		tone: state.available ? "available" : "away",
-		label: state.available ? "Available now" : "Away",
+		tone,
+		label: tone === "available" ? "Available now" : tone === "busy" ? "Busy" : "Away",
 		next: state.nextLabel,
 		schedule: `${lines.join("; ")} · ${zoneLabel(hours.timezone, now)}`,
 	};

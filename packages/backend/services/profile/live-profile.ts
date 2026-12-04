@@ -34,11 +34,13 @@ import { workspaceHref } from "@projective/types/workspace";
 import type { MediaRef } from "@projective/types/files";
 import type { ExploreOwner, ProjectItem } from "@projective/types/explore";
 import { getAnonClient, getUserClient } from "../../core/supabase.ts";
+import { stripSuggestive, viewerWithholdsSuggestive } from "../files/suggestive-media.ts";
 import { canReadLive, type ReadActor } from "../read-actor.ts";
 import { resolveSkill } from "../explore/skills.ts";
 import { displayPrice } from "../explore/live-catalog.ts";
 import { flattenRichText, type RichTextInput } from "@projective/types/richtext";
 import { joinTouchingBands } from "@projective/types/scheduling";
+import { resolveAvatarUrl } from "@projective/types/user";
 import {
 	isVideoMedia,
 	mediaAspect,
@@ -94,7 +96,13 @@ async function orgRpc<T>(
 		if (!first.error) return first.data as T | null;
 		if (canReadLive(actor) && isAuthFailure(first.error)) {
 			const retry = await getAnonClient().schema("org").rpc(fn, args);
-			if (!retry.error) return retry.data as T | null;
+			// An anonymous read projects marked pictures; a viewer whose session was refused cannot be
+			// shown to be 18, so the request's answer withholds them (Decision #686).
+			if (!retry.error) {
+				return (await viewerWithholdsSuggestive() ? stripSuggestive(retry.data) : retry.data) as
+					| T
+					| null;
+			}
 		}
 		return undefined;
 	} catch {
@@ -136,6 +144,8 @@ export interface RawProfile {
 	languages: Array<{ code: string; level: string }>;
 	skills: string[];
 	avatar: unknown;
+	/** A person's sign-in picture, RAW (user-writable), only while no photo is uploaded. */
+	oauth_avatar?: string | null;
 	banner: unknown;
 	member_since: string;
 	rating: { as_helper: RawRating; as_client: RawRating };
@@ -449,7 +459,10 @@ export function mapProfileView(raw: RawProfile): ProfileView {
 		handle: `@${raw.handle}`,
 		name,
 		kind: raw.kind,
-		avatar: mediaUrl(avatarRef, "md") ?? "",
+		// The one avatar rule (Decision #687): the uploaded photo, else the sign-in picture through the
+		// provider allowlist — the picture the top bar already shows — else the UI's default.
+		avatar: resolveAvatarUrl({ uploaded: mediaUrl(avatarRef, "md"), oauth: raw.oauth_avatar }) ??
+			"",
 		avatarPlaceholder: mediaPlaceholder(avatarRef),
 		avatarFull: mediaUrl(avatarRef, "lg") ?? undefined,
 		banner: mediaUrl(bannerRef, "lg") ?? showcase?.primary.src ?? "",

@@ -386,7 +386,7 @@ CREATE TABLE ops.refusal_counts (
   CONSTRAINT refusal_counts_surface_check CHECK (surface = ANY (ARRAY['message'::text, 'request'::text])),
   CONSTRAINT refusal_counts_category_check CHECK (category = ANY (ARRAY[
     'email'::text, 'payment_link'::text, 'contact_link'::text, 'social_handle'::text, 'handle'::text,
-    'crypto'::text, 'iban'::text, 'card'::text, 'phone'::text
+    'crypto'::text, 'iban'::text, 'bank_account'::text, 'card'::text, 'phone'::text
   ])),
   CONSTRAINT refusal_counts_refusals_check CHECK (refusals > 0)
 );

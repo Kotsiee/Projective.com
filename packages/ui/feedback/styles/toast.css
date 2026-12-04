@@ -73,22 +73,25 @@
 	transform: translateY(-50%);
 	align-items: flex-end;
 }
-/* The three bottom anchors clear an open status Ribbon (`--ribbon-inset`, 0 otherwise). */
+/* The three bottom anchors clear an open status Ribbon (`--ribbon-inset`) and any band that owns the
+   viewport's bottom edge (`--toast-inset-block-end` — the middle-nav footer band's live height, which
+   `publishFooterBandHeight` writes on the root), so a toast rises above a chat composer or a footer
+   rig instead of covering the control it is about. Both are 0 when absent. */
 .ui-toast--bottom-left {
-	inset-block-end: var(--ribbon-inset, 0px);
+	inset-block-end: calc(var(--ribbon-inset, 0px) + var(--toast-inset-block-end, 0px));
 	inset-inline-start: 0;
 	align-items: flex-start;
 	flex-direction: column-reverse;
 }
 .ui-toast--bottom-center {
-	inset-block-end: var(--ribbon-inset, 0px);
+	inset-block-end: calc(var(--ribbon-inset, 0px) + var(--toast-inset-block-end, 0px));
 	inset-inline: 0;
 	margin-inline: auto;
 	align-items: center;
 	flex-direction: column-reverse;
 }
 .ui-toast--bottom-right {
-	inset-block-end: var(--ribbon-inset, 0px);
+	inset-block-end: calc(var(--ribbon-inset, 0px) + var(--toast-inset-block-end, 0px));
 	inset-inline-end: 0;
 	align-items: flex-end;
 	flex-direction: column-reverse;
@@ -305,7 +308,7 @@
 	.ui-toast--bottom-right,
 	.ui-toast--bottom-center {
 		inset-inline: 0;
-		inset-block-end: var(--ribbon-inset, 0px);
+		inset-block-end: calc(var(--ribbon-inset, 0px) + var(--toast-inset-block-end, 0px));
 		margin-inline: auto;
 		align-items: stretch;
 	}

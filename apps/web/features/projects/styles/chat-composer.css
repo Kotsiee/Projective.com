@@ -356,6 +356,71 @@
 	box-shadow: none;
 }
 
+/*
+ * A refused send. Only the hairline's COLOUR changes — never its width — so the pill holds its exact
+ * box and the footer band its height. It stays until the refused draft is edited (the island clears
+ * `data-rejected`), so it outlives the toast that explains it.
+ */
+.chat-composer__bar[data-rejected="danger"] {
+	border-color: var(--danger);
+}
+.chat-composer__bar[data-rejected="warning"] {
+	border-color: var(--warning);
+}
+
+/*
+ * The refusal shake: one decaying sideways beat, played once per refusal. Two identical keyframe
+ * sets, because a second refusal of the same draft has to replay it, and only a changed
+ * `animation-name` restarts an animation (`data-shake` alternates `a` / `b`). A transform, so nothing
+ * around the pill reflows. An owner-directed, scoped exception to §B.5's no-oscillation rule —
+ * rejection feedback on this pill only — and removed under both reduced-motion channels, where the
+ * border and the toast carry the refusal alone.
+ */
+.chat-composer__bar[data-shake="a"] {
+	animation: chat-composer-shake-a var(--dur-slow) var(--ease-standard);
+}
+.chat-composer__bar[data-shake="b"] {
+	animation: chat-composer-shake-b var(--dur-slow) var(--ease-standard);
+}
+
+@keyframes chat-composer-shake-a {
+	0%,
+	100% {
+		transform: translateX(0);
+	}
+	20% {
+		transform: translateX(-6px);
+	}
+	40% {
+		transform: translateX(5px);
+	}
+	60% {
+		transform: translateX(-4px);
+	}
+	80% {
+		transform: translateX(3px);
+	}
+}
+
+@keyframes chat-composer-shake-b {
+	0%,
+	100% {
+		transform: translateX(0);
+	}
+	20% {
+		transform: translateX(-6px);
+	}
+	40% {
+		transform: translateX(5px);
+	}
+	60% {
+		transform: translateX(-4px);
+	}
+	80% {
+		transform: translateX(3px);
+	}
+}
+
 .chat-composer__field {
 	flex: 1 1 auto;
 	min-inline-size: 0;
@@ -724,6 +789,15 @@
 	.chat-composer__btn--stop {
 		animation: none;
 	}
+
+	.chat-composer__bar[data-shake] {
+		animation: none;
+	}
+}
+
+/* The product's own reduced-motion channel (Settings → Accessibility), the same removal. */
+:root[data-motion="reduced"] .chat-composer__bar[data-shake] {
+	animation: none;
 }
 
 /* #endregion */

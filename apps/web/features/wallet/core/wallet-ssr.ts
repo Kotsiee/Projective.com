@@ -1,5 +1,10 @@
 import type { UserContext } from "@projective/types/auth";
-import { toDisplayCurrency, walletPageRedirect } from "@projective/types/finance";
+import {
+	toDisplayCurrency,
+	toWalletFlowFilter,
+	type WalletFlowFilter,
+	walletPageRedirect,
+} from "@projective/types/finance";
 import type { ReadActor } from "@server/services/read-actor.ts";
 import type { ServiceResult } from "@server/services/ServiceResult.ts";
 import { WalletBackendService } from "@server/services/finance/WalletBackendService.ts";
@@ -49,6 +54,8 @@ export interface WalletHomeData {
 	ledger: WalletRead<TransactionPage>;
 	activity: WalletRead<ActivityView>;
 	period: FlowPeriod;
+	/** Which lines the analytics cash flow sums (`?source=`, Decision #681); `all` on every other page. */
+	flows: WalletFlowFilter;
 	/** The Transactions page's filter bar as its URL set it; `null` on every other page. */
 	filters: LedgerFilters | null;
 	funding: WalletRead<FundingView> | null;
@@ -106,6 +113,7 @@ export async function resolveWalletHome(
 	const filters = view === "transactions" ? ledgerFiltersFrom(url.searchParams) : null;
 	const period = filters?.period ??
 		toFlowPeriod(url.searchParams.get("flow"), defaultPeriodFor(view));
+	const flows = view === "analytics" ? toWalletFlowFilter(url.searchParams.get("source")) : "all";
 	const ledgerParams = filters
 		? { ...ledgerParamsOf(filters), limit: LEDGER_PAGE }
 		: { limit: LEDGER_PAGE };
@@ -115,7 +123,7 @@ export async function resolveWalletHome(
 	const [main, ledger, activity, funding, payouts, methods, access, invoices, feeTax] = await Promise.all([
 		WalletBackendService.overviewWithSwitcher(query, actor),
 		WalletBackendService.transactions(query, ledgerParams, actor),
-		WalletBackendService.activity(query, periodRange(period), actor),
+		WalletBackendService.activity(query, periodRange(period), actor, flows),
 		aggregate ? null : WalletBackendService.funding(query, actor),
 		aggregate ? null : WalletBackendService.payouts(query, actor),
 		aggregate ? null : WalletBackendService.methods(query, actor),
@@ -140,6 +148,7 @@ export async function resolveWalletHome(
 			ledger: toRead(ledger, (d) => d.page),
 			activity: toRead(activity, (d) => d.activity),
 			period,
+			flows,
 			filters,
 			funding: funding ? toRead(funding, (d) => d.funding) : null,
 			payouts: payouts ? toRead(payouts, (d) => d.payouts) : null,

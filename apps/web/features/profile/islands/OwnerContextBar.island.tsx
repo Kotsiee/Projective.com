@@ -37,6 +37,11 @@ export interface OwnerContextBarProps {
 	edit: OwnerEdit;
 	/** The weekday the owner's week starts on, 0 = Sunday (their locale). */
 	weekStartsOn: number;
+	/**
+	 * What filling each empty block adds to the owner's Discovery Score, by anchor (`about: 4`) —
+	 * `ownerBlockPoints` on the server's reading; empty for a profile with no score (Decision #687).
+	 */
+	hints?: Readonly<Record<string, number>>;
 }
 
 export default function OwnerContextBar(props: OwnerContextBarProps): JSX.Element {
@@ -64,6 +69,7 @@ export default function OwnerContextBar(props: OwnerContextBarProps): JSX.Elemen
 	useOwnerAnchor("skills", () => (editing.skills.value = true), can.skills);
 	useOwnerAnchor("languages", () => (editing.languages.value = true), can.languages);
 
+	const hints = props.hints ?? {};
 	const facetsShown = can.location || can.availability || can.skills || can.languages;
 	const solo = !(can.about && facetsShown);
 	const base = { handle, profile };
@@ -88,6 +94,12 @@ export default function OwnerContextBar(props: OwnerContextBarProps): JSX.Elemen
 					editing={editing.about}
 					view={facts.hasStory ? <StoryView facts={facts} /> : null}
 					stub="Visitors see your headline and story once you write them."
+					empty={{
+						icon: "square-pen",
+						title: "Add your story",
+						note: "A headline and how you work, read first",
+						points: hints.about,
+					}}
 					editor={() => (
 						<AboutEditor {...base} model={model} close={() => (editing.about.value = false)} />
 					)}
@@ -104,6 +116,11 @@ export default function OwnerContextBar(props: OwnerContextBarProps): JSX.Elemen
 							editing={editing.location}
 							view={place}
 							stub="Visitors see where you're based once you add it."
+							empty={{
+								icon: "pin-location",
+								title: "Add where you're based",
+								note: "Clients plan around your place and time",
+							}}
 							editor={() => (
 								<LocationEditor
 									{...base}
@@ -122,6 +139,12 @@ export default function OwnerContextBar(props: OwnerContextBarProps): JSX.Elemen
 							editing={editing.availability}
 							view={facts.hours ? <HoursView facts={facts} hours={facts.hours} /> : null}
 							stub="Visitors see your hours once you publish them."
+							empty={{
+								icon: "clock",
+								title: "Publish your working hours",
+								note: "Clients see when you can start",
+								points: hints.availability,
+							}}
 							editor={() => (
 								<AvailabilityEditor
 									{...base}
@@ -140,6 +163,12 @@ export default function OwnerContextBar(props: OwnerContextBarProps): JSX.Elemen
 							editing={editing.skills}
 							view={facts.skills.length ? <SkillsView skills={facts.skills} /> : null}
 							stub="Visitors see your skills once you add them."
+							empty={{
+								icon: "tag",
+								title: "Choose your skills",
+								note: "Search matches you on them",
+								points: hints.skills,
+							}}
 							editor={() => <SkillsEditor {...base} close={() => (editing.skills.value = false)} />}
 						/>
 					)}
@@ -152,6 +181,11 @@ export default function OwnerContextBar(props: OwnerContextBarProps): JSX.Elemen
 							editing={editing.languages}
 							view={facts.languages.length ? <LanguagesView languages={facts.languages} /> : null}
 							stub="Visitors see the languages you work in once you add them."
+							empty={{
+								icon: "globe",
+								title: "Add your languages",
+								note: "Clients see who they can talk to",
+							}}
 							editor={() => (
 								<LanguagesBlockEditor
 									{...base}

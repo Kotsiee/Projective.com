@@ -3,7 +3,13 @@ import {
 	type AutomatedFindingInput,
 	DEFAULT_MODERATION_HOSTED_THRESHOLDS,
 } from "@projective/types/ops";
-import { type MediaVerdict, PUBLICATION_SCREEN_UNAVAILABLE } from "@projective/types/files";
+import {
+	DEFAULT_MODERATION_IMAGE_THRESHOLDS,
+	type MediaVerdict,
+	parseModerationOverride,
+	PUBLICATION_SCREEN_UNAVAILABLE,
+	SUGGESTIVE_IMAGE_THRESHOLDS,
+} from "@projective/types/files";
 import type { StillsJob, StillsResult } from "./image-jobs.ts";
 import { MediaRejectedError, MediaUnavailableError } from "./pipeline.ts";
 import {
@@ -12,6 +18,7 @@ import {
 	PICTURE_UNCHECKABLE,
 	type PublicationGateDeps,
 	type PublicationRequest,
+	publicationThresholds,
 	screenForPublication,
 	screenHosted,
 	type ScreeningRecord,
@@ -81,6 +88,8 @@ interface Harness {
 	records: ScreeningRecord[];
 	findings: AutomatedFindingInput[];
 	jobs: StillsJob[];
+	/** Every publisher whose age the gate asked (`org.fn_is_minor`). */
+	ages: string[];
 }
 
 /** A gate with every edge stubbed: the node answers per route from `answers`. */
@@ -92,7 +101,15 @@ function harness(
 		hostedAnswer?: (call: number) => Response | null;
 	} = {},
 ): Harness {
-	const h: Harness = { deps: {}, calls: [], hosted: [], records: [], findings: [], jobs: [] };
+	const h: Harness = {
+		deps: {},
+		calls: [],
+		hosted: [],
+		records: [],
+		findings: [],
+		jobs: [],
+		ages: [],
+	};
 	h.deps = {
 		development: false,
 		gate: true,
@@ -133,6 +150,10 @@ function harness(
 		file: (finding) => {
 			h.findings.push(finding);
 			return Promise.resolve(true);
+		},
+		isMinor: (userId) => {
+			h.ages.push(userId);
+			return Promise.resolve(false);
 		},
 		...over,
 	};
@@ -316,6 +337,164 @@ Deno.test("pj.dev.moderation simulates each verdict in development only", async 
 	assertEquals(forged.calls.length, 1);
 	assertEquals(forged.records[0].modelVersions, VERSION);
 });
+
+// #region The suggestive mark (Decision #686)
+/** Lingerie as the local node scored it (2026-12-03): two covered labels, nothing exposed. */
+const LINGERIE = [
+	{ label: "FEMALE_BREAST_COVERED", score: 0.71, frame: 0 },
+	{ label: "FEMALE_GENITALIA_COVERED", score: 0.69, frame: 0 },
+];
+
+Deno.test("every publication also sends the suggestive tier, which never enters the param's refusing set", () => {
+	const param = { FEMALE_BREAST_EXPOSED: 0.6, EMAIL_ADDRESS: 0.6 };
+	assertEquals(publicationThresholds(param), { ...param, ...SUGGESTIVE_IMAGE_THRESHOLDS });
+	// An absent or ill-formed param falls back to the platform defaults it is seeded with: a request's
+	// map replaces the node's env wholesale, so sending only the covered labels would screen nothing else.
+	assertEquals(publicationThresholds(null), {
+		...DEFAULT_MODERATION_IMAGE_THRESHOLDS,
+		...SUGGESTIVE_IMAGE_THRESHOLDS,
+	});
+	// A covered label an operator put in the param is the suggestive tier's, at the tier's value.
+	assertEquals(publicationThresholds({ FEMALE_BREAST_COVERED: 0.2 }).FEMALE_BREAST_COVERED, 0.6);
+	for (const label of Object.keys(SUGGESTIVE_IMAGE_THRESHOLDS)) {
+		assertFalse(label in DEFAULT_MODERATION_IMAGE_THRESHOLDS, `${label} would refuse swimwear`);
+	}
+});
+
+Deno.test("an adult's suggestive picture publishes, marked: a clean verdict with its covered labels apart, no finding", async () => {
+	const h = harness({ "/screen/image": json(verdict({ categories: LINGERIE })) });
+	const out = await screenForPublication(REQUEST, h.deps);
+	assert(out.screened);
+	assert(out.suggestive, "the caller is told the picture is marked");
+	const sent = JSON.parse(String(h.calls[0].form.get("moderation_image_thresholds")));
+	assertEquals(sent.FEMALE_BREAST_COVERED, 0.6);
+	assertEquals(sent.FEMALE_GENITALIA_COVERED, 0.45);
+	const [node, hosted] = h.records;
+	assertEquals([node.verdict, node.suggestive, node.notify], ["clean", true, []]);
+	assertEquals(node.scores.categories, [], "a covered label never reads as a refusal");
+	assertEquals(node.scores.covered, LINGERIE);
+	assertEquals([hosted.verdict, hosted.suggestive], ["clean", false]);
+	assertEquals(h.hosted.length, 1, "Sightengine still screens it for violence and hate symbols");
+	assertEquals(h.ages, [REQUEST.actorUserId]);
+	assertEquals(h.findings.length, 0, "suggestive media breaks no rule for an adult");
+});
+
+Deno.test("a clean picture is not marked, and nobody's age is asked", async () => {
+	const h = harness({ "/screen/image": json(verdict()) });
+	const out = await screenForPublication(REQUEST, h.deps);
+	assertFalse(out.suggestive);
+	assertEquals(h.records.map((r) => r.suggestive), [false, false]);
+	assertEquals(h.ages, []);
+});
+
+Deno.test("a publisher under 18 cannot publish a suggestive picture: a 422, the notice, a child_safety finding", async () => {
+	const h = harness({ "/screen/image": json(verdict({ categories: LINGERIE })) }, {
+		isMinor: () => Promise.resolve(true),
+	});
+	const error = await assertRejects(() => screenForPublication(REQUEST, h.deps), MediaFlaggedError);
+	assertEquals(error.categories, ["suggestive"]);
+	assert(error.message.includes("suggestive content"), "the sentence names no age");
+	assertFalse(/18|minor|age/i.test(error.message));
+	assertEquals(h.records.map((r) => [r.verdict, r.suggestive, r.notify]), [
+		["flagged", true, ["suggestive"]],
+	]);
+	assertEquals(h.findings.map((f) => [f.detector, f.reason, f.subjectId, f.reportedUserId]), [
+		["nudenet", "child_safety", REQUEST.itemId, REQUEST.actorUserId],
+	]);
+	assertEquals(h.findings[0].evidence.scores, {
+		FEMALE_BREAST_COVERED: 0.71,
+		FEMALE_GENITALIA_COVERED: 0.69,
+	});
+	assertEquals(h.hosted.length, 0, "nothing refused is sent to Sightengine");
+});
+
+Deno.test("a publisher's age that cannot be read keeps the verdict and refuses with a 503 (fail closed)", async () => {
+	const h = harness({ "/screen/image": json(verdict({ categories: LINGERIE })) }, {
+		isMinor: () => Promise.resolve(null),
+	});
+	await assertRejects(() => screenForPublication(REQUEST, h.deps), MediaUnavailableError);
+	assertEquals(h.records.map((r) => [r.verdict, r.suggestive]), [["clean", true]]);
+	assertEquals([h.hosted.length, h.findings.length], [0, 0]);
+});
+
+Deno.test("a marked verdict the database would not keep is not published: the mark is what withholds it", async () => {
+	const h = harness({ "/screen/image": json(verdict({ categories: LINGERIE })) }, {
+		record: () => Promise.resolve(false),
+	});
+	await assertRejects(() => screenForPublication(REQUEST, h.deps), MediaUnavailableError);
+});
+
+Deno.test("exposed and covered labels together refuse as nudity; the finding cites the exposed label, the row is marked", async () => {
+	const h = harness({
+		"/screen/image": json(verdict({
+			categories: [{ label: "FEMALE_BREAST_EXPOSED", score: 0.85, frame: 0 }, LINGERIE[1]],
+		})),
+	});
+	const error = await assertRejects(() => screenForPublication(REQUEST, h.deps), MediaFlaggedError);
+	assertEquals(error.categories, ["nudity"]);
+	assertEquals(h.records.map((r) => [r.verdict, r.suggestive, r.notify]), [
+		["flagged", true, ["nudity"]],
+	]);
+	assertEquals(h.findings.map((f) => [f.reason, f.evidence.scores]), [
+		["sexual_content", { FEMALE_BREAST_EXPOSED: 0.85 }],
+	]);
+	assertEquals(h.ages, [], "a refused picture needs no age");
+});
+
+Deno.test("one covered frame of an animation marks the whole publication", async () => {
+	const gif = { ...REQUEST, mime: "image/gif" };
+	const h = harness({
+		"/screen/image": json(verdict()),
+		"/screen/video": json(
+			verdict(
+				{ categories: [{ label: "BUTTOCKS_COVERED", score: 0.66, frame: 12 }] },
+				[""],
+				30,
+				FRAMES(30),
+			),
+		),
+	}, { animated: true });
+	const out = await screenForPublication(gif, h.deps);
+	assert(out.suggestive);
+	assertEquals(h.records.map((r) => [r.verdict, r.suggestive]), [
+		["clean", false],
+		["clean", true],
+		["clean", false],
+	]);
+});
+
+Deno.test("pj.dev.moderation=suggestive marks a publication in development, and still refuses a minor's", async () => {
+	const dev = harness({}, { development: true });
+	const out = await screenForPublication({ ...REQUEST, override: "suggestive" }, dev.deps);
+	assert(out.suggestive);
+	assertEquals(dev.calls.length, 0, "no node");
+	assertEquals(dev.records.map((r) => [r.verdict, r.suggestive, r.modelVersions]), [
+		["clean", true, { simulated: "pj.dev.moderation" }],
+	]);
+
+	const minor = harness({}, { development: true, isMinor: () => Promise.resolve(true) });
+	await assertRejects(
+		() => screenForPublication({ ...REQUEST, override: "suggestive" }, minor.deps),
+		MediaFlaggedError,
+	);
+	assertEquals(minor.findings.map((f) => [f.reason, f.evidence.model]), [[
+		"child_safety",
+		"simulated",
+	]]);
+
+	// Production ignores it and asks the node.
+	const forged = harness({ "/screen/image": json(verdict()) });
+	const real = await screenForPublication({ ...REQUEST, override: "suggestive" }, forged.deps);
+	assertFalse(real.suggestive);
+	assertEquals(forged.calls.length, 1);
+});
+
+Deno.test("the override cookie reads the suggestive position", () => {
+	assertEquals(parseModerationOverride("suggestive"), "suggestive");
+	assertEquals(parseModerationOverride(" suggestive "), "suggestive");
+	assertEquals(parseModerationOverride("SUGGESTIVE"), null);
+});
+// #endregion
 
 Deno.test("a video: its poster is screened as a picture, its REMUXED bytes on /screen/video, every frame on Sightengine", async () => {
 	const remuxed = new Uint8Array([0x00, 0x00, 0x00, 0x20, 0x66, 0x74, 0x79, 0x70]);

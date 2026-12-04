@@ -4,7 +4,7 @@
  * share every constant below, so both paths paint the same picture.
  *
  * The field is the static hero gradient (wallet-hero.css) brought to life. Its five layers — base,
- * a 155° wash of deep indigo, a cobalt bridge, a violet glow and a cyan corner — are composited with
+ * a 155° wash into deep charcoal, a teal bridge, a shaded far corner and the lit teal corner — are composited with
  * the same anchors, radii, stops and alphas as the CSS, in the same gamma-encoded space, so with no
  * warp and no sheen the canvas reproduces the resting gradient. 3D simplex noise over (x, y, time),
  * gently domain-warped twice, then drifts those anchors and lays long silk folds across them — bands
@@ -58,9 +58,9 @@ interface RadialLayer {
 	alpha: number;
 }
 
-const COBALT: RadialLayer = { cx: 0.45, cy: 0.55, rx: 0.9, ry: 0.7, stop: 0.65, alpha: 0.6 };
-const VIOLET: RadialLayer = { cx: 0.98, cy: 1.0, rx: 1.2, ry: 0.95, stop: 0.65, alpha: 0.7 };
-const CYAN: RadialLayer = { cx: 0.02, cy: 0.0, rx: 1.1, ry: 0.9, stop: 0.6, alpha: 0.85 };
+const BRIDGE: RadialLayer = { cx: 0.45, cy: 0.55, rx: 0.9, ry: 0.7, stop: 0.65, alpha: 0.6 };
+const SHADE: RadialLayer = { cx: 0.98, cy: 1.0, rx: 1.2, ry: 0.95, stop: 0.65, alpha: 0.7 };
+const GLOW: RadialLayer = { cx: 0.02, cy: 0.0, rx: 1.1, ry: 0.9, stop: 0.6, alpha: 0.85 };
 
 /** Format a constant as a GLSL float literal. */
 function f(n: number): string {
@@ -273,9 +273,9 @@ export function shadeWarped(
 	out[1] = palette.base[1];
 	out[2] = palette.base[2];
 	mixInto(out, palette.deep, Math.min(Math.max(along / WASH_STOP, 0), 1));
-	mixInto(out, palette.cobalt, radial(COBALT, wx, wy));
-	mixInto(out, palette.violet, radial(VIOLET, wx, wy));
-	mixInto(out, palette.cyan, radial(CYAN, wx, wy));
+	mixInto(out, palette.bridge, radial(BRIDGE, wx, wy));
+	mixInto(out, palette.shade, radial(SHADE, wx, wy));
+	mixInto(out, palette.glow, radial(GLOW, wx, wy));
 
 	const ridge = Math.max(0.5 + 0.5 * Math.sin(phase), 0) ** SHEEN_POW;
 	const gain = GAIN_FLOOR + GAIN_RANGE * ridge * ridge * (3 - 2 * ridge);
@@ -339,9 +339,9 @@ uniform float uTime;
 uniform float uCeiling;
 uniform vec3 uBase;
 uniform vec3 uDeep;
-uniform vec3 uCobalt;
-uniform vec3 uViolet;
-uniform vec3 uCyan;
+uniform vec3 uBridge;
+uniform vec3 uShade;
+uniform vec3 uGlow;
 
 out vec4 fragColor;
 
@@ -425,9 +425,9 @@ void main() {
 
 	vec3 col = uBase;
 	col = mix(col, uDeep, clamp(along / ${f(WASH_STOP)}, 0.0, 1.0));
-	col = mix(col, uCobalt, ${radialGlsl(COBALT)});
-	col = mix(col, uViolet, ${radialGlsl(VIOLET)});
-	col = mix(col, uCyan, ${radialGlsl(CYAN)});
+	col = mix(col, uBridge, ${radialGlsl(BRIDGE)});
+	col = mix(col, uShade, ${radialGlsl(SHADE)});
+	col = mix(col, uGlow, ${radialGlsl(GLOW)});
 
 	float ridge = pow(max(0.5 + 0.5 * sin(phase), 0.0), ${f(SHEEN_POW)});
 	float gain = ${f(GAIN_FLOOR)} + ${f(GAIN_RANGE)} * ridge * ridge * (3.0 - 2.0 * ridge);

@@ -26,7 +26,7 @@ import {
 	toActivityRange,
 	toFlowPeriod,
 	viewOfPath,
-	viewShowsRuler,
+	viewReadsWindow,
 	walletHref,
 	walletPageHref,
 	walletQueryFrom,
@@ -628,8 +628,8 @@ Deno.test("wallet pages keep the wallet and currency, and carry a window only wh
 	);
 	// The default window is the absence of `?flow=`, never a redundant copy of it.
 	assertEquals(walletPageHref("analytics", "personal", null, "1m"), "/wallet/analytics?w=personal");
-	assert(viewShowsRuler("overview"));
-	assertFalse(viewShowsRuler("invoices"));
+	assert(viewReadsWindow("overview"));
+	assertFalse(viewReadsWindow("invoices"));
 });
 
 Deno.test("the personal wallet is addressed by name, so a team or business context never swaps it", () => {

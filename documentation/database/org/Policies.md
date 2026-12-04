@@ -445,8 +445,12 @@ follow has no mutable column — you follow or you do not — and an `UPDATE` th
 
 ## 🔖 Discovery signals — saves and viewing history (Decision #178)
 
-Both are private to their person; the only cross-person reader is `search.trending_entities`, a
-definer that returns aggregates over at least three people ([search/Functions.md](../search/Functions.md)).
+Both are private to their person. Two definers read across people, and both return only aggregates
+over at least three people:
+
+- `search.trending_entities` ([search/Functions.md](../search/Functions.md)).
+- `org.get_my_profile_reach` (Decision #680). It counts who viewed the caller's own profile, and only
+  that profile ([Functions.md](Functions.md)).
 
 ```sql
 CREATE POLICY "Users manage own bookmarks"

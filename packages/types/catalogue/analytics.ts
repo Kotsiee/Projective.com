@@ -204,3 +204,66 @@ export const CatalogueAnalyticsSchema = z.object({
 });
 export type CatalogueAnalytics = z.infer<typeof CatalogueAnalyticsSchema>;
 // #endregion
+
+// #region Digest
+/** The window the Home digest reads: the last thirty rolled-up days (today excluded). */
+export const DIGEST_PERIOD = "30d" satisfies AnalyticsPeriod;
+
+/** How many listings the digest ranks. */
+export const DIGEST_LISTING_LIMIT = 5;
+
+/** How many search phrases the digest lists. */
+export const DIGEST_KEYWORD_LIMIT = 8;
+
+/** One listing in the digest, ranked by orders, then views. */
+export const DigestListingSchema = z.object({
+	/** `catalogue.listings.id`. */
+	id: z.string().uuid(),
+	/** The `svc-`/`prd-` slug its workspace is addressed by. */
+	slug: z.string().min(1).max(120),
+	title: z.string().max(200),
+	kind: z.enum(["product", "service"]),
+	views: z.number().int().min(0),
+	orders: z.number().int().min(0),
+	/**
+	 * Gross over the window in the digest's currency, minor units. `null` when the rollup holds no gross
+	 * for the listing, or holds some in a currency no rate converts.
+	 */
+	grossMinor: z.number().int().min(0).nullable(),
+});
+export type DigestListing = z.infer<typeof DigestListingSchema>;
+
+/**
+ * The Home Analytics tab's digest of the acting seller's catalogue (Decision #680).
+ *
+ * It reads the same `analytics.daily_rollups` the console's Analytics canvas reads, over the same
+ * window. It carries the reach totals, the best listings and the search phrases, with the same
+ * {@link KEYWORD_MIN_SESSIONS} floor.
+ */
+export const CatalogueDigestSchema = z.object({
+	window: z.object({
+		from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+		through: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+	}),
+	/** The currency `grossMinor` is in (the console's reporting-currency rule). */
+	currency: z.string().regex(/^[A-Z]{3}$/),
+	/** Whether gross spanned currencies and was converted at today's rates. */
+	converted: z.boolean(),
+	/**
+	 * Whether there is anything to report: a listing that is published or paused now, or any rollup
+	 * activity in the window.
+	 */
+	active: z.boolean(),
+	/** Search impressions, result clicks and page views across every listing in the window. */
+	totals: z.object({
+		impressions: z.number().int().min(0),
+		clicks: z.number().int().min(0),
+		views: z.number().int().min(0),
+	}),
+	/** Listings with any view, order or gross in the window: most orders first, then most views. */
+	listings: z.array(DigestListingSchema).max(DIGEST_LISTING_LIMIT),
+	/** Search phrases by impressions. */
+	keywords: z.array(KeywordRowSchema).max(DIGEST_KEYWORD_LIMIT),
+});
+export type CatalogueDigest = z.infer<typeof CatalogueDigestSchema>;
+// #endregion

@@ -33,6 +33,13 @@ import { playChatSound } from "@features/messaging/core/chat-sound.ts";
 import { ChatMessageSchema } from "@projective/types/projects";
 import { ProjectSkeleton, useSkeletonDelay } from "../components/ProjectSkeletons.tsx";
 import { MessageBubble } from "../components/MessageBubble.tsx";
+import {
+	claimEchoes,
+	deliveryOf,
+	ownSenderOf,
+	pendingFor,
+	pendingStateKey,
+} from "../core/chat-outbox.ts";
 import { SystemMessage } from "../components/SystemMessage.tsx";
 import { PinnedBanner } from "../components/PinnedBanner.tsx";
 import { ChatEmptyState } from "../components/ChatEmptyState.tsx";
@@ -203,7 +210,9 @@ export default function ChatFeed(
 	const anchorRef = useRef<number | null>(null);
 	// #endregion
 
-	const rows = buildRows(messages.value);
+	// The sends still in flight from this page (Decision #684), drawn below the stored history.
+	const pending = pendingFor(channelId, ownSenderOf(messages.value));
+	const rows = buildRows(pending.length > 0 ? [...messages.value, ...pending] : messages.value);
 	const pinned = messages.value.filter((m) => m.pinned).slice(-3).reverse();
 
 	// #region Virtualization (window scroll, variable heights, id-keyed)
@@ -376,6 +385,20 @@ export default function ChatFeed(
 		globalThis.addEventListener(MESSAGE_SENT_EVENT, onSent);
 		return () => globalThis.removeEventListener(MESSAGE_SENT_EVENT, onSent);
 	}, [channelId]);
+
+	// A send is drawn the moment it is pressed (the outbox), so the feed pins to it then, not on storing;
+	// a send that then fails or is blocked grows its row, so a reader at the end is kept there to see why.
+	const pendingKey = pendingStateKey(channelId);
+	const pendingCount = useRef(pending.length);
+	useEffect(() => {
+		const grew = pending.length > pendingCount.current;
+		pendingCount.current = pending.length;
+		const doc = document.scrollingElement ?? document.documentElement;
+		const atEnd = globalThis.innerHeight + globalThis.scrollY >= doc.scrollHeight - PIN_SLACK_PX;
+		if (grew || (pending.length > 0 && atEnd)) {
+			requestAnimationFrame(() => vsRef.current.scrollToEnd("auto"));
+		}
+	}, [pendingKey]);
 	// #endregion
 
 	// #region Live updates (the long-poll)
@@ -392,6 +415,8 @@ export default function ChatFeed(
 	 * `onArrived`; any arrival tells the inbox lane to re-read.
 	 */
 	function receive(arrivals: ChatMessage[]): void {
+		// The viewer's own send can come back here before its answer: it replaces the local copy.
+		claimEchoes(channelId, arrivals);
 		const merged = mergeArrivals(messages.peek(), arrivals);
 		if (!merged) return;
 		const doc = document.scrollingElement ?? document.documentElement;
@@ -750,7 +775,7 @@ export default function ChatFeed(
 	 * message had been sent and announced — the row was in the list and the feed still said "quiet".
 	 * The first message in a fresh thread is exactly the send a person watches for.
 	 */
-	if (messages.value.length === 0 && !hasMore.value) {
+	if (messages.value.length === 0 && pending.length === 0 && !hasMore.value) {
 		return (
 			<div class="chat-feed chat-feed--empty" ref={rootRef}>
 				{find.open.value && <ChatFindBar find={find} />}
@@ -791,6 +816,7 @@ export default function ChatFeed(
 				onJump={(id) => void jumpTo(id)}
 				onOpenAttachment={openAttachment}
 				selection={sel.rowFor(row.message)}
+				delivery={deliveryOf(row.message.id)}
 				selectionCount={selectedCount}
 			/>
 		);

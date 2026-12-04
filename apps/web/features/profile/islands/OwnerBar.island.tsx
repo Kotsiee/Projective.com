@@ -7,16 +7,22 @@ import "../styles/profile.css";
 import { SETTINGS_ANCHOR } from "../core/owner-edit.ts";
 
 /**
- * OwnerBar — one quiet line above the owner's own `/[handle]` (Decision #439, replacing the
- * Preview · Edit · Availability owner nav): what visitors see that the owner does not, and the way to
- * the account-level settings that are not edited on the page — visibility and the display switches in
- * Settings → Profile (the contextual modal), or a workspace's console Settings for a team or business.
+ * OwnerBar — the inline-end of the owner's one-row utility bar above their own `/[handle]` (Decision
+ * #687, refining #439): the same 40px circular Settings button `/home` carries in its corner
+ * (neutral, outlined, icon-only), opening the account-level settings that are not edited on the page
+ * — Settings → Profile as the contextual modal, or a workspace's console Settings for a team or
+ * business. The bar's inline-start is the Discovery Score's compact strip, a sibling island.
+ *
+ * The old line of explanation ("Visitors see this page without the edit buttons…") is gone: the
+ * page shows the owner what is theirs to fill where it will be read. Only a real problem is said —
+ * `note`, when the owner's editors could not be read.
  *
  * It also takes the one legacy address no block answers: `#privacy` (where `/[handle]/edit#privacy`
  * now lands) opens Settings → Profile, then leaves the address.
  */
 export interface OwnerBarProps {
-	note: string;
+	/** A sentence for a real problem (the editors could not be read), else nothing. */
+	note?: string | null;
 	/** A team's or business's console Settings; absent, the person's own Settings → Profile. */
 	consoleSettingsHref?: string | null;
 	/** Whether this page is the person's own (Settings → Profile applies). */
@@ -25,7 +31,7 @@ export interface OwnerBarProps {
 
 export default function OwnerBar(
 	{ note, consoleSettingsHref, personal }: OwnerBarProps,
-): JSX.Element {
+): JSX.Element | null {
 	useEffect(() => {
 		if (!personal || globalThis.location.hash !== `#${SETTINGS_ANCHOR}`) return;
 		globalThis.history?.replaceState(
@@ -36,36 +42,39 @@ export default function OwnerBar(
 		openSettings("profile");
 	}, [personal]);
 
+	const settings = personal
+		? (
+			<Button
+				severity="neutral"
+				variant="outlined"
+				rounded
+				iconOnly
+				icon={<Icon name="settings" />}
+				aria-label="Profile settings"
+				title="Profile settings"
+				aria-haspopup="dialog"
+				onClick={() => openSettings("profile")}
+			/>
+		)
+		: consoleSettingsHref
+		? (
+			<Button
+				href={consoleSettingsHref}
+				severity="neutral"
+				variant="outlined"
+				rounded
+				iconOnly
+				icon={<Icon name="settings" />}
+				aria-label="Settings"
+				title="Settings"
+			/>
+		)
+		: null;
+	if (!settings && !note) return null;
 	return (
-		<div class="pf-ownerbar" role="note">
-			<p class="pf-ownerbar__note">
-				<Icon name="edit" size="sm" aria-hidden />
-				<span>{note}</span>
-			</p>
-			{personal
-				? (
-					<Button
-						size="sm"
-						severity="neutral"
-						variant="outlined"
-						aria-haspopup="dialog"
-						icon={<Icon name="settings" size="sm" />}
-						onClick={() => openSettings("profile")}
-					>
-						Profile settings
-					</Button>
-				)
-				: consoleSettingsHref && (
-					<a
-						class="ui-button ui-button--neutral ui-button--outlined ui-button--size-sm pf-ownerbar__link"
-						href={consoleSettingsHref}
-					>
-						<span class="ui-button__icon" aria-hidden="true">
-							<Icon name="settings" size="sm" />
-						</span>
-						<span class="ui-button__label">Settings</span>
-					</a>
-				)}
+		<div class="pf-ownerbar__end">
+			{note ? <p class="pf-ownerbar__note" role="status">{note}</p> : null}
+			{settings}
 		</div>
 	);
 }

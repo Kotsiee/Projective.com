@@ -3,12 +3,12 @@ import { scoreCardModel, simulatedScore } from "./score-model.ts";
 import { scoreStrip, stripNext } from "./score-strip.ts";
 
 // #region The strip (Decision #677)
-Deno.test("scoreStrip — the ring is the score's share of 1000, the facts are tier then the week", () => {
+Deno.test("scoreStrip — the ring is the score's share of 100, the facts are tier then the week", () => {
 	const s = simulatedScore("established", "freelancer", "ren")!;
 	const strip = scoreStrip(scoreCardModel(s));
-	assertEquals(strip.percent, Math.round(s.score / 10));
-	assertEquals(strip.figure, `${s.score} / 1000`);
-	assertEquals(strip.meta, ["Established", "+12 pts this week"]);
+	assertEquals(strip.percent, s.score);
+	assertEquals(strip.figure, `${s.score} / 100`);
+	assertEquals(strip.meta, ["Established", "+2 pts this week"]);
 });
 
 Deno.test("stripNext — in setup, the step that unlocks Explore comes first, linked to its control", () => {
@@ -16,7 +16,7 @@ Deno.test("stripNext — in setup, the step that unlocks Explore comes first, li
 	assertEquals(stripNext(model), {
 		label: model.rows.find((r) => r.id === "setup_payouts")!.title,
 		href: "/settings/verification#identity-check",
-		meta: "+120 pts",
+		meta: "+12 pts",
 	});
 });
 
@@ -37,6 +37,26 @@ Deno.test("stripNext — in growth, the card's top-ranked action with its points
 	assertEquals(next.label, model.rows[0].title);
 	assertEquals(next.href, model.rows[0].href);
 	assertEquals(next.meta, model.rows[0].points);
+});
+
+Deno.test("stripNext — a composite step offers its first open part, never the whole step", () => {
+	const s = simulatedScore("setup", "freelancer", "ren")!;
+	const model = scoreCardModel({
+		...s,
+		checklist: s.checklist.map((i) =>
+			i.id !== "setup_profile" ? i : {
+				...i,
+				earned: 4,
+				completed: false,
+				parts: i.parts.map((p, n) => ({ ...p, done: n < 2 && p.id !== "photo" })),
+			}
+		),
+	});
+	assertEquals(stripNext(model), {
+		label: "Add a profile photo",
+		href: "/@ren#photo",
+		meta: "+2 pts",
+	});
 });
 
 Deno.test("stripNext — nothing left to do offers no step", () => {

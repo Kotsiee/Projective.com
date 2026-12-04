@@ -655,9 +655,12 @@ person's availability is theirs (the comms schema does not revoke PUBLIC by defa
 ### `comms.tg_mask_dm_message_pii()` · `comms.fn_dm_protected_project(thread, sender, project) → uuid` · `comms.fn_dm_is_protected(thread, sender, project) → boolean`
 
 `BEFORE INSERT OR UPDATE OF body, body_delta ON comms.dm_messages` (no client `UPDATE` door exists;
-the trigger covers one anyway, with categories sticky as on a stage message). Applies `comms.mask_pii` to the body — the same rules as the
-stage-message filter (PRODUCT_SPEC §3 "Handover") — when `comms.fn_dm_is_protected` holds (T&S P2b,
-below): the message falls under a protected engagement (`comms.fn_dm_protected_project`: the project
+the trigger covers one anyway, with categories sticky as on a stage message). Applies
+`comms.mask_pii_financial` in every phase (Decision #683). It applies the whole `comms.mask_pii`,
+the same rules as the stage-message filter (PRODUCT_SPEC §3 "Handover"), when
+`comms.fn_dm_is_protected` holds (T&S P2b, below). While the thread is pre-engagement it then masks
+profanity, as the room filter does (`comms.fn_is_pre_engagement`, "Pre-engagement" below). The
+protected phase holds when: the message falls under a protected engagement (`comms.fn_dm_protected_project`: the project
 the message names, while it is protected, or else a protected project the sender and the thread's
 other participant are both engaged in), or the conversation is inside its marketplace window or a
 cooling-off. "Protected" is `projects.fn_dm_engagement_protected`: the stage rooms' own predicate
@@ -779,18 +782,54 @@ with the locale:
 | 1  | `email`         | `local@domain.tld`                                                                                                                                                                                                         | `[email hidden]`  |
 | 2  | `payment_link`  | a link to PayPal, Venmo, Zelle, Revolut, Monzo, Payoneer, Skrill, Patreon, Buy Me a Coffee, Ko-fi, Cash App, Gumroad or TransferWise by its own label on any suffix (`paypal.co.uk`), or `cash.app` · `cash.me` · `wise.com`, with any subdomain, scheme and path | `[link hidden]`   |
 | 3  | `contact_link`  | the same for Instagram, Messenger, WhatsApp, Telegram, Facebook, LinkedIn, Snapchat, Calendly, Discord, Twitter, WeChat, TikTok, Signal, Skype, Viber, or `wa.me` · `wa.link` · `t.me` · `m.me` · `fb.me` · `ig.me` · `line.me` · `threads.net` · `x.com` | `[link hidden]`   |
-| 4  | `social_handle` | an `@handle` beside its platform's name: "@hannah on instagram", "my ig is @hannah", "venmo @hannah" (two patterns)                                                                                                         | `[handle hidden]` |
-| 5  | `handle`        | `$cashtag` (`$` + letter + 1+ word characters)                                                                                                                                                                             | `[handle hidden]` |
+| 4  | `social_handle` | an `@handle` beside its platform's name: "@hannah on instagram", "my ig is @hannah" (two patterns); or, Decision #683, a handle without the `@` right after a platform word and `:` / `=` / "is" (`IG: ahmed.kotwal`, `Twitter: ahmed.k`), the handle marked by a `.`, `_` or digit so "Instagram: reels and stories" stays a sentence | `[handle hidden]` |
+| 5  | `handle`        | the same three forms beside a payment service's name ("venmo @hannah", `Venmo: hannah-cole`, `Revolut tag is anna_01`; Decision #683), or a `$cashtag` (`$` + letter + 1+ word characters)                                 | `[handle hidden]` |
 | 6  | `crypto`        | an Ethereum `0x` address; a `bc1` / `ltc1` bech32 address; a base58 address (`1` `3` `L` `M` `T` + 25–34) holding a digit and a letter (three patterns)                                                                    | `[wallet hidden]` |
 | 7  | `iban`          | two capitals, two digits and 11–30 more, single spaces allowed; the longest leading run of groups that passes ISO 13616 mod-97 (`comms.fn_pii_iban_valid`)                                                                 | `[iban hidden]`   |
-| 8  | `card`          | 13–19 digits with single spaces or hyphens; the longest leading run of groups that passes Luhn (`comms.fn_pii_luhn_valid`), so "4111 1111 1111 1111 12/28" still finds the card                                            | `[card hidden]`   |
-| 9  | `phone`         | a run of digits and `space ( ) . / _ -`, optional leading `+` or `(`: without a date written at either end, not a dotted IP, a decimal amount or a range like `15000-20000`, and 9–15 digits once separators are stripped | `[phone hidden]`  |
+| 8  | `bank_account`  | Decision #683, four patterns: a UK sort code beside an 8-digit account number (`01-04-35 32644353`); 6–17 digits after a bank word (bank details, sort code, account number, acc no, routing, `a/c`, IBAN, ABA, BSB), unless they read as a full date; 6–17 digits after "account" / "acct" / "acc"; a SWIFT/BIC code (8 or 11, upper case) after SWIFT or BIC. A bank word alone is never a match | `[bank details hidden]` |
+| 9  | `card`          | 13–19 digits with single spaces or hyphens; the longest leading run of groups that passes Luhn (`comms.fn_pii_luhn_valid`), so "4111 1111 1111 1111 12/28" still finds the card                                            | `[card hidden]`   |
+| 10 | `phone`         | a run of digits and `space ( ) . / _ -`, optional leading `+` or `(`: without a date written at either end, not a dotted IP, a decimal amount or a range like `15000-20000`, and 9–15 digits once separators are stripped | `[phone hidden]`  |
 
 Order is load-bearing: a link or an address can contain digits a later pass would otherwise read. The
 bare words "paypal" and "zelle" are not links; an ISO date (`2026-10-29`) is not a phone, and a
 16-digit reference that fails Luhn is neither a card nor a phone (Decision #147 flag (e), closed).
 The validating passes go through `comms.fn_pii_mask_pass` and `comms.fn_pii_span` (which part of a
-match is the detail). None of the helpers has a client grant.
+match is the detail: a bank pass masks from the first digit and rejects a full date; a BIC pass masks
+only the code). None of the helpers has a client grant.
+
+**Two kinds (Decision #683).** `comms.fn_pii_scan(p_text, p_only text[])` runs only the passes whose
+category `p_only` names; the one-argument form runs them all. The categories fall in two kinds,
+`PII_FINANCIAL_CATEGORIES` and `PII_CONTACT_CATEGORIES` in `pii.ts`:
+
+- **financial**: `payment_link` · `handle` · `crypto` · `iban` · `bank_account` · `card`. Masked in
+  chat in every phase.
+- **contact**: `email` · `contact_link` · `social_handle` · `phone`. Masked only while the
+  conversation is protected.
+
+### `comms.mask_pii_financial(p_text text) → TABLE (masked text, categories text[])`
+
+The financial kind only: what both message triggers mask outside the protected phase, because chat
+never unlocks a bank or payment detail. `STABLE` `LANGUAGE sql`, no client grant. Its twin is
+`maskPii(text, PII_FINANCIAL_CATEGORIES)`, held to it by the same corpus (`pii_corpus.sql`).
+
+### `comms.mask_profanity(p_text text, OUT masked text, OUT words integer)`
+
+The pre-engagement profanity mask (Decision #683), the twin of
+`packages/types/comms/profanity.ts#maskProfanity`. `IMMUTABLE` plpgsql, no client grant; the word list
+is spelled in the function. It takes every token, a run of ASCII letters, digits and `@ $ ! |`, without
+its trailing `!` / `|`. It folds the token: lower case, the leet table `@431!|0$57` → `aaeiiiosst`,
+every run of one letter to one. A folded token that matches the list whole is masked: its first
+character stays as written and the rest become `*`. Lengths, punctuation and other words never change,
+so `Scunthorpe` and `assess` pass. A masked text masks to itself. The shared corpus is
+`profanity.fixtures.ts`, run here by `pii_corpus.sql`.
+
+### `comms.fn_delta_respell(p_delta jsonb, p_text text) → jsonb`
+
+`IMMUTABLE`, no client grant. A Delta respelt over a text of the length it spells: each op keeps its
+marks and takes the next `length(insert)` characters of `p_text`. The profanity mask keeps every
+length, so a message it masks keeps its formatting; a PII placeholder changes the length and drops
+the Delta instead. `NULL` for a `NULL` Delta and for a length it does not spell. The TS twin is
+`respellRuns` (`outbound.ts`), which also counts in code points.
 
 **One corpus, two implementations.** `packages/types/comms/pii.ts` (`maskPii`, `piiCategories`) is the
 TypeScript twin and Tier 1's categoriser, holding the same patterns character for character.
@@ -816,19 +855,67 @@ send into:
 
 A conversation the caller cannot reach (or a signed-out caller) is `42501`; an unknown kind `22023`.
 T&S P2b widened the DM predicate (`comms.fn_dm_is_protected`); no caller changed. Probe:
-`supabase/probes/pii_send_door.sql`.
+`supabase/probes/pii_send_door.sql`. Since Decision #683 the door asks this only for a contact detail:
+a financial detail is refused in every phase without asking.
+
+### Pre-engagement (Decision #683)
+
+A conversation is **pre-engagement** while it is not yet a collaboration: the sender and someone in it
+are not connected (`comms.fn_dm_pair_connected`: a shared team, business or enterprise, a completed
+project, or a mutual follow older than the marketplace window) and have never had an escrow on a
+project both are party to. Profanity is masked then; from the first escrow between them it is not.
+"Escrow" is any `finance.escrows` row in any status, as `comms.fn_dm_window_open` reads funding. Every
+function below is `SECURITY DEFINER`, `STABLE`, `search_path = ''`.
+
+- `comms.fn_project_ever_funded(p_project_id) → boolean`: has the project ever had an escrow on one
+  of its stages. Internal.
+- `comms.fn_pair_ever_funded(p_a, p_b) → boolean`: has an escrow ever been held on a project both
+  are party to (`projects.fn_engaged_projects`). Internal.
+- `comms.fn_project_people(p_project_id) → TABLE (user_id)`: `projects.fn_engaged_projects` turned
+  around. It returns the owner and client, the client business's owner and active members,
+  freelancer participants and the owners and active members of business participants, live stage
+  assignees and assigned teams' active members, and pending or accepted invitees and applicants.
+  Internal.
+- `comms.fn_is_pre_engagement(p_kind, p_container, p_sender) → boolean`: THE predicate, read by both
+  mask triggers. `'room'` means the channel's project is not personal, has never had an escrow, and
+  is shared with someone the sender is not connected to. `'thread'` means the conversation (never an
+  entity channel) holds someone the sender is not connected to and has never had an escrow with. Any
+  other kind is `22023`. Internal.
+- `comms.fn_send_is_pre_engagement(p_kind text, p_container uuid) → boolean`: the send door's
+  question, granted to `authenticated`. It answers for `auth.uid()` about a room it can see or a
+  thread it is in, refusing as `fn_send_is_protected` does (`42501`, `22023`). The door
+  (`send-screen.ts#maskSendProfanity`) asks it before masking. While `HOSTED_MODERATION_LIVE` is on,
+  it asks before sending a message's text to Sightengine's rules mode, which only a pre-engagement
+  message may be. A hiring request's intro has no kind of its own: it reaches the other person as
+  the pair's opening DM, which the thread mask covers. The pre-hire attachment screen
+  (`attachment-screen.ts#threadScreenScope`, Decision #684) asks it too: before a hire a message's
+  pictures and videos are screened for explicit media, and on a first contact for suggestive media.
+- `comms.fn_send_reaches_minor(p_kind text, p_container uuid) → boolean`: the send door's minor
+  question, granted to `authenticated`: whether somebody in the room or thread who is not provably
+  18 (`org.fn_is_minor`, failing closed) would see the message, the caller included. Same access
+  check and refusals as `fn_send_is_pre_engagement`; it names nobody. While it holds, the attachment
+  screen runs both tiers in every phase and every kind of conversation, a project room and an entity
+  channel too (Decision #684: explicit or suggestive media is never shown to a minor). Probe:
+  `supabase/probes/minor_media_scope.sql`.
+
+Probes: `supabase/probes/pre_engagement_mask.sql` (the triggers, end to end) and `pii_corpus.sql`
+(the twins, the grants and the respeller).
 
 ### `comms.tg_mask_message_pii()` — trigger
 
 `BEFORE INSERT OR UPDATE OF body, body_delta ON comms.project_messages` (`trg_mask_message_pii`),
 `SECURITY DEFINER`. An edit is masked like an insert (the sender's column grant reaches `body`), and
 an edit's categories are added to the row's, never replacing them. Phase check:
-resolves the channel's `project_id` from `comms.project_channels` and returns `NEW` untouched when
-there is none or `projects.is_protected_phase(project)` is false — i.e. once
-`projects.projects.handover_unlocked_at` is set (the final stage settling through
-`projects.approve_stage`, or `projects.tg_project_handover_on_complete` on a force-completion). `is_protected_phase` defaults to **true** for an unknown
-id, so a missing project fails toward masking. The DM equivalent is `comms.tg_mask_dm_message_pii`
-above, which resolves the phase through `comms.fn_dm_is_protected`.
+resolves the channel's `project_id` from `comms.project_channels` and masks with `comms.mask_pii`
+while `projects.is_protected_phase(project)` holds. Once `projects.projects.handover_unlocked_at` is
+set (the final stage settling through `projects.approve_stage`, or
+`projects.tg_project_handover_on_complete` on a force-completion), or with no project, it masks with
+`comms.mask_pii_financial`: financial details are masked in every phase (Decision #683).
+`is_protected_phase` defaults to **true** for an unknown id, so a missing project fails toward
+masking. Then, while `comms.fn_is_pre_engagement('room', channel, sender)` holds, it applies
+`comms.mask_profanity` and respells the Delta over it (`comms.fn_delta_respell`). The DM equivalent
+is `comms.tg_mask_dm_message_pii` above, which resolves the phase through
+`comms.fn_dm_is_protected` and asks `fn_is_pre_engagement('thread', …)`.
 
 ### `comms.fn_delta_text(p_delta jsonb) → text` — Delta agreement (SEC L2)
 

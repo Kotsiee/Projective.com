@@ -525,10 +525,10 @@ export function auroraCeiling(inks: HeroInks): number {
 /** The palette tokens the aurora samples, keyed by their role in the field. */
 export const AURORA_PALETTE_TOKENS = {
 	base: "--wlt-aurora-base",
-	deep: "--wlt-aurora-indigo-deep",
-	cobalt: "--wlt-aurora-cobalt",
-	violet: "--wlt-aurora-violet",
-	cyan: "--wlt-aurora-cyan",
+	deep: "--wlt-aurora-deep",
+	bridge: "--wlt-aurora-bridge",
+	shade: "--wlt-aurora-shade",
+	glow: "--wlt-aurora-glow",
 } as const;
 
 /** The ink tokens the contrast ceiling is solved from. */
@@ -543,8 +543,8 @@ export const AURORA_INK_TOKENS = {
 export interface AuroraPalette {
 	base: Rgb;
 	deep: Rgb;
-	cobalt: Rgb;
-	violet: Rgb;
-	cyan: Rgb;
+	bridge: Rgb;
+	shade: Rgb;
+	glow: Rgb;
 }
 // #endregion

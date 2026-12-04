@@ -1,14 +1,14 @@
 import type { ComponentChildren, JSX } from "preact";
 import { useSignal } from "@preact/signals";
-import "@web/features/projects/styles/fx-toolbar.css";
 import { Dialog, InlineNotice, Tooltip } from "@projective/ui/feedback";
 import { Select, SelectButton } from "@projective/ui/fields";
 import { Icon } from "@projective/ui/icons";
 import { MoneyView } from "@projective/ui/display/money";
 import { styleVars } from "@ui/core/style.ts";
+import { timeAxis } from "@projective/ui/display";
+import type { WalletFlowFilter } from "@projective/types/finance";
 import type {
 	ActivityView,
-	AllocationSlice,
 	KindSlice,
 	MoneyView as Money,
 	ProjectAllocation,
@@ -21,31 +21,35 @@ import {
 	ledgerKindLabel,
 	periodPhrase,
 } from "../core/wallet-model.ts";
-import { seriesEmpty, timeAxis } from "@projective/ui/display";
 import { FlowAreaChart } from "./FlowAreaChart.tsx";
-import { CapitalBar } from "./CapitalBar.tsx";
-import { QuietWindow } from "./CashFlow.tsx";
+import { WalletCashFlow } from "./CashFlow.tsx";
+import { DownloadButton } from "./WalletTools.tsx";
 
 /** Props for {@link AnalyticsView}. */
 export interface AnalyticsViewProps {
-	/** The window on screen; the footer band's ruler picks it (`walletFooterFor`). */
+	/** The window on screen; the cash-flow chart's own switch picks it. */
 	period: FlowPeriod;
+	/** Each window's own address, for the switch's links. */
+	hrefFor: (period: FlowPeriod) => string;
+	onPeriodChange: (next: FlowPeriod) => void;
+	/** Which lines the window's movements are summed over (`?source=`). */
+	flows: WalletFlowFilter;
+	onFlowsChange: (next: WalletFlowFilter) => void;
 	activity: ActivityView | null;
+	/** The currency the page is drawn in. */
+	display: string;
 	loading: boolean;
 	error: string | null;
 	onRetry: () => void;
+	/** Saves every line of the window as CSV; resolves to a refusal's words, or `null`. */
+	onDownload: () => Promise<string | null>;
 	/** Whether the island has hydrated; relative dates are drawn against the browser's clock once known. */
 	mounted: boolean;
-	/** The wallet's capital as it stands now — the overview's server-drawn slices; empty for the rollup. */
-	allocation: readonly AllocationSlice[];
-}
-
-/** Whether nothing moved in or out in any bucket of the window. */
-function quiet(a: ActivityView): boolean {
-	return seriesEmpty([
-		{ values: a.flow.map((p) => p.inMinor) },
-		{ values: a.flow.map((p) => p.outMinor) },
-	]);
+	/**
+	 * What stands in the wallet now, for the two KPIs a window does not sum: escrow held, and money
+	 * still clearing. The server's own window figures win where it sends them.
+	 */
+	standing: { locked: Money; pending: Money };
 }
 
 /** The charts the page draws, each with an inspector of its own. */
@@ -55,14 +59,13 @@ const CHART_TITLE: Readonly<Record<Chart, string>> = {
 	flow: "Cash flow",
 	kinds: "By category",
 	releases: "Release schedule",
-	projects: "Top projects",
+	projects: "Top projects by allocation",
 };
 
-const CHARTS = Object.keys(CHART_TITLE) as Chart[];
-
-const SHOW_OPTIONS = [
-	{ label: "All charts", value: "all" },
-	...CHARTS.map((chart) => ({ label: CHART_TITLE[chart], value: chart })),
+const FLOW_OPTIONS: { label: string; value: WalletFlowFilter }[] = [
+	{ label: "All flows", value: "all" },
+	{ label: "Escrow only", value: "escrow" },
+	{ label: "Direct sales", value: "direct" },
 ];
 
 /** A share in basis points as the whole percent a reader compares, with `<1%` for a sliver. */
@@ -85,38 +88,46 @@ function hasData(chart: Chart, a: ActivityView): boolean {
 	return a.topProjects.length > 0;
 }
 
+/** A chart's inspect control: an icon button opening the chart large in a dialog. */
+function InspectButton(
+	{ title, onInspect }: { title: string; onInspect: () => void },
+): JSX.Element {
+	const label = `Inspect ${title.toLowerCase()}`;
+	return (
+		<Tooltip content={label}>
+			<button
+				type="button"
+				class="wlt-iconbtn"
+				aria-label={label}
+				aria-haspopup="dialog"
+				onClick={onInspect}
+			>
+				<Icon name="expand" size="sm" />
+			</button>
+		</Tooltip>
+	);
+}
+
 /**
- * One region of the grid: a section header in the label register — with the chart's inspect control
- * at its end, where the chart has something to inspect — and its content, never a box. `span` is how
- * many of the twelve columns it takes once the page is wide enough to have columns at all.
+ * One tile of the board: a heading in the section-header register, the chart's inspect control at
+ * the head's end where there is something to inspect, and the content.
  */
-function Region(
+function Tile(
 	props: {
 		id: string;
 		title: string;
-		meta?: string;
-		span: 4 | 8 | 12;
 		onInspect?: () => void;
 		children: ComponentChildren;
 	},
 ): JSX.Element {
 	return (
-		<section class="wlt-an__region" data-span={props.span} aria-labelledby={props.id}>
-			<header class="wlt-an__head">
-				<h2 id={props.id} class="wlt-an__title">{props.title}</h2>
-				{props.meta && <span class="wlt-an__meta">{props.meta}</span>}
+		<section class="wlt-tile wlt-section" aria-labelledby={props.id}>
+			<header class="wlt-section__head">
+				<h2 id={props.id} class="wlt-section__title">{props.title}</h2>
 				{props.onInspect && (
-					<Tooltip content={`Inspect ${props.title.toLowerCase()}`}>
-						<button
-							type="button"
-							class="wlt-iconbtn wlt-an__inspect"
-							aria-label={`Inspect ${props.title.toLowerCase()}`}
-							aria-haspopup="dialog"
-							onClick={props.onInspect}
-						>
-							<Icon name="expand" size="sm" />
-						</button>
-					</Tooltip>
+					<span class="wlt-section__tools">
+						<InspectButton title={props.title} onInspect={props.onInspect} />
+					</span>
 				)}
 			</header>
 			{props.children}
@@ -133,8 +144,12 @@ interface Kpi {
 	hint: string;
 }
 
-function kpisOf(a: ActivityView): Kpi[] {
-	const kpis: Kpi[] = [
+/**
+ * The five figures across the top (Decision #681): what moved in the window — In, Out, Net, narrowed by
+ * the flows filter — and what stands now, read whole: escrow held, and the clearances still to land.
+ */
+function kpisOf(a: ActivityView, standing: AnalyticsViewProps["standing"]): Kpi[] {
+	return [
 		{
 			key: "in",
 			label: "In",
@@ -150,24 +165,21 @@ function kpisOf(a: ActivityView): Kpi[] {
 			hint: "Everything debited in the window",
 		},
 		{ key: "net", label: "Net", value: a.net, hint: "In less out" },
-	];
-	if (a.lockedCapital) {
-		kpis.push({
+		{
 			key: "locked",
-			label: "Locked capital",
-			value: a.lockedCapital,
+			label: "Locked in escrow",
+			value: a.lockedCapital ?? standing.locked,
 			hint: "Held in escrow on active stages now",
-		});
-	}
-	if (a.projectedIncome) {
-		kpis.push({
+		},
+		{
 			key: "projected",
-			label: "Projected income",
-			value: a.projectedIncome,
-			hint: "Escrow on your stages plus releases still clearing",
-		});
-	}
-	return kpis;
+			label: "Projected clearances",
+			value: a.projectedIncome ?? standing.pending,
+			hint: a.projectedIncome
+				? "Escrow on your stages plus releases still clearing"
+				: "Money still clearing into this wallet",
+		},
+	];
 }
 
 /** A signed figure: a negative prints its true minus beside a positive figure, never a hyphen. */
@@ -177,10 +189,10 @@ function Signed({ value, size }: { value: Money; size: "key" | "body" }): JSX.El
 		: <MoneyView value={value} size={size} hideOrigin />;
 }
 
-function KpiStrip({ activity }: { activity: ActivityView }): JSX.Element {
+function KpiStrip({ kpis }: { kpis: readonly Kpi[] }): JSX.Element {
 	return (
 		<dl class="wlt-kpis">
-			{kpisOf(activity).map((kpi) => (
+			{kpis.map((kpi) => (
 				<div key={kpi.key} class="wlt-kpi" data-kpi={kpi.key}>
 					<dt class="wlt-kpi__label">
 						{kpi.label}
@@ -200,24 +212,6 @@ function KpiStrip({ activity }: { activity: ActivityView }): JSX.Element {
 				</div>
 			))}
 		</dl>
-	);
-}
-// #endregion
-
-// #region Not enough to draw
-/**
- * In place of a chart that would flatline: a window with money moving in fewer than two of its
- * buckets draws a flat line or one spike, which reads as a trend it is not.
- */
-function NoTrend({ phrase, grain }: { phrase: string; grain: string }): JSX.Element {
-	return (
-		<div class="wlt-notrend" role="status">
-			<Icon name="analytics" size="md" class="wlt-notrend__icon" />
-			<p class="wlt-notrend__title">Not enough activity to draw a trend</p>
-			<p class="wlt-notrend__note">
-				A trend needs money moving in at least two {grain}s of {phrase}. Try a longer window.
-			</p>
-		</div>
 	);
 }
 // #endregion
@@ -456,9 +450,10 @@ function minor(amount: number, currency: string): JSX.Element {
  * opening (`key`), so every inspection starts on the chart as the page shows it.
  */
 function ChartInspector(
-	{ chart, activity: a, phrase, mounted }: {
+	{ chart, activity: a, kpis, phrase, mounted }: {
 		chart: Chart;
 		activity: ActivityView;
+		kpis: readonly Kpi[];
 		phrase: string;
 		mounted: boolean;
 	},
@@ -487,7 +482,7 @@ function ChartInspector(
 		lens = <SelectButton multiple aria-label="Series" options={SERIES_OPTIONS} value={series} />;
 		facts = (
 			<>
-				<KpiStrip activity={a} />
+				<KpiStrip kpis={kpis} />
 				<FactTable
 					caption={`Each ${a.grain} money moved`}
 					head={["From", "In", "Out", "Net"]}
@@ -569,24 +564,23 @@ function ChartInspector(
 // #endregion
 
 /**
- * `/wallet/analytics` — an uncarded 12-column grid of regions (DESIGN_SYSTEM §B.4 / §B.9.7) under the
- * shared `.fx-toolbar` holding which charts to show; the window is the footer band's ruler. A KPI strip across the top; cash flow (8) beside the category volume (4); the release schedule
- * (8) beside the top projects (4). Regions are separated by asymmetric whitespace alone, with no rule
- * between charts — no region is boxed, nothing is nested, and the columns collapse by CONTAINER
- * width, not the viewport's, because the lane and the panel decide how wide the canvas is.
+ * `/wallet/analytics` on the asymmetric board (Decision #681, DESIGN_SYSTEM §B.4): the five KPIs across
+ * the top; the cash flow (1.65fr) beside the category volume (1fr); the release schedule beside the top
+ * projects (1fr · 1fr). The cash-flow tile's own header carries everything that re-cuts the page — the
+ * flows filter (All flows · Escrow only · Direct sales), the window switch and Download — so no toolbar
+ * or footer band repeats them.
  *
- * Every figure is the server's; the charts are the same figures drawn, each with a readable twin. A
- * window too quiet to draw a trend says so rather than flatlining, and every chart with something to
- * show opens in an inspector ({@link ChartInspector}).
+ * Every figure is the server's; the charts are the same figures drawn, each with a readable twin, and
+ * every chart with something to show opens in an inspector ({@link ChartInspector}).
  */
 export function AnalyticsView(props: AnalyticsViewProps): JSX.Element {
 	const a = props.activity;
 	const phrase = periodPhrase(props.period);
-	const show = useSignal("all");
 	const inspecting = useSignal(false);
 	const chart = useSignal<Chart>("flow");
 	const opened = useSignal(0);
-	const shows = (c: Chart) => show.value === "all" || show.value === c;
+	const downloadError = useSignal<string | null>(null);
+	const kpis = a ? kpisOf(a, props.standing) : null;
 	const inspect = (c: Chart) =>
 		a && hasData(c, a)
 			? () => {
@@ -595,106 +589,89 @@ export function AnalyticsView(props: AnalyticsViewProps): JSX.Element {
 				inspecting.value = true;
 			}
 			: undefined;
+	const inspectFlow = inspect("flow");
 
 	return (
 		<div
-			class="wlt-an"
+			class="wlt-board wlt-an"
 			aria-busy={props.loading ? "true" : "false"}
 			data-loading={props.loading ? "true" : undefined}
 		>
-			<div class="fx-toolbar wlt-an__toolbar" role="group" aria-label="Analytics view">
-				<span class="fx-toolbar__spacer" />
-				<Select
-					class="ui-field--bare wlt-an__show"
-					size="sm"
-					aria-label="Show"
-					options={SHOW_OPTIONS}
-					value={show}
-				/>
-			</div>
-			{props.error && (
-				<InlineNotice
-					text={props.error}
-					actionLabel="Try again"
-					onAction={props.onRetry}
-					busy={props.loading}
-					align="start"
-					class="wlt-an__notice"
-				/>
+			{kpis && (
+				<section class="wlt-tile wlt-tile--kpis" aria-labelledby="wlt-an-kpis">
+					<h2 id="wlt-an-kpis" class="ui-visually-hidden">Summary, {capitalise(phrase)}</h2>
+					<KpiStrip kpis={kpis} />
+				</section>
 			)}
-			{a && (
-				<div class="wlt-an__grid">
-					<Region id="wlt-an-kpis" title="Summary" meta={capitalise(phrase)} span={12}>
-						<KpiStrip activity={a} />
-					</Region>
-					{shows("flow") && (
-						<Region
-							id="wlt-an-flow"
-							title={CHART_TITLE.flow}
-							meta={`By ${a.grain}`}
-							span={show.value === "all" ? 8 : 12}
-							onInspect={inspect("flow")}
-						>
-							<CapitalBar slices={props.allocation} />
-							{hasTrend(a.flow) || quiet(a)
-								? (
-									<FlowAreaChart
-										points={a.flow}
-										currency={a.totalIn.currency}
-										phrase={phrase}
-										spans={a.grain !== "day"}
-										readout="head"
-										empty={
-											<QuietWindow
-												period={props.period}
-												hint="Try a longer window on the ruler below."
-											/>
-										}
-									/>
-								)
-								: <NoTrend phrase={phrase} grain={a.grain} />}
-						</Region>
-					)}
-					{shows("kinds") && (
-						<Region
-							id="wlt-an-kinds"
-							title={CHART_TITLE.kinds}
-							span={show.value === "all" ? 4 : 12}
-							onInspect={inspect("kinds")}
-						>
-							<KindBreakdown slices={a.byKind} phrase={phrase} />
-						</Region>
-					)}
-					{shows("releases") && (
-						<Region
-							id="wlt-an-releases"
-							title={CHART_TITLE.releases}
-							meta="Projected clearances"
-							span={show.value === "all" ? 8 : 12}
-							onInspect={inspect("releases")}
-						>
-							<ReleaseTimeline items={a.releases} mounted={props.mounted} timeZone={a.timezone} />
-						</Region>
-					)}
-					{shows("projects") && (
-						<Region
-							id="wlt-an-projects"
-							title={CHART_TITLE.projects}
-							meta="By allocation"
-							span={show.value === "all" ? 4 : 12}
-							onInspect={inspect("projects")}
-						>
-							<TopProjects projects={a.topProjects} />
-						</Region>
+
+			<div class="wlt-board__row wlt-board__row--wide">
+				<div class="wlt-tile wlt-tile--chart">
+					<WalletCashFlow
+						id="wlt-an-flow"
+						period={props.period}
+						activity={a}
+						display={props.display}
+						loading={props.loading}
+						error={props.error}
+						onRetry={props.onRetry}
+						onPeriodChange={props.onPeriodChange}
+						hrefFor={props.hrefFor}
+						filter={
+							<Select
+								class="ui-field--bare wlt-an__flows"
+								size="sm"
+								aria-label="Flows"
+								options={FLOW_OPTIONS}
+								value={props.flows}
+								onValueChange={(next) => {
+									if (next && next !== props.flows) props.onFlowsChange(next as WalletFlowFilter);
+								}}
+							/>
+						}
+						headerAction={
+							<span class="wlt-section__tools">
+								<DownloadButton
+									disabled={!a || props.loading}
+									onDownload={props.onDownload}
+									onFailed={(message) => (downloadError.value = message)}
+								/>
+								{inspectFlow && <InspectButton title={CHART_TITLE.flow} onInspect={inspectFlow} />}
+							</span>
+						}
+					/>
+					{downloadError.value && (
+						<InlineNotice
+							text={downloadError.value}
+							align="start"
+							class="wlt-notice"
+						/>
 					)}
 				</div>
-			)}
-			{!a && !props.error && (
-				<p class="wlt-empty" role="status">
-					<Icon name="analytics" size="sm" /> Loading your analytics…
-				</p>
-			)}
-			{a && (
+				<Tile id="wlt-an-kinds" title={CHART_TITLE.kinds} onInspect={inspect("kinds")}>
+					{a
+						? <KindBreakdown slices={a.byKind} phrase={phrase} />
+						: <p class="wlt-empty" role="status">Loading…</p>}
+				</Tile>
+			</div>
+
+			<div class="wlt-board__row">
+				<Tile
+					id="wlt-an-releases"
+					title={CHART_TITLE.releases}
+					onInspect={inspect("releases")}
+				>
+					{a
+						? <ReleaseTimeline items={a.releases} mounted={props.mounted} timeZone={a.timezone} />
+						: <p class="wlt-empty" role="status">Loading…</p>}
+				</Tile>
+				<Tile id="wlt-an-projects" title={CHART_TITLE.projects} onInspect={inspect("projects")}>
+					{a
+						? <TopProjects projects={a.topProjects} />
+						: <p class="wlt-empty" role="status">Loading…</p>}
+				</Tile>
+			</div>
+
+			{a && kpis && (
 				<Dialog
 					visible={inspecting}
 					header={CHART_TITLE[chart.value]}
@@ -705,6 +682,7 @@ export function AnalyticsView(props: AnalyticsViewProps): JSX.Element {
 						key={opened.value}
 						chart={chart.value}
 						activity={a}
+						kpis={kpis}
 						phrase={phrase}
 						mounted={props.mounted}
 					/>

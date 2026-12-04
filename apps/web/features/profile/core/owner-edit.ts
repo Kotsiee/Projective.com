@@ -13,6 +13,7 @@ import type { ProfileKind, ProfileView } from "../types/profile-types.ts";
 /** The owner's editable blocks, in page order. */
 export const EDIT_ANCHORS = [
 	"showcase",
+	"photo",
 	"basics",
 	"about",
 	"location",

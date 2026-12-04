@@ -6,12 +6,14 @@ import type { ImagePlaceholder } from "@projective/types/files";
 import { MediaCropPicker } from "@web/features/files/components/media-crop/MediaCropPicker.tsx";
 import type { MediaCropChoice } from "@web/features/files/core/media/media-pick.ts";
 import { applyProfileMedia } from "../core/media-apply.ts";
+import { useOwnerAnchor } from "../hooks/useOwnerAnchor.ts";
 
 /**
  * OwnerAvatarEdit — the profile owner's photo in the `/[handle]` hero, with the one edit affordance
  * Preview carries: hovering (or focusing) the photo reveals an edit overlay, and pressing it opens the
  * File Picker in avatar mode. A saved photo replaces this disc at once and is broadcast through
- * `pj:avatar-changed`, so the account button and the sticky band follow without a reload.
+ * `pj:avatar-changed`, so the account button and the sticky band follow without a reload. The address
+ * `/@handle#photo` (the Discovery Score's photo step, Decision #687) opens the picker on arrival.
  */
 export interface OwnerAvatarEditProps {
 	handle: string;
@@ -29,6 +31,8 @@ export function OwnerAvatarEdit(props: OwnerAvatarEditProps): JSX.Element {
 	const open = useSignal(false);
 	const current = useSignal(props.image);
 	const placeholder = useSignal(props.placeholder);
+	// `/@handle#photo` — the Discovery Score's "Add a profile photo" step — opens the picker.
+	useOwnerAnchor("photo", () => (open.value = true));
 
 	async function save([choice]: MediaCropChoice[]): Promise<string | null> {
 		if (!choice) return null;

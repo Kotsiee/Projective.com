@@ -851,7 +851,7 @@ every recompute (the stamp for a `freelancer` subject only), so the sweep keeps 
   | `account`        |     20 | a first or last name, a date of birth, and an address on the `auth.users` identity         |
   | `email_verified` |     10 | an `org.user_emails` row with `verified_at`                                                |
   | `skills`         |     10 | `freelancer_profiles.skills` or `users_public.interests` non-empty                         |
-  | `avatar`         |     20 | `users_public.avatar_file_id` — an UPLOADED photo; a sign-in provider's does not count     |
+  | `avatar`         |     20 | `org.fn_has_profile_picture`: an uploaded photo or a renderable sign-in picture (#687 (h)) |
   | `profile_copy`   |     20 | a non-blank `headline` and `org.fn_bio_has_text(bio)`                                      |
   | `working_hours`  |     20 | a published `scheduling.schedules` row (`owner_type = 'user'`) with an active band         |
 
@@ -911,7 +911,7 @@ so a private profile's existence is never disclosed by a different answer. The f
 | Function                             | Returns                                                                                                                                                                                                                                                                                                                  |
 | :----------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `get_profile_owner(handle)`          | `{owner_type, owner_id}` — the cheap resolution the scheduling readers use to find an owner's schedule without the whole document.                                                                                                                                                                                       |
-| `get_profile_view(handle)`           | The whole profile chrome in one call: identity, avatar and banner references, the showcase (slot order, alt, references), the context-bar facts, the metrics strip and earned Standing, `client_trust` (`reviews.fn_client_trust_shown` for a business or a person, NULL below 3 provider reviews; Decision #486 (D)), the `verification_stamp` (a person's stored stamp; a business's or enterprise's `corporate_verified` derived from its own KYB; a team `none`) and a seller's unranked `adornments` (always `[]` for a buyer, business or enterprise — the service ranks and caps them), the owner's presentation switches, the seller's hire intake, and the **viewer's** relationship to the profile (owner, follows). A business also answers its real `visibility`, a `workspace` object — `hidden_reason` (`archived` · `draft` · `invite_only`, in that precedence; `NULL` while anybody may open it, so only a member is ever told) and `viewer_edits` / `viewer_settings` (the viewer's OWN seat's `edit_profile` / `manage_settings` through `fn_member_can`, never the platform-admin arm) — and `contact` (`handle`, `name`): its owner, whom a Message reaches because a DM is person-to-person (BP1, Decision #244; probe `supabase/probes/business_public_profile.sql`). A team answers the same `workspace` (its own `hidden_reason` precedence over `org.teams`; `viewer_edits` = `edit_profile`, the owner and admin presets or a custom role that grants it, Decision #250 (b)) and `contact` (its owner) (Teams P1). A person and an enterprise carry neither key. A team's `standing` also carries `factors` — `stages_completed`, `completion_rate`, `on_time_rate`, `dispute_rate` from the team's own `org.entity_standing` row — once `stages_completed` reaches the volume floor of the ladder's first earned rung (`org.standing_levels` level 2's `min_completed_stages`, 5 in the seed), so one flawless engagement never publishes "100% on time"; absent below it, when the team has no row yet (its rung falls back to level 1), and always for a person, whose rates are not published (Teams P1). |
+| `get_profile_view(handle)`           | The whole profile chrome in one call: identity, avatar and banner references (a person also answers `oauth_avatar` — the sign-in provider's picture, `avatar_url` then `picture` from `auth.users.raw_user_meta_data`, RAW, only while no photo is uploaded; the service renders it only through `resolveAvatarUrl`'s provider-host allowlist, so `/[handle]` shows the same picture the top bar does, Decision #687), the showcase (slot order, alt, references), the context-bar facts, the metrics strip and earned Standing, `client_trust` (`reviews.fn_client_trust_shown` for a business or a person, NULL below 3 provider reviews; Decision #486 (D)), the `verification_stamp` (a person's stored stamp; a business's or enterprise's `corporate_verified` derived from its own KYB; a team `none`) and a seller's unranked `adornments` (always `[]` for a buyer, business or enterprise — the service ranks and caps them), the owner's presentation switches, the seller's hire intake, and the **viewer's** relationship to the profile (owner, follows). A business also answers its real `visibility`, a `workspace` object — `hidden_reason` (`archived` · `draft` · `invite_only`, in that precedence; `NULL` while anybody may open it, so only a member is ever told) and `viewer_edits` / `viewer_settings` (the viewer's OWN seat's `edit_profile` / `manage_settings` through `fn_member_can`, never the platform-admin arm) — and `contact` (`handle`, `name`): its owner, whom a Message reaches because a DM is person-to-person (BP1, Decision #244; probe `supabase/probes/business_public_profile.sql`). A team answers the same `workspace` (its own `hidden_reason` precedence over `org.teams`; `viewer_edits` = `edit_profile`, the owner and admin presets or a custom role that grants it, Decision #250 (b)) and `contact` (its owner) (Teams P1). A person and an enterprise carry neither key. A team's `standing` also carries `factors` — `stages_completed`, `completion_rate`, `on_time_rate`, `dispute_rate` from the team's own `org.entity_standing` row — once `stages_completed` reaches the volume floor of the ladder's first earned rung (`org.standing_levels` level 2's `min_completed_stages`, 5 in the seed), so one flawless engagement never publishes "100% on time"; absent below it, when the team has no row yet (its rung falls back to level 1), and always for a person, whose rates are not published (Teams P1). |
 | `get_profile_experience(handle)`     | Career, education and certifications (individuals only).                                                                                                                                                                                                                                                                 |
 | `get_profile_reviews(handle, limit)` | The latest reviews of the profile (default 60), each with its author's card. A team's are the reviews whose subject is the team (`target_entity_type = 'team'`) — never a member's personal reviews (Teams P1, probe D). Visible reviews only, each with the listing it was bought from (`listing_title`, `listing_slug`) and the reply (`reply_comment`, `replied_at`, `reply_edited_at`) (Decision #487).                                                                                                                                                                                                                                              |
 | `get_profile_roster(handle)`         | A team's, business's or enterprise's members. A team member's row is PUBLIC facts only (Teams P1): `role` is the base preset's label (`Owner` · `Admin` · `Lead` · `Member`) — a custom role reads as its base preset, since its name is member-only under `org.team_roles` RLS and no role carries a "public" flag; never the member's `title` — plus `since` (`joined_at`) and `skills` (the member's first two `freelancer_profiles.skills`, by `org.skills` label — `[]` unless the member's own profile admits the caller, `fn_profile_visible('user', …)`, so a private member's skills stay off the team page as they are off their own); no stake, no workload. A business member's is their `title`, else the base preset's label (`Owner` · `Admin` · `Member`) — never a custom role's name, which `org.business_roles` RLS keeps to members — and a business row carries `since` (the membership's `joined_at`) (BP1, Decision #244). Ordered by preset rank then join date.                                                                                                                  |
@@ -925,6 +925,31 @@ Returns `(dob, timezone)` for `auth.uid()`'s own row, and nothing for anyone els
 no column grant on `users_public.dob · city · country · timezone` (`Policies.md` § `org.users_public`),
 so this is how Settings → Account reads the date of birth and how the calendar, the wallet and the
 listing heatmap read the zone they draw in.
+
+### `org.get_my_profile_reach(p_days integer DEFAULT 30)` — the owner's own reach
+
+`STABLE` · `SECURITY DEFINER` · `search_path = ''` · granted to `authenticated` (not `anon`)
+(Decision #680). It returns one row, `(window_days, floored, viewers, returning_viewers)`, about the
+caller's OWN person profile over the last `p_days`, clamped to 1..30. The Home Analytics tab's reach
+tile reads it through `ProfileBackendService.ownReach`.
+
+- **Subject:** always `auth.uid()`, read under either entity type a person's profile renders as
+  (`freelancer` or `user`). It is never a parameter, so no caller can read anyone else's reach.
+- **`viewers`:** distinct signed-in people whose LATEST view (`org.recent_views.viewed_at`) falls in
+  the window. The owner's own views are left out.
+- **`returning_viewers`:** how many of those had also viewed before the window opened: their earliest
+  `first_viewed_at` across both entity types is before the window's start.
+- **Floor:** below three distinct viewers the window is `floored` and both figures are `NULL`, so no
+  lone visit can be read back. This is the floor `search.trending_entities` reads behind.
+- **What it cannot answer:** `org.recent_views` keeps one row per viewer and profile (the first view,
+  the latest, a count), so these two window figures are all it holds exactly. There is no per-day
+  series. A viewer who cleared their history is absent, and so is a minor, since
+  `search.record_view` records nothing for one.
+- **Why a definer:** the table is read-own ([Policies.md](Policies.md) § discovery signals). Only the
+  counts leave it.
+- **Probe:** `supabase/probes/home_analytics.sql` covers the floor, the caller-only subject, the
+  window and its clamp, the returning definition, and the read-only transaction PostgREST runs a
+  `STABLE` door in.
 
 ### `org.get_party_cards(p_user_ids uuid[])` — the identity door for every other surface
 
@@ -967,6 +992,18 @@ Wrapped caller-side by `packages/backend/services/profile/party-cards.ts` (`fetc
 `fetchPartyRows`, chunked to the 500 cap). Every party reader in `projects/` and `messaging/` resolves
 through it, and falls back to names alone if it cannot be read. PL/pgSQL rather than SQL so its body
 resolves `files.fn_public_media_ref` at run time — that function is created later, in `00001160`.
+
+### `org.fn_has_profile_picture(p_user_id uuid)` — is the person shown with a picture of their own?
+
+`STABLE` · SQL · INVOKER · `search_path = ''`, granted to no client role. The setup ladders' photo
+step (Decision #687 (h), ruled by the owner): `true` for an uploaded photo (`avatar_file_id`), or for
+the sign-in provider's picture (`avatar_url`, else `picture` — the value `oauth_avatar` sends) when the
+renderer would draw it: https on an `OAUTH_AVATAR_HOSTS` host (`@projective/types/user` avatar.ts;
+`avatar.test.ts` pins the SQL list to it). The host is read stricter than a browser's URL parser (no
+userinfo, no percent-encoded or bracketed host), so a picture that would not render never counts.
+Read by `org.fn_compute_profile_setup_progress` (`avatar`) and
+`search.fn_compute_freelancer_discovery_score` (the `photo` part), as their owner, so the account ring
+and the Discovery Score agree. Pinned by `supabase/probes/profile_oauth_avatar.sql`.
 
 ### `org.get_profile_cards(p_types text[], p_ids uuid[])` — the same identity for any profile kind
 

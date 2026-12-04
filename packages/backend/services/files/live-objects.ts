@@ -3,6 +3,7 @@ import { getAnonClient, getServiceClient, getUserClient } from "../../core/supab
 import { canReadLive, type ReadActor } from "../read-actor.ts";
 import { shareTarget } from "./live-library.ts";
 import { needsPublicCopy, publicCopyOf } from "./public-copy.ts";
+import { itemWithheldFrom } from "./suggestive-media.ts";
 
 /**
  * live-objects — may this caller have these bytes, and where are they?
@@ -24,6 +25,10 @@ import { needsPublicCopy, publicCopyOf } from "./public-copy.ts";
  * A library picture made Public reaches whoever is admitted only by the public arm as its screened,
  * re-encoded copy, never the original (T&S SN3, ruling T3 (a); `files.fn_reads_public_copy`). Its tiers
  * were re-encoded at ingest and are served as they are; with no copy cut, nothing is served.
+ *
+ * A Public picture with the suggestive mark is never served to a signed-in caller under 18, by any of
+ * the three ways in (Decision #686; `files.fn_withheld_from_caller`, asked under their own session and
+ * failing closed): the answer is the same "not yours to read" as a file they may not open.
  */
 
 /** A readable stored object, and how it should be served. */
@@ -99,6 +104,7 @@ export async function objectFor(
 	}
 
 	if (!row || row.deleted_at !== null || row.source !== "supabase" || row.status !== "uploaded") return null;
+	if (row.visibility === "public" && await itemWithheldFrom(actor, row.id)) return null;
 
 	if (
 		!viaService && row.visibility === "public" && row.purpose === "library" &&

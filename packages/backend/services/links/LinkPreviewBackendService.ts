@@ -15,7 +15,7 @@ import { fail, ok, type ServiceResult } from "../ServiceResult.ts";
 import type { ReadActor } from "../read-actor.ts";
 import { SlidingWindowLimiter } from "../../core/rate-limit.ts";
 import { serverEnv } from "../../core/env.ts";
-import { cachedScan, scanLink } from "../files/link-scan.ts";
+import { cachedScan, type LinkScan, scanLink } from "../files/link-scan.ts";
 import { urlSuspicion } from "../files/link-guards.ts";
 import { ExploreBackendService } from "../explore/ExploreBackendService.ts";
 import { ProfileBackendService } from "../profile/ProfileBackendService.ts";
@@ -29,7 +29,8 @@ import { fileCardFromInspect, fileCardFromShare } from "./file-cards.ts";
  * through the service that owns it, under the reader's own identity — a profile, a project (with its
  * escrow position only for a reader who is party to it), a listing. An EXTERNAL link gets the link
  * safety service's verdict (`files/link-scan.ts`) and, only when that verdict is `safe`, the page's
- * title, description and re-hosted icon.
+ * title, description and re-hosted icon; an `unscannable` link gets Google's re-hosted copy of its
+ * icon and nothing else (Decision #682 (a)).
  *
  * The server does the fetching, so a reader's browser never contacts a host a sender chose; a
  * verdict is cached per URL by the scanner, so one link is scanned once however many people read it.
@@ -216,6 +217,14 @@ async function shareCard(url: string, slug: string): Promise<LinkPreview | null>
 // #endregion
 
 // #region External
+/**
+ * The re-hosted icon a reader may see for a scanned link: a safe link's, or Google's copy for one that
+ * could not be checked (Decision #682 (a)); never a flagged link's.
+ */
+function iconOf(scan: LinkScan): string | null {
+	return scan.verdict === "safe" || scan.verdict === "unscannable" ? scan.faviconUrl : null;
+}
+
 async function externalCard(url: string, host: string): Promise<ExternalLinkPreview> {
 	const scan = await scanLink(url);
 	const safe = scan.verdict === "safe";
@@ -226,7 +235,7 @@ async function externalCard(url: string, host: string): Promise<ExternalLinkPrev
 		verdict: scan.verdict,
 		title: safe ? scan.title : null,
 		description: safe ? scan.description : null,
-		faviconUrl: safe ? scan.faviconUrl : null,
+		faviconUrl: iconOf(scan),
 		reason: safe ? null : scan.reason,
 	};
 }
@@ -306,6 +315,7 @@ export class LinkPreviewBackendService {
 	 * verdict someone else's scan left behind, so the page is never an anonymous fetch proxy. Either
 	 * way the link's own shape (an odd port, an IP literal, a lookalike host) is judged locally when no
 	 * verdict is remembered. A link to this platform needs no interstitial and comes back as its path.
+	 * The re-hosted icon travels with a `safe` or `unscannable` verdict, as on a preview card.
 	 */
 	static async exitCheck(
 		raw: string,
@@ -324,6 +334,7 @@ export class LinkPreviewBackendService {
 				verdict: "safe",
 				reason: null,
 				internal: true,
+				faviconUrl: null,
 			});
 		}
 		const scan = actor.userId.length > 0 && exitLimiter.take(actor.userId).allowed
@@ -336,6 +347,7 @@ export class LinkPreviewBackendService {
 				verdict: scan.verdict,
 				reason: scan.reason,
 				internal: false,
+				faviconUrl: iconOf(scan),
 			});
 		}
 		const suspicion = urlSuspicion(href);
@@ -345,6 +357,7 @@ export class LinkPreviewBackendService {
 			verdict: suspicion ? "suspicious" : "pending",
 			reason: suspicion?.reason ?? null,
 			internal: false,
+			faviconUrl: null,
 		});
 	}
 }

@@ -31,7 +31,10 @@ export { MAX_FAVICON_BYTES } from "./link-favicon.ts";
  *    image (`link-favicon.ts`). The icon is asked of Google's favicon service first, for its 128px
  *    answer, and of the page's own declared icon after. That request leaves from OUR egress and
  *    names only the domain: a reader's browser never contacts Google or the site for either picture
- *    (Decision #396). An unchecked page's pictures are never fetched.
+ *    (Decision #396). An `unscannable` link still gets Google's copy of its icon, re-hosted the same
+ *    way, so a link nobody could vouch for is recognisable at a glance — but never the page's own
+ *    declared icon, nor its share image, which nothing checked (Decision #682 (a), ruled 2026-12-03).
+ *    A flagged link gets no picture at all.
  *
  * Plain `http:` is never fetched (anyone on the path chooses what would be stored), so it is
  * `unscannable` unless its reputation already blocked it.
@@ -59,7 +62,10 @@ export interface LinkScan {
 	verdict: Exclude<LinkScanStatus, "pending">;
 	title: string | null;
 	description: string | null;
-	/** Re-hosted in `public_assets`; null when there was no usable icon or the link was not safe. */
+	/**
+	 * Re-hosted in `public_assets`. A `safe` link's comes from Google or the page's own declared icon;
+	 * an `unscannable` link's from Google only. Null for a flagged link, and when no icon re-hosted.
+	 */
 	faviconUrl: string | null;
 	/** The page's `og:image`, re-hosted on the same terms as the icon. */
 	imageUrl: string | null;
@@ -218,6 +224,15 @@ async function runScan(url: string, deps: ScanDeps): Promise<Scanned> {
 	}
 
 	const deadline = started + FETCH_TIMEOUT_MS;
+	const rehostIcon = deps.rehost ??
+		((icon: string, d: number) => rehostFavicon(icon, d, deps.transport));
+	/** A link nobody could vouch for keeps Google's copy of its icon, and nothing of the page's own. */
+	const unscannable = async (reason: string, title: string | null = null): Promise<Scanned> =>
+		result(url, "unscannable", now(), {
+			title,
+			reason,
+			faviconUrl: await rehostFirst([highResFaviconUrl(domain)], deadline, now, rehostIcon),
+		});
 	const fetchable = !suspicion && isFetchableUrl(url);
 	const [reputation, fetched] = await Promise.all([
 		(deps.reputation ?? checkReputation)(url),
@@ -233,26 +248,18 @@ async function runScan(url: string, deps: ScanDeps): Promise<Scanned> {
 		};
 	}
 	if (suspicion) return result(url, "suspicious", now(), { reason: suspicion.reason });
-	if (!fetched) {
-		return result(url, "unscannable", now(), {
-			reason: "This link is not secure (http), so it was not opened.",
-		});
-	}
+	if (!fetched) return await unscannable("This link is not secure (http), so it was not opened.");
 	if (!fetched.ok) {
-		return result(url, fetched.failure.kind === "refused" ? "suspicious" : "unscannable", now(), {
-			reason: fetched.failure.reason,
-		});
+		if (fetched.failure.kind === "refused") {
+			return result(url, "suspicious", now(), { reason: fetched.failure.reason });
+		}
+		return await unscannable(fetched.failure.reason);
 	}
 
 	const page = fetched.page;
-	if (page.status >= 400) {
-		return result(url, "unscannable", now(), { reason: `The page answered ${page.status}.` });
-	}
+	if (page.status >= 400) return await unscannable(`The page answered ${page.status}.`);
 	if (reputation.status !== "clean") {
-		return result(url, "unscannable", now(), {
-			title: titleFromUrl(url, domain),
-			reason: REPUTATION_UNCHECKED,
-		});
+		return await unscannable(REPUTATION_UNCHECKED, titleFromUrl(url, domain));
 	}
 	const type = (page.headers.get("content-type") ?? "").toLowerCase();
 	const isHtml = type.includes("text/html") || type.includes("application/xhtml+xml");
@@ -266,12 +273,7 @@ async function runScan(url: string, deps: ScanDeps): Promise<Scanned> {
 		};
 
 	const [faviconUrl, imageUrl] = await Promise.all([
-		rehostFirst(
-			[highResFaviconUrl(domain), facts.iconUrl],
-			deadline,
-			now,
-			deps.rehost ?? ((icon, d) => rehostFavicon(icon, d, deps.transport)),
-		),
+		rehostFirst([highResFaviconUrl(domain), facts.iconUrl], deadline, now, rehostIcon),
 		rehostFirst(
 			[facts.imageUrl],
 			deadline,

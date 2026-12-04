@@ -4799,4 +4799,65 @@ $$;
 COMMENT ON FUNCTION finance.ledger_first_at(uuid[]) IS
 'The earliest created_at among the given wallets'' ledger lines the caller may read; NULL when none.
 SECURITY INVOKER.';
+
+-- Where a set of wallets' EARNED money came from, per origin currency, from a calendar day in the
+-- viewer's zone to now (Decision #680: the Analytics tab's revenue mix). Earned is a credit under a
+-- reason finance.fn_is_income_reason names — the fn_seller_tax_report family, so money that has cleared
+-- its pending window, net of the fee or commission withheld before it was credited. Each line is
+-- classed by what it was paid for, as the record says it and never apportioned: a product sale or
+-- royalty is `digital_products`; an escrow's release is `services` when its project was bought from a
+-- listing (`projects.source_blueprint_id`, the engagement's `service` kind) and `staged_projects` when it
+-- was not, except a host's paid-call rail (`session_kind = 'consultation'`), which is `other`; a line
+-- whose escrow, stage or project cannot be found is `other`. Definer because a wallet's viewer may not
+-- read every project its income came from (a team member's split): a wallet the caller may not view
+-- (finance.fn_can_view_wallet, the ledger's own SELECT policy) contributes nothing, and only the class
+-- and the sum leave. `p_tz` is an IANA zone, as finance.ledger_flow takes it.
+CREATE OR REPLACE FUNCTION finance.ledger_income_sources(
+    p_wallet_ids uuid[],
+    p_first_day date,
+    p_tz text DEFAULT 'UTC'
+)
+RETURNS TABLE (source text, currency text, total_cents bigint, line_count integer)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    WITH g AS (
+        SELECT p_first_day::timestamp AT TIME ZONE COALESCE(NULLIF(pg_catalog.btrim(p_tz), ''), 'UTC') AS since
+    ),
+    w AS (
+        SELECT DISTINCT x.id
+          FROM pg_catalog.unnest(p_wallet_ids) AS x (id)
+         WHERE finance.fn_can_view_wallet (x.id)
+    )
+    SELECT
+        CASE
+            WHEN t.reason IN ('product_sale', 'product_royalty') THEN 'digital_products'
+            WHEN p.id IS NULL THEN 'other'
+            WHEN p.session_kind = 'consultation' THEN 'other'
+            WHEN p.source_blueprint_id IS NOT NULL THEN 'services'
+            ELSE 'staged_projects'
+        END,
+        t.currency::text,
+        pg_catalog.sum(t.amount_cents)::bigint,
+        pg_catalog.count(*)::integer
+    FROM finance.transactions t
+    JOIN w ON w.id = t.wallet_id
+    CROSS JOIN g
+    LEFT JOIN finance.escrows e ON t.ref_table = 'escrows' AND e.id = t.ref_id
+    LEFT JOIN projects.project_stages s ON s.id = e.project_stage_id
+    LEFT JOIN projects.projects p ON p.id = s.project_id
+    WHERE t.direction = 'credit'
+      AND finance.fn_is_income_reason (t.reason)
+      AND t.created_at >= g.since
+    GROUP BY 1, 2
+    ORDER BY 1, 2;
+$$;
+
+COMMENT ON FUNCTION finance.ledger_income_sources(uuid[], date, text) IS
+'A set of wallets'' earned credits (finance.fn_is_income_reason) since local midnight of p_first_day in
+p_tz, per source (staged_projects · services · digital_products · other, as each line''s escrow project
+or order records it) and origin currency, for the wallets finance.fn_can_view_wallet admits. SECURITY
+DEFINER. Decision #680.';
 -- #endregion

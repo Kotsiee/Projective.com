@@ -6,6 +6,7 @@ import {
 	encodeActivityCursor,
 	type HomeActivityPage,
 	type HomeAnalytics,
+	type HomeAnalyticsRange,
 	type HomeAttention,
 	type HomeChecklist,
 	type HomeContext,
@@ -55,6 +56,8 @@ import {
 } from "@server/services/projects/ProjectHomeService.ts";
 import { ScheduleBackendService } from "@server/services/scheduling/ScheduleBackendService.ts";
 import { CatalogueBackendService } from "@server/services/catalogue/CatalogueBackendService.ts";
+import { CatalogueAnalyticsBackendService } from "@server/services/catalogue/CatalogueAnalyticsBackendService.ts";
+import { CatalogueClientsBackendService } from "@server/services/catalogue/CatalogueClientsBackendService.ts";
 import { ExploreBackendService } from "@server/services/explore/ExploreBackendService.ts";
 import { readActor, readUserSession } from "@web/utils/api-session.ts";
 import { isRestrictedRequest } from "@web/utils/age-gate.ts";
@@ -70,7 +73,9 @@ import {
 	activeProjects,
 	activityCategories,
 	activityCategoryFrom,
+	activityRangeOf,
 	allowanceView,
+	analyticsRangeFrom,
 	basketRail,
 	briefsOf,
 	buyerAnalytics,
@@ -268,7 +273,7 @@ async function buildHeader(
 	} else {
 		const held = dataOf(await sources.workload);
 		identity = {
-			...personIdentity({ home, context, user, setup, now }),
+			...personIdentity({ home, context, user, setup, now, workload: held }),
 			workload: held ? { currentWi: held.current, maxWi: held.cap } : null,
 		};
 	}
@@ -619,18 +624,50 @@ async function gridOf(
 // #endregion
 
 // #region Analytics
+/**
+ * The seller bento's own reads (Decision #680), started together.
+ *
+ * - The revenue mix comes from the wallet's earned lines by source.
+ * - Profile reach is read for a person only: a team has no viewer read, so its reach is `null`.
+ * - The catalogue digest and inquiry conversion cover the acting principal's own listings.
+ */
+function startSellerReads(home: HomeContext, context: UserContext, actor: ReadActor) {
+	const query = walletQueryFrom(new URLSearchParams(), context);
+	return {
+		income: safely(() => WalletBackendService.incomeSources(query, actor)),
+		profile: home.kind === "personal"
+			? safely(() => ProfileBackendService.ownReach(actor))
+			: Promise.resolve(null),
+		digest: safely(() => CatalogueAnalyticsBackendService.digest(actor, context.displayCurrency)),
+		conversion: safely(() => CatalogueClientsBackendService.conversion(actor)),
+	};
+}
+
+/**
+ * The Analytics tab for `range`. The chart reads the wallet's Activity over that window. The
+ * thirty-day figures (earnings and spend per day, net earnings) read the `30d` window, which is the
+ * same read when the range is `30d` and a second one otherwise.
+ */
 async function analyticsOf(
 	home: HomeContext,
 	context: UserContext,
 	actor: ReadActor,
 	sources: HeaderSources,
+	range: HomeAnalyticsRange,
 ): Promise<HomeRead<HomeAnalytics>> {
 	if (!sources.wallet) return { ok: false, message: "There are no analytics for this account." };
 	const query = walletQueryFrom(new URLSearchParams(), context);
 	const seller = home.persona === "freelancer";
-	const [wallet, activity, workload, detail] = await Promise.all([
+	const locale = context.locale;
+	const monthRead = safely(() => WalletBackendService.activity(query, "30d", actor));
+	const flowRead = range === "30d"
+		? monthRead
+		: safely(() => WalletBackendService.activity(query, activityRangeOf(range), actor));
+	const sellerReads = seller ? startSellerReads(home, context, actor) : null;
+	const [wallet, activity, flow, workload, detail] = await Promise.all([
 		sources.wallet,
-		safely(() => WalletBackendService.activity(query, "30d", actor)),
+		monthRead,
+		flowRead,
 		sources.workload,
 		sources.detail,
 	]);
@@ -638,11 +675,33 @@ async function analyticsOf(
 	if (!overview) {
 		return { ok: false, message: wallet.message ?? "Your wallet couldn't be read just now." };
 	}
-	const flow = dataOf(activity)?.activity ?? null;
-	if (seller) {
+	const month = dataOf(activity)?.activity ?? null;
+	const window = readOf(flow, (d) => d.activity);
+	if (sellerReads) {
+		const [income, profile, digest, conversion] = await Promise.all([
+			sellerReads.income,
+			sellerReads.profile,
+			sellerReads.digest,
+			sellerReads.conversion,
+		]);
 		return {
 			ok: true,
-			data: sellerAnalytics({ overview, activity: flow, workload: dataOf(workload) }),
+			data: sellerAnalytics({
+				overview,
+				activity: month,
+				workload: dataOf(workload),
+				bento: {
+					range,
+					locale,
+					flow: window,
+					month,
+					income: dataOf(income)?.income ?? null,
+					profile: profile ? readOf(profile, (d) => d.reach) : null,
+					digest: readOf(digest, (d) => d),
+					conversion: dataOf(conversion),
+					teamHandle: home.kind === "team" ? detail?.handle ?? home.principal.handle : null,
+				},
+			}),
 		};
 	}
 	const bench = home.kind === "business" && detail && context.contextType === "business"
@@ -652,7 +711,14 @@ async function analyticsOf(
 	const activeEngagements = feed.ok && feed.data ? feed.data.filter(isActiveRow).length : null;
 	return {
 		ok: true,
-		data: buyerAnalytics({ overview, activity: flow, detail, bench, activeEngagements }),
+		data: buyerAnalytics({
+			overview,
+			activity: month,
+			detail,
+			bench,
+			activeEngagements,
+			flow: { range, locale, read: window },
+		}),
 	};
 }
 // #endregion
@@ -769,6 +835,9 @@ async function activityOf(
  * Resolve the home of the signed-in viewer for `activeTab`: its context, the header every tab shares
  * and the tab's own sections. A 13–17 account asking for analytics is sent to `/home` instead.
  *
+ * The Analytics tab takes its chart window from `?range=`: `7d`, `30d`, `90d` or `12m`. Anything
+ * else reads as `30d` and is not redirected (Decision #680).
+ *
  * `ctx` is the route's Fresh context; the `(dashboard)` guard has already authenticated it.
  */
 export async function loadHomeData(ctx: HomeRequest, activeTab: HomeTab): Promise<HomePageResult> {
@@ -796,9 +865,10 @@ export async function loadHomeData(ctx: HomeRequest, activeTab: HomeTab): Promis
 
 	switch (activeTab) {
 		case "analytics": {
+			const range = analyticsRangeFrom(ctx.url.searchParams.get("range"));
 			const [header, analytics, viewer] = await Promise.all([
 				headerPromise,
-				analyticsOf(home, context, actor, sources),
+				analyticsOf(home, context, actor, sources, range),
 				viewerOf(null),
 			]);
 			return { home: { ...base, viewer, tab: "analytics", header, analytics } };

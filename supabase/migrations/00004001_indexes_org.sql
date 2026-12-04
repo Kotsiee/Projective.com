@@ -14,6 +14,9 @@ CREATE INDEX idx_user_bookmarks_collection ON org.user_bookmarks (collection_id)
 -- views and saves across everyone (the UNIQUE (user_id, entity_type, entity_id) keys serve neither).
 CREATE INDEX idx_recent_views_user_viewed ON org.recent_views (user_id, viewed_at DESC);
 CREATE INDEX idx_recent_views_viewed ON org.recent_views (viewed_at DESC);
+-- The owner's own reach (org.get_my_profile_reach, 00001040, Decision #680) reads one profile's
+-- viewers on every Analytics load.
+CREATE INDEX idx_recent_views_entity ON org.recent_views (entity_id, entity_type);
 CREATE INDEX idx_user_bookmarks_user_created ON org.user_bookmarks (user_id, created_at DESC);
 CREATE INDEX idx_user_bookmarks_created ON org.user_bookmarks (created_at DESC);
 -- #endregion

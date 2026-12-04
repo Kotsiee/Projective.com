@@ -3,7 +3,9 @@ import {
 	type AnalyticsPeriod,
 	type AnalyticsScope,
 	type CatalogueAnalytics,
+	type CatalogueDigest,
 	type ConsoleScope,
+	DIGEST_PERIOD,
 	lastRolledUpDay,
 	shiftDay,
 } from "@projective/types/catalogue";
@@ -16,6 +18,7 @@ import {
 	type AnalyticsHeadline,
 	type AnalyticsWindows,
 	buildAnalytics,
+	digestOf,
 	headlineOf,
 	type MinorConverter,
 	reportingCurrency,
@@ -269,5 +272,49 @@ export async function liveHeadline(
 		display,
 		convert: mixed ? await converterFor() : null,
 	}));
+}
+// #endregion
+
+// #region Digest
+/** How many of the acting seller's listings are published or paused now. */
+async function countLive(
+	db: SupabaseClient,
+	actor: Pick<ReadActor, "userId" | "contextType" | "contextId">,
+): Promise<number> {
+	const team = actingTeam(actor);
+	let q = db.schema("catalogue").from("listings").select("id", { count: "exact", head: true })
+		.in("status", ["published", "paused"]);
+	q = team
+		? q.eq("owner_team_id", team)
+		: q.eq("owner_user_id", actor.userId).is("owner_team_id", null);
+	const { count, error } = await q;
+	if (error) throw new Error(`catalogue.listings count failed: ${error.message}`);
+	return count ?? 0;
+}
+
+/**
+ * The Home Analytics tab's digest of the acting seller's catalogue (Decision #680): reach totals, the
+ * best listings and the search phrases over the last thirty rolled-up days, from the same rollups
+ * {@link liveOverview} reads.
+ */
+export async function liveDigest(
+	actor: ReadActor & { accessToken: string },
+	display: string,
+	now: Date,
+): Promise<CatalogueDigest> {
+	const db = getUserClient(actor.accessToken);
+	const [listings, live] = await Promise.all([loadScopedListings(db, actor), countLive(db, actor)]);
+	const { current } = windowsFor(DIGEST_PERIOD, lastRolledUpDay(now));
+	// Only the current window is read: the digest compares with nothing before it.
+	const rows = await readRollups(db, listings.map((l) => l.id), { current, previous: current });
+	const { mixed } = reportingCurrency(rows, listings, display);
+	return digestOf({
+		listings,
+		rows,
+		window: current,
+		live,
+		display,
+		convert: mixed ? await converterFor() : null,
+	});
 }
 // #endregion

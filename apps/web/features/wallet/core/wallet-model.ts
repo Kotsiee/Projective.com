@@ -148,7 +148,7 @@ export function walletPageHref(
 	currency?: string | null,
 ): string {
 	const params = new URLSearchParams(buildWalletQuery({ wallet, currency, display }));
-	if (flow && flow !== defaultPeriodFor(view) && viewShowsRuler(view)) params.set("flow", flow);
+	if (flow && flow !== defaultPeriodFor(view) && viewReadsWindow(view)) params.set("flow", flow);
 	const qs = params.toString();
 	return `${VIEW_PATH[view]}${qs ? `?${qs}` : ""}`;
 }
@@ -161,10 +161,10 @@ export function viewOfPath(pathname: string): WalletView | null {
 }
 
 /**
- * Whether a page is read over a window, and so carries the pinned range ruler: the overview and the
+ * Whether a page is read over a window, and so carries a range switch: the overview and the
  * analytics draw a cash-flow window, the ledger lists one.
  */
-export function viewShowsRuler(view: WalletView): boolean {
+export function viewReadsWindow(view: WalletView): boolean {
 	return view === "overview" || view === "analytics" || view === "transactions";
 }
 
@@ -179,13 +179,29 @@ export function hasInvoices(business: unknown): boolean {
 
 // #region Cash-flow period
 /**
- * A cash-flow window as the pinned range ruler names it — and as the page's `?flow=` param
+ * A cash-flow window as a card's range switch names it — and as the page's `?flow=` param
  * carries it, so a window can be linked and survives a reload.
  */
 export type FlowPeriod = WalletFlowPeriod;
 
-/** Every period, in ruler order (shortest window first). */
+/** Every period the server reads, shortest window first. */
 export const FLOW_PERIODS: readonly FlowPeriod[] = WalletFlowPeriod.options;
+
+/**
+ * The five windows every wallet range switch offers, the cash-flow chart's and the ledger's alike
+ * (Decision #681): 7D · 1M · 3M · 1Y · All. 6M and 5Y are still read from an address that names them.
+ */
+export const RANGE_CHOICES: readonly FlowPeriod[] = ["7d", "1m", "3m", "1y", "all"];
+
+/**
+ * The windows a switch draws while `current` is on screen: the five choices, plus `current` in its
+ * place when an older link named a window the switch no longer offers — so the switch always shows
+ * the window the page is actually drawn over, never a selection it does not have.
+ */
+export function rangeChoicesFor(current: FlowPeriod): FlowPeriod[] {
+	if (RANGE_CHOICES.includes(current)) return [...RANGE_CHOICES];
+	return FLOW_PERIODS.filter((p) => p === current || RANGE_CHOICES.includes(p));
+}
 
 /** The period the page opens on when `?flow=` names none. */
 export const DEFAULT_FLOW_PERIOD: FlowPeriod = "1m";
@@ -233,7 +249,7 @@ export function periodRange(period: FlowPeriod): ActivityRange {
 	return PERIOD_RANGE[period];
 }
 
-/** The ruler's short label for a period ("7D", "All"). */
+/** A range switch's short label for a period ("7D", "All"). */
 export function periodLabel(period: FlowPeriod): string {
 	return PERIOD_LABEL[period];
 }
@@ -257,7 +273,7 @@ export function hasTrend(points: readonly FlowPoint[]): boolean {
 }
 
 /**
- * Parses the page's `?flow=` param; a pre-ruler name maps across, anything else is `fallback` (the
+ * Parses the page's `?flow=` param; a legacy name maps across, anything else is `fallback` (the
  * cash-flow default unless the page says otherwise).
  */
 export function toFlowPeriod(
@@ -347,7 +363,7 @@ export function ledgerFiltersFrom(sp: URLSearchParams): LedgerFilters {
 	};
 }
 
-/** Whether the search, direction or category narrows the ledger (the window is the ruler's). */
+/** Whether the search, direction or category narrows the ledger (the window is the range switch's). */
 export function ledgerFiltered(f: LedgerFilters): boolean {
 	return f.q.trim() !== "" || f.dir !== "all" || f.kinds.length > 0;
 }

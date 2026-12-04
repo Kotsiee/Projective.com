@@ -44,7 +44,7 @@ import {
 	uniqueContactIds,
 } from "@projective/types/messaging";
 import { isSlug } from "@projective/types/slugs";
-import { maskPii } from "@projective/types/comms";
+import { maskPii, PII_FINANCIAL_CATEGORIES } from "@projective/types/comms";
 import type {
 	AttachmentSource,
 	ChatMessage,
@@ -191,6 +191,10 @@ import { touchProjects, touchProjectsOf } from "../projects/freshness.ts";
 import { postRequestMessage, type RequestPosted } from "./live-requests.ts";
 import {
 	countRefusal,
+	maskSendProfanity,
+	NO_PROFANITY_MASK,
+	type ProfanityPorts,
+	profanityPorts,
 	screenSend,
 	sendIsProtected,
 	type SendScreenPorts,
@@ -198,6 +202,13 @@ import {
 } from "./send-screen.ts";
 import { fetchConversationContext } from "./live-context.ts";
 import { findConversationContext } from "./context-fixtures.ts";
+import {
+	type AttachmentScreenPorts,
+	NOT_SCREENED,
+	roomScreenScope,
+	screenAttachments,
+	threadScreenScope,
+} from "./attachment-screen.ts";
 
 /**
  * MessagingBackendService — the FAT half of the global inbox (`/messages`) read layer
@@ -421,6 +432,17 @@ interface SendTarget {
 	 * counted.
 	 */
 	screen: SendScreenPorts;
+	/**
+	 * The profanity mask's view of this conversation (`send-screen.ts`, Decision #683): whether it is
+	 * pre-engagement, as `comms.fn_send_is_pre_engagement` answers, and the hosted check while it is on.
+	 */
+	profanity: ProfanityPorts;
+	/**
+	 * The pre-hire attachment screen's view of this conversation (`attachment-screen.ts`,
+	 * Decision #684): which tiers its pictures and videos are screened for before the insert. A
+	 * project room is only when a minor is part of it.
+	 */
+	media: AttachmentScreenPorts;
 	insert: (input: SendMessageInput) => Promise<ServiceResult<SentMessage>>;
 	/**
 	 * After a send commits: evict the sender's reads, bump the project's version (ST6), and bump
@@ -519,6 +541,8 @@ async function threadTargetOf(
 					phase: () => sendIsProtected(actor, "thread", thread.id, projectId),
 					count: (categories) => countRefusal(actor, "message", categories),
 				},
+				profanity: profanityPorts(actor, "thread", thread.id),
+				media: { scope: () => threadScreenScope(actor, thread.id) },
 				async insert(input) {
 					try {
 						const outcome = await insertThreadMessage(actor, thread, input, projectId);
@@ -560,6 +584,10 @@ async function threadTargetOf(
 			phase: () => Promise.resolve(summary !== null && stubIsProtected(summary)),
 			count: () => Promise.resolve(),
 		},
+		// The fixtures hold no escrow to tell a pre-engagement thread by; the live door masks.
+		profanity: NO_PROFANITY_MASK,
+		// Fixture files have no stored bytes to screen; the live thread is where the scope is read.
+		media: NOT_SCREENED,
 		insert: (input) => Promise.resolve(stubThreadSend(actor, conversationId, input)),
 		// The stub store is per sender, so the only inbox a fixture send changes is the sender's own.
 		bump: () => bumpChat(conversationId, [actor.userId]),
@@ -588,7 +616,10 @@ function stubThreadSend(
 	// contact filter (which drops the formatting of a body it rewrites — `buildStubConversationMessage`
 	// keeps a Delta only while it spells the stored text), and a reply moving the sender's own copy
 	// of a request into Primary.
-	const masked = summary && stubIsProtected(summary) ? maskPii(input.text).masked : input.text;
+	const masked = maskPii(
+		input.text,
+		summary && stubIsProtected(summary) ? undefined : PII_FINANCIAL_CATEGORIES,
+	).masked;
 	if (summary) promoteStubOnSend(owner, summary.id, withStubFolder(owner, summary).folder);
 	const message = buildStubConversationMessage(
 		{ ...input, conversationId, text: masked },
@@ -639,6 +670,10 @@ async function roomTargetOf(
 					phase: () => sendIsProtected(actor, "room", room),
 					count: (categories) => countRefusal(actor, "message", categories),
 				},
+				profanity: profanityPorts(actor, "room", room),
+				// The creative safe harbor: a project room is screened only when a minor is part of it
+				// (Decision #148, #684).
+				media: { scope: () => roomScreenScope(actor, room) },
 				async insert(input) {
 					try {
 						const outcome = await insertRoomMessage(actor, room, input);
@@ -671,6 +706,8 @@ async function roomTargetOf(
 	return {
 		// The fixture room masks nothing (`stubRoomSend`), so Tier 1 has no phase to refuse in either.
 		screen: UNPROTECTED,
+		profanity: NO_PROFANITY_MASK,
+		media: NOT_SCREENED,
 		insert: (input) => Promise.resolve(stubRoomSend(actor, projectId, channelId, input)),
 		bump() {
 			bumpTenant(projectsReadCache, actor);
@@ -1113,7 +1150,10 @@ function stubEdit(
 	input: Pick<EditMessage, "text" | "delta">,
 ): MessageChange {
 	const summary = ref.kind === "thread" ? findConversationSummary(ref.ref) : null;
-	const text = summary && stubIsProtected(summary) ? maskPii(input.text).masked : input.text;
+	const text = maskPii(
+		input.text,
+		summary && stubIsProtected(summary) ? undefined : PII_FINANCIAL_CATEGORIES,
+	).masked;
 	const delta = text === input.text ? input.delta : null;
 	const same = text === message.text && JSON.stringify(delta) === JSON.stringify(message.delta);
 	return {
@@ -1321,9 +1361,12 @@ export class MessagingBackendService {
 	 *
 	 * The shape is kept plain on purpose — parse, authorise, screen, insert, bump — so the trust
 	 * track's pre-filter (SEC §2.3) has exactly one place to go. Screening is Tier 1
-	 * (`send-screen.ts`; Decision #147, Decision #340 rulings T2.1 and T4): a message carrying a contact
-	 * detail into a protected conversation (`comms.fn_send_is_protected`) is refused with a `422` naming
-	 * the categories, stores nothing and is counted; outside the phase it is sent as written.
+	 * (`send-screen.ts`; Decision #147, Decision #340 rulings T2.1 and T4, Decision #683): a bank or
+	 * payment detail is refused in every phase, and a contact detail sent into a protected conversation
+	 * (`comms.fn_send_is_protected`), each with a `422` naming what was found; nothing is stored and the
+	 * refusal is counted. Outside the phase a contact detail is sent as written. A message sent while the
+	 * conversation is pre-engagement (`comms.fn_send_is_pre_engagement`) has its profanity masked before
+	 * the insert, never refused.
 	 *
 	 *  1. **Parse** — an identity (401) and the per-sender rate limit, thirty a minute (CAS M23, a 429
 	 *     with `details.retryAt`). The routes have already parsed the payload with Zod.
@@ -1365,7 +1408,19 @@ export class MessagingBackendService {
 		const screened = await screenSend(input.text, target.screen);
 		if (screened) return refusedWith(screened);
 
-		const sent = await target.insert(input);
+		// The pre-hire attachment screen (Decision #684): before a hire, a picture or video is screened
+		// for exposed nudity, and on a first contact for suggestive media too, before either store is
+		// written.
+		const blocked = await screenAttachments(
+			actor,
+			[...input.attachmentIds, ...input.linkedFileIds],
+			target.media,
+		);
+		if (blocked) return refusedWith(blocked);
+
+		// The pre-engagement profanity mask (Decision #683): stored masked, never refused.
+		const outbound = await maskSendProfanity(input, target.profanity);
+		const sent = await target.insert(outbound);
 		if (sent.ok) await settleWithin(target.bump(), BUMP_WAIT_MS);
 		return sent;
 	}

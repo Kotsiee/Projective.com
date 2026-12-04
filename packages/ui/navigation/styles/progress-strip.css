@@ -188,6 +188,45 @@
 /* #endregion */
 
 /*
+ * #region Compact (Decision #687) — content-sized on a tighter inset, for a toolbar beside other
+ * controls. The next step keeps its natural width instead of taking what the line leaves, and the
+ * expand glyph closes the line: a 32px circle on the row's own tone that lifts with it.
+ */
+/* Not a size container: inline-size containment would collapse a content-sized box, and the narrow
+   rules below are for a strip that fills its row. A compact strip wraps by its own fit instead. */
+.ui-progress-strip--compact {
+	container-type: normal;
+	inline-size: fit-content;
+	max-inline-size: 100%;
+	padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
+}
+
+.ui-progress-strip--compact .ui-progress-strip__next {
+	flex: 0 1 auto;
+}
+
+.ui-progress-strip__expand {
+	flex: none;
+	display: inline-grid;
+	place-items: center;
+	inline-size: 32px;
+	block-size: 32px;
+	border-radius: var(--radius-full);
+	background: var(--surface-2);
+	color: var(--text-secondary);
+	transition:
+		background-color var(--dur-fast) var(--ease-standard),
+		color var(--dur-fast) var(--ease-standard);
+}
+
+.ui-progress-strip:hover .ui-progress-strip__expand,
+.ui-progress-strip:has(.ui-progress-strip__open:focus-visible) .ui-progress-strip__expand {
+	background: var(--surface-3);
+	color: var(--on-surface);
+}
+/* #endregion */
+
+/*
  * #region Narrow — the measure stays beside the ring (wrapping its facts under the title), and the
  * next step wraps under it, aligned with the title
  */

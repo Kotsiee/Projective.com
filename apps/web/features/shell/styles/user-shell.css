@@ -509,19 +509,25 @@
     text-overflow: ellipsis;
 }
 
-/* Two channels, not one: hue AND fill. Available is a solid `--success` dot; Away is a hollow
-   `--warning` ring — so the two stay tellable apart under the colour-blindness overlays. */
+/* Two channels, not one: hue AND fill (Decision #680 ruling (B)). Available now is a solid teal
+   dot, Busy a half-filled amber one (the held load is at its soft cap), Away a hollow muted ring —
+   so the three stay tellable apart under the colour-blindness overlays. */
 .shell-account__presence-dot {
     flex: 0 0 auto;
     inline-size: var(--space-2);
     block-size: var(--space-2);
     border-radius: var(--radius-full);
-    background: var(--success);
+    background: var(--primary);
+}
+
+.shell-account__presence[data-presence="busy"] .shell-account__presence-dot {
+    background: linear-gradient(to top, var(--warning) 50%, transparent 50%);
+    box-shadow: inset 0 0 0 var(--space-px) var(--warning);
 }
 
 .shell-account__presence[data-presence="away"] .shell-account__presence-dot {
     background: transparent;
-    box-shadow: inset 0 0 0 var(--space-px) var(--warning);
+    box-shadow: inset 0 0 0 var(--space-px) var(--text-secondary);
 }
 /* #endregion */
 
@@ -583,7 +589,7 @@
     inline-size: var(--space-2);
     block-size: var(--space-2);
     border-radius: var(--radius-full);
-    background: var(--success);
+    background: var(--primary);
     box-shadow: 0 0 0 var(--space-px) var(--ring-cutout);
 }
 
@@ -592,10 +598,18 @@
     block-size: var(--space-3);
 }
 
+/* The pip's three shapes match the presence line's dot: solid teal · half amber · hollow muted. */
+.shell-ring__pip[data-presence="busy"] {
+    background: linear-gradient(to top, var(--warning) 50%, var(--ring-cutout) 50%);
+    box-shadow:
+        inset 0 0 0 var(--space-px) var(--warning),
+        0 0 0 var(--space-px) var(--ring-cutout);
+}
+
 .shell-ring__pip[data-presence="away"] {
     background: var(--ring-cutout);
     box-shadow:
-        inset 0 0 0 var(--space-px) var(--warning),
+        inset 0 0 0 var(--space-px) var(--text-secondary),
         0 0 0 var(--space-px) var(--ring-cutout);
 }
 

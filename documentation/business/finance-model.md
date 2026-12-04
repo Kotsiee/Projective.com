@@ -1471,23 +1471,25 @@ party, a person or a business, kept in `reviews.client_trust_scores`.
 | Warning         | A shown score below 3.00: the `client_trust` demotion above, and the Informed Consent before a proposal or a hire |
 | Recomputed      | On every reveal, edit, withdrawal or hiding of a revealed review, every dispute ruling, and daily        |
 
-**Discovery Score** (Decisions #670, #675; PRODUCT_SPEC §Reputation & Discovery 2). One earned
-0–1000 score per seller, computed by `search.fn_compute_freelancer_discovery_score` and
+**Discovery Score** (Decisions #670, #675, rescaled to 0–100 on 2026-12-03; PRODUCT_SPEC §Reputation
+& Discovery 2). One earned 0–100 score per seller, computed by
+`search.fn_compute_freelancer_discovery_score` and
 `search.fn_compute_team_discovery_score`, cached in `search.discovery_readiness` with a daily row in
 `search.discovery_score_history`. It never enters the quality score above; it only decides, with the
 gate, whom the curated people rails may show.
 
 | Dial                 | Value                                                                                                    |
 | :------------------- | :------------------------------------------------------------------------------------------------------- |
-| Scale and tiers      | 0–1000 · Getting Started 0–399 · Emerging 400–599 · Established 600–799 · Top Tier 800–1000               |
-| Phases               | Phase 1 (setup) 400 in four steps · Phase 2 (growth) 600 in four factors, counted only once every Phase 1 step is complete |
-| Freelancer setup     | Email & account details 50 (a confirmed email 30 · full name and date of birth 20) · identity & payout 120 (KYC 60 · a verified payout account 60; unlocks Explore) · profile 100 (photo · headline · bio · catalogue skills · published working hours, 20 each) · first offer 130 (a published service or product, or a proposal sent) |
-| Team setup           | Introduce & publish 50 (headline and story 25 · active and public 25) · roster 120 (40 per member through the gate, at most 2 · 40 for two distinct roles; unlocks Explore) · identity 100 (a cover 30 · 15 per showcase piece, at most 2 · an active payout split 40) · first offer 130 (a published team listing, or a team proposal sent) |
-| Catalogue (200)      | Live listings 80 (20 each, at most 4) · shown work 50 (pro rata to 3 pieces: public portfolio items, or a team's showcase) · covers 40 (the share of live listings with a cover) · rated services 30 (the share of services with a rating) |
-| Ratings (180)        | Average 90: a Bayesian mean with 3 phantom 4.0★ reviews, 0 at 4.0 rising to full at 4.8 · volume 50 (pro rata to 10 visible reviews) · repeat buyers 40 (buyers with released escrow on 2+ projects, full at a 30% share) |
-| Standing (140)       | Standing score 60 (pro rata; 0 while a trust penalty is active) · delivery 50 (½ on-time rate · ¼ estimate accuracy, or on-time without estimates · ¼ the efficiency composite; from `standing_min_delivery_history`) · completed stages 30 (3 each, at most 10) |
-| Search (80)          | Catalogue skills 30 (5 each, at most 6; a team's members' and listings' together) · available 20 (limited 10; a team's best member) · replying 30 (a 90-day median first reply under 24 h, or no messages yet; 15 under 48 h; a team's members' median) |
-| Rail bar             | The gate passed **and** a score of at least **400** (`discovery_rail_min_score`, a platform param): Phase 1 complete |
+| Scale and tiers      | 0–100 · Foundation 0–49 · Emerging 50–74 · Established 75–89 · Top Tier 90–100 (tier keys `foundation` · `emerging` · `established` · `top_tier`) |
+| Phases               | Phase 1 (setup) 40 in four steps · Phase 2 (growth) 60 in four factors, counted only once every Phase 1 step is complete; a finished setup alone is Foundation |
+| Whole points         | Every step and signal earns whole points. A count signal worth half a point or less per unit (reviews, stages, skills) rounds **down**, so it is full exactly at the count its title names; a share-based signal (covers, rated services, average, repeat buyers, Standing, delivery, shown work) rounds to the nearest point. Each split that does not divide evenly is named in its row below |
+| Freelancer setup     | Email & account details 5 (a confirmed email 3 · full name and date of birth 2) · identity & payout 12 (KYC 6 · a verified payout account 6; unlocks Explore) · profile 10 (photo · headline · bio · catalogue skills · published working hours, 2 each) · first offer 13 (a published service or product, or a proposal sent) |
+| Team setup           | Introduce & publish 5 (headline and story **3** · active and public **2**: five points do not halve) · roster 12 (4 per member through the gate, at most 2 · 4 for two distinct roles; unlocks Explore) · identity 10 (a cover 3 · showcase **3**, round(1.5 × pieces, at most 2): 2 for the first piece, 3 for two · an active payout split 4) · first offer 13 (a published team listing, or a team proposal sent) |
+| Catalogue (20)       | Live listings 8 (2 each, at most 4) · shown work 5 (round(5 × pieces ÷ 3), at most 3: 2 · 3 · 5; public portfolio items, or a team's showcase) · covers 4 (the share of live listings with a cover, rounded) · rated services 3 (the share of services with a rating, rounded) |
+| Ratings (18)         | Average 9: a Bayesian mean with 3 phantom 4.0★ reviews, 0 at 4.0 rising to full at 4.8, rounded · volume 5 (**1 per two visible reviews, rounded down**: full at 10) · repeat buyers 4 (buyers with released escrow on 2+ projects, full at a 30% share, rounded) |
+| Standing (14)        | Standing score 6 (pro rata, rounded; 0 while a trust penalty is active) · delivery 5 (½ on-time rate · ¼ estimate accuracy, or on-time without estimates · ¼ the efficiency composite, rounded; from `standing_min_delivery_history`) · completed stages 3 (**3 × stages ÷ 10, rounded down**, at most 10: 1 at four, 2 at seven, 3 at ten) |
+| Search (8)           | Catalogue skills 3 (**1 per two skills, rounded down**: full at 6; a team's members' and listings' together) · available 2 (limited 1; a team's best member) · replying 3 (a 90-day median first reply under 24 h, or no messages yet; **2** under 48 h, half of 3 rounded up; a team's members' median) |
+| Rail bar             | The gate passed **and** a score of at least **50** (`discovery_rail_min_score`, a platform param): the Emerging floor, so Phase 1's 40 and ten growth points. Setup alone never reaches the rails |
 | Rails it gates       | The Explore Home's "Freelancers to watch out for", its team shelves and the people it recommends from them; never browse, search, the personal rails, Trending or a direct link |
 | Freelancer gate      | Identity verified · a verified payout account · availability neither unavailable nor hidden · a public profile |
 | Team gate            | Active · public · at least 2 active members through the freelancer gate                                  |

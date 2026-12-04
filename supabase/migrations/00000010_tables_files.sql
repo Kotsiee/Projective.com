@@ -360,6 +360,11 @@ CREATE TABLE files.download_events (
 -- versions that produced them, so a disputed refusal can be audited. Written only by
 -- files.record_publication_screening (00001160) as the service role; the publisher reads their own
 -- (00002011). Nothing updates or deletes a row.
+--
+-- `suggestive` is the mark (Decision #686): the node scored one of NudeNet's covered labels at or over
+-- the suggestive tier's threshold (@projective/types/files SUGGESTIVE_IMAGE_THRESHOLDS; the labels are
+-- in scores.covered). It refuses nothing on its own: files.fn_is_suggestive reads it, and every public
+-- read withholds a marked picture, and everything cut from it, from a viewer under 18.
 CREATE TABLE files.publication_screenings (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
     -- The library file screened. SET NULL only on an administrative purge: the verdict outlives it.
@@ -369,6 +374,7 @@ CREATE TABLE files.publication_screenings (
         purpose IN ('avatar', 'showcase', 'catalogue', 'group_photo', 'public_copy')
     ),
     verdict text NOT NULL CHECK (verdict IN ('clean', 'flagged')),
+    suggestive boolean NOT NULL DEFAULT false,
     scores jsonb NOT NULL CHECK (jsonb_typeof (scores) = 'object'),
     model_versions jsonb NOT NULL CHECK (jsonb_typeof (model_versions) = 'object'),
     decided_at timestamp with time zone NOT NULL DEFAULT now(),

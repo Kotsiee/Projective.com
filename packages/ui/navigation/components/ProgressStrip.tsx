@@ -3,7 +3,7 @@ import "../styles/progress-strip.css";
 import { cx } from "../../core/cx.ts";
 import { MetaLine } from "../../display/components/MetaLine.tsx";
 import { ProgressRing } from "../../feedback/components/ProgressRing.tsx";
-import { Icon } from "../../icons/mod.ts";
+import { Icon, type IconName } from "../../icons/mod.ts";
 
 // #region Props
 /** The one next step a strip offers: its words, where it goes, and what it is worth. */
@@ -36,6 +36,16 @@ export interface ProgressStripProps {
 	openLabel?: string;
 	/** Whether what the row opens is showing (`aria-expanded`). */
 	expanded?: boolean;
+	/**
+	 * A trailing glyph that says the row opens more (`expand`): a visible twin of the open control,
+	 * drawn at the inline end after the next step. Decorative — the whole row is already the control.
+	 */
+	openIcon?: IconName;
+	/**
+	 * `compact` sizes the strip to its content on a tighter inset, for a toolbar beside other controls
+	 * (the `/[handle]` owner bar, Decision #687); `default` fills its row.
+	 */
+	density?: "default" | "compact";
 	/** Trailing content in place of `next` (e.g. a sentence when there is no step left). */
 	end?: ComponentChildren;
 	id?: string;
@@ -68,6 +78,8 @@ export function ProgressStrip(props: ProgressStripProps): JSX.Element {
 		onOpen,
 		openLabel,
 		expanded,
+		openIcon,
+		density = "default",
 		end,
 		id,
 		class: className,
@@ -80,7 +92,15 @@ export function ProgressStrip(props: ProgressStripProps): JSX.Element {
 		</>
 	);
 	return (
-		<div id={id} class={cx("ui-progress-strip", !onOpen && "ui-progress-strip--static", className)}>
+		<div
+			id={id}
+			class={cx(
+				"ui-progress-strip",
+				!onOpen && "ui-progress-strip--static",
+				density === "compact" && "ui-progress-strip--compact",
+				className,
+			)}
+		>
 			<span class="ui-progress-strip__ring" aria-hidden="true">
 				<ProgressRing value={value} size={28} strokeWidth={3} />
 			</span>
@@ -131,6 +151,13 @@ export function ProgressStrip(props: ProgressStripProps): JSX.Element {
 				)
 				: end
 				? <span class="ui-progress-strip__end">{end}</span>
+				: null}
+			{onOpen && openIcon
+				? (
+					<span class="ui-progress-strip__expand" aria-hidden="true">
+						<Icon name={openIcon} size="sm" />
+					</span>
+				)
 				: null}
 		</div>
 	);

@@ -46,22 +46,6 @@ export interface WalletSchedules {
  * movement, so the lane's Scheduled rail follows a rule paused or a payout changed in a dialog.
  */
 export const walletSchedulesLive = signal<WalletSchedules | null>(null);
-
-/** The Transactions and Analytics pages' window and download, as the footer band drives them. */
-export interface WalletLedgerTools {
-	period: FlowPeriod;
-	canExport: boolean;
-	choose: (next: FlowPeriod) => void;
-	/** Downloads the ledger as filtered; resolves with the refusal's sentence, or `null` once saved. */
-	exportCsv: () => Promise<string | null>;
-}
-
-/**
- * The Transactions and Analytics pages' ledger tools, published by the page body once it has
- * hydrated, so the footer band's ruler and download act on the page's own window and filters; `null`
- * until then.
- */
-export const walletLedgerTools = signal<WalletLedgerTools | null>(null);
 // #endregion
 
 // #region Saved cards

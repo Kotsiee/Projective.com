@@ -1,6 +1,7 @@
-import { assertEquals } from "@std/assert";
+import { assert, assertEquals } from "@std/assert";
 import {
 	CatalogueAnalyticsSchema,
+	CatalogueDigestSchema,
 	lastRolledUpDay,
 	type MetricTile,
 	RATE_MIN_DENOMINATOR,
@@ -8,6 +9,8 @@ import {
 import {
 	type AnalyticsInputs,
 	buildAnalytics,
+	type DigestInputs,
+	digestOf,
 	type MinorConverter,
 	type RollupRow,
 	windowsFor,
@@ -228,5 +231,97 @@ Deno.test("every read parses against the contract", () => {
 		rollup(A, ASOF, "listing.orders", 2),
 		rollup(A, ASOF, "listing.gross_minor", 2_000, { currency: "USD" }, 2),
 	])));
+});
+// #endregion
+
+// #region Digest (Decision #680)
+const DIGEST_WINDOW = windowsFor("30d", ASOF).current;
+
+function digestInputs(rows: RollupRow[], extra: Partial<DigestInputs> = {}): DigestInputs {
+	return {
+		listings: [A, B],
+		rows,
+		window: DIGEST_WINDOW,
+		live: 2,
+		display: "GBP",
+		convert: null,
+		...extra,
+	};
+}
+
+Deno.test("the digest totals reach across every listing and ranks listings by orders, then views", () => {
+	const C = listing(3, { kind: "product", model: null });
+	const digest = digestOf(digestInputs([
+		rollup(A, ASOF, "listing.impressions", 100),
+		rollup(A, ASOF, "listing.clicks", 12),
+		rollup(A, ASOF, "listing.views", 40),
+		rollup(B, ASOF, "listing.impressions", 50),
+		rollup(B, ASOF, "listing.views", 90),
+		rollup(B, ASOF, "listing.orders", 1),
+		rollup(B, ASOF, "listing.gross_minor", 9_000, { currency: "USD" }, 1),
+		rollup(C, ASOF, "listing.views", 400),
+		rollup(A, "2026-09-01", "listing.views", 999),
+	], { listings: [A, B, C] }));
+	assert(CatalogueDigestSchema.safeParse(digest).success, "the digest parses against its schema");
+	assertEquals(digest.window, DIGEST_WINDOW);
+	assertEquals(
+		digest.totals,
+		{ impressions: 150, clicks: 12, views: 530 },
+		"a day before the window is left out",
+	);
+	assertEquals(digest.listings.map((l) => [l.slug, l.orders, l.views]), [
+		[B.slug, 1, 90],
+		[C.slug, 0, 400],
+		[A.slug, 0, 40],
+	]);
+	assertEquals(digest.listings[0].grossMinor, 9_000);
+	assertEquals(digest.listings[1].grossMinor, null, "no gross row is null, never zero");
+	assertEquals(digest.currency, "USD");
+	assertEquals(digest.converted, false);
+	assertEquals(digest.active, true);
+});
+
+Deno.test("the digest keeps five listings, eight phrases past the session floor, and converts mixed gross", () => {
+	const many = Array.from({ length: 7 }, (_, i) => listing(i + 1));
+	const rows = many.flatMap((l, i) => [
+		rollup(l, ASOF, "listing.views", 100 - i),
+		rollup(l, ASOF, "listing.gross_minor", 1_000, { currency: i === 0 ? "EUR" : "USD" }, 1),
+	]);
+	for (let q = 0; q < 10; q++) {
+		rows.push(rollup(A, ASOF, "listing.query_impressions", 100 - q, { q: `phrase ${q}` }, 5));
+	}
+	rows.push(rollup(A, ASOF, "listing.query_impressions", 500, { q: "too few" }, 4));
+	const convert: MinorConverter = (minor, from, to) =>
+		from === "USD" && to === "GBP" ? Math.round(minor * 0.8) : null;
+	const digest = digestOf(digestInputs(rows, { listings: many, convert }));
+	assertEquals(digest.listings.length, 5);
+	assertEquals(digest.keywords.length, 8);
+	assertEquals(digest.keywords[0].query, "phrase 0");
+	assert(!digest.keywords.some((k) => k.query === "too few"), "the session floor holds");
+	assertEquals(digest.currency, "GBP");
+	assertEquals(digest.converted, true);
+	assertEquals(digest.listings.find((l) => l.id === many[1].id)?.grossMinor, 800);
+	assertEquals(
+		digest.listings.find((l) => l.id === many[0].id)?.grossMinor ?? null,
+		null,
+		"a gross no rate converts is null, never counted as nothing",
+	);
+});
+
+Deno.test("with nothing published and nothing in the window the digest has nothing to report", () => {
+	const idle = digestOf(digestInputs([], { live: 0 }));
+	assertEquals(idle.active, false);
+	assertEquals(idle.totals, { impressions: 0, clicks: 0, views: 0 });
+	assertEquals(idle.listings, []);
+	assertEquals(
+		digestOf(digestInputs([], { live: 1 })).active,
+		true,
+		"a live listing reports zeros",
+	);
+	assertEquals(
+		digestOf(digestInputs([rollup(A, ASOF, "listing.views", 3)], { live: 0 })).active,
+		true,
+		"activity from a listing since unpublished still reports",
+	);
 });
 // #endregion

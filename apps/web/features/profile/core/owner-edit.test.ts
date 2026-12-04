@@ -15,6 +15,7 @@ Deno.test("each kind offers only the blocks its save path takes", () => {
 	assertEquals(editAnchorsFor("freelancer", scheduling), [...EDIT_ANCHORS]);
 	assertEquals(editAnchorsFor("client", scheduling), [
 		"showcase",
+		"photo",
 		"basics",
 		"about",
 		"location",
@@ -22,9 +23,16 @@ Deno.test("each kind offers only the blocks its save path takes", () => {
 		"languages",
 		"experience",
 	]);
-	assertEquals(editAnchorsFor("team", scheduling), ["showcase", "basics", "about", "availability"]);
+	assertEquals(editAnchorsFor("team", scheduling), [
+		"showcase",
+		"photo",
+		"basics",
+		"about",
+		"availability",
+	]);
 	assertEquals(editAnchorsFor("business", scheduling), [
 		"showcase",
+		"photo",
 		"basics",
 		"about",
 		"location",
@@ -32,6 +40,7 @@ Deno.test("each kind offers only the blocks its save path takes", () => {
 	]);
 	assertEquals(editAnchorsFor("enterprise", scheduling), [
 		"showcase",
+		"photo",
 		"basics",
 		"location",
 		"availability",

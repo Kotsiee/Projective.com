@@ -2,7 +2,7 @@
  * Discovery Score card (Decision #675) — DESIGN_SYSTEM.md §C.1 "DiscoveryScoreCard".
  *
  * One unboxed region: the section header in the label register, the score in the display register
- * with its tier as MetaLine text, a two-segment `--primary` bar whose break is the 400 mark, then the
+ * with its tier as MetaLine text, a two-segment `--primary` bar whose break is the 40 mark, then the
  * rows — the house ChecklistRow, the only bordered things here because they are controls. The gate is
  * the one tonal line (§B.4). Spacing carries the separation (§B.4.1). Token-only. The host owns the
  * space above the region (`home-sec`, a console band, the profile's host class).
@@ -58,7 +58,7 @@
 }
 /* #endregion */
 
-/* #region Bar — setup (0–400) and growth (400–1000), the break is the 400 mark */
+/* #region Bar — setup (0–40) and growth (40–100), the break is the 40 mark (4fr : 6fr) */
 .discovery-score__bar {
 	display: grid;
 	grid-template-columns: 4fr 6fr;
@@ -101,7 +101,7 @@
 	font-variant-numeric: tabular-nums;
 }
 
-/* The growth segment's caption: the 400 mark at its start, the top of the scale at its end. */
+/* The growth segment's caption: the 40 mark at its start, the top of the scale at its end. */
 .discovery-score__mark {
 	display: flex;
 	justify-content: space-between;
@@ -201,24 +201,274 @@
 	color: var(--text-secondary);
 }
 
-/* #region Hosts — the space above and beside the region belongs to the page it sits on */
-/* The owner's own profile: under the owner bar, on its 90rem measure and gutter. */
-.discovery-score-host--profile {
-	box-sizing: border-box;
-	inline-size: 100%;
-	max-inline-size: 90rem;
-	margin-inline: auto;
-	padding: var(--space-5) var(--space-5) 0;
+/* #region What the next threshold opens — one meta line under the scale */
+.discovery-score__unlock {
+	margin: 0;
+	max-inline-size: var(--measure);
+	font-size: var(--text-sm);
+	line-height: var(--leading-normal);
+	color: var(--text-secondary);
+}
+/* #endregion */
+
+/*
+ * #region Composite step — an accordion row (Decision #687). The group wears the house ChecklistRow's
+ * surface (it IS a `.ui-checklist-row`), but stacks: the header line, then the parts. The header's
+ * toggle stretches over the header line only, so the parts below stay their own links. The parts are
+ * never boxed — a ring, the part, its points, a chevron, on the group's own tone — so no card sits in
+ * a card (§B.4.2).
+ */
+.discovery-group.ui-checklist-row {
+	flex-direction: column;
+	align-items: stretch;
+	gap: 0;
+	padding: 0;
+}
+
+.discovery-group__head {
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: var(--space-3);
+	padding: var(--space-4);
+}
+
+.discovery-group__toggle {
+	margin: 0;
+	padding: 0;
+	border: 0;
+	background: none;
+	font: inherit;
+	font-size: var(--text-base);
+	line-height: var(--leading-snug);
+	font-weight: var(--fw-medium);
+	color: inherit;
+	text-align: start;
+	cursor: pointer;
+	outline: none;
+}
+
+.discovery-group__toggle::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	border-radius: var(--card-radius) var(--card-radius) 0 0;
+}
+
+.discovery-group[data-done="true"] .discovery-group__toggle {
+	font-weight: var(--fw-normal);
+	color: var(--text-secondary);
+}
+
+/* The header lifts like a ChecklistRow; the whole group does not, so a part's own hover reads. */
+.discovery-group.ui-checklist-row:hover {
+	background: var(--surface-1);
+	border-color: var(--hairline-strong-color);
+}
+
+.discovery-group:has(.discovery-group__toggle:active) {
+	transform: scale(var(--btn-press-scale));
+	transition-duration: var(--dur-press);
+}
+
+.discovery-group__chevron {
+	flex: none;
+	color: var(--text-secondary);
+	transition: transform var(--dur-medium) var(--spring-standard);
+}
+
+.discovery-group[data-open="true"] .discovery-group__chevron {
+	transform: rotate(180deg);
+}
+
+/* The panel opens on a grid-rows spring; closed, its links are inert and invisible. */
+.discovery-group__panel {
+	display: grid;
+	grid-template-rows: 0fr;
+	visibility: hidden;
+	transition:
+		grid-template-rows var(--dur-medium) var(--spring-standard),
+		visibility 0s linear var(--dur-medium);
+}
+
+.discovery-group[data-open="true"] .discovery-group__panel {
+	grid-template-rows: 1fr;
+	visibility: visible;
+	transition-delay: 0s;
+}
+
+.discovery-group__parts {
+	min-block-size: 0;
+	overflow: hidden;
+	display: flex;
+	flex-direction: column;
+	margin: 0;
+	padding: 0 var(--space-2) var(--space-2);
+	list-style: none;
+}
+
+.discovery-part {
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: var(--space-3);
+	padding: var(--space-2) var(--space-2) var(--space-2) var(--space-5);
+	border-radius: var(--radius-md);
+	transition:
+		background-color var(--dur-fast) var(--ease-standard),
+		transform var(--dur-fast) var(--ease-standard);
+}
+
+.discovery-part:hover,
+.discovery-part:has(.discovery-part__link:focus-visible) {
+	background: var(--surface-2);
+}
+
+.discovery-part:has(.discovery-part__link:active) {
+	transform: scale(var(--btn-press-scale));
+	transition-duration: var(--dur-press);
+}
+
+.discovery-part__check {
+	flex: none;
+	display: inline-grid;
+	place-items: center;
+	inline-size: 16px;
+	block-size: 16px;
+	border: 1.5px solid var(--hairline-strong-color);
+	border-radius: var(--radius-full);
+	color: var(--on-primary);
+}
+
+.discovery-part[data-done="true"] .discovery-part__check {
+	background: var(--primary);
+	border-color: var(--primary);
+}
+
+.discovery-part__check svg {
+	inline-size: 10px;
+	block-size: 10px;
+}
+
+.discovery-part__link {
+	flex: 1 1 auto;
+	min-inline-size: 0;
+	font-size: var(--text-sm);
+	line-height: var(--leading-snug);
+	color: var(--on-surface);
+	text-decoration: none;
+	outline: none;
+}
+
+.discovery-part__link::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	border-radius: inherit;
+}
+
+.discovery-part[data-done="true"] .discovery-part__link {
+	color: var(--text-secondary);
+}
+
+.discovery-part__meta {
+	flex: none;
+	white-space: nowrap;
+}
+
+.discovery-part__chevron {
+	flex: none;
+	color: var(--text-secondary);
+}
+/* #endregion */
+
+/* #region The modal — the card on the dialog's own surface, its body the only scroller */
+.discovery-modal .ui-dialog__body {
+	padding: var(--space-5);
+}
+
+.discovery-modal__card {
+	gap: var(--space-4);
+}
+/* #endregion */
+
+/*
+ * #region Sparks (Decision #687) — a one-shot burst from the score's ring: twelve 6px sparks in the
+ * brand teal and a warm gold fly out along their angle and fade. Fixed, body-portalled, above the
+ * toast, never hit-testable. Both reduced-motion channels hide it (the host never mounts it then).
+ */
+.score-sparks {
+	position: fixed;
+	inset-block-start: var(--spark-y);
+	inset-inline-start: var(--spark-x);
+	z-index: var(--z-tooltip);
+	inline-size: 0;
+	block-size: 0;
+	pointer-events: none;
+}
+
+.score-sparks__spark {
+	position: absolute;
+	inset-block-start: -3px;
+	inset-inline-start: -3px;
+	inline-size: 6px;
+	block-size: 6px;
+	border-radius: var(--radius-full);
+	opacity: 0;
+	animation: score-spark calc(var(--dur-slow) * 2) var(--spring-standard)
+		calc(var(--dur-stagger) * var(--spark-wave, 0)) forwards;
+}
+
+.score-sparks__spark--teal {
+	background: var(--primary);
+}
+
+.score-sparks__spark--gold {
+	background: var(--warning);
+}
+
+@keyframes score-spark {
+	0% {
+		opacity: 1;
+		transform: rotate(var(--spark-angle)) translateX(0) scale(1);
+	}
+	70% {
+		opacity: 1;
+	}
+	100% {
+		opacity: 0;
+		transform: rotate(var(--spark-angle)) translateX(var(--spark-dist)) scale(0.4);
+	}
 }
 /* #endregion */
 
 /* #region Reduced motion — both channels: the bar jumps to its value */
 @media (prefers-reduced-motion: reduce) {
-	.discovery-score__segment::before {
+	.discovery-score__segment::before,
+	.discovery-group__panel,
+	.discovery-group__chevron {
 		transition-duration: 0ms;
 	}
+
+	.discovery-group:has(.discovery-group__toggle:active),
+	.discovery-part:has(.discovery-part__link:active) {
+		transform: none;
+	}
+
+	.score-sparks {
+		display: none;
+	}
 }
-:root[data-motion="reduced"] .discovery-score__segment::before {
+:root[data-motion="reduced"] .discovery-score__segment::before,
+:root[data-motion="reduced"] .discovery-group__panel,
+:root[data-motion="reduced"] .discovery-group__chevron {
 	transition-duration: 0ms;
+}
+:root[data-motion="reduced"] .discovery-group:has(.discovery-group__toggle:active),
+:root[data-motion="reduced"] .discovery-part:has(.discovery-part__link:active) {
+	transform: none;
+}
+:root[data-motion="reduced"] .score-sparks {
+	display: none;
 }
 /* #endregion */

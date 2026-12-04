@@ -70,9 +70,9 @@ const PAIRS = [INK, SOFT_INK].flatMap((
 const PALETTE: AuroraPalette = {
 	base: rgb("rgb(11, 7, 20)"),
 	deep: rgb("rgb(30, 17, 69)"),
-	cobalt: rgb("rgb(37, 99, 235)"),
-	violet: rgb("rgb(139, 92, 246)"),
-	cyan: rgb("rgb(6, 182, 212)"),
+	bridge: rgb("rgb(37, 99, 235)"),
+	shade: rgb("rgb(139, 92, 246)"),
+	glow: rgb("rgb(6, 182, 212)"),
 };
 
 /** A small deterministic PRNG (mulberry32), so property tests are reproducible. */
@@ -470,7 +470,7 @@ Deno.test("shadeAurora: neighbouring pixels at the CPU resolution stay smooth (n
 	assert(percentile(steps, 95) < 8, `p95 step ${percentile(steps, 95).toFixed(2)} of 255`);
 });
 
-Deno.test("shadeAurora: keeps the static composition — cyan corner, deep base", () => {
+Deno.test("shadeAurora: keeps the static composition — glow corner, deep base", () => {
 	const out = [0, 0, 0];
 	const corner = shadeAurora(0.02, 0.02, 2, 0, PALETTE, 1, [...out]);
 	assert(corner[2] > corner[0] && corner[1] > corner[0], `corner ${corner}`);

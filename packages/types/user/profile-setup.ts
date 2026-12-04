@@ -39,6 +39,13 @@ export const AccountSetupSchema = z.object({
 	 * could not be made — the popover then keeps the setup nudge (Decision #155).
 	 */
 	discovery: DiscoveryScoreSummarySchema.nullable().optional(),
+	/**
+	 * The person's held Workload Intensity against their Global Soft Cap (`ProjectWorkloadService.mine`)
+	 * — a seller's only, so the presence pip can read `Busy` inside working hours once the cap is
+	 * reached (Decision #680 ruling (B)). Absent or `null` for a buyer or a read that failed; the pip
+	 * then reads from the hours alone.
+	 */
+	workload: z.object({ current: z.number().min(0), cap: z.number().min(0) }).nullable().optional(),
 });
 export type AccountSetup = z.infer<typeof AccountSetupSchema>;
 // #endregion

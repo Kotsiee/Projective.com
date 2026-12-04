@@ -607,9 +607,15 @@ Deno.test("malware — auto is inert; clean, infected, macros, encrypted and una
 // #region moderation (the publication gate's verdict, server-side through a cookie, T&S SN3)
 const MODERATION_ATTR = "data-dev-moderation";
 
-Deno.test("moderation — auto is inert; clean, flagged and unavailable reach the server through pj.dev.moderation", async () => {
+Deno.test("moderation — auto is inert; clean, flagged, suggestive and unavailable reach the server through pj.dev.moderation", async () => {
 	assertEquals(ctx.DEV_DEFAULTS.moderation, "auto");
-	assertEquals(ctx.DEV_MODERATION.map((o) => o.value), ["auto", "clean", "flagged", "unavailable"]);
+	assertEquals(ctx.DEV_MODERATION.map((o) => o.value), [
+		"auto",
+		"clean",
+		"flagged",
+		"suggestive",
+		"unavailable",
+	]);
 	const last = (writes: readonly string[]) =>
 		writes.filter((w) => w.startsWith("pj.dev.moderation=")).at(-1);
 	await withCookieJar((root, writes) => {
@@ -617,6 +623,11 @@ Deno.test("moderation — auto is inert; clean, flagged and unavailable reach th
 		assertEquals(root.attributes.get(MODERATION_ATTR), "flagged");
 		assertEquals(seam.readDevSeam()?.moderation, "flagged");
 		assertEquals(last(writes), "pj.dev.moderation=flagged; path=/; samesite=lax");
+
+		ctx.patchDevContext({ moderation: "suggestive" });
+		assertEquals(root.attributes.get(MODERATION_ATTR), "suggestive");
+		assertEquals(seam.readDevSeam()?.moderation, "suggestive");
+		assertEquals(last(writes), "pj.dev.moderation=suggestive; path=/; samesite=lax");
 
 		ctx.patchDevContext({ moderation: "auto" });
 		assertFalse(root.attributes.has(MODERATION_ATTR));

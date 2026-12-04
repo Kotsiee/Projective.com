@@ -1,18 +1,25 @@
 import type { UserContext } from "@projective/types/auth";
 import {
+	type CatalogueDigest,
 	consoleHref,
+	type InquiryConversion,
 	type ListingSummary,
 	workspaceHref as listingWorkspaceHref,
 } from "@projective/types/catalogue";
 import type { ProjectItem } from "@projective/types/explore";
-import type {
-	ActivityView,
-	Basket,
-	LedgerKind,
-	LedgerLine,
-	MoneyView,
-	ProposalAllowanceStatus,
-	WalletOverview,
+import {
+	type ActivityRange,
+	type ActivityView,
+	type Basket,
+	type FlowGrain,
+	formatMoney,
+	type IncomeSource,
+	type IncomeSourcesView,
+	type LedgerKind,
+	type LedgerLine,
+	type MoneyView,
+	type ProposalAllowanceStatus,
+	type WalletOverview,
 } from "@projective/types/finance";
 import {
 	type ActivitySource,
@@ -22,6 +29,7 @@ import {
 	type HomeActivityCategory,
 	type HomeActivityEvent,
 	type HomeActivityKind,
+	HomeAnalyticsRange,
 	type HomeBasket,
 	type HomeBrief,
 	type HomeBuyerAnalytics,
@@ -29,14 +37,22 @@ import {
 	type HomeChecklistAudience,
 	type HomeChecklistStep,
 	type HomeContext,
+	type HomeConversion,
 	type HomeCreateAction,
 	type HomeDraft,
+	type HomeFlow,
 	type HomeHeaderLinks,
 	type HomeIdentity,
+	type HomeKeyword,
 	type HomeMoney,
+	type HomeOffering,
 	type HomeProposalAllowance,
 	type HomeProposals,
 	type HomePulse,
+	type HomeReach,
+	type HomeRead,
+	type HomeRevenueSlice,
+	type HomeRevenueSource,
 	type HomeSellerAnalytics,
 	type HomeStandingTerm,
 	type HomeSwitcherEntry,
@@ -55,7 +71,7 @@ import {
 	VERIFICATION_STAMP_META,
 	type VerificationStamp,
 } from "@projective/types/org";
-import type { ProfileView } from "@projective/types/profile";
+import type { ProfileReach, ProfileView } from "@projective/types/profile";
 import {
 	isOwnerRole,
 	type ProjectSummary,
@@ -135,7 +151,8 @@ export function badgeOf(
 /**
  * A person's identity: their live name and avatar (`UserBackendService.me`), their setup score, crest,
  * presence and rung (`UserBackendService.setup`). Either read may be missing; the context's handle is
- * the floor, and a missing setup draws no ring rather than a ring at 0%.
+ * the floor, and a missing setup draws no ring rather than a ring at 0%. Presence reads `Busy` inside
+ * working hours once the held `workload` reaches its soft cap (Decision #680 ruling (B)).
  */
 export function personIdentity(input: {
 	home: HomeContext;
@@ -143,11 +160,15 @@ export function personIdentity(input: {
 	user: CurrentUser | null;
 	setup: AccountSetup | null;
 	now: number;
+	/** The held Workload Intensity against the soft cap; a seller's only. */
+	workload?: { current: number; cap: number } | null;
 }): HomeIdentity {
 	const { home, user, setup } = input;
 	const handle = setup?.handle ?? user?.handle ?? input.context.handle ?? null;
 	const crest = badgeOf(setup?.verificationStamp);
-	const presence = home.kind === "restricted" ? null : presenceAt(setup?.hours ?? null, input.now);
+	const presence = home.kind === "restricted"
+		? null
+		: presenceAt(setup?.hours ?? null, input.now, input.workload ?? null);
 	const seller = home.persona === "freelancer" && home.kind !== "restricted";
 	return {
 		displayName: user?.name?.trim() || (handle ? `@${handle}` : "Your account"),
@@ -161,6 +182,10 @@ export function personIdentity(input: {
 			? presence.next
 				? `${presence.label}, ${presence.next.charAt(0).toLowerCase()}${presence.next.slice(1)}`
 				: presence.label
+			: null,
+		// The status is changed where it is derived from: the published working hours.
+		availabilityHref: handle && home.kind !== "restricted"
+			? setupStepHref("working_hours", handle)
 			: null,
 		standingRung: seller && setup?.standing
 			? { level: setup.standing.level, label: setup.standing.label }
@@ -195,6 +220,7 @@ export function entityIdentity(input: {
 		verificationLabel: crest.label,
 		availabilityStatus: null,
 		availabilityLabel: null,
+		availabilityHref: null,
 		standingRung: home.kind === "team"
 			? (standing
 				? { level: standing.level, label: standing.label }
@@ -784,15 +810,306 @@ export function commissionOf(
 	};
 }
 
+// #region Analytics: the range (Decision #680)
+/** The wallet Activity window behind each Analytics range: the same keys, read as the wallet reads them. */
+const ACTIVITY_RANGE: Readonly<Record<HomeAnalyticsRange, ActivityRange>> = {
+	"7d": "7d",
+	"30d": "30d",
+	"90d": "90d",
+	"12m": "12m",
+};
+
+/** The Analytics tab's `?range=`: one of the four windows, and anything else `30d` (never a redirect). */
+export function analyticsRangeFrom(raw: string | null | undefined): HomeAnalyticsRange {
+	const parsed = HomeAnalyticsRange.safeParse(raw);
+	return parsed.success ? parsed.data : "30d";
+}
+
+/** The wallet Activity range an Analytics range reads. */
+export function activityRangeOf(range: HomeAnalyticsRange): ActivityRange {
+	return ACTIVITY_RANGE[range];
+}
+// #endregion
+
+// #region Analytics: the Money In chart (Decision #680)
+const FALLBACK_LOCALE = "en-GB";
+
+/** A UTC date format in `locale`, or in {@link FALLBACK_LOCALE} when the tag is not one. */
+function utcDates(locale: string, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+	try {
+		return new Intl.DateTimeFormat(locale, { ...options, timeZone: "UTC" });
+	} catch {
+		return new Intl.DateTimeFormat(FALLBACK_LOCALE, { ...options, timeZone: "UTC" });
+	}
+}
+
+/** A bucket's first day (`YYYY-MM-DD`, already the viewer's calendar day) as a UTC instant. */
+function bucketDay(start: string): Date {
+	return new Date(`${start}T00:00:00Z`);
+}
+
+/** A bucket's axis label in the viewer's locale: "5 Oct" for a day or a week, "Oct 2026" for a month. */
+export function flowBucketLabel(start: string, grain: FlowGrain, locale: string): string {
+	const day = bucketDay(start);
+	return grain === "month"
+		? utcDates(locale, { month: "short", year: "numeric" }).format(day)
+		: utcDates(locale, { day: "numeric", month: "short" }).format(day);
+}
+
+/**
+ * A bucket's full name for the tooltip, in the viewer's locale: "Mon 5 Oct" for a day, "Week of 5 Oct"
+ * for a week (named by its first day), "October 2026" for a month.
+ */
+export function flowBucketName(start: string, grain: FlowGrain, locale: string): string {
+	const day = bucketDay(start);
+	if (grain === "month") return utcDates(locale, { month: "long", year: "numeric" }).format(day);
+	if (grain === "week") {
+		return `Week of ${utcDates(locale, { day: "numeric", month: "short" }).format(day)}`;
+	}
+	return utcDates(locale, { weekday: "short", day: "numeric", month: "short" }).format(day);
+}
+
+/**
+ * The Money In chart's window from the wallet's own Activity read: its buckets with their names,
+ * and its totals. Nothing is summed again.
+ */
+export function flowOf(
+	activity: ActivityView,
+	range: HomeAnalyticsRange,
+	locale: string,
+): HomeFlow {
+	return {
+		range,
+		currency: activity.totalIn.currency,
+		points: activity.flow.slice(-64).map((p) => ({
+			label: flowBucketLabel(p.start, activity.grain, locale).slice(0, 40),
+			name: flowBucketName(p.start, activity.grain, locale).slice(0, 60),
+			inCents: p.inMinor,
+			outCents: p.outMinor,
+			netCents: p.netMinor,
+		})),
+		totals: {
+			in: homeMoney(activity.totalIn),
+			out: homeMoney(activity.totalOut),
+			net: homeMoney(activity.net),
+		},
+	};
+}
+// #endregion
+
+// #region Analytics: earnings (Decision #680)
+/** The line families a seller earns on: escrow releases, and direct sales of services and products. */
+const EARNED_KINDS: readonly LedgerKind[] = ["escrow_release", "service_sale", "product_sale"];
+
+/** The line families the platform takes back: its FX margin, and refunds and chargebacks paid out. */
+const TAKEN_KINDS: readonly LedgerKind[] = ["platform_fee", "refund"];
+
+/**
+ * Net earnings over a thirty-day Activity read, defined as follows.
+ *
+ * - Earned: money in on the `escrow_release`, `service_sale` and `product_sale` lines. Every one is
+ *   credited net of the 5% project service fee or the marketplace commission, withheld before the
+ *   credit (finance-model.md), so no fee is taken twice.
+ * - Taken: less money out on the `platform_fee` lines (the FX spread on a conversion) and the
+ *   `refund` lines (refunds, chargebacks and reversals paid back out of the wallet).
+ * - Each figure is the wallet's own per-family sum (`byKind`), already converted into the viewer's
+ *   currency. The result is `estimated` when that conversion was.
+ * - `null` when the read failed, or when an origin currency no rate converts was left out, which
+ *   would understate it.
+ */
+export function netEarningsOf(activity: ActivityView | null, locale: string): HomeMoney | null {
+	if (!activity) return null;
+	if (activity.totalIn.excluded.length > 0 || activity.totalOut.excluded.length > 0) return null;
+	const sum = (kinds: readonly LedgerKind[], side: "amountIn" | "amountOut") =>
+		activity.byKind.filter((k) => kinds.includes(k.kind)).reduce((n, k) => n + k[side].minor, 0);
+	const cents = sum(EARNED_KINDS, "amountIn") - sum(TAKEN_KINDS, "amountOut");
+	const currency = activity.totalIn.currency;
+	return {
+		cents,
+		currency,
+		display: formatMoney(cents, currency, locale).slice(0, 40),
+		estimated: activity.totalIn.estimated || activity.totalOut.estimated,
+	};
+}
+
+const REVENUE_LABEL: Readonly<Record<HomeRevenueSource, string>> = {
+	staged_projects: "Staged projects",
+	services: "Services",
+	digital_products: "Digital products",
+	other: "Other earnings",
+};
+
+/** Whole shares of 10,000 that sum to exactly 10,000 (largest remainder). Pure. */
+export function sharesBp(amounts: readonly number[]): number[] {
+	const total = amounts.reduce((n, a) => n + Math.max(0, a), 0);
+	if (total <= 0) return amounts.map(() => 0);
+	const raw = amounts.map((a) => (Math.max(0, a) / total) * 10_000);
+	const out = raw.map(Math.floor);
+	let left = 10_000 - out.reduce((n, a) => n + a, 0);
+	const order = raw.map((r, i) => ({ i, rest: r - Math.floor(r) }))
+		.sort((a, b) => b.rest - a.rest || a.i - b.i);
+	for (const { i } of order) {
+		if (left <= 0) break;
+		out[i]++;
+		left--;
+	}
+	return out;
+}
+
+/**
+ * Where the last thirty days' earnings came from, as `finance.ledger_income_sources` classes each
+ * line. The slices come in a fixed order (staged projects, services, digital products, other), and a
+ * source that earned nothing is left out.
+ *
+ * - `[]` when nothing was earned.
+ * - `null` when the read failed, or when an origin currency no rate converts was left out, which
+ *   would bend every share.
+ */
+export function revenueMixOf(income: IncomeSourcesView | null): HomeRevenueSlice[] | null {
+	if (!income || income.total.excluded.length > 0) return null;
+	const slices = income.slices.filter((s) => s.amount.minor > 0);
+	const shares = sharesBp(slices.map((s) => s.amount.minor));
+	return slices.map((s, i) => ({
+		key: s.source satisfies IncomeSource,
+		label: REVENUE_LABEL[s.source],
+		amount: homeMoney(s.amount),
+		shareBp: shares[i],
+	}));
+}
+// #endregion
+
+// #region Analytics: reach, offerings, keywords, conversion (Decision #680)
+/**
+ * Profile and listing reach over the last thirty days.
+ *
+ * - Viewers and returning viewers are the owner's own reach read, with its floor kept.
+ * - `series` is always empty: `org.recent_views` keeps one row per viewer (their first and latest
+ *   view), not a view per day, so there is no daily series to draw.
+ * - `listings` is the catalogue digest's totals, or `null` with nothing published and no activity.
+ */
+export function reachOf(profile: ProfileReach, digest: CatalogueDigest | null): HomeReach {
+	return {
+		floored: profile.floored,
+		viewers: profile.floored ? null : profile.viewers,
+		returning: profile.floored ? null : profile.returning,
+		series: [],
+		listings: digest && digest.active ? { ...digest.totals } : null,
+	};
+}
+
+/**
+ * The best listings over the digest's window: most orders, then most views (the digest's order).
+ * Each links to its Analytics tab, under the team's catalogue on a team home.
+ */
+export function offeringsOf(
+	digest: CatalogueDigest,
+	locale: string,
+	teamHandle?: string | null,
+): HomeOffering[] {
+	return digest.listings.slice(0, 5).map((l) => ({
+		id: l.id,
+		kind: l.kind,
+		title: l.title.slice(0, 200),
+		href: listingWorkspaceHref(l.slug, {
+			tab: "analytics",
+			...(teamHandle ? { team: teamHandle } : {}),
+		}),
+		views: l.views,
+		orders: l.orders,
+		gross: l.grossMinor === null ? null : {
+			cents: l.grossMinor,
+			currency: digest.currency,
+			display: formatMoney(l.grossMinor, digest.currency, locale).slice(0, 40),
+			estimated: digest.converted,
+		},
+	}));
+}
+
+/** The top search phrases by impressions, from the catalogue's query rollups (five sessions at least). */
+export function keywordsOf(digest: CatalogueDigest): HomeKeyword[] {
+	return digest.keywords.slice(0, 8).map((k) => ({
+		query: k.query,
+		impressions: k.impressions,
+		clicks: k.clicks,
+	}));
+}
+
+/**
+ * Inquiry conversion as the contract carries it. The rate is a whole percent, `null` with no inquiry.
+ * The whole figure is `null` when the read failed, or when it was cut, since a first contact cannot
+ * be told from a later one then.
+ */
+export function conversionOf(conversion: InquiryConversion | null): HomeConversion | null {
+	if (!conversion || !conversion.complete) return null;
+	const { inquiries, converted } = conversion;
+	return {
+		inquiries,
+		converted: Math.min(converted, inquiries),
+		ratePct: inquiries > 0
+			? Math.min(100, Math.max(0, Math.round((converted / inquiries) * 100)))
+			: null,
+	};
+}
+
+/** The reads a seller's Analytics bento is built from, as `home-ssr` made them. */
+export interface SellerBentoReads {
+	range: HomeAnalyticsRange;
+	locale: string;
+	/** The Money In chart's window. */
+	flow: HomeRead<ActivityView>;
+	/** The last thirty days' Activity, for net earnings; `null` when unreadable. */
+	month: ActivityView | null;
+	/** The last thirty days' earnings by source; `null` when unreadable. */
+	income: IncomeSourcesView | null;
+	/** The owner's own profile reach; `null` on a team home, which has no viewer read. */
+	profile: HomeRead<ProfileReach> | null;
+	/** The catalogue digest. */
+	digest: HomeRead<CatalogueDigest>;
+	/** Inquiry conversion; `null` when unreadable. */
+	conversion: InquiryConversion | null;
+	/** A team home's handle, so its listing links go under the team's catalogue. */
+	teamHandle?: string | null;
+}
+
+/** The seller bento's fields (Decision #680) from its reads. Pure. */
+export function sellerBento(reads: SellerBentoReads): Pick<
+	HomeSellerAnalytics,
+	"flow" | "netEarnings30d" | "revenueMix" | "reach" | "conversion30d" | "offerings" | "keywords"
+> {
+	const { digest, locale } = reads;
+	const catalogue = <T>(pick: (d: CatalogueDigest) => T): HomeRead<T> | null =>
+		!digest.ok ? digest : digest.data.active ? { ok: true, data: pick(digest.data) } : null;
+	let reach: HomeSellerAnalytics["reach"] = null;
+	if (reads.profile) {
+		if (!reads.profile.ok) reach = reads.profile;
+		else if (!digest.ok) reach = digest;
+		else reach = { ok: true, data: reachOf(reads.profile.data, digest.data) };
+	}
+	return {
+		flow: reads.flow.ok
+			? { ok: true, data: flowOf(reads.flow.data, reads.range, locale) }
+			: reads.flow,
+		netEarnings30d: netEarningsOf(reads.month, locale),
+		revenueMix: revenueMixOf(reads.income),
+		reach,
+		conversion30d: conversionOf(reads.conversion),
+		offerings: catalogue((d) => offeringsOf(d, locale, reads.teamHandle)),
+		keywords: catalogue(keywordsOf),
+	};
+}
+// #endregion
+
 /**
  * A seller-side home's analytics: the wallet's money in flight (escrow held, money clearing through
  * the pending days, available), the workload against the cap, Standing with its terms, and the
- * month's money in with what is expected next.
+ * month's money in with what is expected next. With `bento`, the Analytics tab's Decision #680 reads
+ * too ({@link sellerBento}).
  */
 export function sellerAnalytics(input: {
 	overview: WalletOverview;
 	activity: ActivityView | null;
 	workload: WorkloadCapacity | null;
+	bento?: SellerBentoReads;
 }): HomeSellerAnalytics {
 	const { overview, activity } = input;
 	const terms = standingTerms(overview);
@@ -831,12 +1148,14 @@ export function sellerAnalytics(input: {
 			label: r.label,
 			href: r.href,
 		})),
+		...(input.bento ? sellerBento(input.bento) : {}),
 	};
 }
 
 /**
  * A buyer-side home's analytics: escrow committed and the pool still to spend, a business's spend
- * requests awaiting approval, the month's money out, and a business's bench re-hire.
+ * requests awaiting approval, the month's money out, and a business's bench re-hire. With `flow`,
+ * the spend chart's window too (Decision #680).
  */
 export function buyerAnalytics(input: {
 	overview: WalletOverview;
@@ -845,6 +1164,8 @@ export function buyerAnalytics(input: {
 	bench: BusinessBench | null;
 	/** The principal's live engagements, or `null` when the feed could not be read. */
 	activeEngagements?: number | null;
+	/** The spend chart's window read, its range and the viewer's locale. */
+	flow?: { range: HomeAnalyticsRange; locale: string; read: HomeRead<ActivityView> };
 }): HomeBuyerAnalytics {
 	const { overview, activity, detail } = input;
 	const currency = overview.available.currency;
@@ -868,6 +1189,13 @@ export function buyerAnalytics(input: {
 		bench: rehire && detail
 			? { ...rehire, href: workspaceHref("business", detail.handle, "talent") }
 			: null,
+		...(input.flow
+			? {
+				flow: input.flow.read.ok
+					? { ok: true, data: flowOf(input.flow.read.data, input.flow.range, input.flow.locale) }
+					: input.flow.read,
+			}
+			: {}),
 	};
 }
 // #endregion

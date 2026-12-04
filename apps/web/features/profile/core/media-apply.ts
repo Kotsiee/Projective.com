@@ -1,5 +1,6 @@
 import type { MediaCropChoice } from "@web/features/files/core/media/media-pick.ts";
 import { broadcastAvatar } from "@web/utils/avatar-sync.ts";
+import { requestDiscoveryRefresh } from "@features/discovery/core/score-live.ts";
 import { type ProfileMediaState, ProfileService } from "./ProfileService.ts";
 
 /** Where a picked picture is being put on a profile. */
@@ -38,5 +39,7 @@ export async function applyProfileMedia(
 	if (where.target === "avatar" && where.avatarUserId && res.data.avatar) {
 		broadcastAvatar(where.avatarUserId, res.data.avatar.url);
 	}
+	// A new photo is a Discovery Score step (Decision #687): the host re-reads the score.
+	if (where.target === "avatar") requestDiscoveryRefresh();
 	return { ok: true, state: res.data };
 }

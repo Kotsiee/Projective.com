@@ -400,13 +400,16 @@ publisher reads their own ([Policies.md](Policies.md)). Nothing updates or delet
 | `item_id`        | uuid        | FK → `files.items.id`, `ON DELETE SET NULL`: the library file screened; the verdict outlives a purge.   |
 | `purpose`        | text        | `CHECK`: `avatar` · `showcase` · `catalogue` · `group_photo` · `public_copy` (`PUBLICATION_PURPOSES`).    |
 | `verdict`        | text        | `CHECK`: `clean` · `flagged`.                                                                            |
-| `scores`         | jsonb       | The node's `scores` (`frames`, NudeNet `categories`, OCR `text_entities`: labels, types, scores, frame indexes) plus `tier1`, the PII category names the app found in the OCR text. Never text, never pixels. |
+| `suggestive`     | boolean     | `NOT NULL DEFAULT false`. The suggestive mark (Decision #686): the node scored a NudeNet covered label at or over `SUGGESTIVE_IMAGE_THRESHOLDS`. It refuses nothing (a publisher under 18 aside); `files.fn_is_suggestive` reads it, and no viewer under 18 is shown the picture or anything cut from it. |
+| `scores`         | jsonb       | The node's `scores` (`frames`, NudeNet `categories`, OCR `text_entities`: labels, types, scores, frame indexes) plus `tier1`, the PII category names the app found in the OCR text, and `covered`, the suggestive tier's labels (kept apart from `categories`, which lists only what refuses). Never text, never pixels. |
 | `model_versions` | jsonb       | The node's `version` (`nudenet`, `tesseract`, `ffmpeg`); `{simulated: "pj.dev.moderation"}` in development. |
 | `decided_at`     | timestamptz | `DEFAULT now()`.                                                                                        |
 | `actor_user_id`  | uuid        | FK → `auth.users.id`: who asked to publish (the correction notice went to them). Kept on erasure (`KEEP`). |
 
 **Indexes:** `idx_files_publication_screenings_item` — `(item_id, decided_at DESC)`;
-`idx_files_publication_screenings_actor` — `(actor_user_id, decided_at DESC)`.
+`idx_files_publication_screenings_actor` — `(actor_user_id, decided_at DESC)`;
+`idx_files_publication_screenings_suggestive` — `(item_id) WHERE suggestive`, the partial index
+`files.fn_is_suggestive` probes once per public picture a read projects.
 
 ## 📊 `files.storage_usage`
 

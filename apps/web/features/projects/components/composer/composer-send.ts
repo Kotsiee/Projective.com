@@ -1,7 +1,8 @@
 import { extractMetadata } from "@web/features/files/core/media/extract.ts";
 import { MessagingService } from "@web/features/messaging/core/MessagingService.ts";
 import { messageDeltaText, normalizeMessageDelta } from "@projective/types/projects";
-import { PII_REFUSAL_ERROR } from "@projective/types/comms";
+import { FINANCIAL_REFUSAL_ERROR, PII_REFUSAL_ERROR } from "@projective/types/comms";
+import { type MessageBlockReason, messageBlockReasonOf } from "@projective/types/files";
 import { MessagesService } from "../../core/MessagesService.ts";
 import { uploadForProject } from "../../core/upload.ts";
 import {
@@ -40,13 +41,42 @@ export interface SentDraft {
 	voice: boolean;
 }
 
-/** A send that did not land, phrased for the inline notice rather than for a log. */
+/** A send that did not land, phrased for the composer's toast rather than for a log. */
 export interface SendFailure {
 	/** The one-line statement of what happened. */
 	title: string;
 	/** What to do about it, and what was kept. */
 	detail?: string;
+	/**
+	 * How the refusal reads, colouring both the toast and the composer pill's border. `danger` is a
+	 * send the platform refused or that failed — a moderation refusal (contact details) included;
+	 * `warning` is a limit the draft met, fixed by changing the draft with nothing unsafe in it: the
+	 * attachment cap, or a file that is too large, empty or unsupported (Decision #684).
+	 */
+	tone: "danger" | "warning";
+	/**
+	 * What the sender can do once the composer has already cleared (Decision #684). `retry`: the same
+	 * send may land (a dropped connection, a server error, the rate limit). `edit`: the words or a file
+	 * must change first (a contact detail, an oversized file), so the draft is handed back. `blocked`:
+	 * the bytes themselves were refused (explicit media on a first contact, an unsafe file), so the
+	 * message is removed, never retried. Absent reads as `retry`.
+	 */
+	recovery?: SendRecovery;
+	/** Why a `blocked` send was blocked. */
+	blockReason?: MessageBlockReason;
 }
+
+/** See {@link SendFailure.recovery}. */
+export type SendRecovery = "retry" | "edit" | "blocked";
+
+/**
+ * The upload refusals that block a send outright: the bytes are unsafe, whatever the message says
+ * (a program or a lying file, malware, a script, shortcut or disk image, a held match).
+ */
+const UNSAFE_UPLOAD_CODES: ReadonlySet<string> = new Set(["rejected", "type", "held"]);
+
+/** The upload refusals the sender fixes by changing the draft (a smaller file, a supported one). */
+const DRAFT_UPLOAD_CODES: ReadonlySet<string> = new Set(["too_large", "empty", "unsupported"]);
 
 /** Everything {@link buildComposerPayload} reads from the composer at send time. */
 export interface ComposerDraftSource {
@@ -76,6 +106,11 @@ export interface DispatchTarget {
 	channelId: string;
 	/** Resolves the library an upload asks to be filed in; null when there is none. */
 	actingOwnerId: () => Promise<string | null>;
+	/**
+	 * One device file finished uploading, one way or the other: its position in the send's upload
+	 * order (copies, then link shares, then the memo). The optimistic bubble counts them.
+	 */
+	onUploadSettled?: (index: number, ok: boolean) => void;
 }
 
 /**
@@ -166,6 +201,7 @@ export function buildComposerPayload(source: ComposerDraftSource): ComposerPaylo
 export async function uploadDraftFiles(
 	files: File[],
 	actingOwnerId: () => Promise<string | null>,
+	onSettled?: (index: number, ok: boolean) => void,
 ): Promise<{ ids: string[] } | SendFailure> {
 	if (files.length === 0) return { ids: [] };
 	const ownerId = await actingOwnerId();
@@ -173,6 +209,7 @@ export async function uploadDraftFiles(
 		return {
 			title: "Your attachments could not be uploaded.",
 			detail: "We could not tell whose library to file them in — sign in again and retry.",
+			tone: "danger",
 		};
 	}
 	const outcome = await uploadForProject(files, {
@@ -181,14 +218,32 @@ export async function uploadDraftFiles(
 		// Runs alongside the transfer, so a poster frame never delays the bytes; a reader that
 		// cannot answer degrades to `generic` rather than failing the upload.
 		metadataFor: extractMetadata,
+		onSettled: onSettled ? (index, result) => onSettled(index, result.ok) : undefined,
 	});
 	if (outcome.failures.length > 0) {
 		const names = outcome.failures.map((f) => f.name).join(", ");
+		// A file the pipeline refused as unsafe blocks the whole send: the same bytes would be refused
+		// again, so there is nothing to retry (Decision #684).
+		const unsafe = outcome.failures.find((f) => f.code && UNSAFE_UPLOAD_CODES.has(f.code));
+		if (unsafe) {
+			return {
+				title: unsafe.message,
+				detail: `${unsafe.name} wasn't sent, and nothing else in the message was delivered.`,
+				tone: "danger",
+				recovery: "blocked",
+				blockReason: "unsafe_file",
+			};
+		}
+		const fixable = outcome.failures.every((f) => f.code && DRAFT_UPLOAD_CODES.has(f.code));
 		return {
 			title: outcome.failures.length === files.length
 				? "Nothing could be uploaded, so the message was not sent."
 				: "Some attachments did not upload, so the message was not sent.",
-			detail: `${names} — remove them or try again. Your message is still here.`,
+			detail: fixable
+				? `${names} — ${outcome.failures[0].message}`
+				: `${names} — remove them or try again. Your message is still here.`,
+			tone: fixable ? "warning" : "danger",
+			recovery: fixable ? "edit" : "retry",
 		};
 	}
 	// Every file landed, and `assetIds` is written positionally, so index i is file i.
@@ -212,6 +267,7 @@ export async function dispatchDraft(
 	const uploaded = await uploadDraftFiles(
 		[...draft.files, ...draft.linkedFiles, ...(memo ? [memo.file] : [])],
 		target.actingOwnerId,
+		target.onUploadSettled,
 	);
 	if (!("ids" in uploaded)) return { ok: false, failure: uploaded };
 	const copies = draft.files.length;
@@ -243,7 +299,7 @@ export async function dispatchDraft(
 			audio,
 		});
 		if (res.ok) return { ok: true, message: res.data?.message ?? null, ref: res.data?.ref ?? null };
-		return { ok: false, failure: sendFailureOf(res.message, res.errors) };
+		return { ok: false, failure: sendFailureOf(res.message, res.errors, res.details) };
 	}
 	const res = await MessagesService.send({
 		projectId,
@@ -256,27 +312,70 @@ export async function dispatchDraft(
 		audio,
 	});
 	if (res.ok) return { ok: true, message: res.data?.message ?? null, ref: null };
-	return { ok: false, failure: sendFailureOf(res.message, res.errors) };
+	return { ok: false, failure: sendFailureOf(res.message, res.errors, res.details) };
 }
 
 /**
- * A refused send, phrased for the inline notice. A contact-detail refusal (Tier 1, Decision #147)
+ * A refused send, phrased for the composer's toast. A contact-detail refusal (Tier 1, Decision #147)
  * names what cannot be shared in the server's own words and asks for an edit: sending the same words
- * again would be refused again.
+ * again would be refused again. A moderation refusal is `danger`, like any refused send.
  */
 export function sendFailureOf(
 	message: string | undefined,
 	errors?: Record<string, string>,
+	details?: Record<string, string | number | boolean | null>,
 ): SendFailure {
+	// The pre-hire attachment screen (Decision #684): the bytes were refused here, so the send is
+	// blocked, never retried, and nothing reached the recipient.
+	const blockReason = details?.blocked === true
+		? messageBlockReasonOf(details.reason) ?? messageBlockReasonOf(errors?.attachmentIds)
+		: messageBlockReasonOf(errors?.attachmentIds);
+	if (blockReason) {
+		return {
+			title: message ?? "This message was blocked.",
+			detail: "Nothing was delivered.",
+			tone: "danger",
+			recovery: "blocked",
+			blockReason,
+		};
+	}
 	if (errors?.text === PII_REFUSAL_ERROR) {
 		return {
 			title: message ?? "Contact details can't be shared until the project is complete.",
 			detail: "Nothing was sent — remove them from your message and send it again.",
+			recovery: "edit",
+			tone: "danger",
+		};
+	}
+	// Bank and payment details are refused in every phase (payments run through escrow): only an edit
+	// can send this message, never a retry.
+	if (errors?.text === FINANCIAL_REFUSAL_ERROR) {
+		return {
+			title: message ?? "Bank and payment details can't be shared in chat.",
+			detail: "Nothing was sent — remove them from your message and send it again.",
+			recovery: "edit",
+			tone: "danger",
 		};
 	}
 	return {
 		title: message ?? "That message could not be sent.",
-		detail: "Nothing was cleared — press Send to try again.",
+		detail: "Nothing was delivered — retry it from the message.",
+		recovery: "retry",
+		tone: "danger",
+	};
+}
+
+/**
+ * The attachment cap refusing part of a pick or a drop: the files that fit were staged, `dropped`
+ * were not. Nothing about the draft is lost, so it is a `warning`.
+ */
+export function attachmentCapFailure(max: number, dropped: number): SendFailure {
+	return {
+		title: `A message can carry up to ${max} attachments.`,
+		detail: dropped === 1
+			? "1 file wasn't added — send these first, then attach the rest."
+			: `${dropped} files weren't added — send these first, then attach the rest.`,
+		tone: "warning",
 	};
 }
 // #endregion

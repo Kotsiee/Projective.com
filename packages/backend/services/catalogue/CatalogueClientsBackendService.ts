@@ -1,4 +1,4 @@
-import type { ClientDetail, ClientPipeline } from "@projective/types/catalogue";
+import type { ClientDetail, ClientPipeline, InquiryConversion } from "@projective/types/catalogue";
 import {
 	DEFAULT_WAITLIST_INVITE_HOLD_HOURS,
 	type ListingWaitlist,
@@ -11,12 +11,18 @@ import { toClientKey } from "./client-pipeline.ts";
 import {
 	type ClientPipelineSim,
 	fixtureClient,
+	fixtureConversion,
 	fixturePipeline,
 	fixtureWaitlist,
 	isClientPipelineSim,
 } from "./clients-fixtures.ts";
 import type { ClientScope } from "./listing-scope.ts";
-import { liveClient, livePipeline, liveWaitlist } from "./live-catalogue-clients.ts";
+import {
+	liveClient,
+	liveConversion,
+	livePipeline,
+	liveWaitlist,
+} from "./live-catalogue-clients.ts";
 
 /**
  * CatalogueClientsBackendService — the FAT reads behind the console's Clients view and the item
@@ -71,6 +77,29 @@ export class CatalogueClientsBackendService {
 			return data ? ok(data) : fail(404, { message: NO_LISTING });
 		} catch (error) {
 			console.error("[catalogue:clients]", error instanceof Error ? error.message : error);
+			return fail(503, { message: UNREACHABLE });
+		}
+	}
+
+	/**
+	 * Inquiry conversion over the acting seller's whole catalogue for the last thirty days (Decision
+	 * #680): buyers whose first contact on a listing was a question, and how many of them went on to
+	 * pay. `complete` is `false` when the pipeline read was cut, and the figures must not be shown.
+	 */
+	static async conversion(
+		actor: ReadActor,
+		options: ReadOptions = {},
+	): Promise<ServiceResult<InquiryConversion>> {
+		const now = options.now ?? Date.now();
+		if (!isCatalogueBackendLive()) {
+			if (!actor.userId) return fail(401, { message: SIGNED_OUT });
+			return ok(fixtureConversion(effectivePipelineSim(options.sim), now));
+		}
+		if (!canReadLive(actor)) return fail(401, { message: SIGNED_OUT });
+		try {
+			return ok(await liveConversion(actor, now));
+		} catch (error) {
+			console.error("[catalogue:conversion]", error instanceof Error ? error.message : error);
 			return fail(503, { message: UNREACHABLE });
 		}
 	}

@@ -864,7 +864,9 @@ $$;
 --   account          20  name + date of birth on the profile, an address on the sign-in identity
 --   email_verified   10  one of the person's addresses is confirmed (org.user_emails.verified_at)
 --   skills           10  seller skills or buyer interests chosen
---   avatar           20  an UPLOADED photo (a sign-in provider's picture does not count)
+--   avatar           20  a picture the person is shown with: an uploaded photo, or the sign-in
+--                        provider's picture the avatar rule renders (org.fn_has_profile_picture,
+--                        Decision #687 (h))
 --   profile_copy     20  a headline and a story
 --   working_hours    20  a published schedule with at least one active band
 --
@@ -916,7 +918,7 @@ BEGIN
         SELECT 1 FROM org.user_emails ue WHERE ue.user_id = p_user_id AND ue.verified_at IS NOT NULL
     );
     v_skills := COALESCE(cardinality(v_fp.skills), 0) > 0 OR cardinality(v_user.interests) > 0;
-    v_avatar := v_user.avatar_file_id IS NOT NULL;
+    v_avatar := org.fn_has_profile_picture(p_user_id);
     v_copy := btrim(COALESCE(v_user.headline, '')) <> '' AND org.fn_bio_has_text(v_user.bio);
     v_hours := EXISTS (
         SELECT 1

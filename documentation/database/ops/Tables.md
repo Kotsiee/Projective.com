@@ -58,7 +58,7 @@ ladder's evidence that a person keeps trying (#147 (b)); no penalty reads them a
 | `user_id`  | uuid    | FK `auth.users`, `ON DELETE CASCADE`. Personal data: an account erasure deletes the person's rows (ERASE; `org` Functions.md § Account lifecycle) |
 | `day`      | date    | the UTC day                                                                                                                                   |
 | `surface`  | text    | CHECK `message` (the one send door) · `request` (a hiring request's intro or cover note)                                                       |
-| `category` | text    | CHECK the PII category enum: `email` · `payment_link` · `contact_link` · `social_handle` · `handle` · `crypto` · `iban` · `card` · `phone`     |
+| `category` | text    | CHECK the PII category enum: `email` · `payment_link` · `contact_link` · `social_handle` · `handle` · `crypto` · `iban` · `bank_account` · `card` · `phone` |
 | `refusals` | integer | default 1, CHECK `> 0`                                                                                                                        |
 
 Primary key `(user_id, day, surface, category)`: one row a person, day, surface and category, its

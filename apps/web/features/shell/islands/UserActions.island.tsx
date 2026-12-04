@@ -44,10 +44,16 @@ import {
 import { defaultOwnerParam, isCheckoutPath } from "@web/features/checkout/core/basket-model.ts";
 import { AccountService } from "@web/features/shell/core/AccountService.ts";
 import { presenceAt, setupStepHref, simulatedSetup } from "@web/features/shell/core/account-setup.ts";
+import { simulateWorkload } from "@web/features/projects/core/workload-copy.ts";
 import { accountSetupSnapshot, celebrating } from "@web/features/shell/core/milestones.ts";
 import { AccountSetupNudge } from "@web/features/shell/components/AccountSetupNudge.tsx";
 import { DiscoveryScoreMenuRow } from "@web/features/shell/components/DiscoveryScoreMenuRow.tsx";
-import { DISCOVERY_SETUP_POINTS, discoveryScoreSummaryOf } from "@projective/types/explore";
+import { DiscoveryScoreHost } from "@features/discovery/components/DiscoveryScoreHost.tsx";
+import {
+	DISCOVERY_SCORE_MAX,
+	DISCOVERY_SETUP_POINTS,
+	discoveryScoreSummaryOf,
+} from "@projective/types/explore";
 import { simulatedScore } from "@features/discovery/core/score-model.ts";
 import { useEffectiveContext } from "@web/features/shell/core/effective-context.ts";
 import { AuthService } from "@web/features/auth/core/AuthService.ts";
@@ -232,6 +238,7 @@ export default function UserActions(
 	const devSetup = effective.value.profileSetup;
 	const devStamp = effective.value.verificationStamp;
 	const devScore = effective.value.discoveryScore;
+	const devWorkload = effective.value.workload;
 
 	const createOptions = createMenuOptions(effCtx);
 	const links = profileLinks(effCtx);
@@ -296,7 +303,7 @@ export default function UserActions(
 		: scoreSubject
 		? realSetup?.discovery ?? null
 		: null;
-	// The ring: a seller's runs to Phase 1's 400 points and is complete from then on; a buyer's is
+	// The ring: a seller's runs to Phase 1's 40 points and is complete from then on; a buyer's is
 	// the profile-setup percentage (Decision #155).
 	const percent = discovery
 		? (discovery.phase === "setup"
@@ -304,7 +311,16 @@ export default function UserActions(
 			: 100)
 		: activeSetup?.progress.score ?? null;
 	const stamp = activeSetup?.verificationStamp ?? "none";
-	const presence = activeSetup ? presenceAt(activeSetup.hours, now.value) : null;
+	// The held load the pip reads Busy from (Decision #680 ruling (B)): the setup read's, or the
+	// `workload` axis's position over it — a seller's only, as the read itself is.
+	const realLoad = realSetup?.workload ?? null;
+	const load = sellerNow
+		? simulateWorkload(
+			devWorkload,
+			realLoad ? { ...realLoad, ticketCount: 0, stages: [] } : null,
+		)
+		: null;
+	const presence = activeSetup ? presenceAt(activeSetup.hours, now.value, load) : null;
 	const setupHandle = activeSetup?.handle ?? personalHandle;
 	const standing = sellerNow ? activeSetup?.standing ?? null : null;
 	const celebratingNow = celebrating.value !== null;
@@ -338,7 +354,7 @@ export default function UserActions(
 	const triggerLabel = [
 		"Your account",
 		discovery
-			? `Discovery Score ${discovery.score} of 1000`
+			? `Discovery Score ${discovery.score} of ${DISCOVERY_SCORE_MAX}`
 			: percent !== null && percent < 100
 			? `profile ${percent}% set up`
 			: null,
@@ -978,6 +994,22 @@ export default function UserActions(
 			<span class="ui-visually-hidden" role="status" aria-live="polite">
 				{copyNote.value || (contextSwitch.error.value ?? "")}
 			</span>
+
+			{
+				/* A seller's Discovery Score modal, celebration toast and sparks (Decision #687): the popover's
+			   score row opens it in place, and the score's strips open the same one. */
+			}
+			{scoreSubject
+				? (
+					<DiscoveryScoreHost
+						subject={scoreSubject === "team" && effCtx.contextId
+							? { type: "team", teamId: effCtx.contextId }
+							: { type: "freelancer" }}
+						simulated={simulatedDiscovery}
+						fallbackFocusRef={profileBtn}
+					/>
+				)
+				: null}
 		</div>
 	);
 }

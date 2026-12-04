@@ -9,6 +9,7 @@ import {
 	clientLaneOf,
 	type ClientPipeline,
 	type ClientSummary,
+	type InquiryConversion,
 	LANE_ORDER,
 	money,
 	severityRank,
@@ -221,5 +222,47 @@ export function buildPipeline(
 /** Whether any engagement's currency differs from the others', which is when rates are needed. */
 export function needsConversion(engagements: readonly ClientEngagement[]): boolean {
 	return new Set(engagements.flatMap((e) => e.currency ? [e.currency] : [])).size > 1;
+}
+// #endregion
+
+// #region Inquiry conversion
+const PRE_SALE_KINDS: ReadonlySet<string> = new Set(["inquiry", "quote", "discovery_call"]);
+
+/**
+ * Inquiry conversion since `since` (Decision #680). Pure.
+ *
+ * - The unit is one buyer on one listing.
+ * - The pair is an inquiry when its earliest pre-sale engagement (a thread, a quote request or a
+ *   discovery call) was opened at or after `since`, and before any order, sitting or project.
+ * - It converted when the pair has an order, a sitting or a project, which by then opened after the
+ *   first contact.
+ * - A pair whose first engagement was a purchase is not an inquiry.
+ * - `complete` is passed through: `false` when the read behind `engagements` was cut.
+ */
+export function inquiryConversion(
+	engagements: readonly ClientEngagement[],
+	since: string,
+	complete: boolean,
+): InquiryConversion {
+	const from = Date.parse(since);
+	const pairs = new Map<string, { firstAsk: number; firstPaid: number }>();
+	for (const e of engagements) {
+		if (!e.listingId) continue;
+		const at = Date.parse(e.openedAt);
+		if (!Number.isFinite(at)) continue;
+		const key = `${e.client.handle}|${e.listingId}`;
+		const pair = pairs.get(key) ?? { firstAsk: Infinity, firstPaid: Infinity };
+		if (PRE_SALE_KINDS.has(e.kind)) pair.firstAsk = Math.min(pair.firstAsk, at);
+		else if (MONEYED_KINDS.has(e.kind)) pair.firstPaid = Math.min(pair.firstPaid, at);
+		pairs.set(key, pair);
+	}
+	let inquiries = 0;
+	let converted = 0;
+	for (const { firstAsk, firstPaid } of pairs.values()) {
+		if (!Number.isFinite(firstAsk) || firstAsk < from || firstPaid <= firstAsk) continue;
+		inquiries++;
+		if (Number.isFinite(firstPaid)) converted++;
+	}
+	return { inquiries, converted, complete };
 }
 // #endregion

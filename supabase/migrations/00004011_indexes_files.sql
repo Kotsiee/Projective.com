@@ -88,6 +88,12 @@ CREATE INDEX IF NOT EXISTS idx_files_publication_screenings_item
 CREATE INDEX IF NOT EXISTS idx_files_publication_screenings_actor
     ON files.publication_screenings (actor_user_id, decided_at DESC);
 
+-- files.fn_is_suggestive asks this once per public picture a read projects (Decision #686): partial,
+-- so the probe for an unmarked file (nearly every file) touches a tiny index and no heap.
+CREATE INDEX IF NOT EXISTS idx_files_publication_screenings_suggestive
+    ON files.publication_screenings (item_id)
+    WHERE suggestive;
+
 -- #endregion
 
 -- #region files.share_links — slug resolution

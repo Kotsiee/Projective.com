@@ -175,6 +175,14 @@ export const MediaRefSchema = z.object({
 	duration_ms: z.number().int().min(0).nullable().optional(),
 	blurhash: z.string().nullable().optional(),
 	color: z.string().nullable().optional(),
+	/**
+	 * The publication gate's suggestive mark on this picture or on the library original it was cut
+	 * from (`files.fn_is_suggestive`, Decision #686). A fact about the picture, the same for every
+	 * viewer, so a shared read may carry it; a viewer under 18 never receives a marked reference
+	 * (`fn_public_media_ref` answers NULL under their session, and every shared read's viewer pass
+	 * drops it, `services/files/suggestive-media.ts`).
+	 */
+	suggestive: z.boolean().optional(),
 	variants: z.object({
 		sm: VariantRefSchema.optional(),
 		md: VariantRefSchema.optional(),

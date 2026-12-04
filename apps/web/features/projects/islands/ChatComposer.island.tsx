@@ -1,8 +1,10 @@
 import type { JSX } from "preact";
-import { useSignal } from "@preact/signals";
+import { useSignal, useSignalEffect } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
 import "../styles/chat-composer.css";
 import { useId } from "@projective/ui/hooks";
+import { inspectOutboundMessage, PREFLIGHT_CONTEXT } from "@projective/types/comms";
+import { Toast, useToast } from "@projective/ui/feedback";
 import AssetPicker from "@web/features/files/islands/AssetPicker.island.tsx";
 import { openPicker } from "@web/features/files/core/files-state.ts";
 import type { AssetItem } from "@web/features/files/types/file-types.ts";
@@ -11,10 +13,9 @@ import { addressAfterSend } from "@web/features/messaging/core/conversation-mode
 import {
 	type ChatSurface,
 	MESSAGE_REPLY_EVENT,
-	MESSAGE_SENT_EVENT,
 	type MessageReplyDetail,
-	type MessageSentDetail,
 } from "@web/utils/lane-events.ts";
+import { enqueueSend } from "../core/chat-outbox.ts";
 import {
 	attachShortcut,
 	composerMayTake,
@@ -32,7 +33,12 @@ import {
 import { useComposerEditor } from "../hooks/useComposerEditor.ts";
 import { useAudioRecorder } from "../hooks/useAudioRecorder.ts";
 import { useWaveform } from "../hooks/useWaveform.ts";
-import type { ComposerPayload, DraftAttachment, PastedBlock } from "../types/composer-types.ts";
+import type {
+	AudioDraft,
+	ComposerPayload,
+	DraftAttachment,
+	PastedBlock,
+} from "../types/composer-types.ts";
 import {
 	ComposerAttachments,
 	ComposerReplyStrip,
@@ -55,12 +61,12 @@ import { ComposerEmojiAction } from "../components/composer/ComposerEmojiAction.
 import { shortcutOn } from "@features/shortcuts/core/shortcut-registry.ts";
 import {
 	ComposerCaptureNotice,
-	ComposerSendNotice,
+	showSendFailure,
 	useComposerToasts,
 } from "../components/composer/ComposerNotices.tsx";
 import {
+	attachmentCapFailure,
 	buildComposerPayload,
-	dispatchDraft,
 	type SendFailure,
 	type SentDraft,
 } from "../components/composer/composer-send.ts";
@@ -96,6 +102,13 @@ import {
  * control that failed is right here, and a blocked microphone needs instructions the viewer can read
  * while looking at the button they just pressed.
  *
+ * A REFUSED SEND never adds a line under the field, so the footer band keeps its height and the feed
+ * never jumps: the pill shakes once, its border takes the refusal's tone (`--danger` for a refused or
+ * failed send, `--warning` for a limit the draft met — the attachment cap), focus goes back to the
+ * draft, and the reason goes to the shared toast
+ * stack — one toast per composer, renewed rather than stacked when the same send is pressed again
+ * ({@link showSendFailure}). The highlight clears on the first edit to what was refused.
+ *
  * THIN: send assembles a real {@link ComposerPayload} — the voice memo becomes an actual `File` with
  * its envelope already resampled to the persisted cap — uploads every device file through the shared
  * files handshake ({@link uploadForProject}, so bytes never transit an application route), and posts
@@ -106,6 +119,21 @@ import {
  * were actually sent — so a refusal leaves the words on screen to retry, and a person who kept typing
  * while the request was in flight does not lose the sentence they added.
  */
+
+/**
+ * A refusal as the pill shows it: its tone, a beat that alternates the shake's two identical keyframe
+ * sets (changing the animation name is what replays it on a second refusal of the same draft), and the
+ * draft it refused — compared by identity, so the first keystroke, removed file or discarded memo
+ * clears the highlight.
+ */
+interface Rejection {
+	tone: SendFailure["tone"];
+	beat: number;
+	text: string;
+	attachments: DraftAttachment[];
+	pasted: PastedBlock[];
+	memo: AudioDraft | null;
+}
 
 /** An imperative handle an external drop zone (e.g. the pop-out popover) uses to enqueue files. */
 export interface ComposerHandle {
@@ -141,7 +169,8 @@ export interface ChatComposerProps {
 	 */
 	surface?: ChatSurface;
 	/**
-	 * Where a capture or send failure is reported.
+	 * Where a CAPTURE (microphone) failure is reported. A refused send always goes to the shared toast
+	 * stack, whatever this says (see the module comment).
 	 *
 	 * `inline` (the default) keeps Decision #66's rule for the in-frame composer: the notice renders
 	 * beside the control that failed, because a blocked microphone needs instructions read while
@@ -203,8 +232,13 @@ export default function ChatComposer(
 	const attachments = useSignal<DraftAttachment[]>([]);
 	/** A send is in flight — the Send control is held so one press cannot become two messages. */
 	const sending = useSignal(false);
-	/** Why the last send did not land; cleared when the next one starts. */
-	const sendError = useSignal<SendFailure | null>(null);
+	/** The refusal the pill is showing, or null; any edit to the refused draft clears it. */
+	const rejection = useSignal<Rejection | null>(null);
+	const toast = useToast();
+	/** This composer's one refusal toast: a repeated refusal renews it rather than stacking a copy. */
+	const refusalToastId = useId(undefined, "composer-refusal");
+	/** Set when a refusal finds no toast stack on the page, so this composer mounts its own. */
+	const toastMounted = useSignal(false);
 	/**
 	 * This composer's Asset Picker routing key.
 	 *
@@ -259,9 +293,13 @@ export default function ChatComposer(
 	// #endregion
 
 	// #region Attachments + paste
+	/** Stage device files; any the attachment cap leaves out are reported, never dropped quietly. */
 	function addFiles(list: FileList | File[]): void {
-		const next = stageDeviceFiles(list, attachments.value);
+		const incoming = Array.from(list);
+		const next = stageDeviceFiles(incoming, attachments.value);
 		if (next) attachments.value = [...attachments.value, ...next];
+		const dropped = incoming.length - (next?.length ?? 0);
+		if (dropped > 0) reject(attachmentCapFailure(MAX_ATTACHMENTS, dropped));
 	}
 
 	/** Stage library picks as references — see {@link stageLibraryAssets}. */
@@ -306,6 +344,52 @@ export default function ChatComposer(
 	}
 	// #endregion
 
+	// #region Refusal (shake, border, toast)
+	/**
+	 * Refuse the current draft: the pill shakes and takes the tone's border, the reason goes to this
+	 * composer's one toast, and the draft is handed back for editing. Focus returns to the field only
+	 * when it is still in the composer (or nowhere): a send that took a while to fail must not pull
+	 * the caret out of whatever the person moved on to. A memo holds the field in place of the editor,
+	 * so it keeps focus where it is.
+	 *
+	 * @param handedBack The draft was just written back into an emptied field ({@link restoreDraft}).
+	 *   Replacing the contents leaves the caret at the START of the text, so the person's next keystroke
+	 *   would land before their own first word; the caret goes to the end instead. A draft refused in
+	 *   place keeps the caret where the person left it.
+	 */
+	function reject(failure: SendFailure, handedBack = false): void {
+		rejection.value = {
+			tone: failure.tone,
+			beat: (rejection.value?.beat ?? 0) + 1,
+			text: text.value,
+			attachments: attachments.value,
+			pasted: pasted.value,
+			memo: rec.draft.value,
+		};
+		// Another island usually mounted the page's stack long before; mount one here only when none
+		// exists, because a second stack would draw every toast twice.
+		if (!document.querySelector(".ui-toast")) toastMounted.value = true;
+		showSendFailure(toast, refusalToastId, failure);
+		const active = document.activeElement;
+		const inComposer = !active || active === document.body || !!rootRef.current?.contains(active);
+		if (inComposer && rec.phase.value === "inactive") {
+			if (handedBack) editor.focusEnd();
+			else editor.focus();
+		}
+	}
+
+	// The highlight belongs to the draft that was refused: the first change to it clears the border.
+	useSignalEffect(() => {
+		const refused = rejection.value;
+		if (!refused) return;
+		const edited = text.value !== refused.text ||
+			attachments.value !== refused.attachments ||
+			pasted.value !== refused.pasted ||
+			rec.draft.value !== refused.memo;
+		if (edited) rejection.value = null;
+	});
+	// #endregion
+
 	// #region Send
 	/**
 	 * Clear exactly what went, and nothing else.
@@ -333,14 +417,57 @@ export default function ChatComposer(
 		return ownerRef.current;
 	}
 
+	/** Whether this composer is still on the page: a draft is only ever handed back to a live one. */
+	const mounted = useRef(true);
+	useEffect(() => () => {
+		mounted.current = false;
+	}, []);
+
+	/** What a send took from the field, kept so a refusal the sender must fix can hand it back. */
+	interface DraftSnapshot {
+		ops: unknown[];
+		attachments: DraftAttachment[];
+		pasted: PastedBlock[];
+		replyTo: MessageReplyDetail["target"] | null;
+	}
+
+	/**
+	 * Hand a refused draft back (Decision #684): the server refused the words or a file, so sending the
+	 * same draft again would be refused again. Only into an EMPTY composer that is still on the page —
+	 * anything typed since is a new draft, and overwriting it is the one loss a person cannot see
+	 * happening; the bubble then keeps an Edit action instead. Device previews were released when the
+	 * field cleared, so they are minted again from the same files.
+	 */
+	function restoreDraft(snapshot: DraftSnapshot, failure: SendFailure): boolean {
+		if (!mounted.current) return false;
+		const empty = text.value.trim().length === 0 && attachments.value.length === 0 &&
+			pasted.value.length === 0 && !rec.draft.value && rec.phase.value === "inactive";
+		if (!empty) return false;
+		editor.setOps(snapshot.ops);
+		attachments.value = snapshot.attachments.map((a) =>
+			a.file && !a.assetId && a.previewUrl ? { ...a, previewUrl: URL.createObjectURL(a.file) } : a
+		);
+		pasted.value = snapshot.pasted;
+		replyTo.value = snapshot.replyTo;
+		reject(failure, true);
+		return true;
+	}
+
 	/**
 	 * Send the draft.
 	 *
 	 * {@link onSend} fires FIRST and unconditionally, because a host may navigate on it (the profile
 	 * quick-message popover opens the thread on the first message) and a hook that only ran on a
 	 * successful round trip would make that behaviour depend on the network.
+	 *
+	 * Then the send is OPTIMISTIC (Decision #684): the draft goes to the page's outbox
+	 * (`chat-outbox.ts`), which draws it in the feed at once and delivers it, and the composer clears in
+	 * the same frame so the person keeps typing. What happens next is the bubble's to show: sending,
+	 * sent, failed with Retry, or blocked. A refusal that only an edit can fix hands the draft back here
+	 * ({@link restoreDraft}). A check that can refuse without the network runs BEFORE the clear and keeps
+	 * the draft where it is (`reject`).
 	 */
-	async function send(): Promise<void> {
+	function send(): void {
 		if (!canSend || sending.value) return;
 		const draft = buildComposerPayload({
 			projectId,
@@ -358,41 +485,66 @@ export default function ChatComposer(
 			pastedIds: pasted.value.map((p) => p.id),
 			voice: draft.voice !== null,
 		};
+		// The pre-flight (Decision #683): a bank or payment detail is refused in every phase, so it is
+		// refused here, before the host hears of the draft or anything is cleared or enqueued, and the
+		// draft stays where it is. A contact detail needs the conversation's phase: the send door refuses
+		// that one, and the outbox hands the draft back.
+		const verdict = inspectOutboundMessage(draft.text, PREFLIGHT_CONTEXT);
+		if (verdict.action === "block") {
+			reject({
+				title: verdict.message,
+				detail: "Nothing was sent — remove them from your message and send it again.",
+				tone: "danger",
+			});
+			return;
+		}
 		onSend?.(draft);
 		if (!dispatches) {
 			clearSent(sent);
 			return;
 		}
 
-		sending.value = true;
-		sendError.value = null;
-
-		const outcome = await dispatchDraft(draft, { scope, projectId, channelId, actingOwnerId });
-		sending.value = false;
-		if (!outcome.ok) {
-			sendError.value = outcome.failure;
-			return;
-		}
+		// A voice memo lives in the recorder, which cannot take one back, so a memo draft is never
+		// handed back: its bubble offers Retry or Remove instead.
+		const snapshot: DraftSnapshot | null = draft.voice ? null : {
+			ops: editor.ops(),
+			attachments: attachments.value,
+			pasted: pasted.value,
+			replyTo: replyTo.value,
+		};
+		const quoted = replyTo.value;
+		// The outbox draws the message and delivers it; the feeds append the SERVER's row when it is
+		// stored (`MESSAGE_SENT_EVENT`), in place of the local copy.
+		enqueueSend({
+			channelId,
+			draft,
+			target: { scope, projectId, channelId, actingOwnerId },
+			attachments: attachments.value,
+			replyTo: quoted
+				? {
+					id: quoted.id,
+					senderName: quoted.senderName,
+					isOwn: quoted.isOwn,
+					excerpt: quoted.excerpt,
+					media: quoted.media,
+				}
+				: null,
+			restore: snapshot ? (failure) => restoreDraft(snapshot, failure) : null,
+			onStored: (outcome) => {
+				// The first message to a `dm-<handle>` created the pair's thread: the page takes the
+				// thread's `cht-` address in place, so a reload or a copied link names the thread
+				// (Decision #339 N1).
+				if (scope !== "conversation") return;
+				const { pathname, search, hash } = globalThis.location;
+				const next = addressAfterSend(pathname, channelId, outcome.ref);
+				if (next) {
+					globalThis.history.replaceState(globalThis.history.state, "", next + search + hash);
+				}
+			},
+		});
+		// A refusal still on screen is about a draft that has now been sent on.
+		toast.remove(refusalToastId);
 		clearSent(sent);
-		// The first message to a `dm-<handle>` created the pair's thread: the page takes the thread's
-		// `cht-` address in place, so a reload or a copied link names the thread (Decision #339 N1).
-		if (scope === "conversation") {
-			const { pathname, search, hash } = globalThis.location;
-			const next = addressAfterSend(pathname, channelId, outcome.ref);
-			if (next) globalThis.history.replaceState(globalThis.history.state, "", next + search + hash);
-		}
-		// Tell whatever feed is on the page that a row now exists. The composer cannot reach the
-		// feed directly — they are separate hydration roots in different bands — and without this
-		// the message lands in the database while the surface shows nothing, which reads to the
-		// sender as a failure. The SERVER's message is what travels, so the feed appends the row
-		// that was actually stored rather than a hopeful copy of the draft.
-		if (outcome.message) {
-			globalThis.dispatchEvent(
-				new CustomEvent<MessageSentDetail>(MESSAGE_SENT_EVENT, {
-					detail: { channelId, message: outcome.message },
-				}),
-			);
-		}
 	}
 
 	// #endregion
@@ -472,8 +624,8 @@ export default function ChatComposer(
 	}, []);
 	// #endregion
 
-	// #region Toast-mode notices
-	useComposerToasts(notices, rec, sendError);
+	// #region Toast-mode capture notices
+	useComposerToasts(notices, rec);
 	// #endregion
 
 	// #region Plus menu actions
@@ -530,6 +682,7 @@ export default function ChatComposer(
 	// draft reflows, and the bubble has to move with it.
 	void editor.layoutTick.value;
 	const formatRect = editor.range.value && !hasVoice ? editor.selectionRect() : null;
+	const refused = rejection.value;
 
 	return (
 		<div
@@ -558,8 +711,12 @@ export default function ChatComposer(
 					onRemovePasted={removePasted}
 				/>
 
-				{/* The floating input bar. */}
-				<div class="chat-composer__bar">
+				{/* The floating input bar. A refusal shakes it once and borders it in the refusal's tone. */}
+				<div
+					class="chat-composer__bar"
+					data-rejected={refused?.tone}
+					data-shake={refused ? (refused.beat % 2 === 1 ? "a" : "b") : undefined}
+				>
 					<ComposerLeadingAction
 						hasVoice={hasVoice}
 						plusOpen={plusOpen}
@@ -605,8 +762,6 @@ export default function ChatComposer(
 
 				{notices === "inline" && <ComposerCaptureNotice rec={rec} />}
 
-				{notices === "inline" && <ComposerSendNotice sendError={sendError} />}
-
 				{
 					/* Phase transitions announced once each, so a non-sighted viewer knows capture began,
 				    paused, and ended without the clock talking over everything. The send takes the same
@@ -646,6 +801,8 @@ export default function ChatComposer(
 			    and that graph is what carries its stylesheet. It draws nothing until it is opened. */
 			}
 			<AssetPicker requesterId={pickerId} onPick={addLibraryAssets} />
+
+			{toastMounted.value ? <Toast position="bottom-center" /> : null}
 		</div>
 	);
 }

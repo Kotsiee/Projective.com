@@ -206,7 +206,10 @@ export const ListingLinkPreviewSchema = z.object({
 });
 export type ListingLinkPreview = z.infer<typeof ListingLinkPreviewSchema>;
 
-/** An external link with its safety verdict. Metadata is withheld unless the verdict is `safe`. */
+/**
+ * An external link with its safety verdict. Metadata is withheld unless the verdict is `safe`, except
+ * the icon, which an `unscannable` link also carries (Google's copy only; Decision #682 (a)).
+ */
 export const ExternalLinkPreviewSchema = z.object({
 	kind: z.literal("external"),
 	url: z.string().max(LINK_URL_MAX),
@@ -279,5 +282,11 @@ export interface ExitCheck {
 	reason: string | null;
 	/** The platform's own page — no interstitial needed; `url` is then its path. */
 	internal: boolean;
+	/**
+	 * The site's icon, re-hosted in `public_assets` by the scanner — when the verdict is `safe` or
+	 * `unscannable`, as on a preview card; null for a flagged or unscanned link, and the page draws a
+	 * glyph.
+	 */
+	faviconUrl: string | null;
 }
 // #endregion

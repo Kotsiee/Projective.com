@@ -1,0 +1,192 @@
+/*
+ * #region The board (Decision #681)
+ *
+ * The Overview and the Analytics page lay their regions on one asymmetric two-column board: a wide row
+ * (1.65fr · 1fr) leading with the cash-flow chart, then an even row (1fr · 1fr). Each region is a tile —
+ * one solid tonal step (`--surface-1` on the sheet's `--surface`) at the card tokens' padding and
+ * radius, with no border: the step is the boundary's one separation device (DESIGN_SYSTEM §B.9.3), and
+ * nothing inside a tile is boxed again. Under high contrast the surface ramp does not widen, so there
+ * the tile adds the strong hairline (`--hairline-strong`).
+ *
+ * Columns follow the board's own width (`@container wlt-board`), because the lane and the right panel
+ * decide how wide the canvas is, not the viewport. A row with one tile spans both columns.
+ */
+.wlt-board {
+	inline-size: min(100%, 72.5rem);
+	margin-inline: auto;
+	container: wlt-board / inline-size;
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-5);
+}
+
+.wlt-board__row {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--space-5);
+}
+
+@container wlt-board (min-width: 60rem) {
+	.wlt-board__row {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+
+	.wlt-board__row--wide {
+		grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
+	}
+
+	.wlt-board__row > :only-child {
+		grid-column: 1 / -1;
+	}
+}
+
+.wlt-tile {
+	display: flex;
+	flex-direction: column;
+	gap: var(--card-gap);
+	min-inline-size: 0;
+	padding: var(--card-pad);
+	border-radius: var(--card-radius);
+	background: var(--surface-1);
+}
+
+/* A section placed in a tile is the tile's content, not a second frame around it. */
+.wlt-tile > .wlt-section {
+	flex: 1 1 auto;
+}
+
+/* The plain hairline is a 10% wash that high contrast does not widen, so the contour is the strong one. */
+@media (prefers-contrast: more) {
+	:root:not([data-contrast="normal"]) .wlt-tile {
+		border: var(--hairline-strong);
+	}
+}
+
+:root[data-contrast="high"] .wlt-tile {
+	border: var(--hairline-strong);
+}
+
+@media (forced-colors: active) {
+	.wlt-tile {
+		border: 1px solid CanvasText;
+	}
+}
+/* #endregion */
+
+/*
+ * #region What a tile's ground changes
+ *
+ * Every tone the sheet drew one step up from `--surface` steps once more on a tile, so a badge, a
+ * row's hover and a control's track still read against `--surface-1`. Every tile is headed in the
+ * section-header register (§A.4: `--text-xs` uppercase, `--fw-semibold`), the cash-flow chart's title
+ * included, so the board reads as one set of regions under one kind of heading.
+ */
+.wlt-tile .wlt-section__head {
+	min-block-size: var(--fld-h-sm);
+}
+
+.wlt-tile .ui-cashflow__title {
+	font-size: var(--text-xs);
+	font-weight: var(--fw-semibold);
+	letter-spacing: var(--tracking-wide);
+	text-transform: uppercase;
+	color: var(--text-secondary);
+}
+
+/* The head's trailing controls (a link, an icon button, a Tooltip anchor) sit at its end. */
+.wlt-section__tools {
+	display: flex;
+	align-items: center;
+	gap: var(--space-1);
+	margin-inline-start: auto;
+}
+
+/*
+ * Inside a tile the neutral marks step to `--surface-2`, so a disc still reads against the tile's
+ * `--surface-1`; a credit line's mark keeps its credit tint. Every round mark in a tile is the one
+ * `--wlt-mark-md` disc, the ledger preview's included.
+ */
+.wlt-tile .wlt-row__mark,
+.wlt-tile .wlt-lrow__mark:not([data-category="earning"], [data-category="deposit"], [data-category="refund"]),
+.wlt-tile .wlt-status[data-settlement="pending"],
+.wlt-tile .ui-select-button {
+	background: var(--surface-2);
+}
+
+.wlt-tile .wlt-lrow__mark {
+	inline-size: var(--wlt-mark-md);
+	block-size: var(--wlt-mark-md);
+}
+
+.wlt-tile .wlt-lrow:hover,
+.wlt-tile .wlt-iconbtn:hover:not(:disabled) {
+	background: var(--surface-2);
+}
+
+.wlt-tile .wlt-row__mark:has(.wlt-row__ring) {
+	background: transparent;
+}
+
+.wlt-tile .wlt-row[data-attention="true"] .wlt-row__mark {
+	background: var(--wlt-attention-fill);
+}
+
+/* An empty tile says so in one line, not in a padded block. */
+.wlt-tile .wlt-empty {
+	padding-block: var(--space-1);
+}
+/* #endregion */
+
+/* #region The analytics KPI strip */
+.wlt-tile--kpis .wlt-kpis {
+	grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+	gap: var(--space-4) var(--space-5);
+}
+/* #endregion */
+
+/* A text link drawn as a button (a retry inside the chart's error line). */
+.wlt-textlink--button {
+	padding: 0;
+	border: 0;
+	background: none;
+	font: inherit;
+	cursor: pointer;
+}
+
+.wlt-textlink--button:disabled {
+	color: var(--text-secondary);
+	cursor: progress;
+}
+
+/*
+ * #region A wallet that is not billed (Invoices, Decision #681)
+ *
+ * One centred block, never boxed: the receipt badge on its 36px `--surface-2` disc, the heading, one
+ * line saying why there is nothing here, and the one step that leads to bills.
+ */
+.wlt-unbilled {
+	align-items: center;
+	gap: var(--space-2);
+	padding-block: var(--space-7);
+	text-align: center;
+}
+
+.wlt-unbilled__mark {
+	display: grid;
+	place-items: center;
+	inline-size: var(--wlt-mark-md);
+	block-size: var(--wlt-mark-md);
+	margin-block-end: var(--space-1);
+	border-radius: var(--radius-full);
+	background: var(--surface-2);
+	color: var(--on-surface-variant);
+}
+
+.wlt-unbilled__note {
+	margin: 0 0 var(--space-2);
+	max-inline-size: var(--measure-narrow);
+	font-size: var(--text-sm);
+	line-height: var(--leading-normal);
+	color: var(--text-secondary);
+}
+/* #endregion */

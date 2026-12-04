@@ -12,7 +12,7 @@
  *     bare and on resting or hovered glass — keeps 4.5:1 there, and 7:1 under high contrast.
  *   - **High contrast (FA D1).** The soft ink and the glass are opaque, and the rim is a 3:1 boundary.
  *   - **No blur (FA D4).** The opaque glass keeps the hero's inks at 4.5:1.
- *   - **Reserved funds (FA D3, Decision #337 ruling E3 FA (l)).** The aurora violet itself in light and
+ *   - **Reserved funds (FA D3, Decision #337 ruling E3 FA (l)).** The aurora shade itself in light and
  *     dark, 3:1 against its regions in all four states; every fund mark is held to the same floor.
  *   - **Tints and the live aurora.** A team's or a business's tint (`hero-tint.ts`) keeps the same
  *     floors on its own static ground, and `HERO_INKS` — the inks the live aurora's ceiling and the
@@ -279,9 +279,9 @@ const ratio = (a: Rgb, b: Rgb) => contrastRatio(relativeLuminance(a), relativeLu
 // #region The static ground (wallet-hero.css)
 /** The `.wlt-hero` background the model below reproduces, layer for layer. */
 const HERO_BACKGROUND =
-	"radial-gradient(110% 90% at 2% 0%, var(--wlt-hero-cyan) 0%, transparent 60%), " +
-	"radial-gradient(120% 95% at 98% 100%, var(--wlt-hero-violet) 0%, transparent 65%), " +
-	"radial-gradient(90% 70% at 45% 55%, var(--wlt-hero-cobalt) 0%, transparent 65%), " +
+	"radial-gradient(110% 90% at 2% 0%, var(--wlt-hero-glow) 0%, transparent 60%), " +
+	"radial-gradient(120% 95% at 98% 100%, var(--wlt-hero-shade) 0%, transparent 65%), " +
+	"radial-gradient(90% 70% at 45% 55%, var(--wlt-hero-bridge) 0%, transparent 65%), " +
 	"linear-gradient(155deg in oklab, transparent 0%, var(--wlt-hero-deep) 75%), " +
 	"var(--wlt-aurora-base)";
 
@@ -299,8 +299,8 @@ interface Glow {
 /** Painted bottom to top, so the last listed in CSS comes first here. */
 const GLOWS: Glow[] = [
 	{
-		hue: "--wlt-aurora-cobalt",
-		share: "--wlt-hero-cobalt-mix",
+		hue: "--wlt-aurora-bridge",
+		share: "--wlt-hero-bridge-mix",
 		rx: 0.9,
 		ry: 0.7,
 		cx: 0.45,
@@ -308,8 +308,8 @@ const GLOWS: Glow[] = [
 		end: 0.65,
 	},
 	{
-		hue: "--wlt-aurora-violet",
-		share: "--wlt-hero-violet-mix",
+		hue: "--wlt-aurora-shade",
+		share: "--wlt-hero-shade-mix",
 		rx: 1.2,
 		ry: 0.95,
 		cx: 0.98,
@@ -317,8 +317,8 @@ const GLOWS: Glow[] = [
 		end: 0.65,
 	},
 	{
-		hue: "--wlt-aurora-cyan",
-		share: "--wlt-hero-cyan-mix",
+		hue: "--wlt-aurora-glow",
+		share: "--wlt-hero-glow-mix",
 		rx: 1.1,
 		ry: 0.9,
 		cx: 0.02,
@@ -345,7 +345,7 @@ function groundAt(state: State, w: number, h: number, px: number, py: number, st
 	const [dx, dy] = [Math.sin(angle), -Math.cos(angle)];
 	const line = Math.abs(w * dx) + Math.abs(h * dy);
 	const along = ((px - w / 2) * dx + (py - h / 2) * dy) / line + 0.5;
-	const deep = stops?.["--wlt-aurora-indigo-deep"] ?? opaque(token(state, "--wlt-hero-deep"));
+	const deep = stops?.["--wlt-aurora-deep"] ?? opaque(token(state, "--wlt-hero-deep"));
 	ground = compositeOver(
 		[deep[0], deep[1], deep[2], Math.min(Math.max(along / WASH_END, 0), 1)],
 		ground,
@@ -386,14 +386,20 @@ interface HeroBox {
 	bottom: number;
 }
 
+/**
+ * The hero starts below the top bar (Decision #681), so its content begins `--wlt-hero-pad-top` from
+ * its own top edge; its heights are the fixed `--wlt-hero-h` and `--wlt-hero-h-compact`, and the sheet
+ * covers the last `--wlt-sheet-overlap` of either.
+ */
 function heroBoxes(state: State): HeroBox[] {
-	const lift = px(state, "--shell-topbar-h");
-	const top = lift + px(state, "--space-3");
+	const top = px(state, "--wlt-hero-pad-top");
+	const overlap = px(state, "--wlt-sheet-overlap");
+	const full = px(state, "--wlt-hero-h");
+	const compact = px(state, "--wlt-hero-h-compact");
 	const boxes: HeroBox[] = [];
 	for (const [w, vh] of VIEWPORTS) {
-		const overlap = Math.min(Math.max(3.5 * REM, 0.09 * vh), 6.5 * REM) + px(state, "--space-6");
-		const heights: [string, number][] = [["full", 0.56 * vh + lift], ["compact", 0.26 * vh + lift]];
-		if (w < 768) heights.push(["tall", 1.4 * (0.56 * vh + lift)]);
+		const heights: [string, number][] = [["full", full], ["compact", compact]];
+		if (w < 768) heights.push(["tall", 1.4 * full]);
 		for (const [kind, h] of heights) {
 			boxes.push({ label: `${w}×${vh} ${kind}`, w, h, top, bottom: h - overlap });
 		}
@@ -535,9 +541,26 @@ Deno.test("HERO_INKS are the token sheet's default inks", () => {
 	}
 });
 
-Deno.test("light and dark keep the aurora violet itself for reserved funds (ruling E3 FA (l))", () => {
+Deno.test("light and dark keep the reserved violet itself for reserved funds (ruling E3 FA (l))", () => {
 	for (const state of ["light", "dark"] as const) {
-		assertEquals(token(state, "--wlt-fund-reserved"), token(state, "--wlt-aurora-violet"));
+		assertEquals(token(state, "--wlt-fund-reserved"), token(state, "--wlt-fund-reserved-hue"));
+	}
+});
+
+Deno.test("the hero ground carries no violet or indigo: every aurora stop sits in the teal-to-neutral band", () => {
+	const stops = [
+		"--wlt-aurora-glow",
+		"--wlt-aurora-bridge",
+		"--wlt-aurora-shade",
+		"--wlt-aurora-deep",
+		"--wlt-aurora-base",
+	];
+	for (const state of STATES) {
+		for (const name of stops) {
+			const [r, g, b] = opaque(token(state, name));
+			// A violet or indigo has blue AND red above green; teal and charcoal never do.
+			assert(!(b > g + 0.02 && r > g + 0.02), `${name} in ${state} reads violet (${r} ${g} ${b})`);
+		}
 	}
 });
 

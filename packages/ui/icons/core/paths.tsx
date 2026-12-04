@@ -317,6 +317,18 @@ const STATE = {
 			<path d="M9 9l6 6M15 9l-6 6" />
 		</>
 	),
+	/**
+	 * A circled exclamation — something needs the person's attention on the thing it sits beside: a
+	 * message that failed to send or was blocked (Decision #684). Not `error`'s cross, which reads as
+	 * "close".
+	 */
+	"alert-circle": () => (
+		<>
+			<circle cx="12" cy="12" r="8.5" />
+			<path d="M12 7.6v5.2" />
+			<circle cx="12" cy="16.2" r="0.6" fill="currentColor" stroke="none" />
+		</>
+	),
 	/** A circled tick. */
 	"success": () => (
 		<>
@@ -435,6 +447,13 @@ const STATE = {
 	/** Favourite / rate. `data-filled` gives the solid state — never a second component. */
 	"star": () => (
 		<path d="M12 3.8l2.65 5.37 5.93.86-4.29 4.18 1.01 5.9L12 17.32l-5.3 2.79 1.01-5.9-4.29-4.18 5.93-.86z" />
+	),
+	/**
+	 * A celebrated gain — a four-point spark with a small companion (Decision #687): the Discovery
+	 * Score's completion toast. Not a rating (that is `star`) and not a status.
+	 */
+	"sparkle": () => (
+		<path d="M10 3.5l1.6 4.9 4.9 1.6-4.9 1.6L10 16.5l-1.6-4.9L3.5 10l4.9-1.6zM17.5 14.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z" />
 	),
 	/**
 	 * The three VERIFICATION CRESTS (Decision #155) — one per authority, told apart by silhouette so the
@@ -619,6 +638,13 @@ const OBJECTS = {
 		<>
 			<rect x="5" y="3.5" width="14" height="17" rx="2" />
 			<path d="M8.5 8h7M8.5 12h7M8.5 16h4" />
+		</>
+	),
+	/** A receipt — `document`'s slip with a torn foot: a bill, an invoice, a statement. */
+	"receipt": () => (
+		<>
+			<path d="M6 3.5h12a1 1 0 0 1 1 1v16l-2.33-1.5-2.34 1.5L12 19l-2.33 1.5L7.33 19 5 20.5v-16a1 1 0 0 1 1-1z" />
+			<path d="M8.5 8h7M8.5 11.5h7M8.5 15h4" />
 		</>
 	),
 	"folder": () => (

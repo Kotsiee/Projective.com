@@ -20,6 +20,11 @@ export interface FileLinkCardProps {
 	thumbnail: string | null;
 	/** A plain click opens the file in place (the preview modal); the link stays for the rest. */
 	onOpen?: (trigger: HTMLElement) => void;
+	/**
+	 * The link as written in a message, when the card unfurls one: marks the card for the message
+	 * menu's link actions (`data-message-link`).
+	 */
+	messageLink?: string;
 }
 
 function isPlainClick(e: JSX.TargetedMouseEvent<HTMLElement>): boolean {
@@ -33,7 +38,7 @@ function isPlainClick(e: JSX.TargetedMouseEvent<HTMLElement>): boolean {
  * the file in place when the host offers that.
  */
 export function FileLinkCard(props: FileLinkCardProps): JSX.Element {
-	const { href, name, file, meta, thumbnail, onOpen } = props;
+	const { href, name, file, meta, thumbnail, onOpen, messageLink } = props;
 	const failed = useSignal<string | null>(null);
 
 	useEffect(() => adoptPageHost(), []);
@@ -43,6 +48,7 @@ export function FileLinkCard(props: FileLinkCardProps): JSX.Element {
 		<a
 			class="file-linkcard"
 			href={href}
+			data-message-link={messageLink}
 			aria-haspopup={onOpen ? "dialog" : undefined}
 			onClick={onOpen
 				? (e) => {

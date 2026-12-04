@@ -1,5 +1,5 @@
 import { DISCOVERY_SCORE_MAX } from "@projective/types/explore";
-import type { ScoreCardModel } from "./score-model.ts";
+import type { ScoreCardModel, ScoreRow } from "./score-model.ts";
 
 /**
  * score-strip — the Discovery Score as Home's one-line strip (Decision #677): the ring's fill, the
@@ -12,7 +12,7 @@ import type { ScoreCardModel } from "./score-model.ts";
 export interface ScoreStripNext {
 	label: string;
 	href: string;
-	/** `+20 pts`, or `null` for a gate condition, which earns nothing itself but opens Explore. */
+	/** `+2 pts`, or `null` for a gate condition, which earns nothing itself but opens Explore. */
 	meta: string | null;
 }
 
@@ -20,7 +20,7 @@ export interface ScoreStripNext {
 export interface ScoreStripModel {
 	/** The ring's fill, `0`–`100`. */
 	percent: number;
-	/** `380 / 1000`. */
+	/** `38 / 100`. */
 	figure: string;
 	/** The tier, then the week's change when there is one. */
 	meta: string[];
@@ -35,24 +35,25 @@ export interface ScoreStripModel {
  *  3. the first open row — the setup steps in their designed order, or the growth actions, which the
  *     card already ranks by what they would add.
  * A row's own control (`Verify identity`) is where the step is done, so its link wins over the row's.
+ * A composite step offers its first open atomic part instead (Decision #687): `Add a profile photo
+ * · +2 pts`, one action with one editor, never the five-part step.
  */
 export function stripNext(model: ScoreCardModel): ScoreStripNext | null {
 	const open = model.rows.filter((row) => !row.done);
 	const unlocking = model.phase === "setup" ? open.find((row) => row.unlocks !== null) : undefined;
-	if (unlocking) {
-		return {
-			label: unlocking.title,
-			href: unlocking.action?.href ?? unlocking.href,
-			meta: unlocking.points,
-		};
-	}
+	if (unlocking) return rowNext(unlocking);
 	if (model.gate?.cta) {
 		return { label: model.gate.cta.label, href: model.gate.cta.href, meta: null };
 	}
 	const first = open[0];
-	return first
-		? { label: first.title, href: first.action?.href ?? first.href, meta: first.points }
-		: null;
+	return first ? rowNext(first) : null;
+}
+
+/** A row as the strip's next step: its first open part, else its own control or link. */
+export function rowNext(row: ScoreRow): ScoreStripNext {
+	const part = row.parts.find((p) => !p.done);
+	if (part) return { label: part.title, href: part.href, meta: part.points };
+	return { label: row.title, href: row.action?.href ?? row.href, meta: row.points };
 }
 
 /** The strip's model from the card's. */

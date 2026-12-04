@@ -57,6 +57,13 @@ export interface ProjectUploadFailure {
 	name: string;
 	/** What went wrong, already phrased for display. */
 	message: string;
+	/**
+	 * The route's field code (`errors.file`) when the upload was REFUSED rather than lost: `rejected`
+	 * (a program, a file whose bytes lie about its name, malware), `type` (a script, shortcut or disk
+	 * image, #662), `held`, `too_large`, `empty`, `unsupported`. Absent for a dropped connection or
+	 * a failure the server did not name, which a retry may fix.
+	 */
+	code?: string;
 }
 
 /**
@@ -130,7 +137,7 @@ export interface ProjectUploadOptions {
 /** What became of one file, as reported to {@link ProjectUploadOptions.onSettled}. */
 export type ProjectUploadSettlement =
 	| { ok: true; assetId: string }
-	| { ok: false; message: string };
+	| { ok: false; message: string; code?: string };
 // #endregion
 
 // #region Policy
@@ -225,7 +232,7 @@ async function uploadOne(
 	file: File,
 	opts: ProjectUploadOptions,
 	fingerprintOf: (file: File) => Promise<ContentFingerprint | null>,
-): Promise<{ assetId: string } | { message: string }> {
+): Promise<{ assetId: string } | { message: string; code?: string }> {
 	if (opts.signal?.aborted) return { message: "Upload cancelled." };
 
 	// Started here, before init, so it overlaps the handshake as well as the transfer — the reader
@@ -248,7 +255,10 @@ async function uploadOne(
 		visibility: opts.visibility ?? "private",
 	});
 	if (!init.ok || !init.data) {
-		return { message: init.message ?? "This upload could not be started." };
+		return {
+			message: init.message ?? "This upload could not be started.",
+			...(init.errors?.file ? { code: init.errors.file } : {}),
+		};
 	}
 
 	const ticket = init.data;
@@ -272,6 +282,7 @@ async function uploadOne(
 		return {
 			message: finalised.message ??
 				"The file uploaded but could not be filed, so it cannot be attached.",
+			...(finalised.errors?.file ? { code: finalised.errors.file } : {}),
 		};
 	}
 
@@ -312,7 +323,14 @@ export async function uploadForProject(
 					(f) => fingerprinter.fingerprint(f, { signal: opts.signal }),
 				);
 				if ("assetId" in result) landed[index] = result.assetId;
-				else failures.push({ index, name: file.name, message: result.message });
+				else {
+					failures.push({
+						index,
+						name: file.name,
+						message: result.message,
+						...(result.code ? { code: result.code } : {}),
+					});
+				}
 
 				/*
 				 * Reported inside the worker loop, so a card resolves the moment ITS file does rather
@@ -328,7 +346,7 @@ export async function uploadForProject(
 						index,
 						"assetId" in result
 							? { ok: true, assetId: result.assetId }
-							: { ok: false, message: result.message },
+							: { ok: false, message: result.message, code: result.code },
 					);
 				} catch {
 					// The batch's own result is still authoritative; a reporting failure changes nothing

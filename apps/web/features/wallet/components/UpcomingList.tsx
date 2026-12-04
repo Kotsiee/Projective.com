@@ -67,7 +67,10 @@ function UpcomingRow(
 	);
 }
 
-/** Scheduled and pending obligations — releases clearing, funded stages, rules, payouts, approvals. */
+/**
+ * Upcoming & pending — releases clearing, funded stages, rules, payouts, approvals, and the verification
+ * step when one is owed: everything the wallet is waiting on, the overview board's narrow column.
+ */
 export function UpcomingList(props: UpcomingListProps): JSX.Element {
 	const expanded = useSignal(false);
 	const { items } = props;
@@ -76,7 +79,7 @@ export function UpcomingList(props: UpcomingListProps): JSX.Element {
 	return (
 		<section class="wlt-section wlt-upcoming" id="upcoming" aria-labelledby="wlt-upcoming-title">
 			<header class="wlt-section__head">
-				<h2 id="wlt-upcoming-title" class="wlt-section__title">Upcoming</h2>
+				<h2 id="wlt-upcoming-title" class="wlt-section__title">Upcoming & pending</h2>
 				{items.length > 0 && <span class="wlt-section__count">{items.length}</span>}
 			</header>
 			{items.length > 0
@@ -91,7 +94,7 @@ export function UpcomingList(props: UpcomingListProps): JSX.Element {
 						))}
 					</ul>
 				)
-				: props.errors.length === 0 && <p class="wlt-empty">Nothing scheduled or on its way.</p>}
+				: props.errors.length === 0 && <p class="wlt-empty">Nothing scheduled or pending.</p>}
 			{(hidden > 0 || expanded.value) && items.length > VISIBLE && (
 				<Button
 					variant="outlined"

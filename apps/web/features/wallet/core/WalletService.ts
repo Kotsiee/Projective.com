@@ -3,7 +3,7 @@ import { getWallet, postWallet } from "./api.ts";
 import { buildWalletQuery, ledgerApiParams } from "./wallet-model.ts";
 import { FEE_STATEMENT_PATH } from "./fee-statements.ts";
 import type { WalletResult } from "../types/results.ts";
-import type { WalletCardHandoff } from "@projective/types/finance";
+import type { WalletCardHandoff, WalletFlowFilter } from "@projective/types/finance";
 import type {
 	AccessView,
 	ActivityRange,
@@ -162,12 +162,15 @@ export const WalletService = {
 		}
 	},
 
-	/** The Activity charts projection over a range. */
+	/** The Activity charts projection over a range, its movements narrowed by `flows`. */
 	activity(
 		ctx: WalletContext,
 		range: ActivityRange,
+		flows: WalletFlowFilter = "all",
 	): Promise<WalletResult<{ activity: ActivityView }>> {
-		return getWallet(`/api/wallet/activity${qs(ctx, { range })}`);
+		return getWallet(
+			`/api/wallet/activity${qs(ctx, { range, source: flows === "all" ? "" : flows })}`,
+		);
 	},
 
 	/** The Payouts projection. */

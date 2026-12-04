@@ -109,13 +109,13 @@ SELECT pg_temp.ok(NOT has_function_privilege('anon', 'files.fn_reads_public_copy
 SELECT pg_temp.ok(NOT has_function_privilege('authenticated', 'files.fn_can_read_privately(files.items)', 'EXECUTE'),
                   '3. fn_can_read_privately is internal');
 SELECT pg_temp.ok(NOT has_function_privilege('authenticated',
-                  'files.record_publication_screening(uuid,text,text,jsonb,jsonb,uuid,text[])', 'EXECUTE'),
+                  'files.record_publication_screening(uuid,text,text,jsonb,jsonb,uuid,text[],boolean)', 'EXECUTE'),
                   '3. authenticated may not write a verdict');
 SELECT pg_temp.ok(NOT has_function_privilege('anon',
-                  'files.record_publication_screening(uuid,text,text,jsonb,jsonb,uuid,text[])', 'EXECUTE'),
+                  'files.record_publication_screening(uuid,text,text,jsonb,jsonb,uuid,text[],boolean)', 'EXECUTE'),
                   '3. anon may not write a verdict');
 SELECT pg_temp.ok(has_function_privilege('service_role',
-                  'files.record_publication_screening(uuid,text,text,jsonb,jsonb,uuid,text[])', 'EXECUTE'),
+                  'files.record_publication_screening(uuid,text,text,jsonb,jsonb,uuid,text[],boolean)', 'EXECUTE'),
                   '3. the service role keeps the verdict door');
 -- #endregion
 

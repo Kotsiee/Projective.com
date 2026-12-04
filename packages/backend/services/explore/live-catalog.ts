@@ -42,6 +42,11 @@ import { CLIENT_TRUST_WARN_BELOW, isClientTrustWarned } from "@projective/types/
 import { type VerificationStamp, VerificationStampSchema } from "@projective/types/org";
 import { fetchPublicMedia } from "../files/public-media.ts";
 import {
+	shownRefs,
+	viewerWithholdsSuggestive,
+	viewerWithholdsSuggestiveNow,
+} from "../files/suggestive-media.ts";
+import {
 	LISTING_MEDIA_COLUMNS,
 	listingMediaFileIds,
 	type ListingMediaRow,
@@ -88,6 +93,15 @@ export { displayPrice } from "@projective/types/explore";
  * at three people), which is what keeps this load's cache shared. Anything about ONE viewer belongs
  * to the viewer pass (`./viewer-signals.ts`), read under that viewer's own token and never cached
  * here.
+ *
+ * ## Pictures withheld from a viewer under 18
+ *
+ * The one per-viewer fact the shared load cannot hold is whether this viewer may see a picture with
+ * the suggestive mark (Decision #686). The load carries the mark (`org.profiles_index`'s
+ * `*_suggestive` columns, `suggestive` on a `files.get_public_media` reference), and
+ * {@link loadCatalog} / {@link peekCatalog} hand a withheld viewer {@link withheldCatalog}: the same
+ * load assembled again with every marked picture left out, derived once per load and shared by every
+ * withheld viewer. It keeps the full load's ranking, so leaving a picture out never reorders a list.
  *
  * ## Never invent
  *
@@ -193,6 +207,13 @@ export interface ProfileRow {
 	 * a buyer. `numeric`, so PostgREST may send it as text.
 	 */
 	reliability_efficiency?: number | string | null;
+	/**
+	 * The suggestive mark on the avatar, banner and showcase picture (Decision #686): the load is shared,
+	 * so {@link withheldCatalog} leaves a marked one out for a viewer under 18. Absent reads as unmarked.
+	 */
+	avatar_suggestive?: boolean | null;
+	banner_suggestive?: boolean | null;
+	showcase_suggestive?: boolean | null;
 }
 
 /**
@@ -586,7 +607,7 @@ function checkVersion(entry: CacheEntry): void {
 	versionCheck ??= cacheVersionTag(CATALOG_VERSION).then((version) => {
 		if (cached !== entry || entry.version === version) return;
 		entry.at = -Infinity;
-		void loadCatalog();
+		void loadSharedCatalog();
 	}).finally(() => {
 		versionCheck = null;
 	});
@@ -598,8 +619,17 @@ function checkVersion(entry: CacheEntry): void {
  * catalogue's version — callers are served the last good catalogue while one background read
  * refreshes it (stale-while-revalidate), so expiry never blocks a request. An empty or invalidated
  * cache waits for the read. A failed read is not cached: the next request retries.
+ *
+ * A viewer withheld marked pictures (`viewerWithholdsSuggestive`, the request's own answer) is
+ * served {@link withheldCatalog} of that load instead.
  */
-export function loadCatalog(): Promise<Catalog> {
+export async function loadCatalog(): Promise<Catalog> {
+	const [catalog, withhold] = await Promise.all([loadSharedCatalog(), viewerWithholdsSuggestive()]);
+	return withhold ? withheldCatalog(catalog) : catalog;
+}
+
+/** {@link loadCatalog} before the viewer pass: the one entry every viewer shares. */
+function loadSharedCatalog(): Promise<Catalog> {
 	if (cached && Date.now() - cached.at < CATALOG_TTL_MS) {
 		checkVersion(cached);
 		return cached.value;
@@ -627,10 +657,12 @@ export function invalidateCatalog(): void {
  *
  * For the few synchronous callers that cannot await (see `query.ts findItem`). It may be up to one
  * TTL stale, which is acceptable for RESOLVING an id and wrong for RENDERING a list: every surface that
- * shows the catalogue awaits {@link loadCatalog}.
+ * shows the catalogue awaits {@link loadCatalog}. A viewer withheld marked pictures — or one whose
+ * answer has not settled yet (fail closed) — is answered {@link withheldCatalog}.
  */
 export function peekCatalog(): Catalog | null {
-	return latest;
+	if (!latest) return null;
+	return viewerWithholdsSuggestiveNow() ? withheldCatalog(latest) : latest;
 }
 
 /**
@@ -831,7 +863,7 @@ async function readCatalog(): Promise<Catalog> {
 				"entity_id",
 				() =>
 					db.schema("org").from("profiles_index").select(
-						"entity_id, entity_type, handle, name, headline, languages, location, city, rating_as_client, reviews_as_client, rating_as_freelancer, reviews_as_freelancer, active_project_count, total_project_count, member_count, listed, avatar_bucket, avatar_path, banner_bucket, banner_path, verified, skills, workload, joined_at, verification_tier, language_codes, delivered_count, showcase_bucket, showcase_path, standing_level, standing_label, discovery_weight_bp, workload_cap, verification_stamp, contact_handle, contact_name, reliability_efficiency",
+						"entity_id, entity_type, handle, name, headline, languages, location, city, rating_as_client, reviews_as_client, rating_as_freelancer, reviews_as_freelancer, active_project_count, total_project_count, member_count, listed, avatar_bucket, avatar_path, banner_bucket, banner_path, verified, skills, workload, joined_at, verification_tier, language_codes, delivered_count, showcase_bucket, showcase_path, standing_level, standing_label, discovery_weight_bp, workload_cap, verification_stamp, contact_handle, contact_name, reliability_efficiency, avatar_suggestive, banner_suggestive, showcase_suggestive",
 					),
 			),
 			readTable<{ id: string }>(
@@ -989,6 +1021,7 @@ async function readCatalog(): Promise<Catalog> {
 
 	const stageIds = stages.map((s) => s.id);
 	const fileIds = articles.map((a) => a.cover_file_id).filter((x): x is string => !!x);
+	// The covers ride the media batch for their suggestive mark only; a cover still maps from its row.
 	const [roles, seats, files, mediaRefs] = await Promise.all([
 		byIds<StaffingRoleRow>(
 			db,
@@ -1007,7 +1040,7 @@ async function readCatalog(): Promise<Catalog> {
 			stageIds,
 		),
 		byIds<FileRow>(db, "files", "items", FILE_COLUMNS, "id", fileIds),
-		fetchPublicMedia(db, listingMediaFileIds(media)),
+		fetchPublicMedia(db, [...listingMediaFileIds(media), ...fileIds]),
 	]);
 
 	return assemble({
@@ -1200,7 +1233,12 @@ export async function readListing(
 		db.schema("org").from("skills").select("id, slug, label"),
 	]);
 	if (skillsRes.error) fail("org.skills", skillsRes.error.message);
-	const mediaRefs = await fetchPublicMedia(db, listingMediaFileIds(media));
+	// An anonymous read carries the mark; the request's viewer decides whether a marked frame shows.
+	const [refs, withhold] = await Promise.all([
+		fetchPublicMedia(db, listingMediaFileIds(media)),
+		viewerWithholdsSuggestive(),
+	]);
+	const mediaRefs = shownRefs(refs, withhold);
 
 	const single = assemble({
 		profiles: [...catalog.profileById.values()],
@@ -1371,7 +1409,10 @@ interface Inputs {
 	roles: StaffingRoleRow[];
 	seats: OpenSeatRow[];
 	media: ListingMediaRow[];
-	/** `files.get_public_media` for the media rows' files; absent = no listing picture is public. */
+	/**
+	 * `files.get_public_media` for the media rows' files and the article covers (the covers for their
+	 * suggestive mark); absent = no listing picture is public.
+	 */
 	mediaRefs?: ReadonlyMap<string, MediaRef>;
 	/** Article cover files. */
 	files: FileRow[];
@@ -1393,8 +1434,81 @@ interface Inputs {
 	trending?: TrendingEntityRow[];
 }
 
+/** The inputs each assembled catalogue was built from: {@link withheldCatalog} assembles them again. */
+const assembledFrom = new WeakMap<Catalog, Inputs>();
+/** One withheld variant per catalogue (a variant is its own). */
+const withheldVariants = new WeakMap<Catalog, Catalog>();
+
+/** A directory row without its marked pictures. */
+function withoutMarkedPictures(p: ProfileRow): ProfileRow {
+	if (!p.avatar_suggestive && !p.banner_suggestive && !p.showcase_suggestive) return p;
+	return {
+		...p,
+		...(p.avatar_suggestive ? { avatar_bucket: null, avatar_path: null } : {}),
+		...(p.banner_suggestive ? { banner_bucket: null, banner_path: null } : {}),
+		...(p.showcase_suggestive ? { showcase_bucket: null, showcase_path: null } : {}),
+	};
+}
+
+/**
+ * The raw reads with every picture that carries the suggestive mark left out: the directory's marked
+ * avatar, banner and showcase, every marked listing frame and every marked article cover. `null` when
+ * nothing is marked, so the load serves every viewer as it is.
+ */
+export function withheldInputs(input: Inputs): Inputs | null {
+	const refs = input.mediaRefs ?? new Map<string, MediaRef>();
+	const marked = new Set([...refs].filter(([, ref]) => ref.suggestive === true).map(([id]) => id));
+	const profiles = input.profiles.map(withoutMarkedPictures);
+	if (marked.size === 0 && profiles.every((p, i) => p === input.profiles[i])) return null;
+	return {
+		...input,
+		profiles,
+		mediaRefs: shownRefs(refs, true),
+		files: input.files.filter((f) => !marked.has(f.id)),
+	};
+}
+
+/**
+ * The catalogue as a viewer under 18 may see it (Decision #686): assembled again from the same reads
+ * with every marked picture left out ({@link withheldInputs}), so a card, a gallery, a cover, an owner
+ * avatar and a seller's highlights fall back exactly as they do for a picture that was never there.
+ * The full load's ranking, trending and load time are kept. Derived once per catalogue; a catalogue
+ * with nothing marked, or one not built by {@link assemble}, is its own variant.
+ */
+export function withheldCatalog(catalog: Catalog): Catalog {
+	const known = withheldVariants.get(catalog);
+	if (known) return known;
+	const input = assembledFrom.get(catalog);
+	const withheld = input ? withheldInputs(input) : null;
+	if (!withheld) {
+		withheldVariants.set(catalog, catalog);
+		return catalog;
+	}
+	const variant = assemble(withheld);
+	const rank = new Map(catalog.items.map((item, i) => [item.id, i]));
+	const at = (id: string) => rank.get(id) ?? Number.MAX_SAFE_INTEGER;
+	const items = [...variant.items].sort((a, b) => at(a.id) - at(b.id));
+	const out: Catalog = {
+		...variant,
+		items,
+		byId: new Map(items.map((item) => [item.id, item])),
+		scoreById: catalog.scoreById,
+		trending: catalog.trending,
+		loadedAt: catalog.loadedAt,
+	};
+	withheldVariants.set(catalog, out);
+	withheldVariants.set(out, out);
+	return out;
+}
+
 /** Assemble the mapped catalogue from the raw reads. Pure — every read has already happened. */
 export function assemble(input: Inputs): Catalog {
+	const catalog = assembleCatalog(input);
+	assembledFrom.set(catalog, input);
+	return catalog;
+}
+
+function assembleCatalog(input: Inputs): Catalog {
 	const skillLabelById = new Map(input.skillRows.map((s) => [s.id, s.label]));
 	const skillLabelBySlug = new Map(input.skillRows.map((s) => [s.slug, s.label]));
 	const fileById = new Map(input.files.map((f) => [f.id, f]));

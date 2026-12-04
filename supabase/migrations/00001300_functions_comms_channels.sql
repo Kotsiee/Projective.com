@@ -491,7 +491,10 @@ $$;
 -- longest run of leading groups that passes mod-97 / Luhn (13-19 digits), so a number written beside
 -- more capitals or digits ("… 1111 12/28") is still found. `phone`: the run without a date at either
 -- end ("2026-10-29 14" is a date and an hour), refused when what is left is a dotted IP, an amount or
--- a range ("15000-20000"), and kept when it holds 9-15 digits (E.164's ceiling; #147 (e)).
+-- a range ("15000-20000"), and kept when it holds 9-15 digits (E.164's ceiling; #147 (e)). `bank`: a
+-- bank word's match is masked from its number's first digit to its end, so the word itself stays,
+-- unless that number is a date with a four-digit year ("bank details updated on 01-12-2026"). `bic`:
+-- a SWIFT word's match is masked only in its code, the last run of letters and digits (Decision #683).
 CREATE OR REPLACE FUNCTION comms.fn_pii_span(p_check text, p_match text)
 RETURNS integer[]
 LANGUAGE plpgsql
@@ -514,10 +517,27 @@ DECLARE
     k integer;
     c_date constant text := '^([0-9]{4}[./-][0-9]{1,2}[./-][0-9]{1,2}|[0-9]{1,2}[./-][0-9]{1,2}[./-][0-9]{2,4})$';
     c_not_phone constant text := '^([0-9]{1,3}(\.[0-9]{1,3}){3}|[0-9]+\.[0-9]{2}|[1-9][0-9]{2,6} ?- ?[1-9][0-9]{2,6})$';
+    c_full_date constant text := '^([0-9]{4}[ -][0-9]{1,2}[ -][0-9]{1,2}|[0-9]{1,2}[ -][0-9]{1,2}[ -][0-9]{4})$';
 BEGIN
     IF p_check = 'base58' THEN
         RETURN CASE WHEN p_match ~ '[0-9]' AND pg_catalog.substr(p_match, 2) ~ '[A-Za-z]'
                     THEN ARRAY[0, pg_catalog.length(p_match)] END;
+    END IF;
+
+    IF p_check = 'bank' THEN
+        v_start := pg_catalog.strpos(pg_catalog.regexp_replace(p_match, '[0-9]', '#', 'g'), '#');
+        IF v_start = 0 OR pg_catalog.substr(p_match, v_start) ~ c_full_date THEN
+            RETURN NULL;
+        END IF;
+        RETURN ARRAY[v_start - 1, pg_catalog.length(p_match) - v_start + 1];
+    END IF;
+
+    IF p_check = 'bic' THEN
+        v_start := pg_catalog.regexp_instr(p_match, '[A-Za-z0-9]+$');
+        IF v_start = 0 THEN
+            RETURN NULL;
+        END IF;
+        RETURN ARRAY[v_start - 1, pg_catalog.length(p_match) - v_start + 1];
     END IF;
 
     IF p_check IN ('iban', 'card') THEN
@@ -603,8 +623,15 @@ BEGIN
 END;
 $$;
 
--- Steps 2 and 3: the masked text and the categories that fired, in pass order, each once.
-CREATE OR REPLACE FUNCTION comms.fn_pii_scan(p_text text, OUT masked text, OUT categories text[])
+-- Steps 2 and 3: the masked text and the categories that fired, in pass order, each once. With p_only,
+-- only the passes of those categories run: outside the protected phase the message triggers ask for
+-- the financial ones (comms.mask_pii_financial), which chat never unlocks (Decision #683).
+CREATE OR REPLACE FUNCTION comms.fn_pii_scan(
+    p_text text,
+    p_only text[],
+    OUT masked text,
+    OUT categories text[]
+)
 LANGUAGE plpgsql
 STABLE
 SET search_path = ''
@@ -626,18 +653,27 @@ BEGIN
         (1, 'email', '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}', '', NULL, '[email hidden]'),
         (2, 'payment_link', '(?<![A-Za-z0-9.-])(https?://)?([A-Za-z0-9-]+\.)*((buymeacoffee|transferwise|zellepay|payoneer|cashapp|gumroad|patreon|revolut|paypal|skrill|ko-fi|venmo|zelle|monzo|kofi)(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}|(cash\.app|cash\.me|wise\.com))(?![A-Za-z0-9-])([/?#][^ \t\n\r\f\v]*)?', 'i', NULL, '[link hidden]'),
         (3, 'contact_link', '(?<![A-Za-z0-9.-])(https?://)?([A-Za-z0-9-]+\.)*((peopleperhour|instagram|messenger|whatsapp|telegram|facebook|linkedin|snapchat|calendly|discord|twitter|wechat|tiktok|signal|fiverr|upwork|toptal|skype|viber)(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}|(freelancer\.com|threads\.net|guru\.com|cal\.com|wa\.link|line\.me|wa\.me|fb\.me|ig\.me|t\.me|m\.me|x\.com))(?![A-Za-z0-9-])([/?#][^ \t\n\r\f\v]*)?', 'i', NULL, '[link hidden]'),
-        (4, 'social_handle', '(?<![A-Za-z0-9_])@[A-Za-z0-9_]([A-Za-z0-9_.]{0,28}[A-Za-z0-9_])?[ \t]+(on|via|at|in)[ \t]+(instagram|snapchat|whatsapp|telegram|linkedin|facebook|discord|twitter|threads|cashapp|revolut|tiktok|signal|wechat|paypal|insta|skype|venmo|zelle|viber|ko-fi|kofi|snap|ig|tg|fb)(?![A-Za-z0-9_])', 'i', NULL, '[handle hidden]'),
-        (5, 'social_handle', '(?<![A-Za-z0-9_])(instagram|snapchat|whatsapp|telegram|linkedin|facebook|discord|twitter|threads|cashapp|revolut|tiktok|signal|wechat|paypal|insta|skype|venmo|zelle|viber|ko-fi|kofi|snap|ig|tg|fb)[ \t]*((handle|account|username|user|name|id)[ \t]*)?([:=-]|is)?[ \t]*@[A-Za-z0-9_]([A-Za-z0-9_.]{0,28}[A-Za-z0-9_])?', 'i', NULL, '[handle hidden]'),
-        (6, 'handle', '\$[A-Za-z][A-Za-z0-9_]{1,}', '', NULL, '[handle hidden]'),
-        (7, 'crypto', '(?<![A-Za-z0-9])0x[0-9A-Fa-f]{40}(?![A-Za-z0-9])', '', NULL, '[wallet hidden]'),
-        (8, 'crypto', '(?<![A-Za-z0-9])(bc1|ltc1)[ac-hj-np-z02-9]{11,71}(?![A-Za-z0-9])', '', NULL, '[wallet hidden]'),
-        (9, 'crypto', '(?<![A-Za-z0-9])[13LMT][1-9A-HJ-NP-Za-km-z]{25,34}(?![A-Za-z0-9])', '', 'base58', '[wallet hidden]'),
-        (10, 'iban', '(?<![A-Za-z0-9])[A-Z]{2}[0-9]{2}( ?[A-Z0-9]){11,30}(?![A-Za-z0-9])', '', 'iban', '[iban hidden]'),
-        (11, 'card', '(?<![0-9])[0-9]([ -]?[0-9]){12,18}(?![0-9])', '', 'card', '[card hidden]'),
-        (12, 'phone', '[+(]?[0-9][0-9 ()./_-]*[0-9]', '', 'phone', '[phone hidden]')
+        (4, 'social_handle', '(?<![A-Za-z0-9_])@[A-Za-z0-9_]([A-Za-z0-9_.]{0,28}[A-Za-z0-9_])?[ \t]+(on|via|at|in)[ \t]+(instagram|snapchat|whatsapp|telegram|linkedin|facebook|discord|twitter|threads|tiktok|signal|wechat|insta|skype|viber|snap|ig|tg|fb)(?![A-Za-z0-9_])', 'i', NULL, '[handle hidden]'),
+        (5, 'social_handle', '(?<![A-Za-z0-9_])(instagram|snapchat|whatsapp|telegram|linkedin|facebook|discord|twitter|threads|tiktok|signal|wechat|insta|skype|viber|snap|ig|tg|fb)[ \t]*((handle|account|username|user|name|tag|id)[ \t]*)?([:=-]|is)?[ \t]*@[A-Za-z0-9_]([A-Za-z0-9_.]{0,28}[A-Za-z0-9_])?', 'i', NULL, '[handle hidden]'),
+        (6, 'social_handle', '(?<![A-Za-z0-9_])(instagram|snapchat|whatsapp|telegram|linkedin|facebook|discord|twitter|tiktok|wechat|insta|skype|viber|ig|fb)[ \t]*((handle|account|username|user|name|tag|id)[ \t]*)?([:=]|is)[ \t]*[A-Za-z][A-Za-z0-9_]{1,29}([_0-9]|\.[A-Za-z0-9_])[A-Za-z0-9_.]{0,29}(?![A-Za-z0-9_])', 'i', NULL, '[handle hidden]'),
+        (7, 'handle', '(?<![A-Za-z0-9_])@[A-Za-z0-9_]([A-Za-z0-9_.]{0,28}[A-Za-z0-9_])?[ \t]+(on|via|at|in)[ \t]+(payoneer|cashapp|revolut|paypal|skrill|venmo|zelle|monzo|ko-fi|kofi)(?![A-Za-z0-9_])', 'i', NULL, '[handle hidden]'),
+        (8, 'handle', '(?<![A-Za-z0-9_])(payoneer|cashapp|revolut|paypal|skrill|venmo|zelle|monzo|ko-fi|kofi)[ \t]*((handle|account|username|user|name|tag|id)[ \t]*)?([:=-]|is)?[ \t]*@[A-Za-z0-9_]([A-Za-z0-9_.]{0,28}[A-Za-z0-9_])?', 'i', NULL, '[handle hidden]'),
+        (9, 'handle', '(?<![A-Za-z0-9_])(payoneer|cashapp|revolut|paypal|skrill|venmo|zelle|monzo|ko-fi|kofi)[ \t]*((handle|account|username|user|name|tag|id)[ \t]*)?([:=]|is)[ \t]*[A-Za-z][A-Za-z0-9_-]{1,29}([_0-9-]|\.[A-Za-z0-9_])[A-Za-z0-9_.-]{0,29}(?![A-Za-z0-9_])', 'i', NULL, '[handle hidden]'),
+        (10, 'handle', '\$[A-Za-z][A-Za-z0-9_]{1,}', '', NULL, '[handle hidden]'),
+        (11, 'crypto', '(?<![A-Za-z0-9])0x[0-9A-Fa-f]{40}(?![A-Za-z0-9])', '', NULL, '[wallet hidden]'),
+        (12, 'crypto', '(?<![A-Za-z0-9])(bc1|ltc1)[ac-hj-np-z02-9]{11,71}(?![A-Za-z0-9])', '', NULL, '[wallet hidden]'),
+        (13, 'crypto', '(?<![A-Za-z0-9])[13LMT][1-9A-HJ-NP-Za-km-z]{25,34}(?![A-Za-z0-9])', '', 'base58', '[wallet hidden]'),
+        (14, 'iban', '(?<![A-Za-z0-9])[A-Z]{2}[0-9]{2}( ?[A-Z0-9]){11,30}(?![A-Za-z0-9])', '', 'iban', '[iban hidden]'),
+        (15, 'bank_account', '(?<![0-9])[0-9]{2}[ -]?[0-9]{2}[ -]?[0-9]{2}[^0-9A-Za-z]{1,4}[0-9]{8}(?![0-9])', '', NULL, '[bank details hidden]'),
+        (16, 'bank_account', '(?<![A-Za-z])(bank[ \t]+(details|account|acc|info|number|no)|banking[ \t]+details|sort[ \t-]?codes?|account[ \t]*(number|num|no)|acct?[ \t]*(number|num|no)|routing([ \t]*(number|num|no))?|a/c|iban|aba|bsb)(?![A-Za-z])[^0-9]{0,24}[0-9]([ -]?[0-9]){5,16}(?![0-9])', 'i', 'bank', '[bank details hidden]'),
+        (17, 'bank_account', '(?<![A-Za-z])(account|acct|acc)[ \t]*[:#=.]?[ \t]*[0-9]([ -]?[0-9]){5,16}(?![0-9])', 'i', 'bank', '[bank details hidden]'),
+        (18, 'bank_account', '(?<![A-Za-z])([Ss][Ww][Ii][Ff][Tt]|[Bb][Ii][Cc])([ \t]*([Cc][Oo][Dd][Ee]|/[ \t]*[Bb][Ii][Cc]))?[ \t]*([:=-]|[Ii][Ss])?[ \t]*[A-Z]{6}[A-Z0-9]{2}([A-Z0-9]{3})?(?![A-Za-z0-9])', '', 'bic', '[bank details hidden]'),
+        (19, 'card', '(?<![0-9])[0-9]([ -]?[0-9]){12,18}(?![0-9])', '', 'card', '[card hidden]'),
+        (20, 'phone', '[+(]?[0-9][0-9 ()./_-]*[0-9]', '', 'phone', '[phone hidden]')
         ) AS p (ord, category, pattern, flags, chk, placeholder)
         ORDER BY p.ord
     LOOP
+        CONTINUE WHEN p_only IS NOT NULL AND NOT r.category = ANY (p_only);
         v_next := comms.fn_pii_mask_pass(v, r.pattern, r.flags, r.chk, r.placeholder);
         CONTINUE WHEN v_next = v;
         v := v_next;
@@ -652,6 +688,15 @@ BEGIN
 END;
 $$;
 
+-- Every pass: the scan the categoriser and the masker read.
+CREATE OR REPLACE FUNCTION comms.fn_pii_scan(p_text text, OUT masked text, OUT categories text[])
+LANGUAGE sql
+STABLE
+SET search_path = ''
+AS $$
+    SELECT s.masked, s.categories FROM comms.fn_pii_scan(p_text, NULL::text[]) s;
+$$;
+
 -- The shared categoriser: which categories a text carries, in pass order. P2a's public-copy refusal
 -- reads it; Tier 1 (`detectPii`) is its TypeScript twin.
 CREATE OR REPLACE FUNCTION comms.fn_pii_categories(p_text text)
@@ -663,8 +708,8 @@ AS $$
     SELECT s.categories FROM comms.fn_pii_scan(p_text) s;
 $$;
 
--- The masker every Tier 2 trigger and door calls: the text with every contact detail replaced, and
--- the categories that fired. Text with none comes back exactly as written.
+-- The masker every Tier 2 trigger and door calls: the text with every contact and financial detail
+-- replaced, and the categories that fired. Text with none comes back exactly as written.
 CREATE OR REPLACE FUNCTION comms.mask_pii(p_text text)
 RETURNS TABLE (masked text, categories text[])
 LANGUAGE sql
@@ -672,6 +717,69 @@ STABLE
 SET search_path = ''
 AS $$
     SELECT s.masked, s.categories FROM comms.fn_pii_scan(p_text) s;
+$$;
+
+-- The financial kind only (PII_FINANCIAL_CATEGORIES in pii.ts): what the message triggers mask outside
+-- the protected phase, because chat never unlocks a bank or payment detail (Decision #683). The twin
+-- is `maskPii(text, PII_FINANCIAL_CATEGORIES)`.
+CREATE OR REPLACE FUNCTION comms.mask_pii_financial(p_text text)
+RETURNS TABLE (masked text, categories text[])
+LANGUAGE sql
+STABLE
+SET search_path = ''
+AS $$
+    SELECT s.masked, s.categories
+      FROM comms.fn_pii_scan(
+          p_text, ARRAY['payment_link', 'handle', 'crypto', 'iban', 'bank_account', 'card']::text[]
+      ) s;
+$$;
+-- #endregion
+
+-- #region [profanity] The pre-engagement profanity mask (Decision #683; PRODUCT_SPEC §Messaging 1.C)
+-- The twin of packages/types/comms/profanity.ts#maskProfanity, held to it by the shared corpus
+-- (supabase/probes/pii_corpus.sql). Every token (a run of ASCII letters, digits and @ $ ! |, its
+-- trailing ! and | aside) is folded (lower case, the leet table, every run of one letter to one) and
+-- matched whole against the word list; a match keeps its first character as written and the rest
+-- becomes '*', so the length, the punctuation and every other word stay. Words, never parts of one:
+-- "Scunthorpe" and "assess" pass. IMMUTABLE: the list is spelled here, not read from a table.
+CREATE OR REPLACE FUNCTION comms.mask_profanity(p_text text, OUT masked text, OUT words integer)
+LANGUAGE plpgsql
+IMMUTABLE
+SET search_path = ''
+AS $$
+DECLARE
+    c_token constant text := '[A-Za-z0-9@$!|]+';
+    c_words constant text := '^((mother|cluster)?fuck(a|ah|as|ed|er|ers|es|face|faces|head|heads|in|ing|ings|of|s|tard|tards|wit|wits|y)?|(fuk|fck|fcuk|fvck|phuck)(ed|er|ers|in|ing|s)?|shit(e|s|ed|er|ers|ing|y|head|heads|hole|holes|face|bag|show)?|(bul|horse|dip|chicken)shit(s)?|wank(er|ers|ing|ed|s|y|stain)?|cunt(s|y)?|twat(s)?|bolocks|bastard(s)?|bitch(es|ing|y)?|dickhead(s)?|cocksucker(s)?|(as|arse)hole(s)?|(dumb|jack|smart)as|belend(s)?|knobhead(s)?|toser(s)?|slut(s)?|whore(s)?)$';
+    v_out text := '';
+    v_cursor integer := 1;
+    v_at integer;
+    v_token text;
+    v_core text;
+    v_fold text;
+    i integer;
+BEGIN
+    masked := p_text;
+    words := 0;
+    IF p_text IS NULL OR p_text = '' THEN
+        RETURN;
+    END IF;
+    FOR i IN 1 .. pg_catalog.regexp_count(p_text, c_token) LOOP
+        v_token := pg_catalog.regexp_substr(p_text, c_token, 1, i);
+        v_core := pg_catalog.regexp_replace(v_token, '[!|]+$', '');
+        CONTINUE WHEN v_core = '';
+        v_fold := pg_catalog.translate(pg_catalog.lower(v_core), '@431!|0$57', 'aaeiiiosst');
+        v_fold := pg_catalog.regexp_replace(v_fold, '([a-z])\1+', '\1', 'g');
+        CONTINUE WHEN v_fold !~ c_words;
+        v_at := pg_catalog.regexp_instr(p_text, c_token, 1, i);
+        v_out := v_out || pg_catalog.substr(p_text, v_cursor, v_at - v_cursor)
+              || pg_catalog.substr(v_core, 1, 1) || pg_catalog.repeat('*', pg_catalog.length(v_core) - 1);
+        v_cursor := v_at + pg_catalog.length(v_core);
+        words := words + 1;
+    END LOOP;
+    IF words > 0 THEN
+        masked := v_out || pg_catalog.substr(p_text, v_cursor);
+    END IF;
+END;
 $$;
 -- #endregion
 
@@ -721,10 +829,52 @@ BEGIN
 END;
 $$;
 
--- BEFORE INSERT OR UPDATE gate: mask + flag messages sent while the parent project is in its
--- protected phase. This is the authoritative enforcement point — it fires for every insert path
--- (service or direct) and for every edit of `body` / `body_delta`, since the sender's column grant
--- (00002520) lets them rewrite a stored body. An edit's categories add to the row's, never replace them.
+-- A Delta respelt over a text of the length it spells (Decision #683): each op keeps its marks and
+-- takes the next `length(insert)` characters of p_text in place of its own. The profanity mask keeps
+-- every length and every word boundary, so a message it masks keeps its formatting this way, where a
+-- contact or financial placeholder (a new length) drops the Delta instead. NULL for a NULL Delta, and
+-- when the Delta does not spell a text of p_text's length. Callers have already held the Delta to the
+-- body with comms.fn_delta_text.
+CREATE OR REPLACE FUNCTION comms.fn_delta_respell(p_delta jsonb, p_text text)
+RETURNS jsonb
+LANGUAGE plpgsql
+IMMUTABLE
+SET search_path = ''
+AS $$
+DECLARE
+    v_op jsonb;
+    v_ops jsonb := '[]'::jsonb;
+    v_at integer := 1;
+    v_len integer;
+BEGIN
+    IF p_delta IS NULL OR p_text IS NULL OR jsonb_typeof(p_delta -> 'ops') IS DISTINCT FROM 'array' THEN
+        RETURN NULL;
+    END IF;
+    FOR v_op IN SELECT e.op FROM jsonb_array_elements(p_delta -> 'ops') WITH ORDINALITY AS e(op, ord) ORDER BY e.ord LOOP
+        v_len := pg_catalog.length(v_op ->> 'insert');
+        IF v_len IS NULL THEN
+            RETURN NULL;
+        END IF;
+        v_ops := v_ops || pg_catalog.jsonb_build_array(
+            pg_catalog.jsonb_set(v_op, '{insert}', pg_catalog.to_jsonb(pg_catalog.substr(p_text, v_at, v_len)))
+        );
+        v_at := v_at + v_len;
+    END LOOP;
+    IF v_at - 1 <> pg_catalog.length(p_text) THEN
+        RETURN NULL;
+    END IF;
+    RETURN pg_catalog.jsonb_build_object('ops', v_ops);
+END;
+$$;
+
+-- BEFORE INSERT OR UPDATE gate: mask + flag the contact and financial details in a message sent while
+-- the parent project is in its protected phase, and the financial ones (comms.mask_pii_financial) in
+-- every other phase, since chat never unlocks a bank or payment detail (Decision #683). This is the
+-- authoritative enforcement point — it fires for every insert path (service or direct) and for every
+-- edit of `body` / `body_delta`, since the sender's column grant (00002520) lets them rewrite a stored
+-- body. An edit's categories add to the row's, never replace them. Then, while the room is
+-- pre-engagement (comms.fn_is_pre_engagement), profanity is masked (comms.mask_profanity); that mask
+-- keeps every length, so the Delta is respelt over it (comms.fn_delta_respell) and keeps its marks.
 --
 -- A masked message also LOSES its formatting (`body_delta := NULL`). The Delta spells the ORIGINAL
 -- words run by run, so leaving it in place would keep every address and number this trigger just
@@ -752,6 +902,7 @@ DECLARE
     v_project uuid;
     v_masked text;
     v_cats text[];
+    v_words integer;
 BEGIN
     IF NEW.body_delta IS NOT NULL
        AND (coalesce(NEW.body, '') = '' OR comms.fn_delta_text(NEW.body_delta) IS DISTINCT FROM NEW.body) THEN
@@ -763,11 +914,11 @@ BEGIN
     END IF;
 
     SELECT project_id INTO v_project FROM comms.project_channels WHERE id = NEW.channel_id;
-    IF v_project IS NULL OR NOT projects.is_protected_phase(v_project) THEN
-        RETURN NEW;
+    IF v_project IS NOT NULL AND projects.is_protected_phase(v_project) THEN
+        SELECT m.masked, m.categories INTO v_masked, v_cats FROM comms.mask_pii(NEW.body) m;
+    ELSE
+        SELECT m.masked, m.categories INTO v_masked, v_cats FROM comms.mask_pii_financial(NEW.body) m;
     END IF;
-
-    SELECT m.masked, m.categories INTO v_masked, v_cats FROM comms.mask_pii(NEW.body) m;
     IF array_length(v_cats, 1) IS NOT NULL THEN
         NEW.body := v_masked;
         NEW.body_delta := NULL;
@@ -775,6 +926,12 @@ BEGIN
         NEW.pii_categories := CASE WHEN TG_OP = 'UPDATE'
             THEN ARRAY(SELECT DISTINCT c FROM unnest(coalesce(OLD.pii_categories, '{}') || v_cats) c)
             ELSE v_cats END;
+    END IF;
+
+    SELECT p.masked, p.words INTO v_masked, v_words FROM comms.mask_profanity(NEW.body) p;
+    IF v_words > 0 AND comms.fn_is_pre_engagement('room', NEW.channel_id, NEW.sender_user_id) THEN
+        NEW.body := v_masked;
+        NEW.body_delta := comms.fn_delta_respell(NEW.body_delta, v_masked);
     END IF;
 
     RETURN NEW;
@@ -1080,12 +1237,156 @@ AS $$
         OR comms.fn_dm_cooling_off(p_thread_id, p_sender);
 $$;
 
+-- #region [pre-engagement] Before a funded engagement (Decision #683; PRODUCT_SPEC §Messaging 1.C)
+-- A conversation that is not yet a collaboration has its profanity masked: its sender and someone in
+-- it were not connected (comms.fn_dm_pair_connected: a shared team, business or enterprise, a
+-- completed project, or a long-standing mutual follow) and have never had an escrow on a project both
+-- are party to. From the first funded stage between them, the engagement the platform exists for, the
+-- words are their own. Never a personal project, never an entity channel. Both message masks read
+-- comms.fn_is_pre_engagement; the send door asks comms.fn_send_is_pre_engagement, below. "Funded" is
+-- any escrow row in any status, as comms.fn_dm_window_open reads it.
+
+-- Has a project ever had an escrow? Internal.
+CREATE OR REPLACE FUNCTION comms.fn_project_ever_funded(p_project_id uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT EXISTS (
+        SELECT 1
+          FROM finance.escrows e
+          JOIN projects.project_stages ps ON ps.id = e.project_stage_id
+         WHERE ps.project_id = p_project_id
+    );
+$$;
+
+-- Have two people ever had an escrow on a project both are party to (projects.fn_engaged_projects)?
+-- Internal.
+CREATE OR REPLACE FUNCTION comms.fn_pair_ever_funded(p_a uuid, p_b uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT EXISTS (
+        SELECT 1
+          FROM projects.fn_engaged_projects(p_a) a
+          JOIN projects.fn_engaged_projects(p_b) b ON b.project_id = a.project_id
+         WHERE comms.fn_project_ever_funded(a.project_id)
+    );
+$$;
+
+-- The people a project is shared with: projects.fn_engaged_projects turned around. Its owner and
+-- client; the client business's owner and active members; freelancer participants, and the owners and
+-- active members of business participants; freelancers assigned to a stage and the active members of
+-- teams assigned to one; pending or accepted invitees and applicants. Internal.
+CREATE OR REPLACE FUNCTION comms.fn_project_people(p_project_id uuid)
+RETURNS TABLE (user_id uuid)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT p.owner_user_id FROM projects.projects p WHERE p.id = p_project_id
+    UNION
+    SELECT p.client_user_id FROM projects.projects p WHERE p.id = p_project_id
+    UNION
+    SELECT bp.owner_user_id FROM projects.projects p
+      JOIN org.business_profiles bp ON bp.id = p.client_business_id
+     WHERE p.id = p_project_id
+    UNION
+    SELECT bm.user_id FROM projects.projects p
+      JOIN org.business_members bm ON bm.business_id = p.client_business_id
+     WHERE p.id = p_project_id AND bm.status = 'active'
+    UNION
+    SELECT pp.profile_id FROM projects.project_participants pp
+     WHERE pp.project_id = p_project_id AND pp.profile_type = 'freelancer'
+    UNION
+    SELECT bp.owner_user_id FROM projects.project_participants pp
+      JOIN org.business_profiles bp ON bp.id = pp.profile_id
+     WHERE pp.project_id = p_project_id AND pp.profile_type = 'business'
+    UNION
+    SELECT bm.user_id FROM projects.project_participants pp
+      JOIN org.business_members bm ON bm.business_id = pp.profile_id
+     WHERE pp.project_id = p_project_id AND pp.profile_type = 'business' AND bm.status = 'active'
+    UNION
+    SELECT sa.freelancer_profile_id FROM projects.stage_assignments sa
+      JOIN projects.project_stages ps ON ps.id = sa.project_stage_id
+     WHERE ps.project_id = p_project_id AND sa.assignee_type = 'freelancer'
+       AND sa.status NOT IN ('declined', 'cancelled', 'released')
+    UNION
+    SELECT tm.user_id FROM projects.stage_assignments sa
+      JOIN projects.project_stages ps ON ps.id = sa.project_stage_id
+      JOIN org.team_members tm ON tm.team_id = sa.team_id
+     WHERE ps.project_id = p_project_id AND sa.assignee_type = 'team' AND tm.status = 'active'
+       AND sa.status NOT IN ('declined', 'cancelled', 'released')
+    UNION
+    SELECT i.target_user_id FROM projects.project_invitations i
+     WHERE i.project_id = p_project_id AND i.status IN ('pending', 'accepted')
+    UNION
+    SELECT a.applicant_user_id FROM projects.project_applications a
+     WHERE a.project_id = p_project_id AND a.status IN ('pending', 'accepted');
+$$;
+
+-- THE pre-engagement predicate. A message by p_sender into p_container is pre-engagement when:
+--   'room'    p_container is a project channel whose project is not personal, has never had an
+--             escrow, and is shared with someone (comms.fn_project_people) the sender is not
+--             connected to;
+--   'thread'  p_container is a conversation, never an entity channel, with someone the sender is not
+--             connected to and has never had an escrow with (comms.fn_pair_ever_funded).
+-- Connection is read as it stands now. Any other kind raises 22023. Internal.
+CREATE OR REPLACE FUNCTION comms.fn_is_pre_engagement(p_kind text, p_container uuid, p_sender uuid)
+RETURNS boolean
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_project uuid;
+BEGIN
+    IF p_kind = 'room' THEN
+        SELECT pc.project_id INTO v_project FROM comms.project_channels pc WHERE pc.id = p_container;
+        RETURN v_project IS NOT NULL
+           AND NOT COALESCE((SELECT p.is_personal FROM projects.projects p WHERE p.id = v_project), true)
+           AND NOT comms.fn_project_ever_funded(v_project)
+           AND EXISTS (
+               SELECT 1 FROM comms.fn_project_people(v_project) x
+                WHERE x.user_id IS NOT NULL
+                  AND x.user_id <> p_sender
+                  AND NOT comms.fn_dm_pair_connected(p_sender, x.user_id, pg_catalog.now())
+           );
+    END IF;
+
+    IF p_kind = 'thread' THEN
+        RETURN EXISTS (
+            SELECT 1
+              FROM comms.dm_participants o
+              JOIN comms.dm_threads t ON t.id = o.thread_id
+             WHERE o.thread_id = p_container
+               AND o.user_id <> p_sender
+               AND t.kind <> 'entity_channel'::comms.conversation_kind
+               AND NOT comms.fn_dm_pair_connected(p_sender, o.user_id, pg_catalog.now())
+               AND NOT comms.fn_pair_ever_funded(p_sender, o.user_id)
+        );
+    END IF;
+
+    RAISE EXCEPTION 'Unknown conversation kind.' USING ERRCODE = '22023';
+END;
+$$;
+-- #endregion
+
 -- BEFORE INSERT OR UPDATE gate for direct messages: the same mask + flag comms.tg_mask_message_pii applies to
--- a stage room, applied whenever comms.fn_dm_is_protected holds: a protected engagement (a hiring
--- request, an application, two parties already working together), the conversation's marketplace
--- window, or a cooling-off (T&S P2b). A masked body drops its formatting for
--- the reason stated on that function: the Delta spells the unmasked words. A Delta that does not
--- spell the body is dropped first, in every phase, for the Delta-smuggling reason given there.
+-- a stage room. Contact details are masked whenever comms.fn_dm_is_protected holds: a protected
+-- engagement (a hiring request, an application, two parties already working together), the
+-- conversation's marketplace window, or a cooling-off (T&S P2b); financial details in every phase
+-- (Decision #683). A masked body drops its formatting for the reason stated on that function: the
+-- Delta spells the unmasked words. A Delta that does not spell the body is dropped first, in every
+-- phase, for the Delta-smuggling reason given there. Then profanity is masked while the conversation
+-- is pre-engagement (comms.fn_is_pre_engagement), the Delta respelt over it as in a room.
 CREATE OR REPLACE FUNCTION comms.tg_mask_dm_message_pii()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -1095,6 +1396,7 @@ AS $$
 DECLARE
     v_masked text;
     v_cats text[];
+    v_words integer;
 BEGIN
     IF NEW.body_delta IS NOT NULL
        AND (coalesce(NEW.body, '') = '' OR comms.fn_delta_text(NEW.body_delta) IS DISTINCT FROM NEW.body) THEN
@@ -1105,11 +1407,11 @@ BEGIN
         RETURN NEW;
     END IF;
 
-    IF NOT comms.fn_dm_is_protected(NEW.thread_id, NEW.sender_user_id, NEW.project_id) THEN
-        RETURN NEW;
+    IF comms.fn_dm_is_protected(NEW.thread_id, NEW.sender_user_id, NEW.project_id) THEN
+        SELECT m.masked, m.categories INTO v_masked, v_cats FROM comms.mask_pii(NEW.body) m;
+    ELSE
+        SELECT m.masked, m.categories INTO v_masked, v_cats FROM comms.mask_pii_financial(NEW.body) m;
     END IF;
-
-    SELECT m.masked, m.categories INTO v_masked, v_cats FROM comms.mask_pii(NEW.body) m;
     IF array_length(v_cats, 1) IS NOT NULL THEN
         NEW.body := v_masked;
         NEW.body_delta := NULL;
@@ -1117,6 +1419,12 @@ BEGIN
         NEW.pii_categories := CASE WHEN TG_OP = 'UPDATE'
             THEN ARRAY(SELECT DISTINCT c FROM unnest(coalesce(OLD.pii_categories, '{}') || v_cats) c)
             ELSE v_cats END;
+    END IF;
+
+    SELECT p.masked, p.words INTO v_masked, v_words FROM comms.mask_profanity(NEW.body) p;
+    IF v_words > 0 AND comms.fn_is_pre_engagement('thread', NEW.thread_id, NEW.sender_user_id) THEN
+        NEW.body := v_masked;
+        NEW.body_delta := comms.fn_delta_respell(NEW.body_delta, v_masked);
     END IF;
 
     RETURN NEW;
@@ -1230,6 +1538,98 @@ BEGIN
             RAISE EXCEPTION 'No such project.' USING ERRCODE = '42501';
         END IF;
         RETURN projects.is_protected_phase(p_container);
+    END IF;
+
+    RAISE EXCEPTION 'Unknown conversation kind.' USING ERRCODE = '22023';
+END;
+$$;
+
+-- The send door's pre-engagement question (Decision #683). The door masks profanity before it stores
+-- a message (with Sightengine's matches while hosted moderation is live, the word list otherwise) and
+-- asks here, never deriving it. Granted to `authenticated` (00002510); answers for auth.uid() only,
+-- about a room or thread the caller may send into (refused as comms.fn_send_is_protected refuses), with
+-- comms.fn_is_pre_engagement, the two masks' own question. A hiring request's intro needs no kind of
+-- its own: it reaches the other person as the pair's opening DM, which the thread mask covers.
+CREATE OR REPLACE FUNCTION comms.fn_send_is_pre_engagement(p_kind text, p_container uuid)
+RETURNS boolean
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_uid uuid := auth.uid();
+BEGIN
+    IF v_uid IS NULL THEN
+        RAISE EXCEPTION 'Sign in to send a message.' USING ERRCODE = '42501';
+    END IF;
+
+    IF p_kind = 'room' THEN
+        IF NOT EXISTS (SELECT 1 FROM comms.project_channels pc WHERE pc.id = p_container)
+           OR NOT comms.has_channel_access(p_container) THEN
+            RAISE EXCEPTION 'No such room.' USING ERRCODE = '42501';
+        END IF;
+        RETURN comms.fn_is_pre_engagement('room', p_container, v_uid);
+    END IF;
+
+    IF p_kind = 'thread' THEN
+        IF NOT comms.is_dm_participant(p_container) THEN
+            RAISE EXCEPTION 'No such conversation.' USING ERRCODE = '42501';
+        END IF;
+        RETURN comms.fn_is_pre_engagement('thread', p_container, v_uid);
+    END IF;
+
+    RAISE EXCEPTION 'Unknown conversation kind.' USING ERRCODE = '22023';
+END;
+$$;
+
+-- The send door's minor question (Decision #684; the owner's rule, 2026-12-03: explicit or suggestive
+-- content is never shown to anyone under 18): whether a message the caller sends into the room or
+-- thread p_container names is seen by somebody who is not provably 18, the caller included
+-- (org.fn_is_minor, failing closed on an identity with no date of birth). While it holds, the
+-- message's pictures and videos are screened for explicit and suggestive media in every phase and
+-- every kind of conversation, a project room and an entity channel too. A caller who is the minor is
+-- asked about too: sexual imagery a minor sends is never delivered either. It answers for
+-- auth.uid() alone, after the same access check as comms.fn_send_is_pre_engagement, and names nobody:
+-- the sender learns only that the media cannot be sent here.
+CREATE OR REPLACE FUNCTION comms.fn_send_reaches_minor(p_kind text, p_container uuid)
+RETURNS boolean
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_uid uuid := auth.uid();
+    v_project uuid;
+BEGIN
+    IF v_uid IS NULL THEN
+        RAISE EXCEPTION 'Sign in to send a message.' USING ERRCODE = '42501';
+    END IF;
+
+    IF p_kind = 'room' THEN
+        SELECT pc.project_id INTO v_project FROM comms.project_channels pc WHERE pc.id = p_container;
+        IF v_project IS NULL OR NOT comms.has_channel_access(p_container) THEN
+            RAISE EXCEPTION 'No such room.' USING ERRCODE = '42501';
+        END IF;
+        RETURN org.fn_is_minor(v_uid) OR EXISTS (
+            SELECT 1 FROM comms.fn_project_people(v_project) x
+             WHERE x.user_id IS NOT NULL
+               AND x.user_id <> v_uid
+               AND org.fn_is_minor(x.user_id)
+        );
+    END IF;
+
+    IF p_kind = 'thread' THEN
+        IF NOT comms.is_dm_participant(p_container) THEN
+            RAISE EXCEPTION 'No such conversation.' USING ERRCODE = '42501';
+        END IF;
+        RETURN org.fn_is_minor(v_uid) OR EXISTS (
+            SELECT 1 FROM comms.dm_participants o
+             WHERE o.thread_id = p_container
+               AND o.user_id <> v_uid
+               AND org.fn_is_minor(o.user_id)
+        );
     END IF;
 
     RAISE EXCEPTION 'Unknown conversation kind.' USING ERRCODE = '22023';

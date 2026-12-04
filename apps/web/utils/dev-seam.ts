@@ -145,12 +145,12 @@ export type DevProfileSetup = "auto" | "new" | "live" | "complete";
  * the score card on Home, the owner's profile and the team console's Overview, and the account
  * popover's score row. `auto` shows the real `search.get_discovery_readiness` answer. The rest
  * substitute its RESULT (the rule lives in SQL):
- *  - `gated` — Getting Started, the eligibility gate shut (a freelancer's identity and payout, a
- *    team's members).
- *  - `setup` — Getting Started, the gate open and one setup step left.
- *  - `emerging` — setup complete, early growth (400–599).
- *  - `established` — growth under way (600–799).
- *  - `top_tier` — 800 and up.
+ *  - `gated` — Foundation, the eligibility gate shut (a freelancer's identity and payout, a team's
+ *    members).
+ *  - `setup` — Foundation, the gate open and one setup step left.
+ *  - `emerging` — setup complete, early growth (50–74), on the curated rails.
+ *  - `established` — growth under way (75–89).
+ *  - `top_tier` — 90 and up.
  *
  * Its own axis because every value is a server fact (KYC, payout, listings, reviews, Standing) no
  * control on the card can change, and a seeded persona sits at one position only.
@@ -698,10 +698,12 @@ export type DevMalware = "auto" | "clean" | "infected" | "macros" | "encrypted" 
  * The publication gate (T&S SN3, EPI §3.6): `auto` lets the environment decide (NudeNet and OCR on the
  * safety node when `MODERATION_BACKEND_LIVE` is on, else a development pass-through); `clean` and
  * `flagged` answer as the node would (a flagged picture is refused with a 422, a notice and a finding),
- * and `unavailable` as a node that is down (a 503). Reaches the server through the `pj.dev.moderation`
- * cookie, which only a development build reads.
+ * `suggestive` as a covered-only verdict (the picture publishes marked and is withheld from viewers
+ * under 18, Decision #686; a publisher under 18 is refused; a message screen applies its suggestive
+ * tier), and `unavailable` as a node that is down (a 503). Reaches the server through the
+ * `pj.dev.moderation` cookie, which only a development build reads.
  */
-export type DevModeration = "auto" | "clean" | "flagged" | "unavailable";
+export type DevModeration = "auto" | "clean" | "flagged" | "suggestive" | "unavailable";
 
 /**
  * The Enterprise SSO entry (Decision #336, ruling S7 (b)): `auto` follows `AUTH_SSO_ENABLED`; `on`
@@ -1429,7 +1431,13 @@ const MALWARE_MODES: readonly DevMalware[] = [
 	"encrypted",
 	"unavailable",
 ];
-const MODERATION_MODES: readonly DevModeration[] = ["auto", "clean", "flagged", "unavailable"];
+const MODERATION_MODES: readonly DevModeration[] = [
+	"auto",
+	"clean",
+	"flagged",
+	"suggestive",
+	"unavailable",
+];
 const SSO_MODES: readonly DevSso[] = ["auto", "on", "off"];
 const AAL_MODES: readonly DevAal[] = ["auto", "aal1", "aal2"];
 const OPERATOR_DESKS: readonly DevOperatorDesk[] = ["auto", "queue", "empty"];

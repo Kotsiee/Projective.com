@@ -223,6 +223,14 @@ BEGIN
                 LEFT JOIN org.skills sk ON sk.slug = s.slug
             ), '[]'::jsonb),
             'avatar', files.fn_public_media_ref (u.avatar_file_id),
+            -- The avatar rule's second rung (@projective/types/user avatar.ts, Decision #687): the
+            -- sign-in provider's picture, only while no photo is uploaded, RAW — the service renders it
+            -- only through the provider-host allowlist. Only the one picture key leaves auth.users.
+            'oauth_avatar', CASE WHEN u.avatar_file_id IS NULL THEN (
+                SELECT COALESCE(NULLIF(au.raw_user_meta_data->>'avatar_url', ''),
+                                NULLIF(au.raw_user_meta_data->>'picture', ''))
+                FROM auth.users au WHERE au.id = u.user_id
+            ) END,
             'banner', files.fn_public_media_ref (u.banner_file_id),
             'member_since', u.created_at,
             'rating', jsonb_build_object(
@@ -1092,6 +1100,38 @@ BEGIN
 END;
 $$;
 
+-- Is this person SHOWN with a picture of their own? The setup ladders' photo step (Decision #687 (h),
+-- ruled by the owner): an uploaded photo, or — the avatar rule's second rung — the sign-in provider's
+-- picture (`avatar_url`, else `picture`, the value `oauth_avatar` sends) when the renderer would draw
+-- it: https on an `OAUTH_AVATAR_HOSTS` host (`@projective/types/user` avatar.ts; `avatar.test.ts`
+-- pins the two host lists together). The host is read stricter than a browser's URL parser (no
+-- userinfo, no percent-encoded or bracketed host), so a picture that would not render never counts.
+-- Read by org.fn_compute_profile_setup_progress and search.fn_compute_freelancer_discovery_score, so
+-- the account ring and the Discovery Score agree. INVOKER, and not granted to any client role: only
+-- those definers call it, as their owner.
+CREATE OR REPLACE FUNCTION org.fn_has_profile_picture(p_user_id uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SET search_path = ''
+AS $$
+    SELECT EXISTS (
+        SELECT 1 FROM org.users_public u WHERE u.user_id = p_user_id AND u.avatar_file_id IS NOT NULL
+    ) OR EXISTS (
+        SELECT 1
+        FROM auth.users au
+        CROSS JOIN LATERAL (
+            SELECT substring(
+                lower(btrim(COALESCE(NULLIF(au.raw_user_meta_data ->> 'avatar_url', ''),
+                                     NULLIF(au.raw_user_meta_data ->> 'picture', ''))))
+                FROM '^https://([^/?#@\\:\[\][:space:]]+)(?::[0-9]+)?(?:[/?#]|$)'
+            ) AS host
+        ) h
+        CROSS JOIN unnest(ARRAY['lh3.googleusercontent.com', 'googleusercontent.com', 'images.unsplash.com']) AS a (allowed)
+        WHERE au.id = p_user_id AND (h.host = a.allowed OR h.host LIKE '%.' || a.allowed)
+    );
+$$;
+
 CREATE OR REPLACE FUNCTION org.get_party_cards(p_user_ids uuid[])
 RETURNS TABLE (
     user_id uuid,
@@ -1821,4 +1861,60 @@ BEGIN
     RETURN jsonb_build_object('ok', true);
 END;
 $$;
+-- #endregion
+
+-- #region 6. The owner's own reach (Decision #680)
+
+-- Who looked at the CALLER's own person profile over the last `p_days` days (clamped to 1..30), as
+-- aggregates only: `viewers` is the distinct signed-in people whose latest view of it falls inside the
+-- window; `returning_viewers` is how many of them had ALSO viewed it before the window opened, so
+-- before their first view inside it. The subject is auth.uid()'s own profile, read under either entity
+-- type it renders as (`freelancer` or `user`; a person who changed persona keeps one history), never a
+-- parameter, and the caller's own views are left out. Below three distinct viewers the window is
+-- `floored` and both figures are NULL: the floor search.trending_entities reads behind (00001400), so
+-- no lone visit can be read back.
+--
+-- org.recent_views keeps ONE row per viewer and profile (the first view, the latest view, a count), so
+-- these two figures are all it answers exactly: the views between a person's first and latest are not
+-- recorded, so there is no per-day series to give. A viewer who cleared their history, a minor
+-- (search.record_view records nothing for one) and the owner themselves are absent. Definer because the
+-- table is read-own (00002010); only the counts leave it.
+CREATE OR REPLACE FUNCTION org.get_my_profile_reach(p_days integer DEFAULT 30)
+RETURNS TABLE (window_days integer, floored boolean, viewers integer, returning_viewers integer)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    WITH win AS (
+        SELECT d.days, pg_catalog.now() - pg_catalog.make_interval(days => d.days) AS since
+          FROM (SELECT LEAST(GREATEST(COALESCE(p_days, 30), 1), 30) AS days) d
+    ),
+    seen AS (
+        SELECT rv.user_id,
+               pg_catalog.min(rv.first_viewed_at) AS first_at,
+               pg_catalog.max(rv.viewed_at) AS last_at
+          FROM org.recent_views rv
+         WHERE rv.entity_type IN ('freelancer', 'user')
+           AND rv.entity_id = auth.uid()
+           AND rv.user_id <> auth.uid()
+         GROUP BY rv.user_id
+    ),
+    counted AS (
+        SELECT pg_catalog.count(*)::integer AS viewers,
+               (pg_catalog.count(*) FILTER (WHERE s.first_at < w.since))::integer AS returning_viewers
+          FROM seen s, win w
+         WHERE s.last_at >= w.since
+    )
+    SELECT w.days,
+           c.viewers < 3,
+           CASE WHEN c.viewers >= 3 THEN c.viewers END,
+           CASE WHEN c.viewers >= 3 THEN c.returning_viewers END
+      FROM win w, counted c;
+$$;
+
+COMMENT ON FUNCTION org.get_my_profile_reach(integer) IS
+'The caller''s own person profile over the last p_days (1..30): distinct signed-in viewers whose latest
+view is in the window, and how many had viewed before it opened. Floored (both NULL) below three
+viewers. Aggregates only; the subject is auth.uid(). Decision #680.';
 -- #endregion

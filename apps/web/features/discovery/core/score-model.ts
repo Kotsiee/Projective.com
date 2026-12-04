@@ -13,9 +13,11 @@ import {
 	type DiscoveryFactorId,
 	type DiscoveryPhase,
 	type DiscoveryScore,
+	type DiscoveryStepPart,
 	type DiscoverySubjectType,
 	type DiscoveryTier,
 	discoveryTierOf,
+	FREELANCER_PROFILE_PARTS,
 	FREELANCER_SETUP_STEPS,
 	growthActions,
 	TEAM_SETUP_STEPS,
@@ -52,7 +54,7 @@ const UNCOVERED_CLAUSE: Partial<Record<DiscoveryBlocker, string>> = {
 // #endregion
 
 // #region Figures
-/** `170 / 1000`. */
+/** `17 / 100`. */
 export function scoreFigure(score: number): string {
 	return `${score} / ${DISCOVERY_SCORE_MAX}`;
 }
@@ -62,19 +64,24 @@ export function tierLabel(tier: DiscoveryTier): string {
 	return DISCOVERY_TIER_LABEL[tier];
 }
 
-/** The week's change as meta: `+25 pts this week`, `−10 pts this week`; `null` with no history. */
+/** `3 pts`, `1 pt`: a count of points, singular at one. */
+export function ptsLabel(points: number): string {
+	return `${points} ${Math.abs(points) === 1 ? "pt" : "pts"}`;
+}
+
+/** The week's change as meta: `+3 pts this week`, `−1 pt this week`; `null` with no history. */
 export function weekDeltaLabel(delta: number | null): string | null {
 	if (delta === null) return null;
 	if (delta === 0) return "No change this week";
-	return delta > 0 ? `+${delta} pts this week` : `−${Math.abs(delta)} pts this week`;
+	return delta > 0 ? `+${ptsLabel(delta)} this week` : `−${ptsLabel(Math.abs(delta))} this week`;
 }
 
-/** `+120 pts` for points still open on a step or signal; the full points once it is done. */
+/** `+12 pts` for points still open on a step or signal; the full points once it is done. */
 export function pointsLabel(points: number, earned: number, done: boolean): string {
-	return done ? `+${points} pts` : `+${Math.max(0, points - earned)} pts`;
+	return `+${ptsLabel(done ? points : Math.max(0, points - earned))}`;
 }
 
-/** The bar's two segments, each `0`–`100`: setup (0–400) and growth (400–1000). */
+/** The bar's two segments, each `0`–`100`: setup (0–40) and growth (40–100). */
 export interface ScoreBar {
 	setup: number;
 	growth: number;
@@ -90,7 +97,7 @@ export function scoreBar(score: number): ScoreBar {
 	};
 }
 
-/** The bar's spoken value: `170 of 1000, Getting Started`. */
+/** The bar's spoken value: `17 of 100, Foundation`. */
 export function scoreValueText(score: number, tier: DiscoveryTier): string {
 	return `${score} of ${DISCOVERY_SCORE_MAX}, ${tierLabel(tier)}`;
 }
@@ -103,6 +110,21 @@ export interface ScoreRowAction {
 	href: string;
 }
 
+/**
+ * One atomic part of a composite step, as the accordion draws it (Decision #687): `Upload a profile
+ * photo`, `+2 pts`, done or not, and the address that opens its one editor.
+ */
+export interface ScorePartRow {
+	id: string;
+	title: string;
+	done: boolean;
+	href: string;
+	/** The part's points, as `+2 pts`. */
+	points: string;
+	/** The same, as a number — the celebration toast and the empty blocks' hints read it. */
+	value: number;
+}
+
 /** One checklist or growth row, ready for `DiscoveryChecklistRow`. */
 export interface ScoreRow {
 	id: string;
@@ -110,11 +132,27 @@ export interface ScoreRow {
 	subtitle: string | null;
 	done: boolean;
 	href: string;
-	/** `+120 pts`. */
+	/** `+12 pts`. */
 	points: string;
 	/** `Unlocks Explore` on the open step that opens the gate. */
 	unlocks: string | null;
 	action: ScoreRowAction | null;
+	/** A composite step's atomic parts (the accordion's rows); empty for a single-action row. */
+	parts: ScorePartRow[];
+	/** `2 of 5` over the parts; `null` for a single-action row. */
+	partsDone: string | null;
+}
+
+/** A part of a step as a row. */
+export function partRow(part: DiscoveryStepPart): ScorePartRow {
+	return {
+		id: part.id,
+		title: part.title,
+		done: part.done,
+		href: part.href,
+		points: `+${ptsLabel(part.points)}`,
+		value: part.points,
+	};
 }
 
 /** The gate step's control, named for what is left on it. */
@@ -130,6 +168,7 @@ function stepAction(item: DiscoveryChecklistItem): ScoreRowAction | null {
 
 /** A Phase 1 step as a row. */
 export function checklistRow(item: DiscoveryChecklistItem): ScoreRow {
+	const parts = (item.parts ?? []).map(partRow);
 	return {
 		id: item.id,
 		title: item.title,
@@ -139,6 +178,8 @@ export function checklistRow(item: DiscoveryChecklistItem): ScoreRow {
 		points: pointsLabel(item.points, item.earned, item.completed),
 		unlocks: !item.completed && item.unlocks === "explore" ? "Unlocks Explore" : null,
 		action: stepAction(item),
+		parts,
+		partsDone: parts.length > 0 ? `${parts.filter((p) => p.done).length} of ${parts.length}` : null,
 	};
 }
 
@@ -150,9 +191,11 @@ export function actionRow(action: DiscoveryAction): ScoreRow {
 		subtitle: null,
 		done: false,
 		href: action.href,
-		points: `+${action.gain} pts`,
+		points: `+${ptsLabel(action.gain)}`,
 		unlocks: null,
 		action: null,
+		parts: [],
+		partsDone: null,
 	};
 }
 // #endregion
@@ -194,7 +237,7 @@ export function scoreGate(score: DiscoveryScore): ScoreGate | null {
 // #endregion
 
 // #region The card's model
-/** One factor's line in the breakdown: `Catalogue & offerings · 120 / 200`. */
+/** One factor's line in the breakdown: `Catalogue & offerings · 12 / 20`. */
 export interface FactorLine {
 	id: DiscoveryFactorId;
 	title: string;
@@ -206,10 +249,10 @@ export interface ScoreCardModel {
 	phase: DiscoveryPhase;
 	score: number;
 	tier: DiscoveryTier;
-	/** `170 / 1000`. */
+	/** `17 / 100`. */
 	figure: string;
 	tierName: string;
-	/** `+25 pts this week`, or `null`. */
+	/** `+3 pts this week`, or `null`. */
 	delta: string | null;
 	/** `Shown in Explore` once the seller stands on the rails. */
 	rail: string | null;
@@ -222,6 +265,27 @@ export interface ScoreCardModel {
 	factors: FactorLine[];
 	/** Growth with nothing left to act on. */
 	complete: boolean;
+	/** What the next threshold opens, in one sentence; `null` once the seller is on the rails. */
+	unlock: string | null;
+}
+
+/**
+ * What the score's next threshold opens (Decision #687), from the score's own facts: setup's 40 starts
+ * the growth points, and Explore's curated rails open at `railMinScore` once the gate is clear. The
+ * rails are not promised at 40 — they open at the Emerging floor (Decision #680 ruling (A)).
+ */
+export function unlockLine(s: DiscoveryScore): string | null {
+	if (s.railEligible) return null;
+	const rails = `Explore's discovery rails open at ${s.railMinScore}`;
+	if (s.phase === "setup") {
+		const gate = s.subjectType === "team"
+			? "two verified members are seated"
+			: "your identity and payouts are verified";
+		return `Finish setup at ${DISCOVERY_SETUP_POINTS} to start earning growth points. ${rails} once ${gate}.`;
+	}
+	return s.isMarketplaceEligible
+		? `${rails}: ${ptsLabel(Math.max(0, s.railMinScore - s.score))} to go.`
+		: `${rails} once your profile can be hired.`;
 }
 
 /** The card's model from the owner's score. */
@@ -248,6 +312,7 @@ export function scoreCardModel(s: DiscoveryScore): ScoreCardModel {
 			}))
 			: [],
 		complete: growth && actions.length === 0,
+		unlock: unlockLine(s),
 	};
 }
 // #endregion
@@ -291,7 +356,7 @@ export const FREELANCER_STEP_COPY: Readonly<Record<string, StepCopy>> = {
 		title: "Add your photo, headline, bio, skills & working hours",
 		open: {
 			subtitle: "Still to add: photo, headline, bio, skills, working hours",
-			href: (base) => base,
+			href: (base) => `${base}#photo`,
 		},
 		partial: {
 			subtitle: "Still to add: skills, working hours",
@@ -368,6 +433,37 @@ export const TEAM_STEP_COPY: Readonly<Record<string, StepCopy>> = {
 	},
 };
 
+/**
+ * The SQL's `setup_profile` parts (Decision #687): each part's title and the anchor on the owner's
+ * page that opens its editor (`score-model.test.ts` pins the titles to 00001400).
+ */
+export const FREELANCER_PROFILE_PART_COPY: Readonly<
+	Record<string, { title: string; anchor: string }>
+> = {
+	photo: { title: "Add a profile photo", anchor: "photo" },
+	headline: { title: "Write your headline", anchor: "about" },
+	bio: { title: "Tell your story", anchor: "about" },
+	skills: { title: "Choose your skills", anchor: "skills" },
+	hours: { title: "Publish your working hours", anchor: "availability" },
+};
+
+/** The profile step's parts for `earned` points: the SQL's order, the first ones done. */
+function simulatedParts(base: string, earned: number): DiscoveryStepPart[] {
+	let left = earned;
+	return FREELANCER_PROFILE_PARTS.map((w) => {
+		const done = left >= w.points;
+		if (done) left -= w.points;
+		const copy = FREELANCER_PROFILE_PART_COPY[w.id];
+		return {
+			id: w.id,
+			title: copy.title,
+			points: w.points,
+			done,
+			href: `${base}#${copy.anchor}`,
+		};
+	});
+}
+
 /** The SQL's factor titles. */
 export const FACTOR_TITLES: Readonly<Record<DiscoveryFactorId, string>> = {
 	catalog: "Catalogue & offerings",
@@ -415,102 +511,104 @@ type SimPosition = Exclude<DevDiscoveryScore, "auto">;
 /** Each simulated position's step points, by subject and step id. */
 const SIM_STEPS: Record<DiscoverySubjectType, Record<SimPosition, Record<string, number>>> = {
 	freelancer: {
-		gated: { setup_account: 50, setup_payouts: 0, setup_profile: 60, setup_first_offer: 0 },
-		setup: { setup_account: 50, setup_payouts: 120, setup_profile: 100, setup_first_offer: 0 },
-		emerging: { setup_account: 50, setup_payouts: 120, setup_profile: 100, setup_first_offer: 130 },
-		established: {
-			setup_account: 50,
-			setup_payouts: 120,
-			setup_profile: 100,
-			setup_first_offer: 130,
-		},
-		top_tier: { setup_account: 50, setup_payouts: 120, setup_profile: 100, setup_first_offer: 130 },
+		// 11: email and details, three of the five profile parts.
+		gated: { setup_account: 5, setup_payouts: 0, setup_profile: 6, setup_first_offer: 0 },
+		// 27: everything but a first offer.
+		setup: { setup_account: 5, setup_payouts: 12, setup_profile: 10, setup_first_offer: 0 },
+		emerging: { setup_account: 5, setup_payouts: 12, setup_profile: 10, setup_first_offer: 13 },
+		established: { setup_account: 5, setup_payouts: 12, setup_profile: 10, setup_first_offer: 13 },
+		top_tier: { setup_account: 5, setup_payouts: 12, setup_profile: 10, setup_first_offer: 13 },
 	},
 	team: {
+		// 12: introduced and public, one verified member, a cover.
 		gated: {
-			setup_team_profile: 50,
-			setup_roster: 40,
-			setup_team_identity: 30,
+			setup_team_profile: 5,
+			setup_roster: 4,
+			setup_team_identity: 3,
 			setup_first_offer: 0,
 		},
+		// 27: everything but a first offer.
 		setup: {
-			setup_team_profile: 50,
-			setup_roster: 120,
-			setup_team_identity: 100,
+			setup_team_profile: 5,
+			setup_roster: 12,
+			setup_team_identity: 10,
 			setup_first_offer: 0,
 		},
 		emerging: {
-			setup_team_profile: 50,
-			setup_roster: 120,
-			setup_team_identity: 100,
-			setup_first_offer: 130,
+			setup_team_profile: 5,
+			setup_roster: 12,
+			setup_team_identity: 10,
+			setup_first_offer: 13,
 		},
 		established: {
-			setup_team_profile: 50,
-			setup_roster: 120,
-			setup_team_identity: 100,
-			setup_first_offer: 130,
+			setup_team_profile: 5,
+			setup_roster: 12,
+			setup_team_identity: 10,
+			setup_first_offer: 13,
 		},
 		top_tier: {
-			setup_team_profile: 50,
-			setup_roster: 120,
-			setup_team_identity: 100,
-			setup_first_offer: 130,
+			setup_team_profile: 5,
+			setup_roster: 12,
+			setup_team_identity: 10,
+			setup_first_offer: 13,
 		},
 	},
 };
 
-/** Each simulated position's signal points (the same for both subjects). */
+/**
+ * Each simulated position's signal points (the same for both subjects), each one the SQL could
+ * produce. The growth scores add Phase 1's 40.
+ */
 const SIM_SIGNALS: Record<SimPosition, Record<string, number>> = {
-	gated: { search_available: 20, search_response: 30 },
-	setup: { search_skills: 15, search_available: 20, search_response: 30 },
-	// 542: a first listing with a cover and a start on skills.
+	gated: { search_available: 2, search_response: 3 },
+	setup: { search_skills: 1, search_available: 2, search_response: 3 },
+	// 54: a first listing with a cover, one piece of work and a start on skills.
 	emerging: {
-		catalog_listings: 20,
-		catalog_portfolio: 17,
-		catalog_media: 40,
-		search_skills: 15,
-		search_available: 20,
-		search_response: 30,
+		catalog_listings: 2,
+		catalog_portfolio: 2,
+		catalog_media: 4,
+		search_skills: 1,
+		search_available: 2,
+		search_response: 3,
 	},
-	// 716: a full catalogue start, first reviews, a healthy Standing.
+	// 77: three listings and three pieces of work, four five-star reviews, a healthy Standing.
 	established: {
-		catalog_listings: 60,
-		catalog_portfolio: 50,
-		catalog_media: 40,
-		catalog_rated: 15,
-		ratings_average: 30,
-		ratings_volume: 15,
-		standing_score: 42,
-		standing_stages: 9,
-		search_skills: 25,
-		search_available: 20,
-		search_response: 30,
+		catalog_listings: 6,
+		catalog_portfolio: 5,
+		catalog_media: 4,
+		catalog_rated: 2,
+		ratings_average: 6,
+		ratings_volume: 2,
+		standing_score: 4,
+		standing_stages: 1,
+		search_skills: 2,
+		search_available: 2,
+		search_response: 3,
 	},
-	// 920: near the top, room left on repeat buyers and delivery history.
+	// 91: near the top, room left on repeat buyers and delivery history.
 	top_tier: {
-		catalog_listings: 80,
-		catalog_portfolio: 50,
-		catalog_media: 40,
-		catalog_rated: 30,
-		ratings_average: 72,
-		ratings_volume: 40,
-		ratings_repeat: 13,
-		standing_score: 54,
-		standing_delivery: 40,
-		standing_stages: 21,
-		search_skills: 30,
-		search_available: 20,
-		search_response: 30,
+		catalog_listings: 8,
+		catalog_portfolio: 5,
+		catalog_media: 4,
+		catalog_rated: 3,
+		ratings_average: 7,
+		ratings_volume: 4,
+		ratings_repeat: 1,
+		standing_score: 5,
+		standing_delivery: 4,
+		standing_stages: 2,
+		search_skills: 3,
+		search_available: 2,
+		search_response: 3,
 	},
 };
 
 const SIM_WEEK_DELTA: Record<SimPosition, number | null> = {
 	gated: null,
-	setup: 120,
-	emerging: 25,
-	established: 12,
-	top_tier: 4,
+	setup: 12,
+	emerging: 3,
+	established: 2,
+	top_tier: 1,
 };
 
 /**
@@ -543,6 +641,9 @@ export function simulatedScore(
 			completed,
 			href: branch.href(base),
 			unlocks: w.id === "setup_payouts" || w.id === "setup_roster" ? "explore" : null,
+			parts: subjectType === "freelancer" && w.id === "setup_profile"
+				? simulatedParts(base, earned)
+				: [],
 		};
 	});
 	const signals = signalCopy(subjectType, base);

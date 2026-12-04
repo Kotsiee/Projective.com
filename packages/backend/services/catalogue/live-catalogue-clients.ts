@@ -6,6 +6,8 @@ import {
 	type ClientPipeline,
 	type ClientReschedule,
 	CLOSED_STATUSES,
+	CONVERSION_WINDOW_DAYS,
+	type InquiryConversion,
 } from "@projective/types/catalogue";
 import { PLATFORM_BASE_CURRENCY } from "@projective/types/finance";
 import {
@@ -22,6 +24,7 @@ import { ScheduleBackendService } from "../scheduling/ScheduleBackendService.ts"
 import type { MinorConverter } from "./analytics-model.ts";
 import {
 	buildPipeline,
+	inquiryConversion,
 	needsConversion,
 	type PipelineListing,
 	summarise,
@@ -233,6 +236,22 @@ export async function livePipeline(
 		await converterIfMixed(loaded.engagements),
 		loaded.truncated,
 	);
+}
+
+/**
+ * Inquiry conversion over the acting seller's whole catalogue for the last
+ * {@link CONVERSION_WINDOW_DAYS} days (Decision #680), from the same pipeline read as the board.
+ * `complete` is `false` when that read was cut at its ceiling.
+ */
+export async function liveConversion(
+	actor: ReadActor & { accessToken: string },
+	now: number,
+): Promise<InquiryConversion> {
+	const db = getUserClient(actor.accessToken);
+	const loaded = await loadEngagements(db, actor, { filter: "all" });
+	const since = new Date(now - CONVERSION_WINDOW_DAYS * 86_400_000).toISOString();
+	if (!loaded) return { inquiries: 0, converted: 0, complete: true };
+	return inquiryConversion(loaded.engagements, since, !loaded.truncated);
 }
 
 /**

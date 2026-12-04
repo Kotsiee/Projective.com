@@ -1,6 +1,6 @@
 import type { JSX } from "preact";
-import { useSignal, useSignalEffect } from "@preact/signals";
-import { useEffect, useLayoutEffect, useRef } from "preact/hooks";
+import { useLayoutEffect, useRef } from "preact/hooks";
+import { DockTabs } from "@projective/ui/navigation";
 import "../styles/profile.css";
 import { TAB_LABEL, tabHref, tabsFor } from "../core/profile-model.ts";
 import { noteTabScroll, tabScrollLanding, takeTabScroll } from "../core/tab-scroll.ts";
@@ -25,18 +25,13 @@ import type { ProfileTab, ProfileView } from "../types/profile-types.ts";
  * the transition costs no layout and the page beneath never shifts (CLS 0 by construction; the
  * pinned line itself is a CSS length, `--pf-tabs-top`, read from the shell's own chrome tokens).
  *
- * # Why an island
+ * # The dock is shared
  *
- * CSS has no `:stuck`. A zero-height sentinel sits where the bar's natural position is, and the
- * bar is stuck exactly when that sentinel has scrolled above the bar's pinned line — read from the
- * bar's own computed `top`, so this never restates the offset the stylesheet owns. Measured on
- * mount (a deep link, a restored scroll), on every scroll and resize, and once more a beat after
- * the header band reveals or collapses: in the authenticated frame that reveal grows the band's
- * grid row and shifts the whole page beneath it, which moves the sentinel with no scroll event to
- * say so. The stuck flag toggles `data-stuck`, and the stylesheet does the rest.
- *
- * (Why a scroll listener and not an IntersectionObserver: the same reason as every scroll probe on
- * this surface — see `@features/shell/hooks/useMigratingHeader.ts`.)
+ * The docking itself — the sentinel, the stuck measure, the glass pill — is `DockTabs` in
+ * `@projective/ui/navigation` (Decision #680), which Home's tabs use too. This island hands it the
+ * profile's pinned line (`profile-tabs.css`), re-measures it a beat after the header band reveals
+ * or collapses (`headerCondensed`: in the authenticated frame that reveal shifts the page with no
+ * scroll event), and keeps the one thing that is the profile's own: the reader's place across tabs.
  *
  * # Switching a tab keeps the reader's place
  *
@@ -52,14 +47,10 @@ export interface ProfileTabsProps {
 	active: ProfileTab | null;
 }
 
-/** How long after the band flips to re-measure — past the band's reveal transition. */
-const RESETTLE_MS = 320;
-
 export default function ProfileTabs({ profile, active }: ProfileTabsProps): JSX.Element {
 	const tabs = tabsFor(profile.kind);
 	const sentinel = useRef<HTMLDivElement>(null);
 	const bar = useRef<HTMLElement>(null);
-	const stuck = useSignal(false);
 
 	/** The pinned line, as the stylesheet resolved it (`inset-block-start` → computed `top`, in px). */
 	const pinnedLine = (): number | null => {
@@ -76,15 +67,9 @@ export default function ProfileTabs({ profile, active }: ProfileTabsProps): JSX.
 		return mark.getBoundingClientRect().top + globalThis.scrollY;
 	};
 
-	const measure = (): void => {
-		const mark = sentinel.current;
-		const pinned = pinnedLine();
-		if (!mark || pinned === null) return;
-		stuck.value = mark.getBoundingClientRect().top < pinned - 0.5;
-	};
-
 	/** The leaving half: written on the anchor's click, before the document unloads. */
-	const leave = (e: MouseEvent, tab: ProfileTab): void => {
+	const leave = (e: MouseEvent, key: string): void => {
+		const tab = key as ProfileTab;
 		// A modified or non-primary click opens a new tab ⁄ window, which starts at the top by right.
 		if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) {
 			return;
@@ -190,53 +175,16 @@ export default function ProfileTabs({ profile, active }: ProfileTabsProps): JSX.
 		};
 	}, []);
 
-	useEffect(() => {
-		measure();
-		globalThis.addEventListener("scroll", measure, { passive: true });
-		globalThis.addEventListener("resize", measure);
-		return () => {
-			globalThis.removeEventListener("scroll", measure);
-			globalThis.removeEventListener("resize", measure);
-		};
-	}, []);
-
-	// The band's reveal moves the page (authenticated frame) without a scroll event.
-	useSignalEffect(() => {
-		void headerCondensed.value;
-		const id = setTimeout(measure, RESETTLE_MS);
-		return () => clearTimeout(id);
-	});
-
 	return (
-		<div class="pf-tabsdock">
-			<div ref={sentinel} class="pf-tabs__sentinel" aria-hidden="true" />
-			<nav
-				ref={bar}
-				class="pf-tabs"
-				data-stuck={stuck.value ? "true" : "false"}
-				aria-label="Profile sections"
-			>
-				<div class="pf-tabs__pill">
-					<ul class="pf-tabs__list" role="list">
-						{tabs.map((tab) => {
-							const isActive = active === tab;
-							return (
-								<li class="pf-tabs__item" key={tab}>
-									<a
-										class="pf-tab"
-										href={tabHref(profile.handle, tab)}
-										data-active={isActive ? "true" : undefined}
-										aria-current={isActive ? "page" : undefined}
-										onClick={(e) => leave(e, tab)}
-									>
-										{TAB_LABEL[tab]}
-									</a>
-								</li>
-							);
-						})}
-					</ul>
-				</div>
-			</nav>
-		</div>
+		<DockTabs
+			class="pf-tabs"
+			aria-label="Profile sections"
+			items={tabs.map((tab) => ({ key: tab, label: TAB_LABEL[tab], href: tabHref(profile.handle, tab) }))}
+			activeKey={active}
+			onNavigate={leave}
+			sentinelRef={sentinel}
+			barRef={bar}
+			resettleOn={headerCondensed}
+		/>
 	);
 }

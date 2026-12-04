@@ -1507,7 +1507,10 @@ export function DevContextPanel(props: DevContextPanelProps): JSX.Element {
 					/>
 				</Field>
 
-				<Field label="Publication screen" hint="nudity + OCR verdict · next publish">
+				<Field
+					label="Publication screen"
+					hint="nudity + OCR verdict · suggestive marks, hidden from under-18s · next publish or screened send"
+				>
 					<Segment
 						name="Publication screen"
 						options={DEV_MODERATION}

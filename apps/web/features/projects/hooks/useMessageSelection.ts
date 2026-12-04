@@ -89,6 +89,14 @@ export interface RowBinding {
 	focused: boolean;
 	/** Whether this row's actions render as the highlight-mode context menu. */
 	menu: boolean;
+	/**
+	 * The link the menu was opened on — a right-click that landed on a link or a link card in this
+	 * message (`data-message-link`, the URL as written) — so the menu leads with link actions; null for
+	 * a right-click on plain text, and for a menu the keyboard opened.
+	 */
+	link: string | null;
+	/** Leave highlight mode: a menu action that is finished with the message (Open link, Copy link). */
+	dismiss: () => void;
 	attrs: {
 		tabIndex: number;
 		"data-message-id": string;
@@ -148,6 +156,8 @@ export function useMessageSelection(options: UseMessageSelectionOptions): Messag
 	const status = useSignal("");
 	/** A scroll put the menu away while a multi-selection stays; the cursor's next move brings it back. */
 	const menuHidden = useSignal(false);
+	/** The link a right-click opened the menu on, with its message; any cursor move clears it. */
+	const menuLink = useSignal<{ id: string; url: string } | null>(null);
 	/** Where a Shift-range starts, and where the first arrow press lands after a plain click. */
 	const anchor = useRef<string | null>(null);
 	/** This surface's token on {@link MESSAGE_MENU_OPEN_EVENT}. */
@@ -175,6 +185,7 @@ export function useMessageSelection(options: UseMessageSelectionOptions): Messag
 	 */
 	function focusRow(id: string): void {
 		menuHidden.value = false;
+		menuLink.value = null;
 		live.current.reveal(id);
 		setTimeout(() => rowEl(id)?.focus({ preventScroll: true }), 0);
 	}
@@ -212,6 +223,7 @@ export function useMessageSelection(options: UseMessageSelectionOptions): Messag
 		selected.value = [];
 		touch.value = false;
 		reactFor.value = null;
+		menuLink.value = null;
 		announce("Selection cleared.");
 	}
 
@@ -536,6 +548,8 @@ export function useMessageSelection(options: UseMessageSelectionOptions): Messag
 			selected: isSelected,
 			focused: isFocused,
 			menu: authored && isFocused && !touch.value && !menuHidden.value,
+			link: isFocused && menuLink.value?.id === m.id ? menuLink.value.url : null,
+			dismiss: exit,
 			attrs: {
 				tabIndex: -1,
 				"data-message-id": m.id,
@@ -606,6 +620,11 @@ export function useMessageSelection(options: UseMessageSelectionOptions): Messag
 					anchor.current = m.id;
 					claimMenu();
 					focusRow(m.id);
+					// After `focusRow`, which clears it: a right-click on a link leads the menu with link actions.
+					const link = e.target instanceof Element
+						? e.target.closest("[data-message-link]")?.getAttribute("data-message-link")
+						: null;
+					if (link) menuLink.value = { id: m.id, url: link };
 					announce(describe(m.id, selected.value.length));
 				},
 				onPointerDown(e) {

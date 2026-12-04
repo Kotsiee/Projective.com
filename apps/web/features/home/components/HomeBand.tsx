@@ -1,21 +1,25 @@
 import type { HomeVerificationBadge, HomeViewModel } from "@projective/types/home";
 import type { VerificationStamp } from "@projective/types/org";
 import { MetaLine, VerificationStampBadge } from "@projective/ui/display";
-import type { IconName } from "@projective/ui/icons";
+import { Button } from "@projective/ui/fields";
 import { ProfileProgressAvatar } from "@web/features/shell/components/ProfileProgressAvatar.tsx";
 import HomeHeaderActions from "../islands/HomeHeaderActions.island.tsx";
-import HomeTabStrip from "../islands/HomeTabStrip.island.tsx";
-import { greetingAt, greetingName, homeTabs } from "../core/home-view.ts";
+import { greetingAt, greetingName, OPEN_BRIEFS_HREF } from "../core/home-view.ts";
 
 /**
- * HomeBand — the header every `/home` tab shares (Decisions #633, #676, #677). The sheet's two
- * corners hold only the acting-as switcher (inline start) and `+ Create` (inline end), in
- * `HomeHeaderActions`. Centred under them, with generous space around it, the identity: the avatar
- * inside its setup ring, the greeting in the display register — both links to the principal's profile
- * (a person's `/@handle`, an entity's console) — and one centred MetaLine of facts (handle ·
- * Standing or client trust · availability · workload). Then the underlined tab strip of the three
- * addresses, centred on one hairline. Nothing here is a pill: the facts are text (§B.11), the crest
- * is an icon (§B.11.4).
+ * HomeBand — the header every `/home` tab shares (Decision #680, refining #633, #676 and #677).
+ *
+ * A spacious, centred column held to `--home-band-max` (720px). At its top centre the acting-as pill
+ * — `[avatar] Personal · £0.00 ▾`, the live balance restored to the header — and in its inline-end
+ * corner the `···` kebab and the circular Settings button (`HomeHeaderActions`). The band's empty
+ * space answers a right-click with the kebab's menu. Under them, the identity: the avatar inside its
+ * setup ring, its pip the derived availability (teal available, half-amber busy, hollow away); the
+ * greeting in the display register, a link to the principal's profile; and one centred line of facts.
+ *
+ * The facts are a MetaLine — text, never controls (§B.11). The availability is the one fact that is
+ * also a door, so it is drawn BESIDE the MetaLine as its own small control: the status, a link to the
+ * working hours it is derived from (Decision #676 (A): there is no manual override). The page tabs
+ * are not here: they dock under the top bar, so they are the page's child (`HomeDockTabs`).
  */
 
 const STAMP_OF: Readonly<Record<HomeVerificationBadge, VerificationStamp>> = {
@@ -25,24 +29,26 @@ const STAMP_OF: Readonly<Record<HomeVerificationBadge, VerificationStamp>> = {
 	"keystone-check": "corporate_verified",
 };
 
-const TAB_ICON: Readonly<Record<string, IconName>> = {
-	overview: "dashboard",
-	analytics: "analytics",
-	activity: "history",
-};
+/** The band's id: the surface a right-click opens the action menu on. */
+export const HOME_BAND_ID = "home-band";
 
 export function HomeBand({ home }: { home: HomeViewModel }) {
-	const { identity, links, switcher, createActions } = home.header;
+	const { identity, links, switcher, wallet, createActions } = home.header;
 	const pct = identity.profileCompletenessPct;
 	const trust = identity.clientTrustScore;
 	const workload = identity.workload ?? null;
 	const handle = identity.handle ? `@${identity.handle}` : null;
 	const person = home.context.kind === "personal" || home.context.kind === "restricted";
+	const seller = home.context.persona === "freelancer" && home.context.kind !== "restricted";
 	const heading = person
 		? `${greetingAt(home.generatedAt, home.viewer.timeZone)}, ${
 			greetingName(identity.displayName, true)
 		}`
 		: identity.displayName;
+	const status = identity.availabilityStatus && identity.availabilityLabel
+		? { tone: identity.availabilityStatus, label: identity.availabilityLabel }
+		: null;
+	const statusHref = identity.availabilityHref ?? null;
 	const facts = [
 		// An account with no display name is addressed by its handle already; the line does not repeat it.
 		handle && handle !== identity.displayName ? handle : null,
@@ -54,10 +60,6 @@ export function HomeBand({ home }: { home: HomeViewModel }) {
 				title: `${trust.reviewCount} ${trust.reviewCount === 1 ? "review" : "reviews"}`,
 			}
 			: null,
-		// Derived from the working hours (Decision #408), never asserted: a fact, read-only here.
-		identity.availabilityStatus && identity.availabilityLabel
-			? { text: identity.availabilityLabel, title: "Set from your working hours" }
-			: null,
 		workload
 			? {
 				text: `Workload ${workload.currentWi.toFixed(1)} / ${workload.maxWi.toFixed(1)}`,
@@ -65,10 +67,26 @@ export function HomeBand({ home }: { home: HomeViewModel }) {
 				title: "Workload Intensity you hold, against your capacity",
 			}
 			: null,
+		// With nowhere to change it, the status is only a fact: text in the line, never a pill (§B.11).
+		status && !statusHref ? { text: status.label, title: "Set from your working hours" } : null,
 	];
+
 	return (
-		<header class="home-band">
-			<HomeHeaderActions switcher={switcher} createActions={createActions} />
+		<header class="home-band" id={HOME_BAND_ID}>
+			<HomeHeaderActions
+				switcher={switcher}
+				wallet={wallet}
+				acting={{
+					kind: home.context.principal.type,
+					name: identity.displayName,
+					avatarUrl: identity.avatarUrl,
+				}}
+				createActions={createActions}
+				settingsHref={links.settings}
+				availabilityHref={statusHref}
+				proposalHref={seller ? OPEN_BRIEFS_HREF : null}
+				surfaceId={HOME_BAND_ID}
+			/>
 			<div class="home-band__identity">
 				{/* The avatar repeats the heading's link for the pointer; the keyboard reaches it once. */}
 				<a class="home-band__avatar" href={links.profile} tabIndex={-1} aria-hidden="true">
@@ -89,19 +107,28 @@ export function HomeBand({ home }: { home: HomeViewModel }) {
 					</a>
 					<VerificationStampBadge stamp={STAMP_OF[identity.verificationBadge]} size="sm" />
 				</h1>
-				<MetaLine class="home-band__meta" items={facts} />
+				<div class="home-band__facts">
+					<MetaLine class="home-band__meta" items={facts} />
+					{status && statusHref
+						? (
+							<Button
+								href={statusHref}
+								class="home-status"
+								severity="neutral"
+								variant="outlined"
+								size="sm"
+								rounded
+								data-presence={status.tone}
+								title="Set from your working hours"
+								icon={<span class="home-status__dot" />}
+							>
+								{status.label}
+								<span class="ui-visually-hidden">. Change your working hours</span>
+							</Button>
+						)
+						: null}
+				</div>
 			</div>
-			<HomeTabStrip
-				class="home-band__tabs"
-				label="Home pages"
-				activeKey={home.tab}
-				items={homeTabs(home.context.kind, home.tab).map((tab) => ({
-					key: tab.key,
-					label: tab.label,
-					href: tab.href,
-					icon: TAB_ICON[tab.key] ?? "dashboard",
-				}))}
-			/>
 		</header>
 	);
 }

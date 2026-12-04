@@ -1,7 +1,8 @@
 -- =============================================================================================
--- Probe: the Discovery Score (Decisions #670, #675) — search.discovery_readiness and
+-- Probe: the Discovery Score (Decisions #670, #675, #687) — search.discovery_readiness and
 -- search.discovery_score_history, the two compute functions, the triggers that keep the cache
--- current, the week's change, the owner's door, the privacy walls, and the earned-only rule.
+-- current, the week's change, the owner's door, the privacy walls, the earned-only rule, and the
+-- profile step's atomic parts.
 --
 -- Rollback-safe: one transaction, ends in ROLLBACK, writes nothing. Run against a migrated, seeded
 -- local DB (from PowerShell):
@@ -85,19 +86,19 @@ BEGIN
     END IF;
     IF EXISTS (
         SELECT 1 FROM search.discovery_readiness r
-        WHERE (SELECT sum((i ->> 'points')::integer) FROM jsonb_array_elements(r.discovery_breakdown -> 'checklist') i) <> 400
-            OR (SELECT sum((f ->> 'points')::integer) FROM jsonb_array_elements(r.discovery_breakdown -> 'factors') f) <> 600
+        WHERE (SELECT sum((i ->> 'points')::integer) FROM jsonb_array_elements(r.discovery_breakdown -> 'checklist') i) <> 40
+            OR (SELECT sum((f ->> 'points')::integer) FROM jsonb_array_elements(r.discovery_breakdown -> 'factors') f) <> 60
             OR jsonb_array_length(r.discovery_breakdown -> 'checklist') <> 4
             OR jsonb_array_length(r.discovery_breakdown -> 'factors') <> 4
     ) THEN
-        RAISE EXCEPTION 'FAIL a seller''s setup does not total 400 in four steps, or growth 600 in four factors';
+        RAISE EXCEPTION 'FAIL a seller''s setup does not total 40 in four steps, or growth 60 in four factors';
     END IF;
     IF EXISTS (
         SELECT 1 FROM search.discovery_readiness r
         WHERE r.discovery_score <> (r.discovery_breakdown ->> 'score')::integer
             OR (r.discovery_breakdown ->> 'setup_points')::integer <> (
                 SELECT sum((i ->> 'earned')::integer) FROM jsonb_array_elements(r.discovery_breakdown -> 'checklist') i)
-            OR r.discovery_score <> LEAST(1000, (r.discovery_breakdown ->> 'setup_points')::integer
+            OR r.discovery_score <> LEAST(100, (r.discovery_breakdown ->> 'setup_points')::integer
                 + CASE WHEN r.discovery_breakdown ->> 'phase' = 'growth'
                     THEN (r.discovery_breakdown ->> 'growth_points')::integer ELSE 0 END)
             OR (r.discovery_breakdown ->> 'phase' = 'growth') IS DISTINCT FROM (NOT EXISTS (
@@ -109,9 +110,9 @@ BEGIN
     END IF;
     IF EXISTS (
         SELECT 1 FROM search.discovery_readiness r
-        WHERE r.discovery_breakdown ->> 'phase' = 'setup' AND r.discovery_score >= 400
+        WHERE r.discovery_breakdown ->> 'phase' = 'setup' AND r.discovery_score >= 40
     ) THEN
-        RAISE EXCEPTION 'FAIL a seller still in setup scores 400 or more';
+        RAISE EXCEPTION 'FAIL a seller still in setup scores 40 or more';
     END IF;
     IF EXISTS (
         SELECT 1 FROM search.discovery_readiness r
@@ -119,8 +120,14 @@ BEGIN
     ) THEN
         RAISE EXCEPTION 'FAIL a rail-eligible row is below the bar or fails the gate';
     END IF;
-    IF search.fn_discovery_rail_min_score() <> 400 THEN
-        RAISE EXCEPTION 'FAIL the rail bar is not Phase 1''s 400 (discovery_rail_min_score)';
+    IF search.fn_discovery_rail_min_score() <> 50 THEN
+        RAISE EXCEPTION 'FAIL the rail bar is not the Emerging floor, 50 (discovery_rail_min_score)';
+    END IF;
+    IF search.fn_discovery_tier(0) <> 'foundation' OR search.fn_discovery_tier(49) <> 'foundation'
+        OR search.fn_discovery_tier(50) <> 'emerging' OR search.fn_discovery_tier(74) <> 'emerging'
+        OR search.fn_discovery_tier(75) <> 'established' OR search.fn_discovery_tier(89) <> 'established'
+        OR search.fn_discovery_tier(90) <> 'top_tier' OR search.fn_discovery_tier(100) <> 'top_tier' THEN
+        RAISE EXCEPTION 'FAIL the tiers are not Foundation 0–49, Emerging 50–74, Established 75–89, Top Tier 90–100';
     END IF;
     IF EXISTS (
         SELECT 1 FROM search.discovery_readiness r
@@ -136,7 +143,7 @@ BEGIN
     IF v_row.discovery_breakdown ->> 'phase' <> 'growth' OR NOT v_row.rail_eligible THEN
         RAISE EXCEPTION 'FAIL renkoda (seeded ready) is not in growth on the rails: %', v_row.discovery_score;
     END IF;
-    RAISE NOTICE 'PASS every seller: 400 + 600 points, score = setup + growth once setup is done, tier and phase agree, the day is in the history';
+    RAISE NOTICE 'PASS every seller: 40 + 60 points, score = setup + growth once setup is done, tier and phase agree, the day is in the history';
     -- #endregion
 
     -- #region 3. The owner's door
@@ -145,7 +152,7 @@ BEGIN
     v_doc := search.get_discovery_readiness('freelancer', v_team);
     EXECUTE 'RESET ROLE';
     IF (v_doc ->> 'subject_id')::uuid IS DISTINCT FROM v_ren OR (v_doc ->> 'score')::integer <> v_row.discovery_score
-        OR (v_doc ->> 'rail_min_score')::integer <> 400 OR NOT (v_doc ->> 'rail_eligible')::boolean
+        OR (v_doc ->> 'rail_min_score')::integer <> 50 OR NOT (v_doc ->> 'rail_eligible')::boolean
         OR NOT (v_doc ? 'week_delta') OR NOT (v_doc ? 'checklist') OR NOT (v_doc ? 'factors') THEN
         RAISE EXCEPTION 'FAIL the freelancer door did not answer the caller''s own score: %', v_doc;
     END IF;
@@ -180,11 +187,11 @@ BEGIN
 
     -- #region 4. History and the week's change
     INSERT INTO search.discovery_score_history (subject_type, subject_id, day, score)
-    VALUES ('freelancer', v_ren, v_today - 8, 300), ('freelancer', v_ren, v_today - 40, 100);
-    IF search.fn_discovery_week_delta('freelancer', v_ren, v_row.discovery_score) <> v_row.discovery_score - 300 THEN
+    VALUES ('freelancer', v_ren, v_today - 8, 30), ('freelancer', v_ren, v_today - 40, 10);
+    IF search.fn_discovery_week_delta('freelancer', v_ren, v_row.discovery_score) <> v_row.discovery_score - 30 THEN
         RAISE EXCEPTION 'FAIL the week''s change is not measured against the latest score a week or more old';
     END IF;
-    IF search.fn_discovery_week_delta('freelancer', gen_random_uuid(), 500) IS NOT NULL THEN
+    IF search.fn_discovery_week_delta('freelancer', gen_random_uuid(), 50) IS NOT NULL THEN
         RAISE EXCEPTION 'FAIL a subject with no history has a week''s change';
     END IF;
     PERFORM search.fn_sweep_discovery_readiness();
@@ -204,9 +211,9 @@ BEGIN
     UPDATE org.users_public SET headline = '' WHERE user_id = v_ren;
     SELECT * INTO v_row FROM search.discovery_readiness r
     WHERE r.subject_type = 'freelancer' AND r.subject_id = v_ren;
-    IF v_row.discovery_breakdown ->> 'phase' <> 'setup' OR v_row.discovery_score <> 380
+    IF v_row.discovery_breakdown ->> 'phase' <> 'setup' OR v_row.discovery_score <> 38
         OR v_row.rail_eligible THEN
-        RAISE EXCEPTION 'FAIL clearing the headline did not drop renkoda back to setup at 380: % (%)',
+        RAISE EXCEPTION 'FAIL clearing the headline did not drop renkoda back to setup at 38: % (%)',
             v_row.discovery_score, v_row.discovery_breakdown ->> 'phase';
     END IF;
     RAISE NOTICE 'PASS a profile edit refreshes the cache in the same transaction, and an unfinished setup holds growth back';
@@ -231,8 +238,8 @@ BEGIN
     IF (
         SELECT (i ->> 'earned')::integer FROM jsonb_array_elements(v_row.discovery_breakdown -> 'checklist') i
         WHERE i ->> 'id' = 'setup_team_identity'
-    ) > 60 THEN
-        RAISE EXCEPTION 'FAIL retiring the split rule left its 40 points';
+    ) > 6 THEN
+        RAISE EXCEPTION 'FAIL retiring the split rule left its 4 points';
     END IF;
     RAISE NOTICE 'PASS team visibility and the split rule refresh the team''s row';
     -- #endregion
@@ -267,6 +274,41 @@ BEGIN
         RAISE EXCEPTION 'FAIL a Discovery Score function reads a plan, billing, a wallet or a promotion';
     END IF;
     RAISE NOTICE 'PASS the score reads no plan, entitlement, billing, wallet or promotion, and Free vs Pro moves nothing';
+    -- #endregion
+
+    -- #region 7. Atomic parts (Decision #687): the profile step's five parts are its points, part for part
+    UPDATE org.users_public SET headline = '' WHERE user_id = v_ren;
+    v_doc := search.fn_compute_freelancer_discovery_score(v_ren);
+    SELECT i INTO v_before FROM jsonb_array_elements(v_doc -> 'checklist') i WHERE i ->> 'id' = 'setup_profile';
+    IF (
+        SELECT array_agg(x.p ->> 'id' ORDER BY x.n)
+        FROM jsonb_array_elements(v_before -> 'parts') WITH ORDINALITY AS x(p, n)
+    ) IS DISTINCT FROM ARRAY['photo', 'headline', 'bio', 'skills', 'hours'] THEN
+        RAISE EXCEPTION 'FAIL the profile step''s parts are not photo, headline, bio, skills, hours: %', v_before -> 'parts';
+    END IF;
+    IF (SELECT sum((p ->> 'points')::integer) FROM jsonb_array_elements(v_before -> 'parts') p)
+            <> (v_before ->> 'points')::integer
+        OR (
+            SELECT COALESCE(sum((p ->> 'points')::integer) FILTER (WHERE (p ->> 'done')::boolean), 0)
+            FROM jsonb_array_elements(v_before -> 'parts') p
+        ) <> (v_before ->> 'earned')::integer THEN
+        RAISE EXCEPTION 'FAIL the parts do not add up to the step: %', v_before;
+    END IF;
+    IF (SELECT (p ->> 'done')::boolean FROM jsonb_array_elements(v_before -> 'parts') p WHERE p ->> 'id' = 'headline')
+        OR (SELECT p ->> 'href' FROM jsonb_array_elements(v_before -> 'parts') p WHERE p ->> 'id' = 'headline')
+            NOT LIKE '/@renkoda#about' THEN
+        RAISE EXCEPTION 'FAIL a cleared headline left its part done, or the part does not open #about: %', v_before -> 'parts';
+    END IF;
+    IF EXISTS (
+        SELECT 1 FROM jsonb_array_elements(v_doc -> 'checklist') i
+        WHERE i ->> 'id' <> 'setup_profile' AND jsonb_array_length(COALESCE(i -> 'parts', '[]'::jsonb)) > 0
+    ) OR EXISTS (
+        SELECT 1 FROM jsonb_array_elements(search.fn_compute_team_discovery_score(v_team) -> 'checklist') i
+        WHERE jsonb_array_length(COALESCE(i -> 'parts', '[]'::jsonb)) > 0
+    ) THEN
+        RAISE EXCEPTION 'FAIL a step other than the freelancer''s profile step carries parts';
+    END IF;
+    RAISE NOTICE 'PASS the profile step''s five parts sum to its points and earn as its facts do';
     -- #endregion
 END $$;
 

@@ -6,6 +6,7 @@ import { Button } from "@projective/ui/fields";
 import { Icon } from "@projective/ui/icons";
 import type { EditAnchor } from "../../core/owner-edit.ts";
 import { setBlockDirty } from "../../core/owner-store.ts";
+import { OwnerEmptyBlock, type OwnerEmptyBlockProps } from "./OwnerEmptyBlock.tsx";
 
 /**
  * OwnerBlock — the owner's in-place editing idiom on `/[handle]` (Decision #439). A block reads exactly
@@ -150,6 +151,11 @@ export interface InlineEditBlockProps {
 	view: ComponentChildren | null;
 	/** One line, in place of an empty view: what visitors see once it is filled. */
 	stub: string;
+	/**
+	 * The empty view as an invitation (Decision #687): the block's icon, what to add, what visitors get
+	 * and the Discovery Score points it adds. Pressing it opens the editor. Without it, `stub` shows.
+	 */
+	empty?: Pick<OwnerEmptyBlockProps, "icon" | "title" | "note" | "points">;
 	/** The editor, mounted only while editing. */
 	editor: () => ComponentChildren;
 	class?: string;
@@ -175,7 +181,8 @@ export function InlineEditBlock(props: InlineEditBlockProps): JSX.Element {
 	}, [editing]);
 
 	const open = () => (props.editing.value = true);
-	const button = !editing && (
+	const invite = !editing && props.view === null && props.empty;
+	const button = !editing && !invite && (
 		<OwnerEditButton
 			label={props.label}
 			onClick={open}
@@ -183,9 +190,16 @@ export function InlineEditBlock(props: InlineEditBlockProps): JSX.Element {
 			controls={props.anchor}
 		/>
 	);
-	const body = editing
-		? props.editor()
-		: props.view ?? <p class="pf-ownerstub__note">{props.stub}</p>;
+	const body = editing ? props.editor() : props.view ?? (props.empty
+		? (
+			<OwnerEmptyBlock
+				{...props.empty}
+				onAdd={open}
+				buttonRef={pencil}
+				controls={props.anchor}
+			/>
+		)
+		: <p class="pf-ownerstub__note">{props.stub}</p>);
 
 	return (
 		<div

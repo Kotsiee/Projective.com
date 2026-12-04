@@ -88,6 +88,9 @@ Deno.test("exitCheck: a guest never triggers a scan, but a link's suspicious sha
 		"blocked",
 		"a guest sees a verdict a reader's scan left behind",
 	);
+	for (const check of [unchecked.data, shaped.data, remembered.data]) {
+		assertEquals(check.faviconUrl, null, "an unscanned or flagged link shows no icon");
+	}
 });
 
 Deno.test("exitCheck: an internal link comes back as a same-origin path, and a non-link is refused", async () => {

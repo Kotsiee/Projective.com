@@ -1,23 +1,28 @@
 import type { JSX } from "preact";
+import { useSignal } from "@preact/signals";
 import { useEffect } from "preact/hooks";
 import "../styles/links.css";
-import { Icon } from "@projective/ui/icons";
+import { Icon, type IconName } from "@projective/ui/icons";
+import { MetaLine, type MetaLineEntry } from "@projective/ui/display";
 import {
 	classifyLink,
-	externalLinkHref,
 	extractLinks,
-	isFlaggedVerdict,
 	type LinkPreview,
 	type LinkTarget,
 	segmentLinks,
 } from "@projective/types/links";
-import type { LinkScanStatus } from "@projective/types/files";
 import {
 	adoptPageHost,
 	linkPreviews,
 	pageHosts,
 	requestLinkPreviews,
 } from "../core/link-previews.ts";
+import {
+	destinationFor,
+	internalPath,
+	type LinkSafetyTone,
+	safetyOf,
+} from "../core/link-safety.ts";
 import { fileCardMeta } from "../core/file-link-card.ts";
 import { FileLinkCard } from "./FileLinkCard.tsx";
 
@@ -25,10 +30,18 @@ import { FileLinkCard } from "./FileLinkCard.tsx";
  * MessageLinks — how a message body's links render. {@link MessageText} turns written links into
  * anchors: an internal one goes to its path on this origin, an external one goes straight out only
  * when its scan came back safe and through the `/exit` interstitial otherwise (including before the
- * verdict arrives). {@link MessageLinkPreviews} adds one fixed-shape row per link beneath the text — a
- * mini card for a profile, project or listing, the page's title for a safe site, the warning badge for
- * a flagged one — and every state of a row has the same two lines, so a preview arriving never moves
- * the feed.
+ * verdict arrives). {@link MessageLinkPreviews} adds one fixed-shape card per link beneath the text — a
+ * mini card for a profile, project or listing, the page's title and re-hosted icon for a safe site,
+ * the host, Google's re-hosted icon and why for one that could not be checked, the host and the reason
+ * behind a warning glyph for a flagged one — and every state of a card has the same two lines, so a
+ * preview arriving never moves the feed.
+ *
+ * The card is an inset `--surface-1` control with its own `--on-surface` ink, so it reads the same on
+ * the teal own bubble and the neutral incoming one. A flagged link is told by its words ("Suspicious
+ * link · why") and its warning glyph, never by a pill or a wavy underline (§B.11, Decision #682).
+ *
+ * Every anchor and card carries `data-message-link` — the URL as written — so the message menu can
+ * offer link actions when a right-click lands on one.
  */
 
 const EXTERNAL_ANCHOR = {
@@ -36,41 +49,6 @@ const EXTERNAL_ANCHOR = {
 	rel: "noopener noreferrer nofollow ugc",
 	referrerpolicy: "no-referrer",
 } as const;
-
-interface Destination {
-	href: string;
-	external: boolean;
-}
-
-function internalPath(url: string): string {
-	const parsed = new URL(url);
-	return `/${parsed.pathname.replace(/^[/\\]+/, "")}${parsed.search}${parsed.hash}`;
-}
-
-function verdictOf(preview: LinkPreview | null | undefined): LinkScanStatus | null {
-	return preview?.kind === "external" ? preview.verdict : null;
-}
-
-function destinationOf(target: LinkTarget, preview: LinkPreview | null | undefined): Destination {
-	if (target.kind === "external") {
-		return { href: externalLinkHref(target.url, verdictOf(preview)), external: true };
-	}
-	return { href: internalPath(target.url), external: false };
-}
-
-function middot(parts: (string | null | undefined)[]): string {
-	return parts.filter((p): p is string => !!p).join(" · ");
-}
-
-/** A profile's rating as meta text: the registry star, the score, and the review count when known. */
-function ratingMeta(rating: string, reviews: number | null): JSX.Element {
-	return (
-		<>
-			<Icon name="star" filled />
-			{` ${rating}${reviews ? ` (${reviews})` : ""}`}
-		</>
-	);
-}
 
 /** A message body with its written links as anchors. */
 export function MessageText({ text }: { text: string }): JSX.Element {
@@ -80,14 +58,13 @@ export function MessageText({ text }: { text: string }): JSX.Element {
 		<>
 			{segmentLinks(text).map((segment, i) => {
 				if (segment.kind === "text") return segment.text;
-				const preview = previews[segment.href];
-				const to = destinationOf(classifyLink(segment.href, hosts), preview);
+				const to = destinationFor(classifyLink(segment.href, hosts), previews[segment.href]);
 				return (
 					<a
 						key={i}
 						class="msg-link"
 						href={to.href}
-						data-flagged={isFlaggedVerdict(verdictOf(preview)) ? "true" : undefined}
+						data-message-link={segment.href}
 						{...(to.external ? EXTERNAL_ANCHOR : {})}
 					>
 						{segment.text}
@@ -98,62 +75,95 @@ export function MessageText({ text }: { text: string }): JSX.Element {
 	);
 }
 
-interface RowFace {
+// #region Card face
+type CardState = "loading" | "ready" | "flagged" | "plain";
+
+interface CardFace {
 	lead: JSX.Element;
-	title: JSX.Element | string;
-	meta: JSX.Element | string;
-	state: "loading" | "ready" | "flagged" | "plain";
+	title: string;
+	meta: ReadonlyArray<MetaLineEntry | null | undefined | false>;
+	state: CardState;
+	/** The safety reading's tone; `warning` and `danger` tint the lead. */
+	tone?: LinkSafetyTone;
 }
 
-function leadImage(src: string | null, round: boolean): JSX.Element {
-	return src
-		? (
-			<img
-				class="msg-linkcard__img"
-				data-round={round ? "true" : undefined}
-				src={src}
-				alt=""
-				loading="lazy"
-				decoding="async"
-			/>
-		)
-		: <Icon name="link" />;
+/**
+ * The 32px lead's picture — a re-hosted favicon, a cover or an avatar — falling back to `glyph` when
+ * there is none or it fails to load (offline, blocked, gone).
+ */
+function LeadPicture(
+	{ src, glyph, fit, round }: {
+		src: string | null;
+		glyph: IconName;
+		fit: "icon" | "cover";
+		round?: boolean;
+	},
+): JSX.Element {
+	const failed = useSignal(false);
+	if (!src || failed.value) return <Icon name={glyph} />;
+	return (
+		<img
+			class="msg-linkcard__img"
+			data-fit={fit}
+			data-round={round ? "true" : undefined}
+			src={src}
+			alt=""
+			loading="lazy"
+			decoding="async"
+			referrerpolicy="no-referrer"
+			onError={() => (failed.value = true)}
+		/>
+	);
 }
 
-function faceOf(target: LinkTarget, preview: LinkPreview | null | undefined): RowFace {
-	const where = target.kind === "external" ? target.host : internalPath(target.url);
+function middot(parts: (string | null | undefined)[]): string[] {
+	return parts.filter((p): p is string => !!p);
+}
+
+/** A profile's rating as one meta fact: the registry star, the score, and the review count. */
+function ratingEntry(rating: string, reviews: number | null): MetaLineEntry {
+	const text = `${rating}${reviews ? ` (${reviews})` : ""}`;
+	return {
+		text,
+		node: (
+			<>
+				<Icon name="star" filled />
+				{` ${text}`}
+			</>
+		),
+	};
+}
+
+function faceOf(target: LinkTarget, preview: LinkPreview | null | undefined): CardFace {
+	const external = target.kind === "external";
+	const where = external ? target.host : internalPath(target.url);
+	const safety = safetyOf(target, preview);
 	if (preview === undefined) {
 		return {
-			lead: <Icon name={target.kind === "external" ? "globe" : "link"} />,
+			lead: <Icon name={external ? "globe" : "link"} />,
 			title: where,
-			meta: target.kind === "external" ? "Checking link…" : "Loading preview…",
+			meta: [external ? safety.status : "Loading preview…"],
 			state: "loading",
 		};
 	}
 	if (preview === null) {
 		return {
-			lead: <Icon name={target.kind === "external" ? "globe" : "link"} />,
+			lead: <Icon name={external ? "globe" : "link"} />,
 			title: where,
-			meta: target.kind === "external"
-				? "Not checked — opens through a safety page"
-				: "Preview unavailable",
+			meta: [external ? "Not checked — opens through a safety page" : "Preview unavailable"],
 			state: "plain",
 		};
 	}
 	switch (preview.kind) {
 		case "profile":
 			return {
-				lead: leadImage(preview.avatar, true),
+				lead: <LeadPicture src={preview.avatar} glyph="user" fit="cover" round />,
 				title: preview.name,
-				meta: (
-					<>
-						{`@${preview.handle}`}
-						{preview.rating
-							? <>{" · "}{ratingMeta(preview.rating, preview.reviewCount)}</>
-							: null}
-						{preview.standing ? ` · Standing · ${preview.standing.label}` : null}
-					</>
-				),
+				meta: [
+					`@${preview.handle}`,
+					preview.rating ? ratingEntry(preview.rating, preview.reviewCount) : null,
+					preview.standing ? `Standing · ${preview.standing.label}` : null,
+				],
 				state: "ready",
 			};
 		case "project":
@@ -165,52 +175,49 @@ function faceOf(target: LinkTarget, preview: LinkPreview | null | undefined): Ro
 			};
 		case "listing":
 			return {
-				lead: leadImage(preview.cover, false),
+				lead: <LeadPicture src={preview.cover} glyph="link" fit="cover" />,
 				title: preview.title,
 				meta: middot([preview.deliverable, preview.price]),
 				state: "ready",
 			};
 		case "file":
 			return {
-				lead: leadImage(preview.thumbnail, false),
+				lead: <LeadPicture src={preview.thumbnail} glyph="link" fit="cover" />,
 				title: preview.name,
 				meta: middot([preview.typeLabel, preview.sizeLabel]),
 				state: "ready",
 			};
 		case "external": {
-			if (isFlaggedVerdict(preview.verdict)) {
+			if (safety.flagged) {
 				return {
 					lead: <Icon name="warning" />,
-					title: (
-						<span class="msg-linkcard__badge">
-							{preview.verdict === "blocked"
-								? "Blocked link — known to be unsafe"
-								: "Suspicious link — proceed with caution"}
-						</span>
-					),
-					meta: middot([preview.host, preview.reason]),
+					title: preview.host,
+					meta: [safety.status, safety.reason],
 					state: "flagged",
+					tone: safety.tone,
 				};
 			}
-			if (preview.verdict === "safe") {
+			if (safety.state === "safe") {
 				return {
-					lead: leadImage(preview.faviconUrl, false),
+					lead: <LeadPicture src={preview.faviconUrl} glyph="globe" fit="icon" />,
 					title: preview.title || preview.host,
-					meta: middot([preview.host, preview.description]),
+					meta: middot([preview.title ? preview.host : null, preview.description]),
 					state: "ready",
 				};
 			}
+			// Unverified: Google's re-hosted copy of the site's icon when the scanner got one (#682 (a)).
 			return {
-				lead: <Icon name="globe" />,
+				lead: <LeadPicture src={preview.faviconUrl} glyph="globe" fit="icon" />,
 				title: preview.host,
-				meta: preview.reason ?? "Not checked — opens through a safety page",
+				meta: [safety.reason ?? "Not checked — opens through a safety page"],
 				state: "plain",
 			};
 		}
 	}
 }
+// #endregion
 
-function LinkPreviewRow(
+function LinkPreviewCard(
 	{ target, preview }: { target: LinkTarget; preview: LinkPreview | null | undefined },
 ): JSX.Element {
 	if (preview?.kind === "file") {
@@ -225,29 +232,35 @@ function LinkPreviewRow(
 					sizeLabel: preview.sizeLabel,
 				})}
 				thumbnail={preview.thumbnail}
+				messageLink={target.url}
 			/>
 		);
 	}
-	const to = destinationOf(target, preview);
+	const to = destinationFor(target, preview);
 	const face = faceOf(target, preview);
 	return (
 		<a
 			class="msg-linkcard"
 			data-kind={preview?.kind ?? target.kind}
 			data-state={face.state}
+			data-tone={face.tone}
+			data-message-link={target.url}
 			href={to.href}
 			{...(to.external ? EXTERNAL_ANCHOR : {})}
 		>
 			<span class="msg-linkcard__lead" aria-hidden="true">{face.lead}</span>
 			<span class="msg-linkcard__text">
 				<span class="msg-linkcard__title">{face.title}</span>
-				<span class="msg-linkcard__meta">{face.meta}</span>
+				<MetaLine class="msg-linkcard__meta" as="span" size="xs" items={face.meta} />
+			</span>
+			<span class="msg-linkcard__go" data-dir={to.external ? "out" : "in"} aria-hidden="true">
+				<Icon name={to.external ? "arrow-up-right" : "chevron-right"} />
 			</span>
 		</a>
 	);
 }
 
-/** One preview row per link in the body (three at most), beneath the text. */
+/** One preview card per link in the body (three at most), beneath the text. */
 export function MessageLinkPreviews({ text }: { text: string }): JSX.Element | null {
 	const hosts = pageHosts.value;
 	const targets = extractLinks(text)
@@ -264,7 +277,7 @@ export function MessageLinkPreviews({ text }: { text: string }): JSX.Element | n
 	return (
 		<div class="msg-links">
 			{targets.map((t) => (
-				<LinkPreviewRow key={t.url} target={t} preview={linkPreviews.value[t.url]} />
+				<LinkPreviewCard key={t.url} target={t} preview={linkPreviews.value[t.url]} />
 			))}
 		</div>
 	);

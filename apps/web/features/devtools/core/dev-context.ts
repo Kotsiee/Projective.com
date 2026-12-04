@@ -787,8 +787,12 @@ export interface DevOverrides {
 	malware: DevMalware;
 	/**
 	 * The publication gate (T&S SN3): the environment's own NudeNet and OCR screen, or a `clean`,
-	 * `flagged` or `unavailable` answer without the safety node, for every picture bound for a public
-	 * surface (avatars, showcases, listing media, group photos, a library picture made Public).
+	 * `flagged`, `suggestive` or `unavailable` answer without the safety node, for every picture bound
+	 * for a public surface (avatars, showcases, listing media, group photos, a library picture made
+	 * Public), and for every picture or video in a message the attachment screen covers (Decision
+	 * #684). `suggestive` publishes the picture with the suggestive mark (#686), so a signed-in
+	 * persona under 18 by their stored date of birth is shown it nowhere; the viewer's age is never
+	 * simulated, since it is read from the database on every request.
 	 * Server-side, through the `pj.dev.moderation` cookie, honoured under `DENO_ENV=development` only.
 	 */
 	moderation: DevModeration;
@@ -1175,7 +1179,7 @@ export const DEV_PROFILE_SETUPS: ReadonlyArray<DevOption<DevProfileSetup>> = [
 
 /**
  * Discovery Score options in display order (Decision #675). `Auto` shows the real read; `Gated` is
- * Getting Started with the eligibility gate shut; `Setup` is one setup step from done; `Emerging`,
+ * Foundation with the eligibility gate shut; `Setup` is one setup step from done; `Emerging`,
  * `Established` and `Top tier` are growth-phase scores in each tier.
  */
 export const DEV_DISCOVERY_SCORES: ReadonlyArray<DevOption<DevDiscoveryScore>> = [
@@ -1744,6 +1748,7 @@ export const DEV_MODERATION: ReadonlyArray<DevOption<DevModeration>> = [
 	{ value: "auto", label: "Env" },
 	{ value: "clean", label: "Clean" },
 	{ value: "flagged", label: "Flagged" },
+	{ value: "suggestive", label: "Suggestive" },
 	{ value: "unavailable", label: "Node down" },
 ];
 

@@ -82,8 +82,22 @@ const POSITIVE: readonly PiiFixture[] = [
 	{ id: "discord-invite", text: "join discord.gg/abcd1234", categories: ["contact_link"] },
 	// A handle offered beside its platform, and a cashtag.
 	{ id: "ig-is-handle", text: "my ig is @hannah_cole", categories: ["social_handle"] },
-	{ id: "venmo-handle", text: "venmo @hannah", categories: ["social_handle"] },
 	{ id: "instagram-colon-handle", text: "Instagram: @hannah.cole", categories: ["social_handle"] },
+	// A handle without an `@`, marked by a dot, an underscore or a digit (Decision #683).
+	{ id: "ig-colon-bare-handle", text: "IG: ahmed.kotwal", categories: ["social_handle"] },
+	{ id: "twitter-colon-bare-handle", text: "Twitter: ahmed.k", categories: ["social_handle"] },
+	{ id: "insta-is-bare-handle", text: "my insta is ahmed_kotwal", categories: ["social_handle"] },
+	{ id: "snapchat-equals-bare", text: "Snapchat = ahmedk99", categories: ["social_handle"] },
+	{
+		id: "tiktok-handle-is-bare",
+		text: "TikTok handle is hannah.cole thanks",
+		categories: ["social_handle"],
+	},
+	// A payment handle beside its service is financial (Decision #683).
+	{ id: "venmo-handle", text: "venmo @hannah", categories: ["handle"] },
+	{ id: "handle-on-paypal", text: "send it to @hannah on paypal", categories: ["handle"] },
+	{ id: "venmo-colon-bare-handle", text: "Venmo: hannah-cole", categories: ["handle"] },
+	{ id: "revolut-tag", text: "Revolut tag is hannah_c", categories: ["handle"] },
 	{ id: "cashtag", text: "Send it to $hannahcole", categories: ["handle"] },
 	// Crypto addresses.
 	{
@@ -97,6 +111,33 @@ const POSITIVE: readonly PiiFixture[] = [
 	{ id: "iban-compact", text: "GB82WEST12345698765432", categories: ["iban"] },
 	{ id: "amex-card", text: "3782 822463 10005", categories: ["card"] },
 	{ id: "card-hyphens", text: "5555-5555-5555-4444", categories: ["card"] },
+	// UK sort codes and account numbers, routing numbers and SWIFT codes (Decision #683).
+	{
+		id: "bank-details-sort-account",
+		text: "Bank Details: 01-04-35 32644353",
+		categories: ["bank_account"],
+	},
+	{ id: "sort-account-pair", text: "01-04-35 32644353", categories: ["bank_account"] },
+	{
+		id: "sort-code-and-account-words",
+		text: "sort code 010435 account 32644353",
+		categories: ["bank_account"],
+	},
+	{ id: "sort-code-spaced", text: "Sort code: 01 04 35", categories: ["bank_account"] },
+	{ id: "account-number", text: "Account number 32644353", categories: ["bank_account"] },
+	{ id: "acc-no-dotted", text: "acc no. 32644353 please", categories: ["bank_account"] },
+	{
+		id: "bank-details-lines",
+		text: "Bank details:\nSort code: 01-04-35\nAccount: 32644353",
+		categories: ["bank_account"],
+	},
+	{
+		id: "us-routing-account",
+		text: "routing 021000021 account 123456789",
+		categories: ["bank_account"],
+	},
+	{ id: "swift-code", text: "SWIFT code: BARCGB22", categories: ["bank_account"] },
+	{ id: "bic-eleven", text: "BIC NWBKGB2LXXX for the transfer", categories: ["bank_account"] },
 	// Phones.
 	{ id: "phone-uk", text: "Call +44 (0)7700 900-123 today", categories: ["phone"] },
 	{ id: "phone-arabic-indic", text: "رقمي ٠٧٧٠٠ ٩٠٠١٢٣", categories: ["phone"] },
@@ -157,6 +198,20 @@ const NEGATIVE: readonly PiiFixture[] = [
 	{ id: "dotted-date", text: "Signed on 12.05.2024", categories: [] },
 	{ id: "spaced-million", text: "A budget of 1 000 000", categories: [] },
 	{ id: "medical-domain", text: "See medical.com and local.com", categories: [] },
+	// Decision #683: a service or bank word alone, a platform heading, a full date after a bank word.
+	{ id: "bare-wise", text: "Wise decision, let's keep it in escrow", categories: [] },
+	{ id: "bare-monzo", text: "I built Monzo's onboarding flow", categories: [] },
+	{ id: "bank-transfer-question", text: "Can I pay by bank transfer?", categories: [] },
+	{ id: "platform-heading", text: "Instagram: reels and stories", categories: [] },
+	{ id: "platform-is-word", text: "Our TikTok is growing fast", categories: [] },
+	{ id: "platform-is-adjective", text: "my instagram is great.", categories: [] },
+	{ id: "platform-short-code", text: "Twitter: Q3 plan", categories: [] },
+	{ id: "account-number-field", text: "The account number field needs validation", categories: [] },
+	{ id: "account-for", text: "Account for 12 hours of revisions", categories: [] },
+	{ id: "swift-language", text: "Swift: Concurrency in the iOS app", categories: [] },
+	{ id: "bank-details-date", text: "I updated my bank details on 01-12-2026", categories: [] },
+	{ id: "bank-holiday-date", text: "The bank holiday on 25-12-2026 moves it", categories: [] },
+	{ id: "two-digit-year-date", text: "Deliver by 01-04-35", categories: [] },
 ];
 // #endregion
 

@@ -11,14 +11,16 @@ import {
 	dayLabel,
 	formatTime,
 } from "../core/home-view.ts";
-import { HomeNotice, HomeSection } from "./HomeSection.tsx";
+import { HomeEmpty, HomeNotice, HomeSection } from "./HomeSection.tsx";
 
 /**
- * HomeActivityView — `/home/activity` (Decision #633): the acting principal's stream, newest first,
- * under the filter strip (All · Escrow & payouts · Stages & submissions · Team & membership, the last
- * on a team's or business's home only), grouped by day, one hairline between events, a signed
- * `MoneyView` where money moved, and "Older activity" — a tier-4 link to the next page by its cursor.
- * Each filter is an address the server reads (`?category=`), never a hide over a page read whole.
+ * HomeActivityView — `/home/activity` (Decision #633; the bento, Decision #680): the acting
+ * principal's stream in the main column's tile, newest first, under the filter strip (All · Escrow &
+ * payouts · Stages & submissions · Team & membership, the last on a team's or business's home only),
+ * grouped by day, one hairline between events, a signed `MoneyView` where money moved, and "Older
+ * activity" — a tier-4 link to the next page by its cursor. Each filter is an address the server
+ * reads (`?category=`), never a hide over a page read whole. The aside names where each kind of
+ * event is kept in full: the wallet's ledger, the notification inbox, the projects.
  */
 
 type Activity = Extract<HomeViewModel, { tab: "activity" }>;
@@ -38,23 +40,62 @@ const EMPTY: Readonly<Record<string, { title: string; body: string }>> = {
 	all: {
 		title: "Nothing has happened here yet",
 		body:
-			"Once you send a proposal, fund or win a stage, or submit work, every escrow hold and release, payout, sale and submission is recorded here automatically, newest first.",
+			"Every escrow hold and release, payout, sale and submission is recorded here by itself, newest first.",
 	},
 	money: {
 		title: "No money has moved yet",
 		body:
-			"Escrow held for a stage, its release on approval, payouts, top-ups, sales and refunds appear here as they happen, with the amount each one moved.",
+			"Escrow held for a stage, its release on approval, payouts, top-ups, sales and refunds appear here as they happen.",
 	},
 	work: {
 		title: "No stage work yet",
 		body:
-			"Each submission sent on your projects, and each review of it, appears here once a stage is under way.",
+			"Each submission on your projects, and each review of it, appears here once a stage is under way.",
 	},
 	team: {
 		title: "No membership changes yet",
 		body: "People joining, leaving or changing role in this workspace appear here.",
 	},
 };
+
+/** One place where a kind of event is kept in full — a row of the aside. */
+interface RecordLink {
+	key: string;
+	icon: "wallet" | "bell" | "projects";
+	label: string;
+	note: string;
+	href: string;
+}
+
+/** Where the full record of each kind of event is kept — the aside's links. */
+function recordsOf(walletHref: string | null): RecordLink[] {
+	const wallet: RecordLink[] = walletHref
+		? [{
+			key: "wallet",
+			icon: "wallet",
+			label: "Wallet ledger",
+			note: "Every movement, exportable",
+			href: walletHref,
+		}]
+		: [];
+	return [
+		...wallet,
+		{
+			key: "notifications",
+			icon: "bell",
+			label: "Notifications",
+			note: "Everything sent to you",
+			href: "/notifications",
+		},
+		{
+			key: "projects",
+			icon: "projects",
+			label: "Projects",
+			note: "Stages, tickets and submissions",
+			href: "/projects",
+		},
+	];
+}
 
 /** The events of one page, grouped under the day they happened on, in the viewer's zone. */
 function byDay(
@@ -77,101 +118,124 @@ export function HomeActivityView({ home }: { home: Activity }) {
 	const read = home.activity;
 	const now = Date.parse(home.generatedAt);
 	const { locale, timeZone } = home.viewer;
+	const walletHref = home.header.links.wallet;
+	const onward = (category: string) =>
+		category === "money" && walletHref
+			? { label: "Open wallet", href: walletHref }
+			: category === "team"
+			? null
+			: { label: "Your projects", href: "/projects" };
 	return (
-		<HomeSection id="home-activity" title="Activity" class="home-feed">
-			{read.ok
-				? (
-					<HomeTabStrip
-						class="home-feed__filters"
-						label="Activity filters"
-						tone="lane"
-						activeKey={read.data.category}
-						items={read.data.categories.map((category) => ({
-							key: category,
-							label: ACTIVITY_CATEGORY_LABEL[category],
-							href: activityCategoryHref(category),
-							icon: FILTER_ICON[category],
-						}))}
-					/>
-				)
-				: null}
-			{!read.ok
-				? <HomeNotice text={read.message} />
-				: read.data.events.length === 0
-				? (
-					<div class="home-feed__empty">
-						<span class="home-feed__empty-glyph" aria-hidden="true">
-							<Icon name={FILTER_ICON[read.data.category]} size="md" />
-						</span>
-						<p class="home-feed__empty-title">
-							{(EMPTY[read.data.category] ?? EMPTY.all).title}
-						</p>
-						<p class="home-row__note">{(EMPTY[read.data.category] ?? EMPTY.all).body}</p>
-					</div>
-				)
-				: (
-					<>
-						{byDay(read.data.events, now, locale, timeZone).map((group) => (
-							<div key={group.day} class="home-feed__group">
-								<h3 class="home-feed__day">{group.day}</h3>
-								<ol class="home-list">
-									{group.events.map((event) => (
-										<li key={event.id}>
-											<div class="home-row">
-												<span class="home-row__glyph" aria-hidden="true">
-													<Icon name={ACTIVITY_ICON[event.kind]} size="sm" />
-												</span>
-												<div class="home-row__text">
-													<p class="home-row__title">
-														{event.href ? <a href={event.href}>{event.title}</a> : event.title}
-													</p>
-													<MetaLine
-														items={[
-															...event.details,
-															{
-																text: formatTime(event.occurredAt, locale, timeZone),
-																tabular: true,
-															},
-														]}
-													/>
+		<div class="home-activity">
+			<HomeSection id="home-activity" title="Activity" tile class="home-feed home-activity__main">
+				{read.ok
+					? (
+						<HomeTabStrip
+							class="home-feed__filters"
+							label="Activity filters"
+							tone="lane"
+							activeKey={read.data.category}
+							items={read.data.categories.map((category) => ({
+								key: category,
+								label: ACTIVITY_CATEGORY_LABEL[category],
+								href: activityCategoryHref(category),
+								icon: FILTER_ICON[category],
+							}))}
+						/>
+					)
+					: null}
+				{!read.ok ? <HomeNotice text={read.message} /> : read.data.events.length === 0
+					? (
+						<HomeEmpty
+							icon={FILTER_ICON[read.data.category]}
+							title={(EMPTY[read.data.category] ?? EMPTY.all).title}
+							text={(EMPTY[read.data.category] ?? EMPTY.all).body}
+							action={onward(read.data.category)}
+						/>
+					)
+					: (
+						<>
+							{byDay(read.data.events, now, locale, timeZone).map((group) => (
+								<div key={group.day} class="home-feed__group">
+									<h3 class="home-feed__day">{group.day}</h3>
+									<ol class="home-list">
+										{group.events.map((event) => (
+											<li key={event.id}>
+												<div class="home-row">
+													<span class="home-row__glyph" aria-hidden="true">
+														<Icon name={ACTIVITY_ICON[event.kind]} size="sm" />
+													</span>
+													<div class="home-row__text">
+														<p class="home-row__title">
+															{event.href ? <a href={event.href}>{event.title}</a> : event.title}
+														</p>
+														<MetaLine
+															items={[
+																...event.details,
+																{
+																	text: formatTime(event.occurredAt, locale, timeZone),
+																	tabular: true,
+																},
+															]}
+														/>
+													</div>
+													<div class="home-row__end home-row__figure">
+														{event.amount
+															? (
+																<MoneyView
+																	minor={event.amount.cents}
+																	currency={event.amount.currency}
+																	displayCurrency={event.amount.currency}
+																	size="body"
+																	tone={event.amount.direction === "in" ? "credit" : "debit"}
+																	sign={event.amount.direction === "in" ? "+" : "−"}
+																/>
+															)
+															: null}
+													</div>
 												</div>
-												<div class="home-row__end home-row__figure">
-													{event.amount
-														? (
-															<MoneyView
-																minor={event.amount.cents}
-																currency={event.amount.currency}
-																displayCurrency={event.amount.currency}
-																size="body"
-																tone={event.amount.direction === "in" ? "credit" : "debit"}
-																sign={event.amount.direction === "in" ? "+" : "−"}
-															/>
-														)
-														: null}
-												</div>
-											</div>
-										</li>
-									))}
-								</ol>
-							</div>
-						))}
-						{read.data.nextCursor
-							? (
-								<div class="home-feed__more">
-									<Button
-										href={activityNextHref(read.data.category, read.data.nextCursor)}
-										severity="neutral"
-										variant="outlined"
-										size="sm"
-										label="Older activity"
-										icon={<Icon name="chevron-down" />}
-										iconPos="right"
-									/>
+											</li>
+										))}
+									</ol>
 								</div>
-							)
-							: null}
-					</>
-				)}
-		</HomeSection>
+							))}
+							{read.data.nextCursor
+								? (
+									<div class="home-feed__more">
+										<Button
+											href={activityNextHref(read.data.category, read.data.nextCursor)}
+											severity="neutral"
+											variant="outlined"
+											size="sm"
+											label="Older activity"
+											icon={<Icon name="chevron-down" />}
+											iconPos="right"
+										/>
+									</div>
+								)
+								: null}
+						</>
+					)}
+			</HomeSection>
+			<HomeSection id="home-records" title="Full records" tile class="home-activity__aside">
+				<ol class="home-list">
+					{recordsOf(walletHref).map((record) => (
+						<li key={record.key}>
+							<div class="home-row">
+								<span class="home-row__glyph" aria-hidden="true">
+									<Icon name={record.icon} size="sm" />
+								</span>
+								<div class="home-row__text">
+									<p class="home-row__title">
+										<a href={record.href}>{record.label}</a>
+									</p>
+									<MetaLine items={[record.note]} />
+								</div>
+							</div>
+						</li>
+					))}
+				</ol>
+			</HomeSection>
+		</div>
 	);
 }

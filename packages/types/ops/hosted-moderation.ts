@@ -151,6 +151,43 @@ export const SightengineTextResponseSchema = z.object({
 });
 export type SightengineTextResponse = z.infer<typeof SightengineTextResponseSchema>;
 
+/**
+ * The languages the send door's profanity check names (Decision #683): Sightengine's rules mode
+ * requires `lang` and matches only the languages it is given. These are the ones its rules mode lists
+ * that the platform's people write in; a language left out is masked by the word list alone.
+ */
+export const SIGHTENGINE_PROFANITY_LANGUAGES = [
+	"en",
+	"fr",
+	"de",
+	"es",
+	"it",
+	"pt",
+	"nl",
+	"pl",
+	"ro",
+	"tr",
+	"ru",
+] as const;
+
+/** One profanity match in rules mode: what kind, how strong, the words and where they sit. */
+export const SightengineProfanityMatchSchema = z.object({
+	type: z.string().min(1).max(64),
+	intensity: z.string().min(1).max(32),
+	match: z.string().max(10_000),
+	start: z.number().int().min(0),
+	end: z.number().int().min(0),
+});
+export type SightengineProfanityMatch = z.infer<typeof SightengineProfanityMatchSchema>;
+
+/** `text/check.json`'s 200 in rules mode with `categories=profanity` (Decision #683). */
+export const SightengineProfanityResponseSchema = z.object({
+	status: z.literal("success"),
+	request: SightengineRequestSchema,
+	profanity: z.object({ matches: z.array(SightengineProfanityMatchSchema).max(1000) }),
+});
+export type SightengineProfanityResponse = z.infer<typeof SightengineProfanityResponseSchema>;
+
 /** Sightengine's error body: rely on `type` and `code`, never on the reworded `message`. */
 export const SightengineErrorSchema = z.object({
 	status: z.literal("failure"),

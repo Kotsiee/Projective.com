@@ -1,194 +1,126 @@
-import type { JSX } from "preact";
-import { useSignal } from "@preact/signals";
-import { InlineNotice } from "@projective/ui/feedback";
-import { Icon } from "@projective/ui/icons";
+import type { ComponentChildren, JSX } from "preact";
+import { CashFlowChart, type CashFlowPoint } from "@projective/ui/display";
 import { MoneyView } from "@projective/ui/display/money";
 import type { ActivityView, MoneyView as Money } from "../types/wallet-types.ts";
-import { type FlowPeriod, periodPhrase } from "../core/wallet-model.ts";
-import { FlowAreaChart } from "./FlowAreaChart.tsx";
+import { type FlowPeriod, periodLabel, rangeChoicesFor } from "../core/wallet-model.ts";
 
-/** Props for {@link CashFlow}. */
-export interface CashFlowProps {
+/** Props for {@link WalletCashFlow}. */
+export interface WalletCashFlowProps {
+	/** The chart's id, for an in-page `#cash-flow` link. */
+	id?: string;
+	/** The window on screen. */
 	period: FlowPeriod;
 	activity: ActivityView | null;
+	/** The currency the page is drawn in, for the frame drawn before the first window lands. */
+	display: string;
 	loading: boolean;
 	error: string | null;
 	onRetry: () => void;
-	/** The analytics page, linked from the overview's section head. */
-	moreHref?: string;
+	/** A window chosen in the chart's own switch; the host refetches and keeps the address in step. */
+	onPeriodChange: (next: FlowPeriod) => void;
+	/** Each window's own address, so the switch works before hydration and in a new tab. */
+	hrefFor: (period: FlowPeriod) => string;
+	/** Beside the heading: the overview's "Analytics" link, the analytics page's Download. */
+	headerAction?: ComponentChildren;
+	/** Before the window switch: the analytics page's flows filter. */
+	filter?: ComponentChildren;
 }
 
-/** The window phrase as a heading's meta: "Last 3 months", "All time". */
-export function windowLabel(period: FlowPeriod): string {
-	const phrase = periodPhrase(period).replace(/^the /, "");
-	return phrase.charAt(0).toUpperCase() + phrase.slice(1);
-}
+const BUCKET_HEADER: Readonly<Record<ActivityView["grain"], string>> = {
+	day: "Day",
+	week: "Week",
+	month: "Month",
+};
 
-function Figure(
-	{ minor, currency, sign, tone }: {
-		minor: number;
-		currency: string;
-		sign?: "+" | "−";
-		tone?: "credit" | "default";
-	},
-): JSX.Element {
-	return <MoneyView minor={minor} currency={currency} size="key" sign={sign} tone={tone} hideOrigin />;
-}
-
+/** A signed total: a net below zero prints its true minus, never a hyphen. */
 function Net({ value }: { value: Money }): JSX.Element {
 	return value.minor < 0
-		? <Figure minor={-value.minor} currency={value.currency} sign="−" />
-		: <MoneyView value={value} size="key" hideOrigin />;
+		? <MoneyView minor={-value.minor} currency={value.currency} size="body" sign="−" />
+		: <MoneyView value={value} size="body" hideOrigin />;
+}
+
+/** The window's server totals, as the series toggles carry them. */
+function totalsOf(a: ActivityView): Record<"in" | "out" | "net", ComponentChildren> {
+	return {
+		in: (
+			<MoneyView
+				value={a.totalIn}
+				size="body"
+				sign={a.totalIn.minor > 0 ? "+" : undefined}
+				tone={a.totalIn.minor > 0 ? "credit" : "default"}
+				hideOrigin
+			/>
+		),
+		out: (
+			<MoneyView
+				value={a.totalOut}
+				size="body"
+				sign={a.totalOut.minor > 0 ? "−" : undefined}
+				hideOrigin
+			/>
+		),
+		net: <Net value={a.net} />,
+	};
+}
+
+function pointsOf(a: ActivityView | null): CashFlowPoint[] {
+	return (a?.flow ?? []).map((p) => ({
+		label: p.label,
+		inMinor: p.inMinor,
+		outMinor: p.outMinor,
+		netMinor: p.netMinor,
+	}));
 }
 
 /**
- * The cash-flow header's live readout: the window's server totals — In · Out · Net — at rest, under a
- * hint to scrub, and the focused bucket's own figures while the crosshair is on one (pointer, touch or
- * the arrow keys), with the bucket named above them. The figures keep their places and `tabular-nums`, so scrubbing moves
- * no layout. Announced politely, as the chart's own readout is.
+ * The wallet's cash flow (Decision #681): the shared `CashFlowChart` fed the window's server-summed
+ * buckets and totals, with the 7D · 1M · 3M · 1Y · All switch in its own header — the one window
+ * control on the Overview and the Analytics page. In, Out and Net are the chart's series toggles, all
+ * three on; every figure is pinned to the currency the server drew the window in, so the chart never
+ * converts again. A window that could not be read says so in place of the plot, with a retry.
  */
-export function FlowReadout(
-	{ activity: a, index }: { activity: ActivityView; index: number | null },
-): JSX.Element {
-	const point = index !== null ? a.flow[index] ?? null : null;
-	const currency = a.totalIn.currency;
-	const when = point
-		? (a.grain === "day" ? point.label : `From ${point.label}`)
-		: `Totals · point at the chart to read each ${a.grain}`;
-	const inMinor = point ? point.inMinor : a.totalIn.minor;
-	const outMinor = point ? point.outMinor : a.totalOut.minor;
+export function WalletCashFlow(props: WalletCashFlowProps): JSX.Element {
+	const a = props.activity;
+	const currency = a?.totalIn.currency ?? props.display;
+	const grain = a?.grain ?? "day";
+	const periods = rangeChoicesFor(props.period).map((p) => ({
+		key: p,
+		label: periodLabel(p),
+		href: props.hrefFor(p),
+	}));
 	return (
-		<div class="wlt-flow__readout" aria-live="polite" data-scrubbing={point ? "true" : undefined}>
-			<p class="wlt-flow__when">{when}</p>
-			<dl class="wlt-flow__totals">
-				<div class="wlt-flow__total">
-					<dt class="wlt-flow__term">
-						<span class="wlt-key wlt-key--in" aria-hidden="true" />
-						In
-					</dt>
-					<dd class="wlt-flow__figure">
-						{point
-							? (
-								<Figure
-									minor={inMinor}
-									currency={currency}
-									sign={inMinor > 0 ? "+" : undefined}
-									tone={inMinor > 0 ? "credit" : "default"}
-								/>
-							)
-							: (
-								<MoneyView
-									value={a.totalIn}
-									size="key"
-									sign={inMinor > 0 ? "+" : undefined}
-									tone={inMinor > 0 ? "credit" : "default"}
-									hideOrigin
-								/>
-							)}
-					</dd>
-				</div>
-				<div class="wlt-flow__total">
-					<dt class="wlt-flow__term">
-						<span class="wlt-key wlt-key--out" aria-hidden="true" />
-						Out
-					</dt>
-					<dd class="wlt-flow__figure">
-						{point
-							? <Figure minor={outMinor} currency={currency} sign={outMinor > 0 ? "−" : undefined} />
-							: (
-								<MoneyView
-									value={a.totalOut}
-									size="key"
-									sign={outMinor > 0 ? "−" : undefined}
-									hideOrigin
-								/>
-							)}
-					</dd>
-				</div>
-				<div class="wlt-flow__total">
-					<dt class="wlt-flow__term">
-						<span class="wlt-key wlt-key--net" aria-hidden="true" />
-						Net
-					</dt>
-					<dd class="wlt-flow__figure">
-						{point
-							? (point.netMinor < 0
-								? <Figure minor={-point.netMinor} currency={currency} sign="−" />
-								: <Figure minor={point.netMinor} currency={currency} />)
-							: <Net value={a.net} />}
-					</dd>
-				</div>
-			</dl>
-		</div>
-	);
-}
-
-/** What the empty frame says when nothing moved in the window. */
-export function QuietWindow({ period, hint }: { period: FlowPeriod; hint: string }): JSX.Element {
-	return (
-		<>
-			<span class="wlt-quiet__title">No cash movement in this window</span>
-			<span class="wlt-quiet__hint">
-				Nothing moved in or out over {periodPhrase(period)}. {hint}
-			</span>
-		</>
-	);
-}
-
-/**
- * Money in against money out for the chosen window, summed server-side, drawn as the shared diverging
- * area chart — in above the baseline, out below, net as a line — under a live header readout. The
- * window is picked on the pinned range ruler; the heading names it so the section says which span it
- * is showing wherever the reader scrolled from. A window in which nothing moved keeps its frame: the
- * gridlines, the baseline and the dates, with a sentence over them.
- */
-export function CashFlow(props: CashFlowProps): JSX.Element {
-	const { activity, period } = props;
-	const active = useSignal<number | null>(null);
-	return (
-		<section class="wlt-section wlt-flow" id="cash-flow" aria-labelledby="wlt-flow-title">
-			<header class="wlt-section__head">
-				<h2 id="wlt-flow-title" class="wlt-section__title">
-					Cash flow
-					<span class="wlt-section__count">{windowLabel(period)}</span>
-				</h2>
-				{props.moreHref && (
-					<a class="wlt-textlink" href={props.moreHref}>
-						Analytics
-						<Icon name="chevron-right" size="xs" class="wlt-mirror" />
-					</a>
-				)}
-			</header>
-			{activity
+		<CashFlowChart
+			id={props.id}
+			class="wlt-cashflow"
+			points={pointsOf(a)}
+			currency={currency}
+			displayCurrency={currency}
+			totals={a ? totalsOf(a) : undefined}
+			periods={periods}
+			period={props.period}
+			onPeriodChange={(key) => props.onPeriodChange(key as FlowPeriod)}
+			headerAction={props.headerAction}
+			filter={props.filter}
+			defaultSeries={["in", "out", "net"]}
+			bucketName={(label) => grain === "week" ? `Week from ${label}` : label}
+			bucketHeader={BUCKET_HEADER[grain]}
+			loading={props.loading}
+			emptyText="No cash movement in this window"
+			error={props.error
 				? (
-					<div
-						class="wlt-flow__body"
-						aria-busy={props.loading}
-						data-loading={props.loading ? "true" : undefined}
-					>
-						<FlowReadout activity={activity} index={active.value} />
-						<FlowAreaChart
-							points={activity.flow}
-							currency={activity.totalIn.currency}
-							phrase={periodPhrase(period)}
-							spans={activity.grain !== "day"}
-							readout="none"
-							onActiveChange={(index) => (active.value = index)}
-							empty={<QuietWindow period={period} hint="Try a longer window on the ruler above." />}
-						/>
-					</div>
+					<>
+						{props.error}{" "}
+						<button
+							type="button"
+							class="wlt-textlink wlt-textlink--button"
+							disabled={props.loading}
+							onClick={props.onRetry}
+						>
+							Try again
+						</button>
+					</>
 				)
-				: null}
-			{props.error && (
-				<InlineNotice
-					text={props.error}
-					actionLabel="Try again"
-					onAction={props.onRetry}
-					busy={props.loading}
-					align="start"
-					class="wlt-notice"
-				/>
-			)}
-		</section>
+				: undefined}
+		/>
 	);
 }

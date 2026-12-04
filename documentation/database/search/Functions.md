@@ -368,21 +368,26 @@ owning team's roster; no role is granted `EXECUTE` (a trigger needs none).
 
 ## Discovery Score (Decisions #670, #675)
 
-A seller's one earned 0–1000 score, for a freelancer or a team. For a seller it replaces the setup
+A seller's one earned 0–100 score, for a freelancer or a team. For a seller it replaces the setup
 checklist (Decision #155), #670's 0–100 Discovery Readiness checklist and the account popover's setup
 percentage; a buyer-only account keeps `org.fn_compute_profile_setup_progress`. The business rule is
 PRODUCT_SPEC §Reputation & Discovery 2, "Discovery Score"; every weight, tier and threshold is
 finance-model.md §16.7.
 
-- **Phase 1, setup (0–400):** four checklist steps. **Phase 2, growth (+600):** four factors, each a
-  set of signals, counted **only once every step is complete**, so a score under 400 always means
+- **Phase 1, setup (0–40):** four checklist steps. **Phase 2, growth (+60):** four factors, each a
+  set of signals, counted **only once every step is complete**, so a score under 40 always means
   setup is unfinished.
-- **Tiers** (`search.fn_discovery_tier`): `getting_started` under 400, `emerging` from 400,
-  `established` from 600, `top_tier` from 800.
+- **Tiers** (`search.fn_discovery_tier`): `foundation` under 50, `emerging` from 50, `established`
+  from 75, `top_tier` from 90. A finished setup alone (40) is still `foundation`.
+- **Whole points.** Every step and signal earns an integer. A count signal worth half a point or
+  less per unit rounds **down** (integer division), so it is full exactly at the count its title
+  names; a share-based signal is `round()`ed to the nearest point. The splits that do not divide
+  evenly are marked **bold** in the tables below.
 - **The gate** (`is_marketplace_eligible`) stays binary (#675 ruling (c)); its unmet conditions are
   `blockers`. The step that opens it carries its points (`unlocks: 'explore'`).
-- `rail_eligible` = gate ∧ score ≥ `discovery_rail_min_score` (platform param, **400**: Phase 1
-  complete, #675 ruling (b)). Neither moves the ranking (#670 ruling A).
+- `rail_eligible` = gate ∧ score ≥ `discovery_rail_min_score` (platform param, **50**: the Emerging
+  floor, so Phase 1's 40 and ten growth points; #675, re-ruled 2026-12-03). Neither moves the
+  ranking (#670 ruling A).
 - **Earned only:** no function here reads a plan, entitlement, subscription, billing, wallet or
   promotion. The contract test and the probe scan their bodies, and the probe proves a Pro
   subscription moves no point.
@@ -395,11 +400,15 @@ function and table names keep #670's.
 `search.fn_discovery_doc(subject_type, subject_id, handle, blockers, checklist, factors) → jsonb`
 (`IMMUTABLE`) assembles what both compute functions return: `{ subject_type, subject_id, handle,
 score, tier, phase ('setup' | 'growth'), setup_points, growth_points, is_marketplace_eligible,
-blockers, checklist, factors }`, the score clamped to 0–1000.
+blockers, checklist, factors }`, the score clamped to 0–100.
 
-- **`search.fn_discovery_step(id, title, subtitle, points, earned, href, unlocks DEFAULT NULL)`** —
-  one checklist step `{ id, title, subtitle, points, earned, completed, href, unlocks }`; `earned`
-  clamped to `0..points`, `completed` = `earned = points`.
+- **`search.fn_discovery_step(id, title, subtitle, points, earned, href, unlocks DEFAULT NULL, parts DEFAULT '[]')`**
+  — one checklist step `{ id, title, subtitle, points, earned, completed, href, unlocks, parts }`;
+  `earned` clamped to `0..points`, `completed` = `earned = points`; `parts` is the step's atomic
+  parts when it is scored part by part, else `[]` (Decision #687).
+- **`search.fn_discovery_part(id, title, points, done, href)`** — one atomic part of a composite
+  step `{ id, title, points, done, href }`: a single thing to do and the address that opens its one
+  editor (Decision #687). Only the freelancer's `setup_profile` carries parts today.
 - **`search.fn_discovery_signal(id, title, points, earned, href)`** — one Phase 2 signal; a `NULL`
   `href` is earned only by doing the work (reviews, Standing) and is never offered as an action.
 - **`search.fn_discovery_factor(id, title, points, signals)`** — a factor and its signals' sum,
@@ -414,20 +423,27 @@ blockers, checklist, factors }`, the score clamped to 0–1000.
 
 | Step                | Points | Earned                                                                                                    |
 | :------------------ | -----: | :-------------------------------------------------------------------------------------------------------- |
-| `setup_account`     |     50 | 30 for a verified `org.user_emails` row, 20 for a full name and a date of birth                          |
-| `setup_payouts`     |    120 | 60 for KYC verified, 60 for `payout_ready`; `unlocks: 'explore'`                                         |
-| `setup_profile`     |    100 | 20 each: photo, headline, bio (`org.fn_bio_has_text`), a skill, published working hours                 |
-| `setup_first_offer` |    130 | a published listing of the person's own, or a sent `projects.project_applications` row                   |
+| `setup_account`     |      5 | 3 for a verified `org.user_emails` row, 2 for a full name and a date of birth                            |
+| `setup_payouts`     |     12 | 6 for KYC verified, 6 for `payout_ready`; `unlocks: 'explore'`                                           |
+| `setup_profile`     |     10 | 2 each: photo, headline, bio (`org.fn_bio_has_text`), a skill, published working hours                   |
+| `setup_first_offer` |     13 | a published listing of the person's own, or a sent `projects.project_applications` row                   |
 
 The account and profile facts are `org.fn_compute_profile_setup_progress`'s own, so a step done for
 one counts for the other.
 
+`setup_profile` lists its five parts (`search.fn_discovery_part`, Decision #687), each worth 2 and
+each opening its own editor on the owner's page: `photo` Add a profile photo (`/@handle#photo`; an upload or a renderable sign-in picture, read by
+`org.fn_has_profile_picture`, #687 (h)) ·
+`headline` Write your headline (`#about`) · `bio` Tell your story (`#about`) · `skills` Choose your
+skills (`#skills`) · `hours` Publish your working hours (`#availability`). The step's own `href` is
+its first open part's (`#photo` while there is no photo).
+
 | Factor (points)                  | Signals (points)                                                                                                                                    |
 | :------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `catalog` Catalogue & offerings (200) | `catalog_listings` 20 per published listing up to four (80) · `catalog_portfolio` public portfolio pieces, three in full (50) · `catalog_media` listings with a cover (40) · `catalog_rated` services with a rating (30, no href) |
-| `ratings` Ratings & buyer reviews (180) | `ratings_average` 4.0★ → 0 to 4.8★ → 90 · `ratings_volume` ten reviews (50) · `ratings_repeat` a 30% repeat-buyer rate (40); none has an href |
-| `standing` Standing & delivery (140) | `standing_score` Standing × 60, 0 under a penalty · `standing_delivery` on-time and estimate accuracy once the delivery history is long enough (50) · `standing_stages` 3 per completed stage up to ten (30); none has an href |
-| `search` Search & responsiveness (80) | `search_skills` 5 per catalogue skill up to six (30) · `search_available` available 20, limited 10 · `search_response` median first reply under 24 h 30, under 48 h 15, no sample yet 30 |
+| `catalog` Catalogue & offerings (20) | `catalog_listings` 2 per published listing up to four (8) · `catalog_portfolio` public portfolio pieces, `round(5 × min(n, 3) ÷ 3)`: 2 · 3 · 5 (5) · `catalog_media` the share of listings with a cover, rounded (4) · `catalog_rated` the share of services with a rating, rounded (3, no href) |
+| `ratings` Ratings & buyer reviews (18) | `ratings_average` 4.0★ → 0 to 4.8★ → 9, rounded · `ratings_volume` **`min(reviews, 10) ÷ 2`, rounded down: full at ten** (5) · `ratings_repeat` a 30% repeat-buyer rate, rounded (4); none has an href |
+| `standing` Standing & delivery (14) | `standing_score` round(Standing × 6 ÷ 100), 0 under a penalty · `standing_delivery` on-time and estimate accuracy once the delivery history is long enough, rounded (5) · `standing_stages` **`3 × min(stages, 10) ÷ 10`, rounded down: 1 at four, 2 at seven, 3 at ten** (3); none has an href |
+| `search` Search & responsiveness (8) | `search_skills` **`min(skills, 6) ÷ 2`, rounded down: full at six** (3) · `search_available` available 2, limited 1 · `search_response` median first reply under 24 h 3, **under 48 h 2** (half of 3, rounded up), no sample yet 3 |
 
 The catalogue, ratings and Standing factors are shared with teams
 (`search.fn_discovery_{catalog,ratings,standing}_factor`). A `#anchor` href is on the owner's own
@@ -441,20 +457,20 @@ passes `finance.fn_freelancer_payout_ready`. **Gate**: `inactive` (team not `act
 
 | Step                  | Points | Earned                                                                                 |
 | :-------------------- | -----: | :------------------------------------------------------------------------------------- |
-| `setup_team_profile`  |     50 | 25 for a headline and story, 25 for active and public                                  |
-| `setup_roster`        |    120 | 40 per ready member up to two, 40 for two distinct roles; `unlocks: 'explore'`        |
-| `setup_team_identity` |    100 | 30 for a cover, 15 per showcase piece up to two, 40 for an active `finance.split_rules` row |
-| `setup_first_offer`   |    130 | a published team listing, or a team proposal                                           |
+| `setup_team_profile`  |      5 | **3 for a headline and story, 2 for active and public** (five points do not halve)      |
+| `setup_roster`        |     12 | 4 per ready member up to two, 4 for two distinct roles; `unlocks: 'explore'`           |
+| `setup_team_identity` |     10 | 3 for a cover, **`round(1.5 × min(pieces, 2))` for the showcase: 2 for one, 3 for two**, 4 for an active `finance.split_rules` row |
+| `setup_first_offer`   |     13 | a published team listing, or a team proposal                                           |
 
 The same three shared factors (the team's listings, its showcase as the work), and its own search
-factor: `search_skills` catalogue skills across the team, `search_available` a member available,
-`search_response` the members' replies. `handle` is the team's slug; hrefs are `/teams/:slug/…`.
+factor, scored as a freelancer's: `search_skills` catalogue skills across the team,
+`search_available` the best member's availability, `search_response` the members' median reply. `handle` is the team's slug; hrefs are `/teams/:slug/…`.
 
 ### Helpers
 
 - **`search.fn_discovery_tier(score) → text`** — `IMMUTABLE`; the tier above.
 - **`search.fn_discovery_rail_min_score() → integer`** — `STABLE`; the `discovery_rail_min_score`
-  param, 400 when unset.
+  param, 50 when unset.
 - **`search.fn_median_first_response_hours(user_id) → numeric`** — the median hours to the person's
   first reply on `dm` / `service_inquiry` threads others opened in the last 90 days; an unanswered
   thread older than a day counts as a miss; `NULL` with no sample (the signal is then earned).

@@ -553,6 +553,7 @@ Deno.test("a page that cannot be reached is unscannable — not suspicious", asy
 			"https://down.example/": "timeout",
 		}),
 		reputation: () => Promise.resolve({ status: "clean" }),
+		rehost: () => Promise.resolve(null),
 	});
 	assertEquals(scan.verdict, "unscannable");
 });
@@ -562,6 +563,7 @@ Deno.test("plain http is not opened", async () => {
 	const scan = await scanLink("http://example.com/", {
 		live: true,
 		reputation: () => Promise.resolve({ status: "unavailable" }),
+		rehost: () => Promise.resolve(null),
 	});
 	assertEquals(scan.verdict, "unscannable");
 });
@@ -613,7 +615,7 @@ Deno.test("LK1 (a): offline, an ordinary https link is not checked, so never saf
 	assertEquals([scan.description, scan.faviconUrl, scan.imageUrl], [null, null, null]);
 });
 
-Deno.test("LK1 (b): live, a page that answers without a reputation answer is unscannable", async () => {
+Deno.test("LK1 (b): live, a page that answers without a reputation answer is unscannable, with Google's icon only", async () => {
 	clearScanCache();
 	const rehosted: string[] = [];
 	const scan = await scanLink("https://studio.example/work", {
@@ -634,8 +636,56 @@ Deno.test("LK1 (b): live, a page that answers without a reputation answer is uns
 	assertEquals(scan.verdict, "unscannable");
 	assertEquals(scan.reason, REPUTATION_UNCHECKED);
 	assertEquals(scan.title, "Work", "the URL's title, not the unchecked page's own");
-	assertEquals([scan.description, scan.faviconUrl, scan.imageUrl], [null, null, null]);
-	assertEquals(rehosted, [], "an unchecked page's pictures are never fetched");
+	assertEquals([scan.description, scan.imageUrl], [null, null]);
+	assertEquals(scan.faviconUrl, "https://cdn/x.png", "Google's copy of the icon (#682 (a))");
+	assertEquals(
+		rehosted,
+		["https://www.google.com/s2/favicons?domain=studio.example&sz=128"],
+		"never the unchecked page's own icon or share image",
+	);
+});
+
+Deno.test("#682 (a): a page that answers 404 is unscannable and keeps Google's icon", async () => {
+	clearScanCache();
+	const scan = await scanLink("https://gone.example/old", {
+		live: true,
+		transport: fakeTransport({ "gone.example": ["93.184.216.34"] }, {
+			"https://gone.example/old": html(PAGE, 404),
+		}),
+		reputation: () => Promise.resolve({ status: "clean" }),
+		rehost: (icon) =>
+			Promise.resolve(icon.startsWith("https://www.google.com/s2/") ? "https://cdn/g.png" : null),
+	});
+	assertEquals([scan.verdict, scan.reason], ["unscannable", "The page answered 404."]);
+	assertEquals(scan.faviconUrl, "https://cdn/g.png");
+});
+
+Deno.test("#682 (a): a hop the guards refuse is suspicious, and no icon is fetched for it", async () => {
+	clearScanCache();
+	const asked: string[] = [];
+	const scan = await scanLink("https://public.example/", {
+		live: true,
+		transport: fakeTransport({ "public.example": ["93.184.216.34"] }, {
+			"https://public.example/": redirect("http://169.254.169.254/latest/meta-data/"),
+		}),
+		reputation: () => Promise.resolve({ status: "clean" }),
+		rehost: (icon) => {
+			asked.push(icon);
+			return Promise.resolve("https://cdn/x.png");
+		},
+	});
+	assertEquals([scan.verdict, scan.faviconUrl], ["suspicious", null]);
+	assertEquals(asked, []);
+});
+
+Deno.test("#682 (a): an icon that will not re-host leaves an unscannable link its glyph", async () => {
+	clearScanCache();
+	const scan = await scanLink("http://plain.example/", {
+		live: true,
+		reputation: () => Promise.resolve({ status: "unavailable" }),
+		rehost: () => Promise.reject(new Error("storage refused")),
+	});
+	assertEquals([scan.verdict, scan.faviconUrl], ["unscannable", null]);
 });
 
 Deno.test("LK1 (c): live, a clean reputation and a page that answers is safe, as before", async () => {

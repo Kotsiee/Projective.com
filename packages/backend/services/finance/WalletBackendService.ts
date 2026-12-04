@@ -10,6 +10,7 @@ import type {
 	FundEscrowInput,
 	FundingView,
 	IncomeSmootherEnrolInput,
+	IncomeSourcesView,
 	InvoicesView,
 	MethodsView,
 	MovePotInput,
@@ -25,6 +26,7 @@ import type {
 	TransferInput,
 	WalletActionRequest,
 	WalletOverview,
+	WalletFlowFilter,
 	WalletQuery,
 	WalletSwitcher,
 	WithdrawInput,
@@ -44,6 +46,7 @@ import {
 	transactionsOf,
 } from "./live-wallet.ts";
 import * as actions from "./wallet-actions.ts";
+import { incomeSourcesOf } from "./wallet-income.ts";
 import { type RenderedDocument, renderInvoicePdf, renderStatementPdf } from "./finance-documents.ts";
 import type { RecurringRuleRequest, WalletActionOutcome } from "./wallet-actions.ts";
 import { resolveWalletContext, type WalletContext } from "./wallet-scope.ts";
@@ -145,13 +148,31 @@ export class WalletBackendService {
 		return read("transactions", query, actor, async (ctx) => ({ page: await transactionsOf(ctx, params) }));
 	}
 
-	/** The Activity charts projection. */
+	/** The Activity charts projection, its movements narrowed to one family of lines by `flows`. */
 	static activity(
 		query: WalletQuery,
 		range: ActivityRange,
 		actor: ReadActor,
+		flows: WalletFlowFilter = "all",
 	): Promise<Result<{ activity: ActivityView }>> {
-		return read("activity", query, actor, async (ctx) => ({ activity: await activityOf(ctx, range) }));
+		return read(
+			"activity",
+			query,
+			actor,
+			async (ctx) => ({ activity: await activityOf(ctx, range, flows) }),
+		);
+	}
+
+	/**
+	 * Where the last thirty days' earnings came from (Decision #680): staged projects, services, digital
+	 * products and other earnings, each as `finance.ledger_income_sources` classes its lines, converted
+	 * once into the viewer's currency. The window is the Activity `30d` window, in the viewer's zone.
+	 */
+	static incomeSources(
+		query: WalletQuery,
+		actor: ReadActor,
+	): Promise<Result<{ income: IncomeSourcesView }>> {
+		return read("income", query, actor, async (ctx) => ({ income: await incomeSourcesOf(ctx) }));
 	}
 
 	/** The Payouts projection. */

@@ -11,6 +11,8 @@ import { PortfolioDialog } from "../components/edit/PortfolioDialog.tsx";
 import type { OwnerEdit } from "../core/owner-edit.ts";
 import { ProfileService } from "../core/ProfileService.ts";
 import { useOwnerAnchor } from "../hooks/useOwnerAnchor.ts";
+import { OwnerEmptyBlock } from "../components/edit/OwnerEmptyBlock.tsx";
+import { requestDiscoveryRefresh } from "@features/discovery/core/score-live.ts";
 
 /**
  * OwnerPortfolio — "Selected work" as its OWNER sees it on `/[handle]` (Decision #439): the visitor's
@@ -53,6 +55,7 @@ export default function OwnerPortfolio(props: OwnerPortfolioProps): JSX.Element 
 		}
 		pieces.value = res.data.pieces;
 		notice.value = `“${piece.title}” was removed from your portfolio.`;
+		requestDiscoveryRefresh();
 	}
 
 	const list = pieces.value;
@@ -106,7 +109,14 @@ export default function OwnerPortfolio(props: OwnerPortfolioProps): JSX.Element 
 						))}
 					</ul>
 				)
-				: <p class="pf-ownerstub__note">Visitors see your best work here once you add a piece.</p>}
+				: (
+					<OwnerEmptyBlock
+						icon="image"
+						title="Showcase your best work"
+						note="Three pieces fill your page's first row"
+						onAdd={() => openDialog(null)}
+					/>
+				)}
 			{dialogSeq.value > 0 && (
 				<PortfolioDialog
 					key={dialogSeq.value}
@@ -116,6 +126,7 @@ export default function OwnerPortfolio(props: OwnerPortfolioProps): JSX.Element 
 					onSaved={(next, added) => {
 						pieces.value = next;
 						notice.value = added ? "Added to your portfolio." : "Piece saved.";
+						requestDiscoveryRefresh();
 					}}
 				/>
 			)}

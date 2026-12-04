@@ -1978,6 +1978,33 @@ most recent 1,000 lines (closes Decision #123 flag (g)).
 The oldest movement the caller may read across the wallets — where an "all time" window starts.
 `NULL` when there is none.
 
+### `finance.ledger_income_sources(p_wallet_ids, p_first_day, p_tz = 'UTC')` → `TABLE (source text, currency text, total_cents bigint, line_count integer)`
+
+Where the wallets' EARNED money came from, from local midnight of `p_first_day` in `p_tz` to now, per
+source and origin currency (Decision #680, the Home Analytics tab's revenue mix). `STABLE` ·
+`SECURITY DEFINER` · `search_path = ''` · granted to `authenticated` only.
+
+- **Earned:** a credit under a reason `finance.fn_is_income_reason` names, the `fn_seller_tax_report`
+  family. So it is money that has cleared its pending window, net of the fee or commission withheld
+  before it was credited.
+- **Classing:** each line is classed by what its record says it was paid for, never apportioned.
+
+  | `source`           | The line                                                                                               |
+  | :----------------- | :----------------------------------------------------------------------------------------------------- |
+  | `digital_products` | `product_sale` · `product_royalty`                                                                     |
+  | `services`         | an escrow release whose project was bought from a listing (`projects.source_blueprint_id` is set)      |
+  | `staged_projects`  | an escrow release whose project was not                                                                |
+  | `other`            | a release on a host's paid-call rail (`session_kind = 'consultation'`), or one whose escrow, stage or project cannot be found |
+
+- **Who may read:** a wallet the caller may not view (`finance.fn_can_view_wallet`, the ledger's own
+  SELECT policy) contributes nothing, and a wallet named twice is counted once. It is a definer
+  because a wallet's viewer may not read every project its income came from (a team member's split).
+  Only the class and the sum leave it.
+- **Conversion:** the application converts each source's per-currency sums ONCE into the viewer's
+  currency (`WalletBackendService.incomeSources`, `wallet-income.ts`), as `ledger_flow`'s buckets
+  are.
+- **Probe:** `supabase/probes/home_analytics.sql`.
+
 ---
 
 ## 💳 Stripe fiat rails (`00001230`, Decision #125)

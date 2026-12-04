@@ -7,6 +7,12 @@ import "../styles/chat-popout.css";
 import { useIsMobile } from "@projective/ui/hooks";
 import { buildRows, type FeedRow } from "@web/features/projects/core/message-model.ts";
 import { MessageBubble } from "@web/features/projects/components/MessageBubble.tsx";
+import {
+	deliveryOf,
+	ownSenderOf,
+	pendingFor,
+	pendingStateKey,
+} from "@web/features/projects/core/chat-outbox.ts";
 import { SystemMessage } from "@web/features/projects/components/SystemMessage.tsx";
 import { MessageSelectionBar } from "@web/features/projects/components/MessageSelectionBar.tsx";
 import { ReactionBubble } from "@web/features/projects/components/ReactionBubble.tsx";
@@ -359,13 +365,27 @@ export function PopoutChat({ state }: PopoutChatProps): JSX.Element {
 					onJump={(id) => void jumpTo(id)}
 					onOpenAttachment={openAttachment}
 					selection={sel.rowFor(row.message)}
+					delivery={deliveryOf(row.message.id)}
 					selectionCount={selectedCount}
 				/>
 			</div>
 		);
 	}
 
-	const rows = buildRows(messages.value);
+	// The sends still in flight from this page (Decision #684), drawn below the stored history and
+	// pinned to the moment they are pressed.
+	const pending = pendingFor(state.channelId, ownSenderOf(messages.value));
+	const rows = buildRows(pending.length > 0 ? [...messages.value, ...pending] : messages.value);
+	// A send that fails or is blocked grows its row: a reader at the end is kept there to see why.
+	const pendingKey = pendingStateKey(state.channelId);
+	const pendingCount = useRef(pending.length);
+	useEffect(() => {
+		const grew = pending.length > pendingCount.current;
+		pendingCount.current = pending.length;
+		const el = scrollRef.current;
+		const atEnd = !!el && el.scrollHeight - el.scrollTop - el.clientHeight < 160;
+		if (grew || (pending.length > 0 && atEnd)) scrollToBottom();
+	}, [pendingKey]);
 	const reactFor = sel.reactFor.value;
 
 	return (
@@ -403,7 +423,7 @@ export function PopoutChat({ state }: PopoutChatProps): JSX.Element {
 							</button>
 						</div>
 					)
-					: messages.value.length === 0
+					: messages.value.length === 0 && pending.length === 0
 					? <p class="pop-chat__hint">No messages yet. Say hello 👋</p>
 					: (
 						<>

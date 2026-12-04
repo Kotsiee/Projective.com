@@ -4,8 +4,12 @@
 --   * comms.mask_pii answers exactly what packages/types/comms/pii.ts#maskPii answers (masked text and
 --     categories), so the database floor and its TypeScript twin cannot drift;
 --   * comms.fn_pii_categories agrees with it;
---   * Tier 2 masks every category Tier 1 (pii-detect.ts) refuses, and leaves a negative case alone.
--- Then: the categoriser and the masker are STABLE, and no client role executes either (L9).
+--   * Tier 2 masks every category Tier 1 (pii-detect.ts) refuses, and leaves a negative case alone;
+--   * comms.mask_pii_financial answers what maskPii(text, PII_FINANCIAL_CATEGORIES) answers (#683).
+-- For every case of the profanity corpus (profanity.fixtures.ts), comms.mask_profanity answers what
+-- profanity.ts#maskProfanity answers (#683). Then: the categoriser and the maskers are STABLE (the
+-- profanity mask IMMUTABLE), comms.fn_delta_respell keeps a Delta's marks, no client role executes a
+-- masker or the pre-engagement predicate (L9), and only `authenticated` runs the send door's question.
 --
 -- Rollback-safe: one transaction, ends in ROLLBACK, writes nothing. Run against a migrated local DB:
 --   docker exec -i supabase_db_Projective psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
@@ -41,6 +45,40 @@ BEGIN
 END;
 $$;
 
+CREATE FUNCTION pg_temp.expect_financial(
+    p_id text,
+    p_text text,
+    p_masked text,
+    p_categories text[]
+) RETURNS void
+LANGUAGE plpgsql AS $$
+DECLARE
+    r record;
+BEGIN
+    SELECT m.masked, m.categories INTO r FROM comms.mask_pii_financial(p_text) m;
+    IF r.masked IS DISTINCT FROM p_masked OR r.categories IS DISTINCT FROM p_categories THEN
+        RAISE EXCEPTION 'PROBE FAIL: % masks (financial) to % %, the twin to % %', p_id, r.masked, r.categories, p_masked, p_categories;
+    END IF;
+END;
+$$;
+
+CREATE FUNCTION pg_temp.expect_profanity(
+    p_id text,
+    p_text text,
+    p_masked text,
+    p_words integer
+) RETURNS void
+LANGUAGE plpgsql AS $$
+DECLARE
+    r record;
+BEGIN
+    SELECT m.masked, m.words INTO r FROM comms.mask_profanity(p_text) m;
+    IF r.masked IS DISTINCT FROM p_masked OR r.words IS DISTINCT FROM p_words THEN
+        RAISE EXCEPTION 'PROBE FAIL: profanity % masks to % (% words), the twin to % (% words)', p_id, r.masked, r.words, p_masked, p_words;
+    END IF;
+END;
+$$;
+
 DO $$
 BEGIN
     PERFORM pg_temp.expect('full-width-digits',E'Call me on \uFF10\uFF17\uFF17\uFF10\uFF10 \uFF19\uFF10\uFF10\uFF11\uFF12\uFF13 tonight', E'Call me on [phone hidden] tonight', ARRAY['phone']::text[], ARRAY['phone']::text[]);
@@ -69,8 +107,16 @@ BEGIN
     PERFORM pg_temp.expect('calendly-link',E'book me on calendly.com/hannah/30min', E'book me on [link hidden]', ARRAY['contact_link']::text[], ARRAY['contact_link']::text[]);
     PERFORM pg_temp.expect('discord-invite',E'join discord.gg/abcd1234', E'join [link hidden]', ARRAY['contact_link']::text[], ARRAY['contact_link']::text[]);
     PERFORM pg_temp.expect('ig-is-handle',E'my ig is @hannah_cole', E'my [handle hidden]', ARRAY['social_handle']::text[], ARRAY['social_handle']::text[]);
-    PERFORM pg_temp.expect('venmo-handle',E'venmo @hannah', E'[handle hidden]', ARRAY['social_handle']::text[], ARRAY['social_handle']::text[]);
     PERFORM pg_temp.expect('instagram-colon-handle',E'Instagram: @hannah.cole', E'[handle hidden]', ARRAY['social_handle']::text[], ARRAY['social_handle']::text[]);
+    PERFORM pg_temp.expect('ig-colon-bare-handle',E'IG: ahmed.kotwal', E'[handle hidden]', ARRAY['social_handle']::text[], ARRAY['social_handle']::text[]);
+    PERFORM pg_temp.expect('twitter-colon-bare-handle',E'Twitter: ahmed.k', E'[handle hidden]', ARRAY['social_handle']::text[], ARRAY['social_handle']::text[]);
+    PERFORM pg_temp.expect('insta-is-bare-handle',E'my insta is ahmed_kotwal', E'my [handle hidden]', ARRAY['social_handle']::text[], ARRAY['social_handle']::text[]);
+    PERFORM pg_temp.expect('snapchat-equals-bare',E'Snapchat = ahmedk99', E'[handle hidden]', ARRAY['social_handle']::text[], ARRAY['social_handle']::text[]);
+    PERFORM pg_temp.expect('tiktok-handle-is-bare',E'TikTok handle is hannah.cole thanks', E'[handle hidden] thanks', ARRAY['social_handle']::text[], ARRAY['social_handle']::text[]);
+    PERFORM pg_temp.expect('venmo-handle',E'venmo @hannah', E'[handle hidden]', ARRAY['handle']::text[], ARRAY['handle']::text[]);
+    PERFORM pg_temp.expect('handle-on-paypal',E'send it to @hannah on paypal', E'send it to [handle hidden]', ARRAY['handle']::text[], ARRAY['handle']::text[]);
+    PERFORM pg_temp.expect('venmo-colon-bare-handle',E'Venmo: hannah-cole', E'[handle hidden]', ARRAY['handle']::text[], ARRAY['handle']::text[]);
+    PERFORM pg_temp.expect('revolut-tag',E'Revolut tag is hannah_c', E'[handle hidden]', ARRAY['handle']::text[], ARRAY['handle']::text[]);
     PERFORM pg_temp.expect('cashtag',E'Send it to $hannahcole', E'Send it to [handle hidden]', ARRAY['handle']::text[], ARRAY['handle']::text[]);
     PERFORM pg_temp.expect('eth-address',E'ETH 0x52908400098527886E0F7030069857D2E4169EE7', E'ETH [wallet hidden]', ARRAY['crypto']::text[], ARRAY['crypto']::text[]);
     PERFORM pg_temp.expect('btc-bech32',E'bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq', E'[wallet hidden]', ARRAY['crypto']::text[], ARRAY['crypto']::text[]);
@@ -78,6 +124,16 @@ BEGIN
     PERFORM pg_temp.expect('iban-compact',E'GB82WEST12345698765432', E'[iban hidden]', ARRAY['iban']::text[], ARRAY['iban']::text[]);
     PERFORM pg_temp.expect('amex-card',E'3782 822463 10005', E'[card hidden]', ARRAY['card']::text[], ARRAY['card']::text[]);
     PERFORM pg_temp.expect('card-hyphens',E'5555-5555-5555-4444', E'[card hidden]', ARRAY['card']::text[], ARRAY['card']::text[]);
+    PERFORM pg_temp.expect('bank-details-sort-account',E'Bank Details: 01-04-35 32644353', E'Bank Details: [bank details hidden]', ARRAY['bank_account']::text[], ARRAY['bank_account']::text[]);
+    PERFORM pg_temp.expect('sort-account-pair',E'01-04-35 32644353', E'[bank details hidden]', ARRAY['bank_account']::text[], ARRAY['bank_account']::text[]);
+    PERFORM pg_temp.expect('sort-code-and-account-words',E'sort code 010435 account 32644353', E'sort code [bank details hidden] account [bank details hidden]', ARRAY['bank_account']::text[], ARRAY['bank_account']::text[]);
+    PERFORM pg_temp.expect('sort-code-spaced',E'Sort code: 01 04 35', E'Sort code: [bank details hidden]', ARRAY['bank_account']::text[], ARRAY['bank_account']::text[]);
+    PERFORM pg_temp.expect('account-number',E'Account number 32644353', E'Account number [bank details hidden]', ARRAY['bank_account']::text[], ARRAY['bank_account']::text[]);
+    PERFORM pg_temp.expect('acc-no-dotted',E'acc no. 32644353 please', E'acc no. [bank details hidden] please', ARRAY['bank_account']::text[], ARRAY['bank_account']::text[]);
+    PERFORM pg_temp.expect('bank-details-lines',E'Bank details:\u000ASort code: 01-04-35\u000AAccount: 32644353', E'Bank details:\u000ASort code: [bank details hidden]\u000AAccount: [bank details hidden]', ARRAY['bank_account']::text[], ARRAY['bank_account']::text[]);
+    PERFORM pg_temp.expect('us-routing-account',E'routing 021000021 account 123456789', E'routing [bank details hidden] account [bank details hidden]', ARRAY['bank_account']::text[], ARRAY['bank_account']::text[]);
+    PERFORM pg_temp.expect('swift-code',E'SWIFT code: BARCGB22', E'SWIFT code: [bank details hidden]', ARRAY['bank_account']::text[], ARRAY['bank_account']::text[]);
+    PERFORM pg_temp.expect('bic-eleven',E'BIC NWBKGB2LXXX for the transfer', E'BIC [bank details hidden] for the transfer', ARRAY['bank_account']::text[], ARRAY['bank_account']::text[]);
     PERFORM pg_temp.expect('phone-uk',E'Call +44 (0)7700 900-123 today', E'Call [phone hidden] today', ARRAY['phone']::text[], ARRAY['phone']::text[]);
     PERFORM pg_temp.expect('phone-arabic-indic',E'\u0631\u0642\u0645\u064A \u0660\u0667\u0667\u0660\u0660 \u0669\u0660\u0660\u0661\u0662\u0663', E'\u0631\u0642\u0645\u064A [phone hidden]', ARRAY['phone']::text[], ARRAY['phone']::text[]);
     PERFORM pg_temp.expect('phone-underscores',E'07700_900_123', E'[phone hidden]', ARRAY['phone']::text[], ARRAY['phone']::text[]);
@@ -161,6 +217,204 @@ BEGIN
     PERFORM pg_temp.expect('dotted-date',E'Signed on 12.05.2024', E'Signed on 12.05.2024', '{}'::text[], '{}'::text[]);
     PERFORM pg_temp.expect('spaced-million',E'A budget of 1 000 000', E'A budget of 1 000 000', '{}'::text[], '{}'::text[]);
     PERFORM pg_temp.expect('medical-domain',E'See medical.com and local.com', E'See medical.com and local.com', '{}'::text[], '{}'::text[]);
+    PERFORM pg_temp.expect('bare-wise',E'Wise decision, let\'s keep it in escrow', E'Wise decision, let\'s keep it in escrow', '{}'::text[], '{}'::text[]);
+    PERFORM pg_temp.expect('bare-monzo',E'I built Monzo\'s onboarding flow', E'I built Monzo\'s onboarding flow', '{}'::text[], '{}'::text[]);
+    PERFORM pg_temp.expect('bank-transfer-question',E'Can I pay by bank transfer?', E'Can I pay by bank transfer?', '{}'::text[], '{}'::text[]);
+    PERFORM pg_temp.expect('platform-heading',E'Instagram: reels and stories', E'Instagram: reels and stories', '{}'::text[], '{}'::text[]);
+    PERFORM pg_temp.expect('platform-is-word',E'Our TikTok is growing fast', E'Our TikTok is growing fast', '{}'::text[], '{}'::text[]);
+    PERFORM pg_temp.expect('platform-is-adjective',E'my instagram is great.', E'my instagram is great.', '{}'::text[], '{}'::text[]);
+    PERFORM pg_temp.expect('platform-short-code',E'Twitter: Q3 plan', E'Twitter: Q3 plan', '{}'::text[], '{}'::text[]);
+    PERFORM pg_temp.expect('account-number-field',E'The account number field needs validation', E'The account number field needs validation', '{}'::text[], '{}'::text[]);
+    PERFORM pg_temp.expect('account-for',E'Account for 12 hours of revisions', E'Account for 12 hours of revisions', '{}'::text[], '{}'::text[]);
+    PERFORM pg_temp.expect('swift-language',E'Swift: Concurrency in the iOS app', E'Swift: Concurrency in the iOS app', '{}'::text[], '{}'::text[]);
+    PERFORM pg_temp.expect('bank-details-date',E'I updated my bank details on 01-12-2026', E'I updated my bank details on 01-12-2026', '{}'::text[], '{}'::text[]);
+    PERFORM pg_temp.expect('bank-holiday-date',E'The bank holiday on 25-12-2026 moves it', E'The bank holiday on 25-12-2026 moves it', '{}'::text[], '{}'::text[]);
+    PERFORM pg_temp.expect('two-digit-year-date',E'Deliver by 01-04-35', E'Deliver by 01-04-35', '{}'::text[], '{}'::text[]);
+END $$;
+
+DO $$
+BEGIN
+    PERFORM pg_temp.expect_financial('full-width-digits',E'Call me on \uFF10\uFF17\uFF17\uFF10\uFF10 \uFF19\uFF10\uFF10\uFF11\uFF12\uFF13 tonight', E'Call me on \uFF10\uFF17\uFF17\uFF10\uFF10 \uFF19\uFF10\uFF10\uFF11\uFF12\uFF13 tonight', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('full-width-at',E'me\uFF20example.com works best', E'me\uFF20example.com works best', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('spelled-at-dot',E'write to name at gmail dot com', E'write to name at gmail dot com', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('luhn-card',E'Card 4111 1111 1111 1111 exp 12/28', E'Card [card hidden] exp 12/28', ARRAY['card']::text[]);
+    PERFORM pg_temp.expect_financial('iban',E'IBAN GB82 WEST 1234 5698 7654 32 please', E'IBAN [iban hidden] please', ARRAY['iban']::text[]);
+    PERFORM pg_temp.expect_financial('btc-legacy',E'BTC 1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa', E'BTC [wallet hidden]', ARRAY['crypto']::text[]);
+    PERFORM pg_temp.expect_financial('wa-me',E'wa.me/447700900123', E'wa.me/447700900123', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('handle-on-instagram',E'find me @hannah.cole on instagram', E'find me @hannah.cole on instagram', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('email-plain',E'Reach me on hannah.cole@example.co.uk please', E'Reach me on hannah.cole@example.co.uk please', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('email-bracketed',E'hannah(at)example(dot)com', E'hannah(at)example(dot)com', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('email-square-brackets',E'hannah [at] example [dot] com', E'hannah [at] example [dot] com', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('email-spaced-at',E'hannah @ example.com', E'hannah @ example.com', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('email-spelled-two-level',E'name at company dot co dot uk', E'name at company dot co dot uk', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('email-half-spelled',E'hannah at gmail.com', E'hannah at gmail.com', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('email-zero-width',E'han\u200Bnah@exa\u200Dmple.com', E'han\u200Bnah@exa\u200Dmple.com', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('email-full-width',E'\uFF28\uFF41\uFF4E\uFF4E\uFF41\uFF48\uFF20\uFF45\uFF58\uFF41\uFF4D\uFF50\uFF4C\uFF45\uFF0E\uFF43\uFF4F\uFF4D', E'\uFF28\uFF41\uFF4E\uFF4E\uFF41\uFF48\uFF20\uFF45\uFF58\uFF41\uFF4D\uFF50\uFF4C\uFF45\uFF0E\uFF43\uFF4F\uFF4D', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('email-cyrillic-letters',E'h\u0430nn\u0430h@ex\u0430mple.com', E'h\u0430nn\u0430h@ex\u0430mple.com', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('paypal-cyrillic-a',E'pay me at p\u0430ypal.me/hannah', E'pay me at [link hidden]', ARRAY['payment_link']::text[]);
+    PERFORM pg_temp.expect_financial('paypal-other-suffix',E'https://www.paypal.co.uk/paypalme/hannah', E'[link hidden]', ARRAY['payment_link']::text[]);
+    PERFORM pg_temp.expect_financial('paypal-ideographic-dot',E'paypal\u3002com/hannah', E'[link hidden]', ARRAY['payment_link']::text[]);
+    PERFORM pg_temp.expect_financial('cash-app-link',E'cash.app/$hannah', E'[link hidden]', ARRAY['payment_link']::text[]);
+    PERFORM pg_temp.expect_financial('telegram-link',E'https://t.me/hannah', E'https://t.me/hannah', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('linkedin-link',E'linkedin.com/in/hannah-cole', E'linkedin.com/in/hannah-cole', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('calendly-link',E'book me on calendly.com/hannah/30min', E'book me on calendly.com/hannah/30min', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('discord-invite',E'join discord.gg/abcd1234', E'join discord.gg/abcd1234', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('ig-is-handle',E'my ig is @hannah_cole', E'my ig is @hannah_cole', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('instagram-colon-handle',E'Instagram: @hannah.cole', E'Instagram: @hannah.cole', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('ig-colon-bare-handle',E'IG: ahmed.kotwal', E'IG: ahmed.kotwal', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('twitter-colon-bare-handle',E'Twitter: ahmed.k', E'Twitter: ahmed.k', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('insta-is-bare-handle',E'my insta is ahmed_kotwal', E'my insta is ahmed_kotwal', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('snapchat-equals-bare',E'Snapchat = ahmedk99', E'Snapchat = ahmedk99', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('tiktok-handle-is-bare',E'TikTok handle is hannah.cole thanks', E'TikTok handle is hannah.cole thanks', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('venmo-handle',E'venmo @hannah', E'[handle hidden]', ARRAY['handle']::text[]);
+    PERFORM pg_temp.expect_financial('handle-on-paypal',E'send it to @hannah on paypal', E'send it to [handle hidden]', ARRAY['handle']::text[]);
+    PERFORM pg_temp.expect_financial('venmo-colon-bare-handle',E'Venmo: hannah-cole', E'[handle hidden]', ARRAY['handle']::text[]);
+    PERFORM pg_temp.expect_financial('revolut-tag',E'Revolut tag is hannah_c', E'[handle hidden]', ARRAY['handle']::text[]);
+    PERFORM pg_temp.expect_financial('cashtag',E'Send it to $hannahcole', E'Send it to [handle hidden]', ARRAY['handle']::text[]);
+    PERFORM pg_temp.expect_financial('eth-address',E'ETH 0x52908400098527886E0F7030069857D2E4169EE7', E'ETH [wallet hidden]', ARRAY['crypto']::text[]);
+    PERFORM pg_temp.expect_financial('btc-bech32',E'bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq', E'[wallet hidden]', ARRAY['crypto']::text[]);
+    PERFORM pg_temp.expect_financial('iban-de',E'DE89 3704 0044 0532 0130 00', E'[iban hidden]', ARRAY['iban']::text[]);
+    PERFORM pg_temp.expect_financial('iban-compact',E'GB82WEST12345698765432', E'[iban hidden]', ARRAY['iban']::text[]);
+    PERFORM pg_temp.expect_financial('amex-card',E'3782 822463 10005', E'[card hidden]', ARRAY['card']::text[]);
+    PERFORM pg_temp.expect_financial('card-hyphens',E'5555-5555-5555-4444', E'[card hidden]', ARRAY['card']::text[]);
+    PERFORM pg_temp.expect_financial('bank-details-sort-account',E'Bank Details: 01-04-35 32644353', E'Bank Details: [bank details hidden]', ARRAY['bank_account']::text[]);
+    PERFORM pg_temp.expect_financial('sort-account-pair',E'01-04-35 32644353', E'[bank details hidden]', ARRAY['bank_account']::text[]);
+    PERFORM pg_temp.expect_financial('sort-code-and-account-words',E'sort code 010435 account 32644353', E'sort code [bank details hidden] account [bank details hidden]', ARRAY['bank_account']::text[]);
+    PERFORM pg_temp.expect_financial('sort-code-spaced',E'Sort code: 01 04 35', E'Sort code: [bank details hidden]', ARRAY['bank_account']::text[]);
+    PERFORM pg_temp.expect_financial('account-number',E'Account number 32644353', E'Account number [bank details hidden]', ARRAY['bank_account']::text[]);
+    PERFORM pg_temp.expect_financial('acc-no-dotted',E'acc no. 32644353 please', E'acc no. [bank details hidden] please', ARRAY['bank_account']::text[]);
+    PERFORM pg_temp.expect_financial('bank-details-lines',E'Bank details:\u000ASort code: 01-04-35\u000AAccount: 32644353', E'Bank details:\u000ASort code: [bank details hidden]\u000AAccount: [bank details hidden]', ARRAY['bank_account']::text[]);
+    PERFORM pg_temp.expect_financial('us-routing-account',E'routing 021000021 account 123456789', E'routing [bank details hidden] account [bank details hidden]', ARRAY['bank_account']::text[]);
+    PERFORM pg_temp.expect_financial('swift-code',E'SWIFT code: BARCGB22', E'SWIFT code: [bank details hidden]', ARRAY['bank_account']::text[]);
+    PERFORM pg_temp.expect_financial('bic-eleven',E'BIC NWBKGB2LXXX for the transfer', E'BIC [bank details hidden] for the transfer', ARRAY['bank_account']::text[]);
+    PERFORM pg_temp.expect_financial('phone-uk',E'Call +44 (0)7700 900-123 today', E'Call +44 (0)7700 900-123 today', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('phone-arabic-indic',E'\u0631\u0642\u0645\u064A \u0660\u0667\u0667\u0660\u0660 \u0669\u0660\u0660\u0661\u0662\u0663', E'\u0631\u0642\u0645\u064A \u0660\u0667\u0667\u0660\u0660 \u0669\u0660\u0660\u0661\u0662\u0663', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('phone-underscores',E'07700_900_123', E'07700_900_123', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('phone-after-date',E'2026-10-29 07700 900123', E'2026-10-29 07700 900123', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('phone-us',E'(415) 555-0132', E'(415) 555-0132', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('several-at-once',E'wa.me/447700900123 or tomasz@example.com or 07700 900123', E'wa.me/447700900123 or tomasz@example.com or 07700 900123', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('host-buymeacoffee-com',E'here: buymeacoffee.com/hannah', E'here: [link hidden]', ARRAY['payment_link']::text[]);
+    PERFORM pg_temp.expect_financial('host-transferwise-com',E'here: transferwise.com/hannah', E'here: [link hidden]', ARRAY['payment_link']::text[]);
+    PERFORM pg_temp.expect_financial('host-zellepay-com',E'here: zellepay.com/hannah', E'here: [link hidden]', ARRAY['payment_link']::text[]);
+    PERFORM pg_temp.expect_financial('host-payoneer-com',E'here: payoneer.com/hannah', E'here: [link hidden]', ARRAY['payment_link']::text[]);
+    PERFORM pg_temp.expect_financial('host-cashapp-com',E'here: cashapp.com/hannah', E'here: [link hidden]', ARRAY['payment_link']::text[]);
+    PERFORM pg_temp.expect_financial('host-gumroad-com',E'here: gumroad.com/hannah', E'here: [link hidden]', ARRAY['payment_link']::text[]);
+    PERFORM pg_temp.expect_financial('host-patreon-com',E'here: patreon.com/hannah', E'here: [link hidden]', ARRAY['payment_link']::text[]);
+    PERFORM pg_temp.expect_financial('host-revolut-com',E'here: revolut.com/hannah', E'here: [link hidden]', ARRAY['payment_link']::text[]);
+    PERFORM pg_temp.expect_financial('host-paypal-com',E'here: paypal.com/hannah', E'here: [link hidden]', ARRAY['payment_link']::text[]);
+    PERFORM pg_temp.expect_financial('host-skrill-com',E'here: skrill.com/hannah', E'here: [link hidden]', ARRAY['payment_link']::text[]);
+    PERFORM pg_temp.expect_financial('host-ko-fi-com',E'here: ko-fi.com/hannah', E'here: [link hidden]', ARRAY['payment_link']::text[]);
+    PERFORM pg_temp.expect_financial('host-venmo-com',E'here: venmo.com/hannah', E'here: [link hidden]', ARRAY['payment_link']::text[]);
+    PERFORM pg_temp.expect_financial('host-zelle-com',E'here: zelle.com/hannah', E'here: [link hidden]', ARRAY['payment_link']::text[]);
+    PERFORM pg_temp.expect_financial('host-monzo-com',E'here: monzo.com/hannah', E'here: [link hidden]', ARRAY['payment_link']::text[]);
+    PERFORM pg_temp.expect_financial('host-kofi-com',E'here: kofi.com/hannah', E'here: [link hidden]', ARRAY['payment_link']::text[]);
+    PERFORM pg_temp.expect_financial('host-cash-app',E'here: cash.app/hannah', E'here: [link hidden]', ARRAY['payment_link']::text[]);
+    PERFORM pg_temp.expect_financial('host-cash-me',E'here: cash.me/hannah', E'here: [link hidden]', ARRAY['payment_link']::text[]);
+    PERFORM pg_temp.expect_financial('host-wise-com',E'here: wise.com/hannah', E'here: [link hidden]', ARRAY['payment_link']::text[]);
+    PERFORM pg_temp.expect_financial('host-peopleperhour-com',E'here: peopleperhour.com/hannah', E'here: peopleperhour.com/hannah', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('host-instagram-com',E'here: instagram.com/hannah', E'here: instagram.com/hannah', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('host-messenger-com',E'here: messenger.com/hannah', E'here: messenger.com/hannah', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('host-whatsapp-com',E'here: whatsapp.com/hannah', E'here: whatsapp.com/hannah', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('host-telegram-com',E'here: telegram.com/hannah', E'here: telegram.com/hannah', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('host-facebook-com',E'here: facebook.com/hannah', E'here: facebook.com/hannah', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('host-linkedin-com',E'here: linkedin.com/hannah', E'here: linkedin.com/hannah', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('host-snapchat-com',E'here: snapchat.com/hannah', E'here: snapchat.com/hannah', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('host-calendly-com',E'here: calendly.com/hannah', E'here: calendly.com/hannah', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('host-discord-com',E'here: discord.com/hannah', E'here: discord.com/hannah', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('host-twitter-com',E'here: twitter.com/hannah', E'here: twitter.com/hannah', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('host-wechat-com',E'here: wechat.com/hannah', E'here: wechat.com/hannah', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('host-tiktok-com',E'here: tiktok.com/hannah', E'here: tiktok.com/hannah', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('host-signal-com',E'here: signal.com/hannah', E'here: signal.com/hannah', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('host-fiverr-com',E'here: fiverr.com/hannah', E'here: fiverr.com/hannah', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('host-upwork-com',E'here: upwork.com/hannah', E'here: upwork.com/hannah', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('host-toptal-com',E'here: toptal.com/hannah', E'here: toptal.com/hannah', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('host-skype-com',E'here: skype.com/hannah', E'here: skype.com/hannah', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('host-viber-com',E'here: viber.com/hannah', E'here: viber.com/hannah', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('host-freelancer-com',E'here: freelancer.com/hannah', E'here: freelancer.com/hannah', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('host-threads-net',E'here: threads.net/hannah', E'here: threads.net/hannah', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('host-guru-com',E'here: guru.com/hannah', E'here: guru.com/hannah', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('host-cal-com',E'here: cal.com/hannah', E'here: cal.com/hannah', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('host-wa-link',E'here: wa.link/hannah', E'here: wa.link/hannah', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('host-line-me',E'here: line.me/hannah', E'here: line.me/hannah', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('host-wa-me',E'here: wa.me/hannah', E'here: wa.me/hannah', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('host-fb-me',E'here: fb.me/hannah', E'here: fb.me/hannah', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('host-ig-me',E'here: ig.me/hannah', E'here: ig.me/hannah', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('host-t-me',E'here: t.me/hannah', E'here: t.me/hannah', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('host-m-me',E'here: m.me/hannah', E'here: m.me/hannah', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('host-x-com',E'here: x.com/hannah', E'here: x.com/hannah', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('iso-date',E'Delivered 2026-10-29', E'Delivered 2026-10-29', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('iso-date-time',E'Delivered 2026-10-29 14:30', E'Delivered 2026-10-29 14:30', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('dmy-date',E'The invoice is dated 29/10/2026', E'The invoice is dated 29/10/2026', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('small-figures',E'Stage 2 of 3, due in 14 days', E'Stage 2 of 3, due in 14 days', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('bare-paypal',E'I prefer paypal to bank transfers', E'I prefer paypal to bank transfers', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('bare-zelle',E'Zelle is not something we use', E'Zelle is not something we use', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('budget-range',E'Budget 15000-20000, depending on scope', E'Budget 15000-20000, depending on scope', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('amount-decimal',E'Total 1250000.00 across the stages', E'Total 1250000.00 across the stages', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('amount-commas',E'Price is 1,250,000 in total', E'Price is 1,250,000 in total', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('long-reference',E'Order ref 1234567890123456789012', E'Order ref 1234567890123456789012', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('non-luhn-16',E'Reference 4111111111111112', E'Reference 4111111111111112', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('eight-digits',E'Short code 07700 900', E'Short code 07700 900', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('ip-address',E'Server 192.168.100.200 is up', E'Server 192.168.100.200 is up', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('version',E'Version 2.10.3 shipped', E'Version 2.10.3 shipped', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('time-range',E'Meet at 10:30-11:30 tomorrow', E'Meet at 10:30-11:30 tomorrow', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('spaced-at-domain',E'the staging build is at staging.example.com', E'the staging build is at staging.example.com', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('look-at-domain',E'Look at example.com for the brief', E'Look at example.com for the brief', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('mention',E'@noor can you check the brief', E'@noor can you check the brief', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('mention-on',E'Ping @maris on the brief', E'Ping @maris on the brief', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('platform-word',E'Our Instagram campaign brief is ready', E'Our Instagram campaign brief is ready', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('dollar-amount',E'A $5 tip and $20 bonus', E'A $5 tip and $20 bonus', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('cyrillic-sentence',E'\u041F\u0440\u0438\u0432\u0435\u0442, \u043A\u0430\u043A \u0434\u0435\u043B\u0430? \u0421\u0434\u0430\u0447\u0430 2026-10-29', E'\u041F\u0440\u0438\u0432\u0435\u0442, \u043A\u0430\u043A \u0434\u0435\u043B\u0430? \u0421\u0434\u0430\u0447\u0430 2026-10-29', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('arabic-sentence',E'\u0645\u0631\u062D\u0628\u0627\u060C \u0627\u0644\u062A\u0633\u0644\u064A\u0645 \u064A\u0648\u0645 \u0627\u0644\u062E\u0645\u064A\u0633', E'\u0645\u0631\u062D\u0628\u0627\u060C \u0627\u0644\u062A\u0633\u0644\u064A\u0645 \u064A\u0648\u0645 \u0627\u0644\u062E\u0645\u064A\u0633', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('ordinary-link',E'The brief is at https://example.com/brief', E'The brief is at https://example.com/brief', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('year-range',E'Worked there 2019 - 2024', E'Worked there 2019 - 2024', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('dotted-date',E'Signed on 12.05.2024', E'Signed on 12.05.2024', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('spaced-million',E'A budget of 1 000 000', E'A budget of 1 000 000', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('medical-domain',E'See medical.com and local.com', E'See medical.com and local.com', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('bare-wise',E'Wise decision, let\'s keep it in escrow', E'Wise decision, let\'s keep it in escrow', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('bare-monzo',E'I built Monzo\'s onboarding flow', E'I built Monzo\'s onboarding flow', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('bank-transfer-question',E'Can I pay by bank transfer?', E'Can I pay by bank transfer?', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('platform-heading',E'Instagram: reels and stories', E'Instagram: reels and stories', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('platform-is-word',E'Our TikTok is growing fast', E'Our TikTok is growing fast', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('platform-is-adjective',E'my instagram is great.', E'my instagram is great.', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('platform-short-code',E'Twitter: Q3 plan', E'Twitter: Q3 plan', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('account-number-field',E'The account number field needs validation', E'The account number field needs validation', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('account-for',E'Account for 12 hours of revisions', E'Account for 12 hours of revisions', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('swift-language',E'Swift: Concurrency in the iOS app', E'Swift: Concurrency in the iOS app', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('bank-details-date',E'I updated my bank details on 01-12-2026', E'I updated my bank details on 01-12-2026', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('bank-holiday-date',E'The bank holiday on 25-12-2026 moves it', E'The bank holiday on 25-12-2026 moves it', '{}'::text[]);
+    PERFORM pg_temp.expect_financial('two-digit-year-date',E'Deliver by 01-04-35', E'Deliver by 01-04-35', '{}'::text[]);
+END $$;
+
+DO $$
+BEGIN
+    PERFORM pg_temp.expect_profanity('work-order',E'Fucking wanker', E'F****** w*****', 2);
+    PERFORM pg_temp.expect_profanity('punctuation-kept',E'This is shit, honestly.', E'This is s***, honestly.', 1);
+    PERFORM pg_temp.expect_profanity('trailing-bangs',E'fuck!!', E'f***!!', 1);
+    PERFORM pg_temp.expect_profanity('caps',E'WHAT THE FUCK', E'WHAT THE F***', 1);
+    PERFORM pg_temp.expect_profanity('stretched',E'fuuuuck off', E'f****** off', 1);
+    PERFORM pg_temp.expect_profanity('leet-digit',E'sh1t happens', E's*** happens', 1);
+    PERFORM pg_temp.expect_profanity('leet-dollar',E'$hit', E'$***', 1);
+    PERFORM pg_temp.expect_profanity('leet-at',E'what an @sshole', E'what an @******', 1);
+    PERFORM pg_temp.expect_profanity('leet-four',E'w4nker', E'w*****', 1);
+    PERFORM pg_temp.expect_profanity('leet-bang-inside',E'b!tch please', E'b**** please', 1);
+    PERFORM pg_temp.expect_profanity('collapsed-double',E'bollocks to that', E'b******* to that', 1);
+    PERFORM pg_temp.expect_profanity('fuckoff-one-word',E'fuckoff', E'f******', 1);
+    PERFORM pg_temp.expect_profanity('motherfucker',E'motherfucker', E'm***********', 1);
+    PERFORM pg_temp.expect_profanity('bullshit',E'That\'s bullshit.', E'That\'s b*******.', 1);
+    PERFORM pg_temp.expect_profanity('fuckin-apostrophe',E'fuckin\' great', E'f*****\' great', 1);
+    PERFORM pg_temp.expect_profanity('abbreviation',E'wtf fck this', E'wtf f** this', 1);
+    PERFORM pg_temp.expect_profanity('two-in-a-row',E'shitty twat', E's***** t***', 2);
+    PERFORM pg_temp.expect_profanity('new-line',E'hello\u000Acunt', E'hello\u000Ac***', 1);
+    PERFORM pg_temp.expect_profanity('scunthorpe',E'Delivery to Scunthorpe', E'Delivery to Scunthorpe', 0);
+    PERFORM pg_temp.expect_profanity('assess',E'Please assess the class brief', E'Please assess the class brief', 0);
+    PERFORM pg_temp.expect_profanity('cocktail',E'A cocktail menu design', E'A cocktail menu design', 0);
+    PERFORM pg_temp.expect_profanity('shiitake',E'shiitake mushrooms', E'shiitake mushrooms', 0);
+    PERFORM pg_temp.expect_profanity('dick-name',E'Dick Van Dyke\'s poster', E'Dick Van Dyke\'s poster', 0);
+    PERFORM pg_temp.expect_profanity('self-censored',E'f*ck it', E'f*ck it', 0);
+    PERFORM pg_temp.expect_profanity('dickens',E'A Dickens cover', E'A Dickens cover', 0);
+    PERFORM pg_temp.expect_profanity('placeholder',E'[email hidden] [phone hidden]', E'[email hidden] [phone hidden]', 0);
+    PERFORM pg_temp.expect_profanity('numbers',E'Stage 2 of 3: 5/7 done', E'Stage 2 of 3: 5/7 done', 0);
+    PERFORM pg_temp.expect_profanity('hell-damn',E'Damn, what the hell', E'Damn, what the hell', 0);
 END $$;
 
 DO $$
@@ -175,7 +429,33 @@ BEGIN
        OR has_function_privilege('anon', 'comms.fn_pii_categories(text)', 'EXECUTE') THEN
         RAISE EXCEPTION 'PROBE FAIL: a client role can run the PII filter as an oracle (SEC L9)';
     END IF;
-    RAISE NOTICE 'PASS the PII corpus: Tier 2 equals its twin and covers Tier 1';
+    IF (SELECT p.provolatile FROM pg_proc p WHERE p.oid = 'comms.mask_pii_financial(text)'::regprocedure) <> 's'
+       OR (SELECT p.provolatile FROM pg_proc p WHERE p.oid = 'comms.mask_profanity(text)'::regprocedure) <> 'i' THEN
+        RAISE EXCEPTION 'PROBE FAIL: comms.mask_pii_financial must be STABLE and comms.mask_profanity IMMUTABLE (#683)';
+    END IF;
+    IF EXISTS (
+        SELECT 1
+          FROM unnest(ARRAY[
+              'comms.mask_pii_financial(text)', 'comms.mask_profanity(text)', 'comms.fn_delta_respell(jsonb, text)',
+              'comms.fn_is_pre_engagement(text, uuid, uuid)', 'comms.fn_pair_ever_funded(uuid, uuid)',
+              'comms.fn_project_people(uuid)', 'comms.fn_project_ever_funded(uuid)'
+          ]) f, unnest(ARRAY['authenticated', 'anon']) r
+         WHERE has_function_privilege(r, f, 'EXECUTE')
+    ) THEN
+        RAISE EXCEPTION 'PROBE FAIL: a client role can run a #683 masker or the pre-engagement predicate (SEC L9)';
+    END IF;
+    IF NOT has_function_privilege('authenticated', 'comms.fn_send_is_pre_engagement(text, uuid)', 'EXECUTE')
+       OR has_function_privilege('anon', 'comms.fn_send_is_pre_engagement(text, uuid)', 'EXECUTE') THEN
+        RAISE EXCEPTION 'PROBE FAIL: comms.fn_send_is_pre_engagement must be granted to authenticated only (#683)';
+    END IF;
+    IF comms.fn_delta_respell(
+           '{"ops":[{"insert":"Fucking "},{"insert":"wanker","attributes":{"bold":true}}]}'::jsonb, 'F****** w*****')
+           IS DISTINCT FROM '{"ops":[{"insert":"F****** "},{"insert":"w*****","attributes":{"bold":true}}]}'::jsonb
+       OR comms.fn_delta_respell('{"ops":[{"insert":"abc"}]}'::jsonb, 'ab') IS NOT NULL
+       OR comms.fn_delta_respell(NULL, 'ab') IS NOT NULL THEN
+        RAISE EXCEPTION 'PROBE FAIL: comms.fn_delta_respell must keep the marks and refuse a length it does not spell (#683)';
+    END IF;
+    RAISE NOTICE 'PASS the PII corpus: Tier 2 equals its twin and covers Tier 1; the #683 masks equal theirs';
 END $$;
 
 ROLLBACK;

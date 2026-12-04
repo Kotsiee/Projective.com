@@ -5,7 +5,13 @@ import {
 	ClientPipelineSchema,
 	type EngagementKind,
 } from "@projective/types/catalogue";
-import { buildPipeline, grossLabelOf, toClientKey, toEngagements } from "./client-pipeline.ts";
+import {
+	buildPipeline,
+	grossLabelOf,
+	inquiryConversion,
+	toClientKey,
+	toEngagements,
+} from "./client-pipeline.ts";
 
 /**
  * client-pipeline_test — RPC rows to the board: which rows survive the mapping, the lanes (derived,
@@ -185,5 +191,43 @@ Deno.test("mixed currencies convert into the display currency", () => {
 	]);
 	const convert = (minor: number, from: string) => from === "EUR" ? minor * 2 : null;
 	assertEquals(grossLabelOf(engagements, "USD", convert), "$150");
+});
+// #endregion
+
+// #region Inquiry conversion (Decision #680)
+const SINCE = new Date(Date.UTC(2026, 9, 1)).toISOString();
+
+function opened(at: string, handle: string, kind: EngagementKind, listing = LISTING) {
+	return row(handle, kind, "open", 1, { opened_at: at, listing_id: listing });
+}
+
+Deno.test("an inquiry is a buyer's first contact on a listing in the window; converted when they then paid", () => {
+	const day = (d: number) => new Date(Date.UTC(2026, 9, d)).toISOString();
+	const result = inquiryConversion(
+		map([
+			opened(day(3), "ada", "inquiry"),
+			opened(day(5), "ada", "order"),
+			opened(day(4), "kofi", "quote"),
+			opened(day(6), "kofi", "discovery_call"),
+			opened(day(2), "noor", "order"),
+			opened(day(8), "noor", "inquiry"),
+			opened(new Date(Date.UTC(2026, 8, 20)).toISOString(), "jun", "inquiry"),
+			opened(day(9), "jun", "session_booking"),
+			opened(day(7), "elena", "discovery_call", OTHER),
+			opened(day(9), "elena", "pipeline_project", OTHER),
+			opened(day(7), "elena", "inquiry"),
+		]),
+		SINCE,
+		true,
+	);
+	assertEquals(result, { inquiries: 4, converted: 2, complete: true });
+});
+
+Deno.test("a cut read is marked incomplete, and no engagements is no inquiry", () => {
+	assertEquals(inquiryConversion([], SINCE, false), {
+		inquiries: 0,
+		converted: 0,
+		complete: false,
+	});
 });
 // #endregion

@@ -6,14 +6,16 @@ import type {
 	ClientPipeline,
 	ClientReschedule,
 	EngagementKind,
+	InquiryConversion,
 } from "@projective/types/catalogue";
+import { CONVERSION_WINDOW_DAYS } from "@projective/types/catalogue";
 import type {
 	ListingWaitlist,
 	ListingWaitlistEntry,
 	WaitlistStatus,
 } from "@projective/types/projects";
 import { fixtureScopedListings } from "./analytics-fixtures.ts";
-import { buildPipeline, summarise, toEngagements } from "./client-pipeline.ts";
+import { buildPipeline, inquiryConversion, summarise, toEngagements } from "./client-pipeline.ts";
 import { type ClientScope, filterByScope, type ScopedListing } from "./listing-scope.ts";
 
 /**
@@ -210,6 +212,13 @@ export function fixturePipeline(
 ): ClientPipeline | null {
 	const engagements = fixtureEngagements(scope, sim, now);
 	return engagements ? buildPipeline(engagements, display, null, false) : null;
+}
+
+/** The fixture inquiry conversion over the whole fixture catalogue (Decision #680). */
+export function fixtureConversion(sim: ClientPipelineSim, now: number): InquiryConversion {
+	const engagements = fixtureEngagements({ filter: "all" }, sim, now) ?? [];
+	const since = new Date(now - CONVERSION_WINDOW_DAYS * 24 * HOUR).toISOString();
+	return inquiryConversion(engagements, since, true);
 }
 
 /** One fixture buyer, or `null` when they have nothing in scope. */

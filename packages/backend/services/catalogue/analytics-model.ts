@@ -4,7 +4,11 @@ import {
 	type AnalyticsScope,
 	type AnalyticsWindow,
 	type CatalogueAnalytics,
+	type CatalogueDigest,
 	type CatalogueStats,
+	DIGEST_KEYWORD_LIMIT,
+	DIGEST_LISTING_LIMIT,
+	type DigestListing,
 	type FunnelStep,
 	type HeatCell,
 	KEYWORD_MIN_SESSIONS,
@@ -425,6 +429,100 @@ export function buildAnalytics(input: AnalyticsInputs): CatalogueAnalytics {
 		keywords: keywordsFor(rows, windows.current),
 		topListings,
 		asOf: windows.current.through,
+	};
+}
+// #endregion
+
+// #region Digest
+/** Everything one Home digest is computed from. */
+export interface DigestInputs {
+	/** Every listing the acting seller manages; rows of any other subject are ignored. */
+	listings: readonly ScopedListing[];
+	rows: readonly RollupRow[];
+	/** The days the digest covers, inclusive; rows outside them are ignored. */
+	window: { from: string; through: string };
+	/** How many of the seller's listings are published or paused now. */
+	live: number;
+	/** The viewer's display currency, used only when gross spans currencies. */
+	display: string;
+	/** Present when gross spans currencies; the caller fetches rates only then. */
+	convert: MinorConverter | null;
+}
+
+/** A gross row's minor units in `target`, or `null` when its currency has no rate. */
+function grossOrNull(
+	row: RollupRow,
+	target: string,
+	convert: MinorConverter | null,
+): number | null {
+	const from = currencyOf(row);
+	const minor = num(row.value);
+	if (!from || from === target) return minor;
+	return convert?.(minor, from, target) ?? null;
+}
+
+/**
+ * The Home Analytics tab's digest of the seller's catalogue (Decision #680). Pure. It uses the same
+ * rollups, currency rule and keyword floor as {@link buildAnalytics}.
+ *
+ * - `totals`: search impressions, result clicks and page views across every listing.
+ * - `listings`: those with any view, order or gross, most orders first, then most views.
+ * - `keywords`: the phrases by impressions.
+ */
+export function digestOf(input: DigestInputs): CatalogueDigest {
+	const inScope = new Map(input.listings.map((l) => [l.id, l]));
+	const rows = input.rows.filter((r) => inScope.has(r.subject_id) && inWindow(r.day, input.window));
+	const { currency, mixed } = reportingCurrency(rows, input.listings, input.display);
+	const convert = mixed ? input.convert : null;
+
+	const totals = emptyTotals();
+	const perListing = new Map<string, Totals & { grossSeen: boolean; grossLost: boolean }>();
+	for (const r of rows) {
+		const own = perListing.get(r.subject_id) ??
+			{ ...emptyTotals(), grossSeen: false, grossLost: false };
+		perListing.set(r.subject_id, own);
+		const counter = COUNTERS[r.metric];
+		if (counter) {
+			const v = Math.round(num(r.value));
+			totals[counter] += v;
+			own[counter] += v;
+		} else if (r.metric === "listing.gross_minor") {
+			own.grossSeen = true;
+			const minor = grossOrNull(r, currency, convert);
+			if (minor === null) own.grossLost = true;
+			else own.grossMinor += minor;
+		}
+	}
+
+	const listings: DigestListing[] = [...perListing.entries()]
+		.flatMap(([id, t]) => {
+			const l = inScope.get(id);
+			if (!l || (t.orders === 0 && t.views === 0 && !t.grossSeen)) return [];
+			return [{
+				id: l.id,
+				slug: l.slug,
+				title: l.title.slice(0, 200),
+				kind: l.kind,
+				views: Math.max(0, t.views),
+				orders: Math.max(0, t.orders),
+				grossMinor: t.grossSeen && !t.grossLost ? Math.max(0, Math.round(t.grossMinor)) : null,
+			}];
+		})
+		.sort((a, b) => b.orders - a.orders || b.views - a.views || a.slug.localeCompare(b.slug))
+		.slice(0, DIGEST_LISTING_LIMIT);
+
+	return {
+		window: { from: input.window.from, through: input.window.through },
+		currency,
+		converted: mixed,
+		active: input.live > 0 || rows.length > 0,
+		totals: {
+			impressions: Math.max(0, totals.impressions),
+			clicks: Math.max(0, totals.clicks),
+			views: Math.max(0, totals.views),
+		},
+		listings,
+		keywords: keywordsFor(rows, input.window).slice(0, DIGEST_KEYWORD_LIMIT),
 	};
 }
 // #endregion

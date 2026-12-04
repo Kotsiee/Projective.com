@@ -53,10 +53,25 @@ export function VerificationStampBadge({ stamp }) { return stamp === "none" ? nu
 export function StatTileRow({ label, children, class: cls }) { return h("dl", { class: "ui-stat-row " + (cls || ""), "aria-label": label }, children); }
 export function StatTile({ label, value, caption }) { return h("div", { class: "ui-stat-tile" }, [h("dt", null, label), h("dd", null, value), caption ? h("dd", { class: "ui-stat-tile__caption" }, caption) : null]); }
 export function AreaChart({ caption }) { return h("figure", { class: "ui-chart", "data-chart": "area" }, h("figcaption", null, caption)); }
+export function CashFlowChart({ title, points, totals, periods = [], period, emptyText }) {
+	const quiet = points.every((p) => p.inMinor === 0 && p.outMinor === 0);
+	return h("figure", { class: "ui-cashflow", "data-chart": "cash-flow", "data-period": period }, [
+		h("figcaption", null, title),
+		h("nav", { class: "ui-cashflow__periods" }, periods.map((p) => h("a", { href: p.href, "aria-current": p.key === period ? "true" : undefined }, p.label))),
+		h("dl", { class: "ui-cashflow__totals" }, [h("dd", null, totals.in), h("dd", null, totals.out), h("dd", null, totals.net)]),
+		quiet ? h("p", { class: "ui-cashflow__empty" }, emptyText) : null]);
+}
 export function Avatar({ label, shape, class: cls }) { return h("span", { class: "ui-avatar " + (cls || ""), "data-shape": shape ?? "circle", "aria-hidden": "true" }, label); }
 export function AvatarStack({ people, total, "aria-label": label }) { return h("span", { class: "ui-avatar-stack", "aria-label": label, "data-total": total ?? people.length }, people.map((p) => h("span", { class: "ui-avatar" }, p.name))); }
 `),
-	"@projective/ui/fields": stub(BUTTON),
+	"@projective/ui/fields": stub(BUTTON + `
+export function SelectButton({ options, value, "aria-label": label }) {
+	return h("div", { role: "radiogroup", "aria-label": label, class: "ui-select-button" },
+		options.map((o) => h("button", { type: "button", role: "radio", "aria-checked": o.value === value ? "true" : "false" }, o.label)));
+}`),
+	"@web/components/UserAvatar.tsx": stub(
+		`export function UserAvatar({ label }) { return h("span", { class: "ui-avatar", "data-shape": "circle", "aria-hidden": "true" }, label); }`,
+	),
 	"@projective/ui/feedback": stub(`
 export function ProgressBar(props) { return h("div", { role: "progressbar", "aria-valuenow": props.value ?? 0, "aria-label": props["aria-label"], class: "ui-progress" }); }
 export function InlineNotice({ text }) { return h("p", { class: "ui-inline-notice", role: "status" }, text); }
@@ -80,6 +95,10 @@ import { MetaLineMarkup as MetaLine } from "${META_LINE}";
 export function TabStrip({ label, items, activeKey, class: cls }) {
 	return h("nav", { class: "ui-tabstrip " + (cls || ""), "aria-label": label },
 		items.map((item) => h("a", { class: "ui-tabstrip__tab", href: item.href, "aria-current": item.key === activeKey ? "page" : undefined }, item.label)));
+}
+export function DockTabs({ items, activeKey, "aria-label": label, class: cls }) {
+	return h("nav", { class: "ui-docktabs " + (cls || ""), "aria-label": label },
+		items.map((item) => h("a", { class: "ui-docktabs__tab", href: item.href, "aria-current": item.key === activeKey ? "page" : undefined }, [item.icon, item.label])));
 }
 export function LaneCreateButton({ label, href }) { return h(href ? "a" : "button", { class: "ui-lane-create", href }, label); }
 export function ChecklistRow({ href, title, subtitle, done, meta, action, id, class: cls }) {

@@ -32,7 +32,10 @@ import {
 	type ProfileConnections,
 	type ProfileConnectionsParams,
 	isReservedHandle,
+	PROFILE_REACH_MAX_DAYS,
 	type ProfileEditModel,
+	type ProfileReach,
+	ProfileReachRowSchema,
 	type ProfileSavePatch,
 	type ProfileTab,
 	type ProfileTabPayload,
@@ -144,6 +147,45 @@ export class ProfileBackendService {
 			const client = canReadLive(actor) ? getUserClient(actor.accessToken) : getAnonClient();
 			return ok(await fetchConnections(client, profile.owner, params.direction, params.cursor));
 		} catch {
+			return unavailable();
+		}
+	}
+
+	/**
+	 * The caller's own profile reach over the last `days` (clamped to 1..30), read by
+	 * `org.get_my_profile_reach` (Decision #680).
+	 *
+	 * - `viewers`: the distinct signed-in people whose latest view falls inside the window.
+	 * - `returning`: how many of them had also viewed before the window opened.
+	 * - Both are `null` while `floored`, below three viewers (`PROFILE_REACH_FLOOR`).
+	 *
+	 * The subject is the session's own person, never a parameter. A guest gets `401`; an unreachable
+	 * database gets `503`.
+	 */
+	static async ownReach(
+		actor: ReadActor,
+		days: number = PROFILE_REACH_MAX_DAYS,
+	): Promise<ServiceResult<{ reach: ProfileReach }>> {
+		if (!canReadLive(actor)) {
+			return fail(401, { message: "Sign in to see who viewed your profile." });
+		}
+		const window = Math.min(Math.max(Math.trunc(days) || 1, 1), PROFILE_REACH_MAX_DAYS);
+		try {
+			const { data, error } = await getUserClient(actor.accessToken).schema("org")
+				.rpc("get_my_profile_reach", { p_days: window })
+				.single();
+			if (error) throw new Error(error.message);
+			const row = ProfileReachRowSchema.parse(data);
+			return ok({
+				reach: {
+					windowDays: row.window_days,
+					floored: row.floored,
+					viewers: row.floored ? null : row.viewers,
+					returning: row.floored ? null : row.returning_viewers,
+				},
+			});
+		} catch (error) {
+			console.error("[profile:reach]", error instanceof Error ? error.message : error);
 			return unavailable();
 		}
 	}

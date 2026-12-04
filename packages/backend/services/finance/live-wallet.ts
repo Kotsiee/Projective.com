@@ -43,11 +43,13 @@ import type {
 	WalletSwitcher,
 	WalletVariant,
 	WalletVerification,
+	WalletFlowFilter,
 } from "@projective/types/finance";
 import {
 	allocationSlices,
 	currencyExponent,
 	DEFAULT_LOCALE,
+	flowFilterAdmits,
 	formatMoney,
 	incomeSmootherFeeMinor,
 	paramMinor,
@@ -1480,7 +1482,16 @@ function sumRows(ctx: WalletContext, rows: readonly FlowBucketRow[]): MoneyAggre
 	return sumOf(ctx.money, rows.map((r) => ({ minor: r.total_cents, currency: r.currency })));
 }
 
-export async function activityOf(ctx: WalletContext, range: ActivityRange): Promise<ActivityView> {
+/**
+ * The Activity projection over a window. `flows` narrows what MOVED in it — the series, the totals,
+ * the categories and what each project moved — to one family of lines (Decision #681); what stands now
+ * (locked capital, projected income, releases, allocations) is read whole whatever it is.
+ */
+export async function activityOf(
+	ctx: WalletContext,
+	range: ActivityRange,
+	flows: WalletFlowFilter = "all",
+): Promise<ActivityView> {
 	const now = Date.now();
 	const ids = walletsInView(ctx);
 	const today = localDay(now, ctx.timezone);
@@ -1503,7 +1514,7 @@ export async function activityOf(ctx: WalletContext, range: ActivityRange): Prom
 	// covers every UTC offset, and the rows before the window's first bucket are dropped here.
 	const fromInstant = new Date(Date.parse(`${firstDay}T00:00:00Z`) - DAY).toISOString();
 	const bucketRows = (await readFlowBuckets(ctx, ids, { from: fromInstant, to: null, grain }))
-		.filter((r) => r.bucket >= firstDay);
+		.filter((r) => r.bucket >= firstDay && flowFilterAdmits(flows, r.reason));
 	const credits = bucketRows.filter((r) => r.direction === "credit");
 	const debits = bucketRows.filter((r) => r.direction === "debit");
 	const totalIn = sumRows(ctx, credits);
@@ -1542,7 +1553,10 @@ export async function activityOf(ctx: WalletContext, range: ActivityRange): Prom
 	// What each project moved: escrow-backed lines carry their project, read through the bounded window
 	// (the most recent thousand lines of the span) because the attribution is a join, not a sum.
 	const rows = await readLedger(ctx, ids, { since: fromInstant, limit: LEDGER_WINDOW });
-	const inWindow = rows.filter((r) => localDay(Date.parse(r.created_at), ctx.timezone) >= firstDay);
+	const inWindow = rows.filter((r) =>
+		localDay(Date.parse(r.created_at), ctx.timezone) >= firstDay &&
+		flowFilterAdmits(flows, r.reason)
+	);
 	const projectOf = await projectsOfRows(ctx, inWindow);
 	const movedHeld = new Map<
 		string,

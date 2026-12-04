@@ -614,10 +614,10 @@ ON CONFLICT (key) DO NOTHING;
 
 -- #region Discovery Score (Decisions #670, #675)
 -- The score a freelancer or team needs, beside the marketplace eligibility gate, to appear on
--- Explore's curated people rails (search.discovery_readiness.rail_eligible): 400, Phase 1 complete
--- (Decision #675 ruling (b)). finance-model.md §16.7.
+-- Explore's curated people rails (search.discovery_readiness.rail_eligible): 50, the Emerging floor —
+-- Phase 1's 40 and ten growth points (Decision #675, re-ruled 2026-12-03). finance-model.md §16.7.
 INSERT INTO security.platform_params (key, value, description) VALUES
-    ('discovery_rail_min_score', '400'::jsonb,
-        'The Discovery Score (0-1000) a freelancer or team needs, with the marketplace eligibility gate, to appear on Explore''s curated people rails: 400 is Phase 1 complete. It never moves ranking (Decisions #670, #675).')
+    ('discovery_rail_min_score', '50'::jsonb,
+        'The Discovery Score (0-100) a freelancer or team needs, with the marketplace eligibility gate, to appear on Explore''s curated people rails: 50 is the Emerging floor, Phase 1''s 40 and ten growth points. It never moves ranking (Decisions #670, #675).')
 ON CONFLICT (key) DO NOTHING;
 -- #endregion

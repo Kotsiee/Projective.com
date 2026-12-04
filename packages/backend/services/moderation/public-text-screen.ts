@@ -133,7 +133,8 @@ export async function screenPublicText(
 
 	const simulated = development ? override ?? null : null;
 	if (simulated === "unavailable") return fail(503, { message: PUBLIC_TEXT_SCREEN_UNAVAILABLE });
-	if (simulated === "clean") return ok({ screened: true });
+	// `suggestive` is a picture's mark (Decision #686): text has none, so it reads as clean here.
+	if (simulated === "clean" || simulated === "suggestive") return ok({ screened: true });
 	if (simulated === "flagged") {
 		console.info(`[public-text-screen] pj.dev.moderation=flagged answered for ${surface}`);
 		const message = publicTextRefusalMessage(["hate"]);

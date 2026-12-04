@@ -8,57 +8,41 @@
 }
 
 /*
- * #region The hero behind the chrome
+ * #region The hero below the chrome
  *
- * The hero's gradient runs up behind the glass top bar, so the chrome reads as glass over the wallet's
- * own light rather than as a grey strip above it. The mechanism is a negative
- * block margin of exactly the chrome's height (`--wlt-hero-lift`) paired with the same amount of extra
- * top padding: the painted box reaches the viewport top while every control inside it still starts
- * below the chrome and stays clickable. It remains an ordinary in-flow box in the window's own scroll.
- *
- * Two shell frames stand between the hero and the chrome, and both clip their overflow — which would
- * cut the pulled-up gradient off at the canvas's top edge. They are released on the BLOCK axis only,
- * and only while they hold the wallet: the inline axis keeps its clip, because a wide rig pushing past
- * the frame is exactly what that clip exists to contain (middle-nav.css).
- */
-.ui-shell-frame:has(.wlt-hero) {
-	overflow-x: clip;
-	overflow-y: visible;
-}
-
-/*
- * How far the hero reaches up behind the pinned chrome — the top bar; the wallet registers no header
- * band. Its content then starts below a reserved top row, the row the pinned range ruler and the corner
- * tools share (wallet-tools.css), so neither ever sits on the balance.
+ * The hero starts where the canvas starts, under the glass top bar, never behind it (Decision #681,
+ * reversing #438's pull-up): a dark gradient seen through the bar's light-mode glass read as a stain
+ * behind the search field. Its own `overflow: clip` keeps the gradient, the live canvas and the weave
+ * inside its box, and the box's top edge is the canvas's. Its content starts at `--wlt-hero-pad-top`,
+ * the row the scope selector and the corner Settings button share (wallet-tools.css); the bottom
+ * padding carries the sheet's overlap, so the sheet's rounded edge never lands on an action.
  */
 .wlt-hero {
-	--wlt-hero-lift: var(--shell-topbar-h);
-	--wlt-hero-toprow: calc(var(--wlt-tool-gap) + var(--wlt-tool-h) + var(--space-5));
 	position: relative;
 	z-index: 0;
 	container: wlt-herobox / inline-size;
-	min-block-size: calc(var(--wlt-hero-h) + var(--wlt-hero-lift));
+	min-block-size: var(--wlt-hero-h);
 	display: flex;
 	flex-direction: column;
-	justify-content: center;
-	margin-block-start: calc(-1 * var(--wlt-hero-lift));
-	padding-block: calc(var(--wlt-hero-lift) + var(--wlt-hero-toprow)) calc(var(--wlt-sheet-overlap) +
-		var(--space-6));
+	/* From the top, so the selector always sits on the corner button's row; spare height falls below. */
+	justify-content: flex-start;
+	padding-block: var(--wlt-hero-pad-top) calc(var(--wlt-sheet-overlap) + var(--space-5));
 	padding-inline: var(--wlt-pad-x);
 	overflow: clip;
 	color: var(--wlt-hero-ink);
 
 	/*
-	 * Five layers, top to bottom: a cyan glow centred on the top-start corner, behind the top bar; a
-	 * violet glow on the bottom-end corner; a cobalt glow just below the centre, between the two; a
-	 * 155° wash into the deep indigo; and the base colour. Each glow fades to transparent within its
+	 * Five layers, top to bottom: the brand teal's glow centred on the top-start corner (the one
+	 * directional light); a shaded teal on the bottom-end corner; a teal bridge just below
+	 * the centre, between the two; a 155° wash into deep charcoal; and the charcoal base (Decision #680:
+	 * no violet, no indigo — every stop is mixed from the brand and the scrim). Each glow fades to transparent within its
 	 * own ellipse, so a point is lit by at most the glows whose ellipses reach it — the geometry
 	 * core/wallet-contrast.test.ts models to keep the hero's inks at 4.5:1 over all of it.
 	 */
 	background:
-		radial-gradient(110% 90% at 2% 0%, var(--wlt-hero-cyan) 0%, transparent 60%),
-		radial-gradient(120% 95% at 98% 100%, var(--wlt-hero-violet) 0%, transparent 65%),
-		radial-gradient(90% 70% at 45% 55%, var(--wlt-hero-cobalt) 0%, transparent 65%),
+		radial-gradient(110% 90% at 2% 0%, var(--wlt-hero-glow) 0%, transparent 60%),
+		radial-gradient(120% 95% at 98% 100%, var(--wlt-hero-shade) 0%, transparent 65%),
+		radial-gradient(90% 70% at 45% 55%, var(--wlt-hero-bridge) 0%, transparent 65%),
 		linear-gradient(155deg in oklab, transparent 0%, var(--wlt-hero-deep) 75%),
 		var(--wlt-aurora-base);
 }
@@ -72,22 +56,22 @@
  * `--wlt-hero-*-mix`, which the high-contrast block lowers. The stops are registered colours, so a
  * tint eases in rather than snapping, and drops the ease under either reduced-motion channel.
  */
-@property --wlt-aurora-cyan { syntax: "<color>"; inherits: true; initial-value: transparent; }
-@property --wlt-aurora-cobalt { syntax: "<color>"; inherits: true; initial-value: transparent; }
-@property --wlt-aurora-violet { syntax: "<color>"; inherits: true; initial-value: transparent; }
-@property --wlt-aurora-indigo-deep { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --wlt-aurora-glow { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --wlt-aurora-bridge { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --wlt-aurora-shade { syntax: "<color>"; inherits: true; initial-value: transparent; }
+@property --wlt-aurora-deep { syntax: "<color>"; inherits: true; initial-value: transparent; }
 @property --wlt-aurora-base { syntax: "<color>"; inherits: true; initial-value: transparent; }
 
 .wlt-hero {
-	--wlt-hero-cyan: color-mix(in oklab, var(--wlt-aurora-cyan) var(--wlt-hero-cyan-mix), transparent);
-	--wlt-hero-cobalt: color-mix(in oklab, var(--wlt-aurora-cobalt) var(--wlt-hero-cobalt-mix), transparent);
-	--wlt-hero-violet: color-mix(in oklab, var(--wlt-aurora-violet) var(--wlt-hero-violet-mix), transparent);
-	--wlt-hero-deep: var(--wlt-aurora-indigo-deep);
+	--wlt-hero-glow: color-mix(in oklab, var(--wlt-aurora-glow) var(--wlt-hero-glow-mix), transparent);
+	--wlt-hero-bridge: color-mix(in oklab, var(--wlt-aurora-bridge) var(--wlt-hero-bridge-mix), transparent);
+	--wlt-hero-shade: color-mix(in oklab, var(--wlt-aurora-shade) var(--wlt-hero-shade-mix), transparent);
+	--wlt-hero-deep: var(--wlt-aurora-deep);
 	transition:
-		--wlt-aurora-cyan var(--dur-slow) var(--ease-standard),
-		--wlt-aurora-cobalt var(--dur-slow) var(--ease-standard),
-		--wlt-aurora-violet var(--dur-slow) var(--ease-standard),
-		--wlt-aurora-indigo-deep var(--dur-slow) var(--ease-standard),
+		--wlt-aurora-glow var(--dur-slow) var(--ease-standard),
+		--wlt-aurora-bridge var(--dur-slow) var(--ease-standard),
+		--wlt-aurora-shade var(--dur-slow) var(--ease-standard),
+		--wlt-aurora-deep var(--dur-slow) var(--ease-standard),
 		--wlt-aurora-base var(--dur-slow) var(--ease-standard);
 }
 
@@ -103,14 +87,15 @@
 /* #endregion */
 
 /*
- * Pinned from the viewport top — its box now starts there — while the sheet slides over it. Only where
- * the viewport is tall enough for the whole hero: on a shorter one a pinned hero would hold its own
- * lower half, and the actions in it, permanently out of reach.
+ * Pinned directly under the top bar — never at the viewport top, where it would slide behind the
+ * bar's glass — while the sheet slides over it. Only where the viewport is tall enough for the whole
+ * hero: on a shorter one a pinned hero would hold its own lower half, and the actions in it,
+ * permanently out of reach.
  */
 @media (min-height: 36rem) {
 	.wlt-hero {
 		position: sticky;
-		inset-block-start: 0;
+		inset-block-start: var(--shell-topbar-h);
 	}
 }
 /* #endregion */
@@ -124,8 +109,7 @@
  *
  * The canvas takes the hero's underlay layer — the role a `::before` underlay would play, except that a
  * `<canvas>` cannot live in a pseudo-element — so it is the hero's first child instead: absolutely
- * positioned over the hero's whole padding box (which already reaches up behind the glass top bar
- * through `--wlt-hero-lift`), at `z-index: -1` inside the stacking context the hero opens with its
+ * positioned over the hero's whole padding box, at `z-index: -1` inside the stacking context the hero opens with its
  * `z-index: 0`. That paints it after the hero's own background and before every piece of hero content,
  * positioned or not. A replaced element does not stretch from `inset` alone, hence the explicit size.
  *
@@ -147,6 +131,48 @@
 
 .wlt-hero__canvas[data-painted="true"] {
 	opacity: 1;
+}
+
+/*
+ * The khatam weave (`KhatamField`, the Explore gateway's lattice, Decision #680): strokes in the hero
+ * ink at a whisper, over the lit top-start corner and dissolving toward the balance through a mask. It
+ * sits in the canvas's layer (after it in source, so over it) and inside the hero's clip, so it never
+ * reaches the sheet. High contrast and forced colours drop it with the glows (below).
+ */
+.wlt-hero__weave {
+	position: absolute;
+	inset-block-start: 0;
+	inset-inline-start: 0;
+	z-index: -1;
+	display: block;
+	inline-size: min(72%, 52rem);
+	block-size: 100%;
+	color: var(--wlt-hero-ink);
+	opacity: var(--wlt-weave-opacity);
+	pointer-events: none;
+	-webkit-mask-image: radial-gradient(farthest-corner at 0% 0%, var(--on-scrim), transparent 70%);
+	mask-image: radial-gradient(farthest-corner at 0% 0%, var(--on-scrim), transparent 70%);
+}
+
+[dir="rtl"] .wlt-hero__weave {
+	-webkit-mask-image: radial-gradient(farthest-corner at 100% 0%, var(--on-scrim), transparent 70%);
+	mask-image: radial-gradient(farthest-corner at 100% 0%, var(--on-scrim), transparent 70%);
+}
+
+@media (prefers-contrast: more) {
+	:root:not([data-contrast="normal"]) .wlt-hero__weave {
+		display: none;
+	}
+}
+
+:root[data-contrast="high"] .wlt-hero__weave {
+	display: none;
+}
+
+@media (forced-colors: active) {
+	.wlt-hero__weave {
+		display: none;
+	}
 }
 
 /*
@@ -182,8 +208,7 @@
 	.wlt-pill::before,
 	.wlt-tool::before,
 	.wlt-scope::before,
-	.wlt-currencies__item::before,
-	.wlt-ruler::before {
+	.wlt-currencies__item::before {
 		content: none;
 	}
 }
@@ -197,15 +222,14 @@
 	display: flex;
 	flex-direction: column;
 	align-items: center;
-	gap: var(--space-5);
+	gap: var(--space-4);
 	text-align: center;
 }
 
 .wlt-pill,
 .wlt-tool,
 .wlt-scope,
-.wlt-currencies__item,
-.wlt-ruler {
+.wlt-currencies__item {
 	position: relative;
 	isolation: isolate;
 }
@@ -213,8 +237,7 @@
 .wlt-pill::before,
 .wlt-tool::before,
 .wlt-scope::before,
-.wlt-currencies__item::before,
-.wlt-ruler::before {
+.wlt-currencies__item::before {
 	content: "";
 	position: absolute;
 	inset: 0;
@@ -230,7 +253,7 @@
 	display: flex;
 	flex-direction: column;
 	align-items: center;
-	gap: var(--space-5);
+	gap: var(--space-4);
 	inline-size: 100%;
 	min-inline-size: 0;
 }
@@ -248,7 +271,7 @@
 	display: flex;
 	flex-direction: column;
 	align-items: center;
-	gap: var(--space-5);
+	gap: var(--space-4);
 	inline-size: 100%;
 	transition:
 		transform var(--dur-medium) var(--spring-standard),
@@ -264,12 +287,18 @@
 	transition: none;
 }
 
+/*
+ * The selector shares its row with the corner Settings button (wallet-tools.css), which sits at the
+ * hero's inline end. It keeps a button's width and a gap clear on BOTH sides, so it stays truly centred
+ * and never runs under the corner on a phone; on a wide hero the column is far from the corner and the
+ * reserve costs nothing.
+ */
 .wlt-scope-switcher {
 	display: flex;
 	flex-direction: column;
 	align-items: center;
 	gap: var(--space-2);
-	max-inline-size: 100%;
+	max-inline-size: calc(100% - 2 * (var(--wlt-tool-h) + var(--space-2)));
 	min-inline-size: 0;
 }
 
@@ -382,7 +411,11 @@
 	color: var(--wlt-hero-ink-soft);
 }
 
+/* The display currency: its flag, then its code — the currency the page is drawn in (Decision #681). */
 .wlt-scope__currency {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-1);
 	color: var(--wlt-hero-ink);
 	font-size: var(--text-xs);
 	letter-spacing: var(--tracking-wide);
@@ -639,36 +672,86 @@
 }
 
 /*
- * A compact hero heads every page but the overview: the same aurora and the same top row, sized to the
- * page's name and its account rather than to a balance and a row of actions.
+ * #region The compact banner (Decision #681)
+ *
+ * Every page but the overview carries the same ground and the same selector row, then ONE centred
+ * line: the page's name, the balance as a meta line, and the wallet's actions as slim pills. That is
+ * all a page about its ledger, its analytics or its invoices needs from the hero, so the page's own
+ * controls start in the upper viewport instead of below a second balance.
  */
 .wlt-hero--compact {
-	min-block-size: calc(var(--wlt-hero-h-compact) + var(--wlt-hero-lift));
+	min-block-size: var(--wlt-hero-h-compact);
+	padding-block-end: calc(var(--wlt-sheet-overlap) + var(--space-4));
+}
+
+.wlt-hero--compact .wlt-hero__inner {
+	inline-size: min(100%, 60rem);
+	gap: var(--space-3);
+}
+
+.wlt-hero--compact .wlt-hero__deck {
+	gap: var(--space-3);
+}
+
+.wlt-hero__bar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: center;
+	gap: var(--space-3) var(--space-5);
+	inline-size: 100%;
+}
+
+.wlt-hero--compact .wlt-hero__slide {
+	flex-direction: row;
+	flex-wrap: wrap;
+	align-items: baseline;
+	justify-content: center;
+	gap: var(--space-1) var(--space-3);
+	inline-size: auto;
+	min-inline-size: 0;
 }
 
 .wlt-hero__title {
 	margin: 0;
-	font-size: var(--text-2xl);
+	font-size: var(--text-xl);
 	font-weight: var(--fw-medium);
 	letter-spacing: var(--tracking-tight);
 	line-height: var(--leading-tight);
 	color: var(--wlt-hero-ink);
 }
 
-.wlt-hero__meta {
-	display: inline-flex;
-	flex-wrap: wrap;
-	align-items: baseline;
-	justify-content: center;
-	gap: var(--space-2);
-	margin: 0;
-	font-size: var(--text-sm);
+.wlt-hero__meta.ui-meta-line {
+	color: var(--wlt-hero-ink-soft);
+	font-variant-numeric: tabular-nums;
+}
+
+.wlt-hero__meta .ui-meta-line__sep {
 	color: var(--wlt-hero-ink-soft);
 }
 
-.wlt-hero__meta .ui-money {
+.wlt-hero__meta .ui-money__amount {
 	color: var(--wlt-hero-ink);
+	font-weight: var(--fw-medium);
 }
+
+.wlt-hero--compact .wlt-actions {
+	margin-block-start: 0;
+	gap: var(--space-2);
+}
+
+/* A slim pill: the tool row's height and a smaller disc, the same glass and the same press. */
+.wlt-pill--slim {
+	min-block-size: var(--wlt-tool-h);
+	padding-inline: var(--space-1) var(--space-3);
+	gap: var(--space-2);
+}
+
+.wlt-pill--slim .wlt-pill__icon {
+	inline-size: var(--wlt-mark-sm);
+	block-size: var(--wlt-mark-sm);
+}
+/* #endregion */
 
 .wlt-hero__failtitle {
 	margin: 0;
@@ -712,6 +795,30 @@
 
 	.wlt-metrics {
 		gap: var(--space-2) var(--space-5);
+	}
+
+	/* The compact banner keeps one slim row on a phone: each pill keeps its disc and gives its label to
+	   assistive tech only, rather than growing into the overview's stacked tiles. */
+	.wlt-hero--compact .wlt-actions {
+		display: flex;
+		align-self: center;
+	}
+
+	.wlt-pill.wlt-pill--slim {
+		flex: none;
+		inline-size: auto;
+		flex-direction: row;
+		padding: var(--space-1);
+		border-radius: var(--radius-full);
+	}
+
+	.wlt-pill--slim .wlt-pill__label {
+		position: absolute;
+		inline-size: 1px;
+		block-size: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
 	}
 }
 

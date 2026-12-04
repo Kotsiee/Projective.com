@@ -14,12 +14,22 @@
  *    letters while `pаypal.me` (a Cyrillic `а`) reads as `paypal.me`; then collapse `at` / `dot`
  *    spellings (`name at gmail dot com`, `name(at)gmail(dot)com`) into an address.
  * 2. **Categorise** ({@link PII_PASSES}), in order: emails, payment links, messaging and social links,
- *    a social handle named beside its platform, `$cashtags`, crypto addresses, IBANs (mod-97), card
- *    numbers (Luhn on 13–19 digits) and phone numbers (9–15 digits once separators are stripped, so an
- *    ISO date, a dotted IP, a budget range or an amount is not one). Each pass rewrites its matches to
- *    its placeholder ({@link PII_PLACEHOLDERS}), so a later pass never re-reads an earlier one's digits.
+ *    a social handle named beside its platform (with an `@`, or without one when the handle is marked
+ *    by a `.`, `_` or digit: `IG: ahmed.kotwal`), a payment handle named beside its service and
+ *    `$cashtags`, crypto addresses, IBANs (mod-97), UK sort codes and account numbers (a sort code
+ *    beside an 8-digit account, or a number or SWIFT/BIC code right after a bank word), card numbers
+ *    (Luhn on 13–19 digits) and phone numbers (9–15 digits once separators are stripped, so an ISO
+ *    date, a dotted IP, a budget range or an amount is not one). Each pass rewrites its matches to its
+ *    placeholder ({@link PII_PLACEHOLDERS}), so a later pass never re-reads an earlier one's digits.
+ *    A bare service or bank word never matches on its own (#147 (e)): it only turns the number or
+ *    handle beside it into one.
  * 3. **Answer**: text with no match comes back exactly as written; text with one comes back as the
  *    normalised text with every match replaced.
+ *
+ * The categories fall in two kinds (Decision #683): **financial** details
+ * ({@link PII_FINANCIAL_CATEGORIES}) are refused and masked in chat in every phase, the Projective
+ * Unlock included; **contact** details ({@link PII_CONTACT_CATEGORIES}) only in the protected phase.
+ * {@link maskPii} takes the kind to mask; the triggers pass the financial kind outside the phase.
  *
  * Every pattern is ASCII and spelled out (`[A-Za-z]`, `[ \t\n\r\f\v]`), never a POSIX class, `\s`, `\w`
  * or `\b`, whose meaning moves with the database's locale or the engine's Unicode tables (SEC L9).
@@ -39,6 +49,7 @@ export const PII_CATEGORIES = [
 	"handle",
 	"crypto",
 	"iban",
+	"bank_account",
 	"card",
 	"phone",
 ] as const;
@@ -46,6 +57,36 @@ export const PII_CATEGORIES = [
 /** What a pass found. Mirrors the CHECKs on `ops.refusal_counts.category` and `community.feedback_ideas.pii_categories`. */
 export const PiiCategorySchema = z.enum(PII_CATEGORIES);
 export type PiiCategory = z.infer<typeof PiiCategorySchema>;
+
+/**
+ * The financial categories: a way to pay someone off the platform. Refused and masked in chat in
+ * every phase, never lifted by the Projective Unlock (Decision #683): once a project is complete
+ * people may swap contact details, but a bank or payment detail in chat is only ever useful for
+ * paying outside escrow, or for redirecting someone else's payment.
+ */
+export const PII_FINANCIAL_CATEGORIES = [
+	"payment_link",
+	"handle",
+	"crypto",
+	"iban",
+	"bank_account",
+	"card",
+] as const satisfies readonly PiiCategory[];
+
+/** The contact categories: refused and masked only inside the protected phase. */
+export const PII_CONTACT_CATEGORIES = [
+	"email",
+	"contact_link",
+	"social_handle",
+	"phone",
+] as const satisfies readonly PiiCategory[];
+
+const FINANCIAL: ReadonlySet<PiiCategory> = new Set(PII_FINANCIAL_CATEGORIES);
+
+/** Whether a category is financial (refused in every phase) rather than a contact detail. */
+export function isFinancialCategory(category: PiiCategory): boolean {
+	return FINANCIAL.has(category);
+}
 
 /** The text a masked match is replaced with, per category — the `[x hidden]` pattern. */
 export const PII_PLACEHOLDERS: Record<PiiCategory, string> = {
@@ -56,6 +97,7 @@ export const PII_PLACEHOLDERS: Record<PiiCategory, string> = {
 	handle: "[handle hidden]",
 	crypto: "[wallet hidden]",
 	iban: "[iban hidden]",
+	bank_account: "[bank details hidden]",
 	card: "[card hidden]",
 	phone: "[phone hidden]",
 };
@@ -69,12 +111,23 @@ export const PII_CATEGORY_NOUNS: Record<PiiCategory, string> = {
 	handle: "payment handles",
 	crypto: "crypto wallet addresses",
 	iban: "bank account numbers",
+	bank_account: "sort codes and account numbers",
 	card: "card numbers",
 	phone: "phone numbers",
 };
 
-/** The field error a Tier 1 refusal carries on the message text (`errors.text`). */
+/** The field error a Tier 1 refusal of a contact detail carries on the message text (`errors.text`). */
 export const PII_REFUSAL_ERROR = "contact_details";
+
+/**
+ * The field error a refusal of a financial detail carries on the message text (`errors.text`): it
+ * holds in every phase, so the composer cannot promise it lifts when the project completes.
+ */
+export const FINANCIAL_REFUSAL_ERROR = "bank_details";
+
+/** The sentence a financial refusal answers with, whatever the categories (Decision #683). */
+export const FINANCIAL_REFUSAL_MESSAGE =
+	"Bank and payment details can’t be shared in chat. All payments are protected through Projective Escrow.";
 
 /**
  * The sentence a Tier 1 refusal answers with, naming every category in plain words: "Phone numbers
@@ -165,7 +218,11 @@ export const CONTACT_HOST_DOMAINS = [
 	"x.com",
 ] as const;
 
-/** Platform names an `@handle` is offered beside ("@hannah on instagram", "my ig is @hannah"). */
+/**
+ * Social and messaging platform names an `@handle` is offered beside ("@hannah on instagram", "my ig
+ * is @hannah"): a `social_handle`. Longest first, so either regex engine tries `instagram` before
+ * `insta`.
+ */
 export const SOCIAL_PLATFORM_WORDS = [
 	"instagram",
 	"snapchat",
@@ -176,24 +233,83 @@ export const SOCIAL_PLATFORM_WORDS = [
 	"discord",
 	"twitter",
 	"threads",
-	"cashapp",
-	"revolut",
 	"tiktok",
 	"signal",
 	"wechat",
-	"paypal",
 	"insta",
 	"skype",
-	"venmo",
-	"zelle",
 	"viber",
-	"ko-fi",
-	"kofi",
 	"snap",
 	"ig",
 	"tg",
 	"fb",
 ] as const;
+
+/**
+ * The social platform names a handle WITHOUT an `@` is read beside (`IG: ahmed.kotwal`). Narrower
+ * than {@link SOCIAL_PLATFORM_WORDS}: `signal`, `snap`, `threads` and `tg` are ordinary words or
+ * abbreviations before a colon ("Signal: strong"), and `x` is a size, an axis and a times sign.
+ */
+export const SOCIAL_BARE_WORDS = [
+	"instagram",
+	"snapchat",
+	"whatsapp",
+	"telegram",
+	"linkedin",
+	"facebook",
+	"discord",
+	"twitter",
+	"tiktok",
+	"wechat",
+	"insta",
+	"skype",
+	"viber",
+	"ig",
+	"fb",
+] as const;
+
+/**
+ * Payment services a handle is offered beside ("venmo @hannah", "Venmo: hannah-cole"): a payment
+ * `handle`, financial, so it is refused in every phase. `wise` is left out: before an `@` mention or a
+ * colon it is far more often the English word.
+ */
+export const PAYMENT_PLATFORM_WORDS = [
+	"payoneer",
+	"cashapp",
+	"revolut",
+	"paypal",
+	"skrill",
+	"venmo",
+	"zelle",
+	"monzo",
+	"ko-fi",
+	"kofi",
+] as const;
+
+/**
+ * The bank words a number right after them is read as a bank detail beside ("Sort code: 01-04-35",
+ * "Account number 32644353", "routing 021000021"). Each is a phrase no ordinary sentence puts a long
+ * number after; the bare word `bank` is not one ("the bank holiday on 25-12-2026").
+ */
+export const BANK_WORDS = [
+	"bank[ \\t]+(details|account|acc|info|number|no)",
+	"banking[ \\t]+details",
+	"sort[ \\t-]?codes?",
+	"account[ \\t]*(number|num|no)",
+	"acct?[ \\t]*(number|num|no)",
+	"routing([ \\t]*(number|num|no))?",
+	"a/c",
+	"iban",
+	"aba",
+	"bsb",
+] as const;
+
+/**
+ * The bank words that name an account only when a number follows at once, with nothing but `:`, `#`,
+ * `=`, `.` or a space between ("Account: 32644353", "acct #32644353"): `account` alone also starts
+ * "account for 12 hours".
+ */
+export const ACCOUNT_WORDS = ["account", "acct", "acc"] as const;
 
 /** Top-level domains a spelled-out address may end in (`… dot com`). */
 export const SPELLED_TLDS = [
@@ -428,6 +544,11 @@ const DATE_SEGMENT =
 	/^([0-9]{4}[./-][0-9]{1,2}[./-][0-9]{1,2}|[0-9]{1,2}[./-][0-9]{1,2}[./-][0-9]{2,4})$/;
 const NOT_A_PHONE =
 	/^([0-9]{1,3}(\.[0-9]{1,3}){3}|[0-9]+\.[0-9]{2}|[1-9][0-9]{2,6} ?- ?[1-9][0-9]{2,6})$/;
+/**
+ * A date with a four-digit year, the one number a bank word is often followed by ("bank details
+ * updated on 01-12-2026"). A two-digit year stays a number: `01-04-35` is a sort code's shape too.
+ */
+const FULL_DATE = /^([0-9]{4}[ -][0-9]{1,2}[ -][0-9]{1,2}|[0-9]{1,2}[ -][0-9]{1,2}[ -][0-9]{4})$/;
 
 /**
  * The phone number inside a digit run: the run without a date written at either end ("2026-10-29
@@ -449,10 +570,23 @@ function phoneSpan(match: string): PiiSpan {
 	return digits >= 9 && digits <= 15 ? [start, end - start] : null;
 }
 
-/** Each validating pass's check, named as `comms.fn_pii_span` names it. */
+/**
+ * Each validating pass's check, named as `comms.fn_pii_span` names it. `bank`: a bank word's match
+ * masks from its number's first digit to its end, so the word itself stays ("Sort code: [bank details
+ * hidden]"). `bic`: a SWIFT word's match masks only the code, its last run of letters and digits.
+ */
 const VALIDATORS: Record<string, (match: string) => PiiSpan> = {
 	base58: (m) => /[0-9]/.test(m) && /[A-Za-z]/.test(m.slice(1)) ? [0, m.length] : null,
 	iban: (m) => longestValidPrefix(m, / /, ibanValid),
+	bank: (m) => {
+		const at = m.search(/[0-9]/);
+		if (at < 0 || FULL_DATE.test(m.slice(at))) return null;
+		return [at, m.length - at];
+	},
+	bic: (m) => {
+		const at = m.search(/[A-Za-z0-9]+$/);
+		return at < 0 ? null : [at, m.length - at];
+	},
 	card: (m) =>
 		longestValidPrefix(m, /[ -]/, (c) => c.length >= 13 && c.length <= 19 && luhnValid(c)),
 	phone: phoneSpan,
@@ -467,7 +601,7 @@ export interface PiiPass {
 	/** Case-insensitive (`'i'` in SQL). */
 	insensitive: boolean;
 	/** The validator a match must pass, by `comms.fn_pii_span`'s name; null masks every match. */
-	check: "base58" | "iban" | "card" | "phone" | null;
+	check: "base58" | "iban" | "bank" | "bic" | "card" | "phone" | null;
 }
 
 /** A link to a listed host: any subdomain, the host by its own label on any suffix or as a whole domain, and its path. */
@@ -478,7 +612,21 @@ function hostPattern(names: readonly string[], domains: readonly string[]): stri
 }
 
 const HANDLE = "@[A-Za-z0-9_]([A-Za-z0-9_.]{0,28}[A-Za-z0-9_])?";
-const PLATFORM = `(${alternation(SOCIAL_PLATFORM_WORDS)})`;
+const SOCIAL = `(${alternation(SOCIAL_PLATFORM_WORDS)})`;
+const SOCIAL_BARE = `(${alternation(SOCIAL_BARE_WORDS)})`;
+const PAYMENT = `(${alternation(PAYMENT_PLATFORM_WORDS)})`;
+/** What a handle may be called between its platform and itself ("my ig handle is …"). */
+const NAMED = `((handle|account|username|user|name|tag|id)${H}*)?`;
+/**
+ * A handle with no `@`: a letter, at least one more character, then a mark only a handle carries (an
+ * inner `.` followed by more of it, an `_` or a digit), so `IG: ahmed.kotwal` is one and `Instagram:
+ * reels` is not. A payment handle may also carry a hyphen (`hannah-cole`).
+ */
+const BARE_SOCIAL_HANDLE = "[A-Za-z][A-Za-z0-9_]{1,29}([_0-9]|\\.[A-Za-z0-9_])[A-Za-z0-9_.]{0,29}";
+const BARE_PAYMENT_HANDLE =
+	"[A-Za-z][A-Za-z0-9_-]{1,29}([_0-9-]|\\.[A-Za-z0-9_])[A-Za-z0-9_.-]{0,29}";
+/** An account, routing or sort-code number: 6 to 17 digits, single spaces or hyphens between. */
+const BANK_NUMBER = "[0-9]([ -]?[0-9]){5,16}(?![0-9])";
 
 /** Every pass, in order. Copied character for character into `comms.fn_pii_scan` (00001300). */
 export const PII_PASSES: readonly PiiPass[] = [
@@ -502,14 +650,39 @@ export const PII_PASSES: readonly PiiPass[] = [
 	},
 	{
 		category: "social_handle",
-		pattern: `(?<![A-Za-z0-9_])${HANDLE}${H}+(on|via|at|in)${H}+${PLATFORM}${WORD_END}`,
+		pattern: `(?<![A-Za-z0-9_])${HANDLE}${H}+(on|via|at|in)${H}+${SOCIAL}${WORD_END}`,
+		insensitive: true,
+		check: null,
+	},
+	{
+		category: "social_handle",
+		pattern: `(?<![A-Za-z0-9_])${SOCIAL}${H}*${NAMED}([:=-]|is)?${H}*${HANDLE}`,
 		insensitive: true,
 		check: null,
 	},
 	{
 		category: "social_handle",
 		pattern:
-			`(?<![A-Za-z0-9_])${PLATFORM}${H}*((handle|account|username|user|name|id)${H}*)?([:=-]|is)?${H}*${HANDLE}`,
+			`(?<![A-Za-z0-9_])${SOCIAL_BARE}${H}*${NAMED}([:=]|is)${H}*${BARE_SOCIAL_HANDLE}${WORD_END}`,
+		insensitive: true,
+		check: null,
+	},
+	{
+		category: "handle",
+		pattern: `(?<![A-Za-z0-9_])${HANDLE}${H}+(on|via|at|in)${H}+${PAYMENT}${WORD_END}`,
+		insensitive: true,
+		check: null,
+	},
+	{
+		category: "handle",
+		pattern: `(?<![A-Za-z0-9_])${PAYMENT}${H}*${NAMED}([:=-]|is)?${H}*${HANDLE}`,
+		insensitive: true,
+		check: null,
+	},
+	{
+		category: "handle",
+		pattern:
+			`(?<![A-Za-z0-9_])${PAYMENT}${H}*${NAMED}([:=]|is)${H}*${BARE_PAYMENT_HANDLE}${WORD_END}`,
 		insensitive: true,
 		check: null,
 	},
@@ -537,6 +710,35 @@ export const PII_PASSES: readonly PiiPass[] = [
 		pattern: "(?<![A-Za-z0-9])[A-Z]{2}[0-9]{2}( ?[A-Z0-9]){11,30}(?![A-Za-z0-9])",
 		insensitive: false,
 		check: "iban",
+	},
+	{
+		// A UK sort code beside an 8-digit account number needs no bank word: "01-04-35 32644353".
+		category: "bank_account",
+		pattern: "(?<![0-9])[0-9]{2}[ -]?[0-9]{2}[ -]?[0-9]{2}[^0-9A-Za-z]{1,4}[0-9]{8}(?![0-9])",
+		insensitive: false,
+		check: null,
+	},
+	{
+		// A number right after a bank word, up to 24 other characters on ("Sort code is 01-04-35").
+		category: "bank_account",
+		pattern: `(?<![A-Za-z])(${BANK_WORDS.join("|")})(?![A-Za-z])[^0-9]{0,24}${BANK_NUMBER}`,
+		insensitive: true,
+		check: "bank",
+	},
+	{
+		// The bare word only with the number straight after it ("Account: 32644353").
+		category: "bank_account",
+		pattern: `(?<![A-Za-z])(${ACCOUNT_WORDS.join("|")})${H}*[:#=.]?${H}*${BANK_NUMBER}`,
+		insensitive: true,
+		check: "bank",
+	},
+	{
+		// A SWIFT / BIC code is capitals, so the pass is case-sensitive and spells its words' cases out.
+		category: "bank_account",
+		pattern:
+			`(?<![A-Za-z])([Ss][Ww][Ii][Ff][Tt]|[Bb][Ii][Cc])(${H}*([Cc][Oo][Dd][Ee]|/${H}*[Bb][Ii][Cc]))?${H}*([:=-]|[Ii][Ss])?${H}*[A-Z]{6}[A-Z0-9]{2}([A-Z0-9]{3})?(?![A-Za-z0-9])`,
+		insensitive: false,
+		check: "bic",
 	},
 	{
 		category: "card",
@@ -577,12 +779,16 @@ function applyPass(text: string, pass: (typeof COMPILED)[number]): string {
 // #endregion
 
 // #region Masking
-/** Normalise, then run every pass; the categories that fired, in pass order, each once. */
-function scan(text: string): PiiMaskResult {
+/**
+ * Normalise, then run every pass (or, with `only`, every pass of those categories); the categories
+ * that fired, in pass order, each once.
+ */
+function scan(text: string, only?: readonly PiiCategory[]): PiiMaskResult {
 	if (text === "") return { masked: text, categories: [] };
 	let v = normalizePii(text);
 	const categories: PiiCategory[] = [];
 	for (const pass of COMPILED) {
+		if (only && !only.includes(pass.category)) continue;
 		const next = applyPass(v, pass);
 		if (next === v) continue;
 		v = next;
@@ -592,11 +798,13 @@ function scan(text: string): PiiMaskResult {
 }
 
 /**
- * Mask every contact detail the protected phase forbids — `comms.mask_pii` in TypeScript. Text with
- * none comes back exactly as written; text with some comes back normalised, each match replaced.
+ * Mask every contact and financial detail the protected phase forbids — `comms.mask_pii` in
+ * TypeScript. With `only`, mask just those categories: outside the protected phase the message
+ * triggers pass {@link PII_FINANCIAL_CATEGORIES}, which chat never unlocks. Text with none comes back
+ * exactly as written; text with some comes back normalised, each match replaced.
  */
-export function maskPii(text: string): PiiMaskResult {
-	return scan(text);
+export function maskPii(text: string, only?: readonly PiiCategory[]): PiiMaskResult {
+	return scan(text, only);
 }
 
 /** The categories {@link maskPii} would hide — `comms.fn_pii_categories` in TypeScript. */

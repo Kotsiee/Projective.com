@@ -55,6 +55,10 @@ export const HomeVerificationBadge = z.enum([
 ]);
 export type HomeVerificationBadge = z.infer<typeof HomeVerificationBadge>;
 
+/** The three derived availability states, the avatar ring's tones (teal, amber, muted). */
+export const HomeAvailability = z.enum(["available", "busy", "away"]);
+export type HomeAvailability = z.infer<typeof HomeAvailability>;
+
 /** Who the home is for — the person, or the team / business acted as. */
 export const HomeIdentitySchema = z.object({
 	displayName: z.string().max(120),
@@ -71,12 +75,19 @@ export const HomeIdentitySchema = z.object({
 	/** The crest's claim ("Identity verified"); `null` with no crest. */
 	verificationLabel: z.string().max(60).nullable(),
 	/**
-	 * Derived from published working hours and the clock, never asserted (PRODUCT_SPEC: availability
-	 * is derived). `null` when no hours are published or the principal is an entity.
+	 * Derived from published working hours, the clock and the held workload, never asserted
+	 * (PRODUCT_SPEC: availability is derived; Decision #680 ruling (B)): `available` inside working
+	 * hours, `busy` inside them once the held Workload Intensity reaches the Global Soft Cap, `away`
+	 * outside them. `null` when no hours are published or the principal is an entity.
 	 */
-	availabilityStatus: z.enum(["available", "away"]).nullable(),
-	/** "Available now" / "Away" with the next edge ("Until 5:30 PM"); `null` beside a `null` status. */
+	availabilityStatus: HomeAvailability.nullable(),
+	/** "Available now" / "Busy" / "Away" with the next edge ("Until 5:30 PM"); `null` beside a `null` status. */
 	availabilityLabel: z.string().max(80).nullable(),
+	/**
+	 * Where the status is changed: the working-hours editor that derives it (Decision #676 (A): no
+	 * manual override). `null` for an entity, which publishes no hours of its own.
+	 */
+	availabilityHref: href.nullable().optional(),
 	/** The earned Standing rung — a seller-side home only (a person with the suite, or a team). */
 	standingRung: z.object({
 		level: z.number().int().min(1).max(5).nullable(),
@@ -557,6 +568,119 @@ export const HomeStandingTermSchema = z.object({
 });
 export type HomeStandingTerm = z.infer<typeof HomeStandingTermSchema>;
 
+// #region Analytics — the bento's reads (Decision #680)
+/** The Money In chart's window: the Analytics tab's `?range=` (default `30d`). */
+export const HomeAnalyticsRange = z.enum(["7d", "30d", "90d", "12m"]);
+export type HomeAnalyticsRange = z.infer<typeof HomeAnalyticsRange>;
+
+/** One bucket of a cash-flow window, in the principal's wallet currency. */
+export const HomeFlowPointSchema = z.object({
+	/** The axis label ("5 Oct"). */
+	label: z.string().max(40),
+	/** The bucket's full name for the tooltip ("Week of 5 Oct"). */
+	name: z.string().max(60),
+	inCents: cents,
+	outCents: cents,
+	/** In less out; may be negative. */
+	netCents: cents,
+});
+export type HomeFlowPoint = z.infer<typeof HomeFlowPointSchema>;
+
+/**
+ * The window the Analytics tab charts: the wallet's own `finance.ledger_flow` read
+ * (`WalletBackendService.activity`), never a second sum of the ledger.
+ */
+export const HomeFlowSchema = z.object({
+	range: HomeAnalyticsRange,
+	currency: z.string().length(3),
+	points: z.array(HomeFlowPointSchema).max(64),
+	totals: z.object({ in: HomeMoneySchema, out: HomeMoneySchema, net: HomeMoneySchema }),
+});
+export type HomeFlow = z.infer<typeof HomeFlowSchema>;
+
+/** The three lines a seller earns on, and whatever else came in. */
+export const HomeRevenueSource = z.enum([
+	"staged_projects",
+	"services",
+	"digital_products",
+	"other",
+]);
+export type HomeRevenueSource = z.infer<typeof HomeRevenueSource>;
+
+/** One line of the revenue mix over the window, with its share of everything earned. */
+export const HomeRevenueSliceSchema = z.object({
+	key: HomeRevenueSource,
+	label: z.string().max(60),
+	amount: HomeMoneySchema,
+	shareBp: z.number().int().min(0).max(10_000),
+});
+export type HomeRevenueSlice = z.infer<typeof HomeRevenueSliceSchema>;
+
+/** One day of profile reach: distinct signed-in viewers, and how many of them had looked before. */
+export const HomeReachPointSchema = z.object({
+	date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+	viewers: z.number().int().min(0),
+	returning: z.number().int().min(0),
+});
+export type HomeReachPoint = z.infer<typeof HomeReachPointSchema>;
+
+/**
+ * Who looked over the last 30 days. Profile viewers are aggregates only, read through a definer over
+ * `org.recent_views` with the trending read's floor: below three distinct people the window is
+ * `floored` and carries no figure and no series, so no lone visit can be read back. Listing reach is
+ * the catalogue's own rollups. "Hiring now" (viewers with an open brief) is not measured yet and has
+ * no field: the page says so (Decision #680 ruling (C)).
+ */
+export const HomeReachSchema = z.object({
+	floored: z.boolean(),
+	viewers: z.number().int().min(0).nullable(),
+	returning: z.number().int().min(0).nullable(),
+	series: z.array(HomeReachPointSchema).max(31),
+	/** The listings' search impressions, clicks and page views; `null` with nothing published. */
+	listings: z.object({
+		impressions: z.number().int().min(0),
+		clicks: z.number().int().min(0),
+		views: z.number().int().min(0),
+	}).nullable(),
+});
+export type HomeReach = z.infer<typeof HomeReachSchema>;
+
+/**
+ * Inquiries over the last 30 days and how many became paid work: an inquiry is a buyer's first
+ * contact on a listing or profile (`catalogue` client pipeline's `inquiries` lane); converted means
+ * it reached an order or an engagement.
+ */
+export const HomeConversionSchema = z.object({
+	inquiries: z.number().int().min(0),
+	converted: z.number().int().min(0),
+	/** `converted ÷ inquiries`, a whole percent; `null` with no inquiry to divide by. */
+	ratePct: z.number().int().min(0).max(100).nullable(),
+});
+export type HomeConversion = z.infer<typeof HomeConversionSchema>;
+
+/** One listing ranked by what it did over the last 30 days. */
+export const HomeOfferingSchema = z.object({
+	id: z.string().max(64),
+	kind: z.enum(["service", "product"]),
+	title: z.string().max(200),
+	/** The listing's analytics in its editor, or its public page. */
+	href,
+	views: z.number().int().min(0),
+	orders: z.number().int().min(0),
+	/** Gross over the window; `null` when the rollup holds none. */
+	gross: HomeMoneySchema.nullable(),
+});
+export type HomeOffering = z.infer<typeof HomeOfferingSchema>;
+
+/** A search phrase the listings were shown for, from the catalogue's query rollups. */
+export const HomeKeywordSchema = z.object({
+	query: z.string().max(120),
+	impressions: z.number().int().min(0),
+	clicks: z.number().int().min(0),
+});
+export type HomeKeyword = z.infer<typeof HomeKeywordSchema>;
+// #endregion
+
 /** A seller-side home's analytics: money in flight, load, Standing and the month's earnings. */
 export const HomeSellerAnalyticsSchema = z.object({
 	side: z.literal("seller"),
@@ -627,6 +751,21 @@ export const HomeSellerAnalyticsSchema = z.object({
 		label: z.string().max(160),
 		href: href.nullable(),
 	})),
+	// Decision #680's bento. Each is optional so a view model built before it still parses.
+	/** The Money In chart's window. */
+	flow: homeRead(HomeFlowSchema).optional(),
+	/** Earned over the last 30 days less the platform's fees and refunds; `null` when unreadable. */
+	netEarnings30d: HomeMoneySchema.nullable().optional(),
+	/** Where the last 30 days' earnings came from; `null` when unreadable. */
+	revenueMix: z.array(HomeRevenueSliceSchema).max(4).nullable().optional(),
+	/** Profile and listing reach; `null` for a team (it has no viewer read yet). */
+	reach: homeRead(HomeReachSchema).nullable().optional(),
+	/** Inquiry conversion; `null` when the client pipeline could not be read. */
+	conversion30d: HomeConversionSchema.nullable().optional(),
+	/** The best five listings by orders, then views. */
+	offerings: homeRead(z.array(HomeOfferingSchema).max(5)).nullable().optional(),
+	/** The top eight search phrases by impressions. */
+	keywords: homeRead(z.array(HomeKeywordSchema).max(8)).nullable().optional(),
 });
 export type HomeSellerAnalytics = z.infer<typeof HomeSellerAnalyticsSchema>;
 
@@ -659,6 +798,8 @@ export const HomeBuyerAnalyticsSchema = z.object({
 		rehireRatePct: z.number().int().min(0).max(100),
 		href,
 	}).nullable(),
+	/** The spend chart's window (Decision #680); optional so an older view model still parses. */
+	flow: homeRead(HomeFlowSchema).optional(),
 });
 export type HomeBuyerAnalytics = z.infer<typeof HomeBuyerAnalyticsSchema>;
 

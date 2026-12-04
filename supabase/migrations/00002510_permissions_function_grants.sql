@@ -218,9 +218,15 @@ GRANT EXECUTE ON FUNCTION comms.inbox_tails (uuid[], integer) TO authenticated;
 -- community.fn_feedback_idea_screen, is a definer too), and a client that could call them would hold an
 -- oracle to test evasions against. The region at the top of this file already closes them; nothing
 -- here grants them back. The send door asks the phase and counts a refusal under the sender's JWT;
--- each door answers or counts for auth.uid() only.
+-- each door answers or counts for auth.uid() only. The same holds for Decision #683's additions: the
+-- profanity mask, the financial-only mask, the Delta respeller and the pre-engagement predicate and
+-- its helpers stay closed; only the door's own question is granted.
 REVOKE ALL ON FUNCTION comms.fn_send_is_protected (text, uuid, uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION comms.fn_send_is_protected (text, uuid, uuid) TO authenticated;
+REVOKE ALL ON FUNCTION comms.fn_send_is_pre_engagement (text, uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION comms.fn_send_is_pre_engagement (text, uuid) TO authenticated;
+REVOKE ALL ON FUNCTION comms.fn_send_reaches_minor (text, uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION comms.fn_send_reaches_minor (text, uuid) TO authenticated;
 REVOKE ALL ON FUNCTION ops.fn_count_refusal (text, text[]) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION ops.fn_count_refusal (text, text[]) TO authenticated;
 -- #endregion
@@ -1544,11 +1550,34 @@ REVOKE ALL ON FUNCTION files.fn_can_read_privately (files.items) FROM public, an
 
 GRANT EXECUTE ON FUNCTION files.fn_reads_public_copy (uuid) TO authenticated, service_role;
 
-REVOKE ALL ON FUNCTION files.record_publication_screening (uuid, text, text, jsonb, jsonb, uuid, text[])
+REVOKE ALL ON FUNCTION files.record_publication_screening (uuid, text, text, jsonb, jsonb, uuid, text[], boolean)
 FROM public, anon, authenticated;
 
-GRANT EXECUTE ON FUNCTION files.record_publication_screening (uuid, text, text, jsonb, jsonb, uuid, text[])
+GRANT EXECUTE ON FUNCTION files.record_publication_screening (uuid, text, text, jsonb, jsonb, uuid, text[], boolean)
 TO service_role;
+--
+-- The suggestive mark (Decision #686). fn_is_suggestive answers for any id, a private one included,
+-- so only the definer reads (fn_public_media_ref) and the service role ask it. fn_withholds_suggestive
+-- is one boolean about the caller alone (org.fn_is_minor(auth.uid())): the shared reads ask it under
+-- the viewer's own session for their viewer pass. `anon` never needs it: a guest is no person.
+REVOKE ALL ON FUNCTION files.fn_is_suggestive (uuid) FROM public, anon, authenticated;
+
+GRANT EXECUTE ON FUNCTION files.fn_is_suggestive (uuid) TO service_role;
+
+REVOKE ALL ON FUNCTION files.fn_withholds_suggestive () FROM public, anon;
+
+GRANT EXECUTE ON FUNCTION files.fn_withholds_suggestive () TO authenticated, service_role;
+--
+-- org.profiles_index calls these two as its reader, anon included (a view's function calls run as the
+-- reader). fn_public_suggestive answers only for a picture that is already public and live, so it
+-- discloses nothing about a private file; fn_withheld_from_caller is false for every guest.
+REVOKE ALL ON FUNCTION files.fn_public_suggestive (uuid) FROM public;
+
+GRANT EXECUTE ON FUNCTION files.fn_public_suggestive (uuid) TO anon, authenticated, service_role;
+
+REVOKE ALL ON FUNCTION files.fn_withheld_from_caller (uuid) FROM public;
+
+GRANT EXECUTE ON FUNCTION files.fn_withheld_from_caller (uuid) TO anon, authenticated, service_role;
 --
 -- The rest are internal. fn_recompute_usage rewrites a metered rollup and the two trigger functions
 -- have no meaningful direct call, so none of them is a client entry point (the same discipline
@@ -2098,6 +2127,12 @@ GRANT EXECUTE ON FUNCTION org.get_party_cards(uuid[]) TO authenticated, service_
 REVOKE ALL ON FUNCTION org.get_own_private_profile() FROM public, anon;
 
 GRANT EXECUTE ON FUNCTION org.get_own_private_profile() TO authenticated, service_role;
+
+-- The owner's own profile reach (Decision #680): answers only for auth.uid(), and only counts past a
+-- floor of three viewers, so a guest has nothing to read.
+REVOKE ALL ON FUNCTION org.get_my_profile_reach(integer) FROM public, anon;
+
+GRANT EXECUTE ON FUNCTION org.get_my_profile_reach(integer) TO authenticated, service_role;
 
 -- Followers / following lists are public (a follow is a public edge), so anon may read the cards too;
 -- the function itself drops every profile the caller may not see.
@@ -2808,6 +2843,10 @@ REVOKE EXECUTE ON FUNCTION finance.ledger_flow (uuid[], timestamptz, timestamptz
 GRANT EXECUTE ON FUNCTION finance.ledger_flow (uuid[], timestamptz, timestamptz, text, text) TO authenticated;
 REVOKE EXECUTE ON FUNCTION finance.ledger_first_at (uuid[]) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION finance.ledger_first_at (uuid[]) TO authenticated;
+-- The revenue mix's read (Decision #680). SECURITY DEFINER, but it answers only for the wallets
+-- finance.fn_can_view_wallet admits, and only classes and sums leave it.
+REVOKE EXECUTE ON FUNCTION finance.ledger_income_sources (uuid[], date, text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION finance.ledger_income_sources (uuid[], date, text) TO authenticated;
 
 -- The acting-context switches (00001001). The shared writer they call is NOT reachable: it trusts its
 -- arguments, and every switch re-checks the membership before calling it.

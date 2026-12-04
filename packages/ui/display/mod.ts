@@ -188,6 +188,13 @@ export type {
 // #region Charts (SVG → Canvas2D by density, #217(m) / §C.5)
 export { AreaChart } from "./charts/AreaChart.tsx";
 export type { AreaChartProps, AreaChartSeries } from "./charts/AreaChart.tsx";
+export { CashFlowChart } from "./charts/CashFlowChart.tsx";
+export type {
+	CashFlowChartProps,
+	CashFlowPeriod,
+	CashFlowPoint,
+	CashFlowSeriesId,
+} from "./charts/CashFlowChart.tsx";
 export { FunnelChart } from "./charts/FunnelChart.tsx";
 export type { FunnelChartProps } from "./charts/FunnelChart.tsx";
 export { HeatmapGrid } from "./charts/HeatmapGrid.tsx";

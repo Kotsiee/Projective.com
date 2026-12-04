@@ -1,5 +1,7 @@
 import { piiCategories } from "@projective/types/comms";
 import {
+	DEFAULT_MODERATION_IMAGE_THRESHOLDS,
+	isSuggestiveLabel,
 	type MediaVerdict,
 	MediaVerdictSchema,
 	MODERATION_IMAGE_THRESHOLDS_PARAM,
@@ -16,6 +18,9 @@ import {
 	SCREEN_RETURN_FRAMES,
 	SCREEN_STILL_MAX_EDGE,
 	SCREEN_STILL_QUALITY,
+	type ScreenLabel,
+	type ScreenNodePurpose,
+	SUGGESTIVE_IMAGE_THRESHOLDS,
 } from "@projective/types/files";
 import {
 	type AutomatedFindingInput,
@@ -78,6 +83,14 @@ import { MediaPipeline, MediaRejectedError, MediaUnavailableError } from "./pipe
  *    **unavailable** → a {@link MediaUnavailableError} (a 503); nothing publishes unscreened.
  * 5. Every verdict the node or Sightengine answers is kept in `files.publication_screenings`, through
  *    `files.record_publication_screening`, which also sends the notice.
+ * 6. **suggestive** (Decision #686; the owner's rule that explicit or suggestive content is never shown
+ *    to anyone under 18): the node also scores NudeNet's covered labels at {@link
+ *    SUGGESTIVE_IMAGE_THRESHOLDS} ({@link publicationThresholds}). A covered label refuses nothing; it
+ *    MARKS the verdict (`suggestive`), and every public read withholds the picture, and everything cut
+ *    from it, from a viewer under 18 (`files.fn_is_suggestive`, `files/suggestive-media.ts`). The one
+ *    refusal it adds: a publisher under 18 (`org.fn_is_minor`) may not publish a suggestive picture at
+ *    all (a 422 and a `child_safety` finding), as a minor's suggestive message is never delivered
+ *    (#684 (j)).
  *
  * The gate fails closed (EPI §3.2): production with `MODERATION_BACKEND_LIVE` or
  * `HOSTED_MODERATION_LIVE` off, or without a usable node or Sightengine credentials, refuses every
@@ -143,6 +156,8 @@ export interface ScreenedPicture {
 	source: StillsResult["source"];
 	/** `false` when development let it through unscreened (the gate off). */
 	screened: boolean;
+	/** The suggestive mark was recorded: no viewer under 18 is shown it (Decision #686). */
+	suggestive: boolean;
 }
 
 /** One verdict as the database keeps it. */
@@ -150,6 +165,8 @@ export interface ScreeningRecord {
 	itemId: string;
 	purpose: PublicationPurpose;
 	verdict: "clean" | "flagged";
+	/** A covered label at or over its threshold: the suggestive mark (Decision #686). */
+	suggestive: boolean;
 	scores: PublicationScores;
 	modelVersions: Record<string, string>;
 	actorUserId: string;
@@ -168,8 +185,13 @@ export interface PublicationGateDeps {
 	fetch?: SafetyNodeFetch;
 	/** The pipeline's `stills` job. */
 	stills?: (job: StillsJob) => Promise<StillsResult>;
-	/** `moderation_image_thresholds`, or `null` to let the node's env defaults decide. */
+	/** `moderation_image_thresholds`, or `null` for the platform defaults ({@link publicationThresholds}). */
 	thresholds?: () => Promise<ModerationImageThresholds | null>;
+	/**
+	 * `org.fn_is_minor(publisher)`: asked only when a picture is suggestive. `null` when it could not
+	 * be answered, which refuses with a 503 (fail closed, Decision #686).
+	 */
+	isMinor?: (userId: string) => Promise<boolean | null>;
 	/** Keep one verdict (and send its notice). */
 	record?: (row: ScreeningRecord) => Promise<boolean>;
 	/** File one automated finding. */
@@ -186,7 +208,8 @@ export interface PublicationGateDeps {
 
 // #region Live edges
 
-async function readThresholds(): Promise<ModerationImageThresholds | null> {
+/** `moderation_image_thresholds`, or `null` when it is absent or ill-formed (the node's defaults decide). */
+export async function readThresholds(): Promise<ModerationImageThresholds | null> {
 	try {
 		const { data, error } = await getServiceClient().schema("security").from("platform_params")
 			.select("value").eq("key", MODERATION_IMAGE_THRESHOLDS_PARAM).maybeSingle();
@@ -204,6 +227,38 @@ async function readThresholds(): Promise<ModerationImageThresholds | null> {
 	}
 }
 
+/**
+ * The thresholds every publication screen sends: the param (or, when it is absent or ill-formed, the
+ * platform defaults it is seeded with, since a request's map replaces the node's env wholesale) plus
+ * the suggestive tier's covered labels, which mark and never refuse (Decision #686). A covered label
+ * the param itself names is overridden: the suggestive tier is one table, not a param.
+ */
+export function publicationThresholds(
+	param: ModerationImageThresholds | null,
+): ModerationImageThresholds {
+	return { ...(param ?? DEFAULT_MODERATION_IMAGE_THRESHOLDS), ...SUGGESTIVE_IMAGE_THRESHOLDS };
+}
+
+/** `org.fn_is_minor(user)` as the service role; `null` when it could not be answered. */
+async function readIsMinor(userId: string): Promise<boolean | null> {
+	try {
+		const { data, error } = await getServiceClient().schema("org").rpc("fn_is_minor", {
+			p_user: userId,
+		});
+		if (error || typeof data !== "boolean") {
+			console.error(
+				`[media:publication-gate] fn_is_minor did not answer for a publisher: ${
+					error?.code ?? "no row"
+				}`,
+			);
+			return null;
+		}
+		return data;
+	} catch {
+		return null;
+	}
+}
+
 async function recordScreening(row: ScreeningRecord): Promise<boolean> {
 	try {
 		const { error } = await getServiceClient().schema("files").rpc("record_publication_screening", {
@@ -214,6 +269,7 @@ async function recordScreening(row: ScreeningRecord): Promise<boolean> {
 			p_model_versions: row.modelVersions,
 			p_actor_user_id: row.actorUserId,
 			p_notify: row.notify,
+			p_suggestive: row.suggestive,
 		});
 		if (error) {
 			console.error(
@@ -237,13 +293,17 @@ async function fileFinding(finding: AutomatedFindingInput): Promise<boolean> {
 }
 
 const LIVE: Required<
-	Pick<PublicationGateDeps, "stills" | "thresholds" | "record" | "file" | "hostedThresholds">
+	Pick<
+		PublicationGateDeps,
+		"stills" | "thresholds" | "record" | "file" | "hostedThresholds" | "isMinor"
+	>
 > = {
 	stills: (job) => MediaPipeline.run(job),
 	thresholds: readThresholds,
 	record: recordScreening,
 	file: fileFinding,
 	hostedThresholds: readHostedThresholds,
+	isMinor: readIsMinor,
 };
 // #endregion
 
@@ -264,6 +324,14 @@ export type NodeAnswer =
 	| { kind: "refused"; message: string };
 
 /**
+ * What a screen is told it is for: a publication (its node purpose follows from it), or a node purpose
+ * named directly — `message`, the first-contact attachment screen (`messaging/attachment-screen.ts`).
+ */
+export type NodeScreenSubject =
+	| Pick<PublicationRequest, "purpose" | "itemId">
+	| { nodePurpose: ScreenNodePurpose; itemId: string };
+
+/**
  * Send one picture (`image`) or animation / video (`video`) to the node. `returnFrames` asks
  * `/screen/video` for the frames it sampled, for the hosted classifier to screen the same set.
  */
@@ -271,13 +339,16 @@ export async function screenOnNode(
 	config: SafetyNodeConfig,
 	route: "image" | "video",
 	file: Blob,
-	request: Pick<PublicationRequest, "purpose" | "itemId">,
+	request: NodeScreenSubject,
 	thresholds: ModerationImageThresholds | null,
 	fetcher: SafetyNodeFetch | undefined,
 	returnFrames = false,
 ): Promise<NodeAnswer> {
 	const form = new FormData();
-	form.append("purpose", NODE_PURPOSE[request.purpose]);
+	form.append(
+		"purpose",
+		"nodePurpose" in request ? request.nodePurpose : NODE_PURPOSE[request.purpose],
+	);
 	form.append(
 		route,
 		file,
@@ -323,17 +394,37 @@ export async function screenOnNode(
 	return { kind: "verdict", verdict: parsed.data };
 }
 
-/** What one verdict found, and its row's scores (Tier 1's categories beside the node's). */
-function judge(
-	verdict: MediaVerdict,
-): { found: PublicationRefusalCategory[]; scores: PublicationScores; tier1: string[] } {
+/**
+ * What one verdict found, and its row's scores (Tier 1's categories beside the node's). The suggestive
+ * tier's covered labels are split out of the node's `categories` into `covered` (Decision #686): they
+ * mark the picture and never refuse it, so a covered-only verdict the node calls `flagged` is clean
+ * here. Every other label the node scored refuses, as before.
+ */
+export function judge(verdict: MediaVerdict): {
+	found: PublicationRefusalCategory[];
+	scores: PublicationScores;
+	tier1: string[];
+	covered: ScreenLabel[];
+} {
 	// Tier 1 over the OCR text, in memory: the node's Presidio misses what the corpus catches (a
 	// call-led phone number, a payment handle). The text is never kept; only category names are.
 	const tier1 = [...new Set(verdict.ocr_text.flatMap((text) => text ? piiCategories(text) : []))];
+	const covered = verdict.scores.categories.filter((c) => isSuggestiveLabel(c.label));
+	const refusing = verdict.scores.categories.filter((c) => !isSuggestiveLabel(c.label));
 	const found: PublicationRefusalCategory[] = [];
-	if (verdict.scores.categories.length > 0) found.push("nudity");
+	if (refusing.length > 0) found.push("nudity");
 	if (verdict.scores.text_entities.length > 0 || tier1.length > 0) found.push("contact_details");
-	return { found, scores: { ...verdict.scores, ...(tier1.length > 0 ? { tier1 } : {}) }, tier1 };
+	return {
+		found,
+		scores: {
+			...verdict.scores,
+			categories: refusing,
+			...(tier1.length > 0 ? { tier1 } : {}),
+			...(covered.length > 0 ? { covered } : {}),
+		},
+		tier1,
+		covered,
+	};
 }
 
 /** The highest score per label (or entity) across frames: what a finding's evidence carries. */
@@ -341,6 +432,34 @@ function topScores(rows: ReadonlyArray<{ key: string; score: number }>): Record<
 	const out: Record<string, number> = {};
 	for (const r of rows) out[r.key] = Math.max(out[r.key] ?? 0, r.score);
 	return out;
+}
+
+/**
+ * The finding a suggestive picture published by someone under 18 files (Decision #686): `child_safety`,
+ * which heads the queue, as a minor's suggestive message does (#684 (j)). Ids and scores only.
+ */
+async function fileMinorSuggestive(
+	request: Pick<PublicationRequest, "itemId" | "actorUserId">,
+	live: { file: (finding: AutomatedFindingInput) => Promise<boolean> },
+	covered: readonly ScreenLabel[],
+	model: string,
+	version?: string,
+): Promise<void> {
+	const scores = topScores(covered.map((c) => ({ key: c.label, score: c.score })));
+	await live.file({
+		detector: "nudenet",
+		subjectType: "file",
+		subjectId: request.itemId,
+		reportedUserId: request.actorUserId,
+		reason: "child_safety",
+		evidence: {
+			ids: [request.itemId],
+			categories: Object.keys(scores),
+			scores,
+			model,
+			...(version ? { version } : {}),
+		},
+	});
 }
 // #endregion
 
@@ -446,6 +565,8 @@ export async function screenHosted(
 		itemId: id,
 		purpose: request.purpose,
 		verdict: found.length > 0 ? "flagged" : "clean",
+		// Sightengine is never asked about nudity: the node's own row carries the suggestive mark.
+		suggestive: false,
 		scores: { frames: pictures.length, categories: labels, text_entities: [] },
 		modelVersions: { sightengine: SIGHTENGINE_MODEL_VERSION },
 		actorUserId: request.actorUserId,
@@ -535,30 +656,51 @@ export async function screenForPublication(
 		quality: SCREEN_STILL_QUALITY,
 	});
 	const [still, ...stills] = decoded.stills;
-	const out: ScreenedPicture = { stills, source: decoded.source, screened: true };
+	const out: ScreenedPicture = {
+		stills,
+		source: decoded.source,
+		screened: true,
+		suggestive: false,
+	};
 
 	const override = development ? request.override ?? null : null;
 	if (override === "unavailable") throw new MediaUnavailableError(PUBLICATION_SCREEN_UNAVAILABLE);
-	if (override === "clean" || override === "flagged") {
+	if (override === "clean" || override === "flagged" || override === "suggestive") {
 		console.info(`[media:publication-gate] pj.dev.moderation=${override} answered for ${id}`);
-		const found: PublicationRefusalCategory[] = override === "flagged" ? ["nudity"] : [];
+		const covered: ScreenLabel[] = override === "suggestive"
+			? [{ label: "FEMALE_BREAST_COVERED", score: 0.71, frame: 0 }]
+			: [];
+		// A simulated suggestive picture still asks the real question of its publisher's age.
+		const minor = covered.length > 0 ? await live.isMinor(request.actorUserId) : false;
+		if (minor === null) throw new MediaUnavailableError(PUBLICATION_SCREEN_UNAVAILABLE);
+		const found: PublicationRefusalCategory[] = override === "flagged"
+			? ["nudity"]
+			: minor
+			? ["suggestive"]
+			: [];
 		const scores: PublicationScores = {
 			frames: 1,
 			categories: override === "flagged"
 				? [{ label: "FEMALE_BREAST_EXPOSED", score: 0.99, frame: 0 }]
 				: [],
 			text_entities: [],
+			...(covered.length > 0 ? { covered } : {}),
 		};
 		await live.record({
 			itemId: id,
 			purpose: request.purpose,
-			verdict: override,
+			verdict: found.length > 0 ? "flagged" : "clean",
+			suggestive: covered.length > 0,
 			scores,
 			modelVersions: { ...SIMULATED_VERSIONS },
 			actorUserId: request.actorUserId,
 			notify: found,
 		});
-		if (override === "clean") return out;
+		if (minor) {
+			await fileMinorSuggestive(request, live, covered, "simulated");
+			throw new MediaFlaggedError(found);
+		}
+		if (override !== "flagged") return { ...out, suggestive: covered.length > 0 };
 		await live.file({
 			detector: "nudenet",
 			subjectType: "file",
@@ -590,7 +732,7 @@ export async function screenForPublication(
 		throw new MediaUnavailableError(PUBLICATION_SCREEN_UNAVAILABLE);
 	}
 
-	const thresholds = await live.thresholds();
+	const thresholds = publicationThresholds(await live.thresholds());
 	const answers: Array<{ route: "image" | "video"; verdict: MediaVerdict }> = [];
 	const image = await screenOnNode(
 		config,
@@ -632,25 +774,34 @@ export async function screenForPublication(
 
 	const judged = answers.map((a) => ({ ...a, ...judge(a.verdict) }));
 	const found = [...new Set(judged.flatMap((j) => j.found))];
+	const covered = judged.flatMap((j) => j.covered);
+	const suggestive = covered.length > 0;
+	// A suggestive picture that would otherwise publish asks whether its publisher is under 18: a
+	// minor may not publish one at all (Decision #686). Unanswerable → kept, then a 503 (fail closed).
+	const minor = suggestive && found.length === 0 ? await live.isMinor(request.actorUserId) : false;
+	if (minor) found.push("suggestive");
 	let notified = false;
 	for (const j of judged) {
-		const flagged = j.found.length > 0;
+		const flagged = j.found.length > 0 || (minor === true && j.covered.length > 0);
 		const notify = flagged && !notified ? found : [];
 		if (notify.length > 0) notified = true;
 		const kept = await live.record({
 			itemId: id,
 			purpose: request.purpose,
 			verdict: flagged ? "flagged" : "clean",
+			suggestive: j.covered.length > 0,
 			scores: j.scores,
 			modelVersions: { ...j.verdict.version },
 			actorUserId: request.actorUserId,
 			notify,
 		});
-		// Every verdict is kept (EPI §6.3): a clean one the database would not take is not published.
+		// Every verdict is kept (EPI §6.3): a clean one the database would not take is not published;
+		// nor is a suggestive one, since its mark is what keeps it from viewers under 18.
 		if (!kept && found.length === 0) {
 			throw new MediaUnavailableError(PUBLICATION_SCREEN_UNAVAILABLE);
 		}
 	}
+	if (minor === null) throw new MediaUnavailableError(PUBLICATION_SCREEN_UNAVAILABLE);
 	if (found.length === 0) {
 		// The node passed it: Sightengine screens the same still and, for an animation or a video, the
 		// same frames.
@@ -665,18 +816,20 @@ export async function screenForPublication(
 		}
 		frames = undefined;
 		const screened = await screenHosted(pictures, request, hosted);
-		return screened ? out : { ...out, screened: false };
+		return screened ? { ...out, suggestive } : { ...out, screened: false, suggestive };
 	}
 	frames = undefined;
 
+	// The refusing labels only: a covered label is a mark, and files a finding only for a minor below.
 	const labels = judged.flatMap((j) =>
-		j.verdict.scores.categories.map((c) => ({ key: c.label, score: c.score }))
+		j.scores.categories.map((c) => ({ key: c.label, score: c.score }))
 	);
 	const entities = judged.flatMap((j) => [
 		...j.verdict.scores.text_entities.map((e) => ({ key: e.entity_type, score: e.score })),
 		...j.tier1.map((category) => ({ key: `tier1:${category}`, score: 1 })),
 	]);
 	const version = judged[0].verdict.version.nudenet.slice(0, 64);
+	if (minor) await fileMinorSuggestive(request, live, covered, "nudenet+ocr", version);
 	if (labels.length > 0) {
 		const scores = topScores(labels);
 		await live.file({

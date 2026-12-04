@@ -11,7 +11,9 @@
  * a corpus or pattern edit cannot land without the probe that checks it against the database.
  */
 import { PII_FIXTURES } from "./pii.fixtures.ts";
-import { maskPii } from "./pii.ts";
+import { maskPii, PII_FINANCIAL_CATEGORIES } from "./pii.ts";
+import { PROFANITY_FIXTURES } from "./profanity.fixtures.ts";
+import { maskProfanity } from "./profanity.ts";
 
 /** Where the generated probe lives, from the repository root. */
 export const PII_CORPUS_PROBE_PATH = "supabase/probes/pii_corpus.sql";
@@ -46,8 +48,12 @@ const HEADER =
 --   * comms.mask_pii answers exactly what packages/types/comms/pii.ts#maskPii answers (masked text and
 --     categories), so the database floor and its TypeScript twin cannot drift;
 --   * comms.fn_pii_categories agrees with it;
---   * Tier 2 masks every category Tier 1 (pii-detect.ts) refuses, and leaves a negative case alone.
--- Then: the categoriser and the masker are STABLE, and no client role executes either (L9).
+--   * Tier 2 masks every category Tier 1 (pii-detect.ts) refuses, and leaves a negative case alone;
+--   * comms.mask_pii_financial answers what maskPii(text, PII_FINANCIAL_CATEGORIES) answers (#683).
+-- For every case of the profanity corpus (profanity.fixtures.ts), comms.mask_profanity answers what
+-- profanity.ts#maskProfanity answers (#683). Then: the categoriser and the maskers are STABLE (the
+-- profanity mask IMMUTABLE), comms.fn_delta_respell keeps a Delta's marks, no client role executes a
+-- masker or the pre-engagement predicate (L9), and only \`authenticated\` runs the send door's question.
 --
 -- Rollback-safe: one transaction, ends in ROLLBACK, writes nothing. Run against a migrated local DB:
 --   docker exec -i supabase_db_Projective psql -U postgres -d postgres -v ON_ERROR_STOP=1 \\
@@ -82,6 +88,40 @@ BEGIN
     END IF;
 END;
 $$;
+
+CREATE FUNCTION pg_temp.expect_financial(
+    p_id text,
+    p_text text,
+    p_masked text,
+    p_categories text[]
+) RETURNS void
+LANGUAGE plpgsql AS $$
+DECLARE
+    r record;
+BEGIN
+    SELECT m.masked, m.categories INTO r FROM comms.mask_pii_financial(p_text) m;
+    IF r.masked IS DISTINCT FROM p_masked OR r.categories IS DISTINCT FROM p_categories THEN
+        RAISE EXCEPTION 'PROBE FAIL: % masks (financial) to % %, the twin to % %', p_id, r.masked, r.categories, p_masked, p_categories;
+    END IF;
+END;
+$$;
+
+CREATE FUNCTION pg_temp.expect_profanity(
+    p_id text,
+    p_text text,
+    p_masked text,
+    p_words integer
+) RETURNS void
+LANGUAGE plpgsql AS $$
+DECLARE
+    r record;
+BEGIN
+    SELECT m.masked, m.words INTO r FROM comms.mask_profanity(p_text) m;
+    IF r.masked IS DISTINCT FROM p_masked OR r.words IS DISTINCT FROM p_words THEN
+        RAISE EXCEPTION 'PROBE FAIL: profanity % masks to % (% words), the twin to % (% words)', p_id, r.masked, r.words, p_masked, p_words;
+    END IF;
+END;
+$$;
 `;
 
 const FOOTER = `
@@ -97,7 +137,33 @@ BEGIN
        OR has_function_privilege('anon', 'comms.fn_pii_categories(text)', 'EXECUTE') THEN
         RAISE EXCEPTION 'PROBE FAIL: a client role can run the PII filter as an oracle (SEC L9)';
     END IF;
-    RAISE NOTICE 'PASS the PII corpus: Tier 2 equals its twin and covers Tier 1';
+    IF (SELECT p.provolatile FROM pg_proc p WHERE p.oid = 'comms.mask_pii_financial(text)'::regprocedure) <> 's'
+       OR (SELECT p.provolatile FROM pg_proc p WHERE p.oid = 'comms.mask_profanity(text)'::regprocedure) <> 'i' THEN
+        RAISE EXCEPTION 'PROBE FAIL: comms.mask_pii_financial must be STABLE and comms.mask_profanity IMMUTABLE (#683)';
+    END IF;
+    IF EXISTS (
+        SELECT 1
+          FROM unnest(ARRAY[
+              'comms.mask_pii_financial(text)', 'comms.mask_profanity(text)', 'comms.fn_delta_respell(jsonb, text)',
+              'comms.fn_is_pre_engagement(text, uuid, uuid)', 'comms.fn_pair_ever_funded(uuid, uuid)',
+              'comms.fn_project_people(uuid)', 'comms.fn_project_ever_funded(uuid)'
+          ]) f, unnest(ARRAY['authenticated', 'anon']) r
+         WHERE has_function_privilege(r, f, 'EXECUTE')
+    ) THEN
+        RAISE EXCEPTION 'PROBE FAIL: a client role can run a #683 masker or the pre-engagement predicate (SEC L9)';
+    END IF;
+    IF NOT has_function_privilege('authenticated', 'comms.fn_send_is_pre_engagement(text, uuid)', 'EXECUTE')
+       OR has_function_privilege('anon', 'comms.fn_send_is_pre_engagement(text, uuid)', 'EXECUTE') THEN
+        RAISE EXCEPTION 'PROBE FAIL: comms.fn_send_is_pre_engagement must be granted to authenticated only (#683)';
+    END IF;
+    IF comms.fn_delta_respell(
+           '{"ops":[{"insert":"Fucking "},{"insert":"wanker","attributes":{"bold":true}}]}'::jsonb, 'F****** w*****')
+           IS DISTINCT FROM '{"ops":[{"insert":"F****** "},{"insert":"w*****","attributes":{"bold":true}}]}'::jsonb
+       OR comms.fn_delta_respell('{"ops":[{"insert":"abc"}]}'::jsonb, 'ab') IS NOT NULL
+       OR comms.fn_delta_respell(NULL, 'ab') IS NOT NULL THEN
+        RAISE EXCEPTION 'PROBE FAIL: comms.fn_delta_respell must keep the marks and refuse a length it does not spell (#683)';
+    END IF;
+    RAISE NOTICE 'PASS the PII corpus: Tier 2 equals its twin and covers Tier 1; the #683 masks equal theirs';
 END $$;
 
 ROLLBACK;
@@ -111,10 +177,25 @@ export function renderPiiCorpusProbe(): string {
 			literal(twin.masked)
 		}, ${categories(twin.categories)}, ${categories(fixture.categories)});`;
 	});
-	return `${HEADER}\nDO $$\nBEGIN\n${lines.join("\n")}\nEND $$;\n${FOOTER}`;
+	const financial = PII_FIXTURES.map((fixture) => {
+		const twin = maskPii(fixture.text, PII_FINANCIAL_CATEGORIES);
+		return `    PERFORM pg_temp.expect_financial('${fixture.id}',${literal(fixture.text)}, ${
+			literal(twin.masked)
+		}, ${categories(twin.categories)});`;
+	});
+	const profanity = PROFANITY_FIXTURES.map((fixture) => {
+		const twin = maskProfanity(fixture.text);
+		return `    PERFORM pg_temp.expect_profanity('${fixture.id}',${literal(fixture.text)}, ${
+			literal(twin.masked)
+		}, ${twin.words});`;
+	});
+	const block = (body: string[]) => `DO $$\nBEGIN\n${body.join("\n")}\nEND $$;\n`;
+	return `${HEADER}\n${block(lines)}\n${block(financial)}\n${block(profanity)}${FOOTER}`;
 }
 
 if (import.meta.main) {
 	await Deno.writeTextFile(PII_CORPUS_PROBE_PATH, renderPiiCorpusProbe());
-	console.log(`wrote ${PII_CORPUS_PROBE_PATH} (${PII_FIXTURES.length} cases)`);
+	console.log(
+		`wrote ${PII_CORPUS_PROBE_PATH} (${PII_FIXTURES.length} PII cases, ${PROFANITY_FIXTURES.length} profanity cases)`,
+	);
 }

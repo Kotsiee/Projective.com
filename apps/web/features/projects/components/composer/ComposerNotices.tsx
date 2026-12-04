@@ -1,7 +1,6 @@
 import { cloneElement, type JSX } from "preact";
-import type { Signal } from "@preact/signals";
 import { useEffect } from "preact/hooks";
-import { Message, useToast } from "@projective/ui/feedback";
+import { Message, type ToastApi, useToast } from "@projective/ui/feedback";
 import { MicOffIcon } from "../composer-glyphs.tsx";
 import type { AudioRecorderApi } from "../../hooks/useAudioRecorder.ts";
 import type { RecorderError } from "../../types/composer-types.ts";
@@ -51,51 +50,40 @@ export function ComposerCaptureNotice({ rec }: ComposerCaptureNoticeProps): JSX.
 	);
 }
 
-/** Props for {@link ComposerSendNotice}. */
-export interface ComposerSendNoticeProps {
-	/** Why the last send did not land; the notice renders nothing while it is null. */
-	sendError: Signal<SendFailure | null>;
-}
+// #endregion
+
+// #region Send refusals
+/** How long a refusal toast stays: two short lines read, gone before the next attempt needs the space. */
+export const REFUSAL_TOAST_MS = 4500;
 
 /**
- * A send that did not land, stated where the Send button is rather than in a corner toast — and
- * never a silent drop, because the message still looks written.
+ * Report a send that did not land — every kind: a contact-detail refusal, a failed upload, the
+ * attachment cap, a rate limit, a network error. Never inline under the field: a paragraph there
+ * grows the footer band and shoves the feed up at the moment the person is about to edit, and the
+ * pill's own shake and border already say where the problem is (`ChatComposer`). One composer
+ * reports under ONE toast id, so pressing Enter again on the same draft renews that toast
+ * (`upsertToast`) rather than stacking copies. `danger` and `warning` toasts are `role="alert"`.
  */
-export function ComposerSendNotice({ sendError }: ComposerSendNoticeProps): JSX.Element | null {
-	const failure = sendError.value;
-	if (!failure) return null;
-	return (
-		<div class="chat-composer__notice">
-			<Message
-				severity="danger"
-				variant="subtle"
-				size="sm"
-				closable
-				onClose={() => (sendError.value = null)}
-			>
-				<span class="chat-composer__notice-body">
-					<span class="chat-composer__notice-title">{failure.title}</span>
-					{failure.detail && <span class="chat-composer__notice-detail">{failure.detail}</span>}
-				</span>
-			</Message>
-		</div>
-	);
+export function showSendFailure(toast: ToastApi, id: string, failure: SendFailure): void {
+	toast.show({
+		id,
+		severity: failure.tone,
+		summary: failure.title,
+		detail: failure.detail,
+		life: REFUSAL_TOAST_MS,
+	});
 }
 // #endregion
 
-// #region Toast-mode notices
+// #region Toast-mode capture notices
 /**
- * In `toast` mode every failure is handed to the shared stack and then cleared here, so the
+ * In `toast` mode a capture failure is handed to the shared stack and then cleared here, so the
  * inline notice never renders for it. The recorder's structured error is passed on whole — title,
  * cause and the browser-specific recovery steps — and a permission-class failure carries the same
  * struck-mic mark the inline notice would. Cleared AFTER it is shown, not instead: the hook keeps
  * the mic control's `data-blocked` state from `permission`, which this does not touch.
  */
-export function useComposerToasts(
-	notices: "inline" | "toast",
-	rec: AudioRecorderApi,
-	sendError: Signal<SendFailure | null>,
-): void {
+export function useComposerToasts(notices: "inline" | "toast", rec: AudioRecorderApi): void {
 	const toast = useToast();
 
 	const capture = rec.error.value;
@@ -112,17 +100,5 @@ export function useComposerToasts(
 		});
 		rec.clearError();
 	}, [capture]);
-
-	const failed = sendError.value;
-	useEffect(() => {
-		if (notices !== "toast" || !failed) return;
-		toast.show({
-			severity: "danger",
-			summary: failed.title,
-			detail: failed.detail,
-			life: 6000,
-		});
-		sendError.value = null;
-	}, [failed]);
 }
 // #endregion

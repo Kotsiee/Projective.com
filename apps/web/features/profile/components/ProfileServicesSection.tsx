@@ -3,6 +3,7 @@ import { ServicesGrid } from "@features/explore/components/collections/ServicesG
 import RowClamp from "../islands/RowClamp.island.tsx";
 import { SERVICES_ANCHOR } from "../core/profile-model.ts";
 import type { ServiceItem } from "../types/profile-types.ts";
+import { OwnerEmptyBlock } from "./edit/OwnerEmptyBlock.tsx";
 
 /**
  * ProfileServicesSection — a seller's active listings as their own region, rendered by the layout
@@ -13,17 +14,40 @@ import type { ServiceItem } from "../types/profile-types.ts";
  * already falls back to the conversation when there is nothing to land on.
  *
  * A SERVER component: the listing markup never crosses the hydration boundary as data.
+ *
+ * The OWNER of a seller page with no listing sees the region as an invitation instead (Decision
+ * #687): `List your first service`, with the Discovery Score points a first offer earns, linking to
+ * the catalogue's create flow. A visitor never sees it.
  */
 export interface ProfileServicesSectionProps {
 	services: ServiceItem[];
 	authed: boolean;
+	/**
+	 * The owner's empty-state invitation, for a seller page the viewer owns: where a first service is
+	 * created and what it adds to the score. `null`/absent for a visitor, a buyer or a workspace.
+	 */
+	ownerEmpty?: { href: string; points?: number | null } | null;
 }
 
 export function ProfileServicesSection(
-	{ services, authed }: ProfileServicesSectionProps,
+	{ services, authed, ownerEmpty }: ProfileServicesSectionProps,
 ): JSX.Element | null {
-	if (services.length === 0) return null;
 	const headingId = `${SERVICES_ANCHOR}-heading`;
+	if (services.length === 0) {
+		if (!ownerEmpty) return null;
+		return (
+			<section id={SERVICES_ANCHOR} class="pf-services" aria-labelledby={headingId}>
+				<h2 id={headingId} class="pf-h">Services</h2>
+				<OwnerEmptyBlock
+					icon="service"
+					title="List your first service"
+					note="A live service puts you in front of buyers"
+					points={ownerEmpty.points}
+					href={ownerEmpty.href}
+				/>
+			</section>
+		);
+	}
 	return (
 		<section id={SERVICES_ANCHOR} class="pf-services ex" aria-labelledby={headingId}>
 			<h2 id={headingId} class="pf-h">Services</h2>

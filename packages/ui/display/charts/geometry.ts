@@ -129,6 +129,7 @@ export function areaGeometry(
 	series: readonly AreaSeriesInput[],
 	width: number = CHART_VIEW.width,
 	height: number = CHART_VIEW.height,
+	yTicks = 4,
 ): AreaGeometry {
 	const n = series.reduce((m, s) => Math.max(m, s.values.length), 0);
 	const diverging = series.some((s) => s.invert);
@@ -137,7 +138,7 @@ export function areaGeometry(
 	const maxDown = plotted.reduce((m, vs) => vs.reduce((a, v) => Math.max(a, -v), m), 0);
 	const top = maxUp > 0 ? maxUp : maxDown > 0 ? maxDown * 0.25 : 1;
 	const bottom = maxDown > 0 ? maxDown : diverging ? top * 0.25 : 0;
-	const y = scaleLinear().domain([-bottom, top]).range([height, 0]).nice(4);
+	const y = scaleLinear().domain([-bottom, top]).range([height, 0]).nice(yTicks);
 	const x = scaleLinear().domain([0, Math.max(1, n - 1)]).range(
 		n === 1 ? [width / 2, width / 2] : [0, width],
 	);
@@ -164,7 +165,7 @@ export function areaGeometry(
 		}),
 		xs: Array.from({ length: n }, (_, i) => x(i) / width),
 		zero: y(0) / height,
-		ticks: y.ticks(4).map((value: number) => ({ value, ratio: y(value) / height })),
+		ticks: y.ticks(yTicks).map((value: number) => ({ value, ratio: y(value) / height })),
 	};
 }
 // #endregion

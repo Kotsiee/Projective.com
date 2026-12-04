@@ -6,6 +6,8 @@ import { resolveCurrencyContext, runWithCurrency } from "@web/utils/currency-con
 import { resolveA11yContext } from "@web/utils/a11y-context.ts";
 import { resolveScreenShare } from "@web/utils/screen-share-context.ts";
 import { runWithScreenShare } from "@web/utils/screen-share-scope.ts";
+import { readActor } from "@web/utils/api-session.ts";
+import { runForViewer } from "@server/services/files/suggestive-media.ts";
 import { cspHeaderFor, frameOptionsFor } from "@web/utils/csp.ts";
 
 /**
@@ -75,9 +77,12 @@ async function resolveAndRender(ctx: Context<State>): Promise<Response> {
 	// currency and the screen sharing state past every island boundary and every await to the
 	// deepest server-rendered figure.
 	const screenShare = ctx.state.screenShare;
+	// The viewer a shared read withholds marked pictures from (Decision #686): a getter, read on the
+	// first ask, so the token a guard renews further down the chain is the one asked with.
 	return await runWithCurrency(
 		ctx.state.currency,
-		() => runWithScreenShare(screenShare, () => ctx.next()),
+		() =>
+			runWithScreenShare(screenShare, () => runForViewer(() => readActor(ctx), () => ctx.next())),
 	);
 }
 // #endregion

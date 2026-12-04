@@ -2,12 +2,15 @@ import {
 	type AnalyticsPeriod,
 	type AnalyticsScope,
 	type CatalogueAnalytics,
+	type CatalogueDigest,
+	DIGEST_PERIOD,
 	lastRolledUpDay,
 	shiftDay,
 } from "@projective/types/catalogue";
 import type { FxRateTable } from "@projective/types/finance";
 import {
 	buildAnalytics,
+	digestOf,
 	type MinorConverter,
 	type RollupRow,
 	type StandingCounts,
@@ -184,6 +187,28 @@ export function fixtureOverview(
 		windows,
 		standing: listings.some((l) => l.createCategory) ? STANDING[state] : null,
 		timezone: "Europe/London",
+		display,
+		convert: fixtureConverter,
+	});
+}
+
+/**
+ * The fixture Home digest (Decision #680): the whole fixture catalogue, every listing counted as
+ * published, over the same thirty rolled-up days the live digest reads.
+ */
+export function fixtureDigest(
+	sim: CatalogueAnalyticsSim,
+	display: string,
+	now: Date,
+): CatalogueDigest {
+	const state = sim === "auto" ? "rich" : sim;
+	const listings = fixtureScopedListings();
+	const { current } = windowsFor(DIGEST_PERIOD, lastRolledUpDay(now));
+	return digestOf({
+		listings,
+		rows: fixtureRollups(listings, current.from, current.through, state),
+		window: current,
+		live: listings.length,
 		display,
 		convert: fixtureConverter,
 	});

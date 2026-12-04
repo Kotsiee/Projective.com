@@ -383,6 +383,8 @@ Deno.test("a memo the database refuses names the memo", async () => {
 	await withEnv(FAKE_LIVE, async () => {
 		await withPostgrest({
 			"comms.dm_threads": threadsRoute,
+			// A memo is not a picture or a video; the other person has written in any case.
+			"comms.dm_messages": [storedDm(OTHER, "Send me the memo.")],
 			"comms.rpc.send_message": pgFail("22023", "audio: The voice memo's waveform is not valid."),
 		}, async () => {
 			const sent = await MessagingBackendService.sendMessage(
@@ -394,6 +396,89 @@ Deno.test("a memo the database refuses names the memo", async () => {
 			assertEquals(sent.status, 422);
 			assertEquals(sent.message, "The voice memo's waveform is not valid.");
 			assertEquals(sent.errors?.audio, "invalid");
+		});
+	});
+});
+// #endregion
+
+// #region Pre-hire attachment screen (Decision #684)
+Deno.test("a first contact whose pictures cannot be screened writes nothing", async () => {
+	const me = liveActor("00000000-0000-4000-8000-0000000000d6");
+	// Production, with the screen's gate off: a pre-hire thread's pictures are never sent unscreened.
+	await withEnv({ ...FAKE_LIVE, DENO_ENV: undefined, MODERATION_BACKEND_LIVE: undefined }, async () => {
+		// The pair has never been hired together and nobody else has written in the thread
+		// (`comms.dm_messages` reads empty), so its files are screened before the insert.
+		await withPostgrest({
+			"comms.dm_threads": threadsRoute,
+			"comms.rpc.fn_send_is_pre_engagement": true,
+			"files.items": [{
+				id: FILE,
+				mime_type: "image/png",
+				bucket_id: "personal",
+				storage_path: "u/photo.png",
+				size_bytes: 2048,
+			}],
+		}, async (calls) => {
+			const sent = await MessagingBackendService.sendMessage(
+				me,
+				{ kind: "thread", ref: REF },
+				withFile("See attached."),
+				{ limiter: new SlidingWindowLimiter(MESSAGE_SEND_RULE) },
+			);
+			assertEquals(sent.status, 503);
+			assertEquals(callsTo(calls, "comms.rpc.send_message"), []);
+			assertEquals(callsTo(calls, "comms.rpc.fn_send_reaches_minor").length, 1);
+		});
+	});
+});
+
+Deno.test("a connected pair's pictures go through unscreened, in production too", async () => {
+	const me = liveActor("00000000-0000-4000-8000-0000000000d7");
+	await withEnv({ ...FAKE_LIVE, DENO_ENV: undefined, MODERATION_BACKEND_LIVE: undefined }, async () => {
+		// Neither door holds (`fn_send_is_pre_engagement` and `fn_send_reaches_minor` answer false), so
+		// the files are never read and the gate being off costs nothing.
+		await withPostgrest({
+			"comms.dm_threads": threadsRoute,
+			"comms.rpc.fn_send_is_pre_engagement": false,
+			"comms.rpc.fn_send_reaches_minor": false,
+			"comms.rpc.send_message": DM_ID,
+		}, async (calls) => {
+			await MessagingBackendService.sendMessage(
+				me,
+				{ kind: "thread", ref: REF },
+				withFile("See attached."),
+				{ limiter: new SlidingWindowLimiter(MESSAGE_SEND_RULE) },
+			);
+			assertEquals(callsTo(calls, "files.items"), []);
+			assertEquals(callsTo(calls, "comms.rpc.send_message").length, 1);
+		});
+	});
+});
+
+Deno.test("a minor's conversation screens its pictures even between connected people", async () => {
+	const me = liveActor("00000000-0000-4000-8000-0000000000d8");
+	await withEnv({ ...FAKE_LIVE, DENO_ENV: undefined, MODERATION_BACKEND_LIVE: undefined }, async () => {
+		await withPostgrest({
+			"comms.dm_threads": threadsRoute,
+			"comms.dm_messages": [storedDm(OTHER, "Here's the photo you asked about.")],
+			"comms.rpc.fn_send_is_pre_engagement": false,
+			"comms.rpc.fn_send_reaches_minor": true,
+			"files.items": [{
+				id: FILE,
+				mime_type: "image/png",
+				bucket_id: "personal",
+				storage_path: "u/photo.png",
+				size_bytes: 2048,
+			}],
+		}, async (calls) => {
+			const sent = await MessagingBackendService.sendMessage(
+				me,
+				{ kind: "thread", ref: REF },
+				withFile("See attached."),
+				{ limiter: new SlidingWindowLimiter(MESSAGE_SEND_RULE) },
+			);
+			assertEquals(sent.status, 503);
+			assertEquals(callsTo(calls, "comms.rpc.send_message"), []);
 		});
 	});
 });

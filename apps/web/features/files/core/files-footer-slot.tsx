@@ -6,9 +6,8 @@ import { filesLocationOf } from "./files-lane-slot.tsx";
 /**
  * files-footer-slot — the middle-nav FOOTER band on EVERY `/files*` route.
  *
- * The region contract puts every ACTION in the footer and nothing but data in the body, so — like
- * `walletFooterFor` and unlike the page-scoped channel/board rigs — this resolver is not narrowed to
- * one page: a library without its action bar has no way to take a file in at all.
+ * The region contract puts every ACTION in the footer and nothing but data in the body, so — unlike
+ * the page-scoped channel/board rigs — this resolver is not narrowed to one page: a library without its action bar has no way to take a file in at all.
  *
  * The rig is also where the ACTION LAYER mounts. That is not incidental: `/wallet` shipped its layer
  * inside one body screen while the rig that opens it renders on eight routes, so every footer action on

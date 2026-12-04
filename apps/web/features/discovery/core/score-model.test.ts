@@ -9,6 +9,7 @@ import {
 import {
 	checklistRow,
 	FACTOR_TITLES,
+	FREELANCER_PROFILE_PART_COPY,
 	FREELANCER_STEP_COPY,
 	pointsLabel,
 	scoreBar,
@@ -17,6 +18,7 @@ import {
 	signalCopy,
 	simulatedScore,
 	TEAM_STEP_COPY,
+	unlockLine,
 	weekDeltaLabel,
 } from "./score-model.ts";
 
@@ -102,32 +104,35 @@ Deno.test("the simulation's signal and factor titles are the SQL's", () => {
 
 // #region Figures
 Deno.test("pointsLabel — what is still open on a step, the whole step once done", () => {
-	assertEquals(pointsLabel(120, 0, false), "+120 pts");
-	assertEquals(pointsLabel(100, 60, false), "+40 pts");
-	assertEquals(pointsLabel(50, 50, true), "+50 pts");
+	assertEquals(pointsLabel(12, 0, false), "+12 pts");
+	assertEquals(pointsLabel(10, 6, false), "+4 pts");
+	assertEquals(pointsLabel(5, 5, true), "+5 pts");
+	assertEquals(pointsLabel(3, 2, false), "+1 pt", "one point is singular");
 });
 
 Deno.test("weekDeltaLabel — signed, and absent without history", () => {
 	assertEquals(weekDeltaLabel(null), null);
 	assertEquals(weekDeltaLabel(0), "No change this week");
-	assertEquals(weekDeltaLabel(25), "+25 pts this week");
-	assertEquals(weekDeltaLabel(-10), "−10 pts this week");
+	assertEquals(weekDeltaLabel(3), "+3 pts this week");
+	assertEquals(weekDeltaLabel(-2), "−2 pts this week");
+	assertEquals(weekDeltaLabel(1), "+1 pt this week");
+	assertEquals(weekDeltaLabel(-1), "−1 pt this week");
 });
 
-Deno.test("scoreBar — setup fills first; growth only past 400", () => {
+Deno.test("scoreBar — setup fills first; growth only past 40", () => {
 	assertEquals(scoreBar(0), { setup: 0, growth: 0 });
-	assertEquals(scoreBar(170), { setup: 43, growth: 0 });
-	assertEquals(scoreBar(400), { setup: 100, growth: 0 });
-	assertEquals(scoreBar(700), { setup: 100, growth: 50 });
-	assertEquals(scoreBar(1000), { setup: 100, growth: 100 });
+	assertEquals(scoreBar(17), { setup: 43, growth: 0 });
+	assertEquals(scoreBar(40), { setup: 100, growth: 0 });
+	assertEquals(scoreBar(70), { setup: 100, growth: 50 });
+	assertEquals(scoreBar(100), { setup: 100, growth: 100 });
 });
 // #endregion
 
 // #region The card's model
 Deno.test("simulatedScore — every position parses and lands in the phase and tier it names", () => {
 	const expected = {
-		gated: ["setup", "getting_started"],
-		setup: ["setup", "getting_started"],
+		gated: ["setup", "foundation"],
+		setup: ["setup", "foundation"],
 		emerging: ["growth", "emerging"],
 		established: ["growth", "established"],
 		top_tier: ["growth", "top_tier"],
@@ -150,11 +155,11 @@ Deno.test("setup: the four steps as rows; the gate step carries its control and 
 	const s = simulatedScore("gated", "freelancer", "ren")!;
 	const model = scoreCardModel(s);
 	assertEquals(model.phase, "setup");
-	assertEquals(model.figure, `${s.score} / 1000`);
-	assertEquals(model.tierName, "Getting Started");
+	assertEquals(model.figure, `${s.score} / 100`);
+	assertEquals(model.tierName, "Foundation");
 	assertEquals(model.rows.length, 4);
 	const payouts = model.rows.find((r) => r.id === "setup_payouts")!;
-	assertEquals(payouts.points, "+120 pts");
+	assertEquals(payouts.points, "+12 pts");
 	assertEquals(payouts.unlocks, "Unlocks Explore");
 	assertEquals(payouts.action, {
 		label: "Verify identity",
@@ -180,7 +185,7 @@ Deno.test("growth: at most three actions, all actionable, with the factor breakd
 	assert(model.rows.length > 0 && model.rows.length <= 3);
 	assert(model.rows.every((r) => r.href.startsWith("/") && !r.done));
 	assertEquals(model.factors.map((f) => f.id), ["catalog", "ratings", "standing", "search"]);
-	assertEquals(model.delta, "+12 pts this week");
+	assertEquals(model.delta, "+2 pts this week");
 	assertEquals(model.rail, "Shown in Explore");
 	assertEquals(model.complete, false);
 });
@@ -193,5 +198,53 @@ Deno.test("scoreGate — only the conditions no step carries, a freelancer's onl
 	assert(off?.text.endsWith("turn your availability back on and make your profile public."));
 	const team = simulatedScore("established", "team", "studio")!;
 	assertEquals(scoreGate({ ...team, blockers: ["visibility", "members"] }), null);
+});
+// #endregion
+
+// #region Atomic parts (Decision #687)
+Deno.test("the simulation's part titles are the SQL's, part for part", () => {
+	const sql = Object.fromEntries(
+		[
+			...fnBody("fn_compute_freelancer_discovery_score").matchAll(
+				/fn_discovery_part\('([a-z_]+)', '((?:[^']|'')+)'/g,
+			),
+		].map((m) => [m[1], unquote(m[2])]),
+	);
+	const sim = Object.fromEntries(
+		Object.entries(FREELANCER_PROFILE_PART_COPY).map(([id, c]) => [id, c.title]),
+	);
+	assertEquals(sim, sql);
+});
+
+Deno.test("parts: the profile step is a group of five 2-point rows, earned in the SQL's order", () => {
+	const s = simulatedScore("gated", "freelancer", "ren")!;
+	const row = checklistRow(s.checklist.find((i) => i.id === "setup_profile")!);
+	assertEquals(row.parts.map((p) => [p.id, p.done, p.points]), [
+		["photo", true, "+2 pts"],
+		["headline", true, "+2 pts"],
+		["bio", true, "+2 pts"],
+		["skills", false, "+2 pts"],
+		["hours", false, "+2 pts"],
+	]);
+	assertEquals(row.partsDone, "3 of 5");
+	assertEquals(row.parts[3].href, "/@ren#skills");
+	assertEquals(row.parts[4].href, "/@ren#availability");
+	const account = checklistRow(s.checklist.find((i) => i.id === "setup_account")!);
+	assertEquals([account.parts, account.partsDone], [[], null]);
+	assert(DiscoveryScoreSchema.safeParse(s).success, "the simulation parses as the door answers");
+});
+
+Deno.test("unlockLine — setup names both thresholds, growth the points left, none on the rails", () => {
+	const gated = simulatedScore("gated", "freelancer", "ren")!;
+	assert(unlockLine(gated)!.startsWith("Finish setup at 40"));
+	assert(unlockLine(gated)!.includes("open at 50 once your identity and payouts are verified"));
+	const team = simulatedScore("gated", "team", "studio")!;
+	assert(unlockLine(team)!.endsWith("once two verified members are seated."));
+	const emerging = simulatedScore("emerging", "freelancer", "ren")!;
+	assertEquals(
+		unlockLine({ ...emerging, score: 46, railEligible: false }),
+		"Explore's discovery rails open at 50: 4 pts to go.",
+	);
+	assertEquals(unlockLine(simulatedScore("established", "freelancer", "ren")!), null);
 });
 // #endregion

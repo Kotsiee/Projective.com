@@ -31,6 +31,7 @@ import { actorFrom, canReadLive, type ReadActor } from "../read-actor.ts";
 import { freelancerUnlockFailure } from "./freelancer-unlock.ts";
 import { fetchSetupProgress, SetupProgressReadError } from "./setup-progress.ts";
 import { DiscoveryScoreBackendService } from "../explore/DiscoveryScoreBackendService.ts";
+import { ProjectWorkloadService } from "../projects/ProjectWorkloadService.ts";
 import { type DiscoveryScoreSummary, discoveryScoreSummaryOf } from "@projective/types/explore";
 
 /**
@@ -148,6 +149,19 @@ async function actingDiscoveryScore(
 	const score = res.ok ? res.data?.score ?? null : null;
 	return score ? discoveryScoreSummaryOf(score) : null;
 }
+
+/**
+ * The person's held Workload Intensity against their soft cap, for the presence pip's `Busy`
+ * (Decision #680 ruling (B)); `null` when it cannot be read — the pip then reads from hours alone.
+ */
+async function heldWorkload(actor: ReadActor): Promise<{ current: number; cap: number } | null> {
+	try {
+		const res = await ProjectWorkloadService.mine(actor);
+		return res.ok && res.data ? { current: res.data.current, cap: res.data.cap } : null;
+	} catch {
+		return null;
+	}
+}
 // #endregion
 
 export class UserBackendService {
@@ -231,10 +245,11 @@ export class UserBackendService {
 			const handle = cards.get(context.userId)?.username?.trim();
 			if (!handle) return ok({ setup: null });
 
-			const [profile, progress, discovery] = await Promise.all([
+			const [profile, progress, discovery, workload] = await Promise.all([
 				fetchProfileView(handle, actor),
 				UserBackendService.getSetupProgress(actor),
 				actingDiscoveryScore(context, actor),
+				heldWorkload(actor),
 			]);
 			if (!profile || !progress.ok || !progress.data) return ok({ setup: null });
 
@@ -251,6 +266,8 @@ export class UserBackendService {
 				discovery: context.contextType === "personal" && profile.kind !== "freelancer"
 					? null
 					: discovery,
+				// Only a seller holds tickets; a buyer's presence reads from the hours alone.
+				workload: profile.kind === "freelancer" ? workload : null,
 			};
 			return ok({ setup });
 		} catch {

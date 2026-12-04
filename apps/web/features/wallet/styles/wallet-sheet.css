@@ -140,9 +140,8 @@
 	flex-direction: column;
 	gap: var(--space-3);
 	min-inline-size: 0;
-	/* Clears the pinned top bar AND the pinned range ruler, so a jump lands the heading in view. */
-	scroll-margin-block-start: calc(var(--shell-topbar-h) + var(--wlt-tool-gap) + var(--wlt-tool-h) +
-		var(--space-4));
+	/* Clears the pinned top bar, so an in-page jump lands the heading in view. */
+	scroll-margin-block-start: calc(var(--shell-topbar-h) + var(--space-4));
 }
 
 /* A heading focused by an in-page jump shows no ring (it is not a control); the scroll is the cue. */

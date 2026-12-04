@@ -50,7 +50,7 @@ Deno.test("heroPaletteFrom: every stop, under every ink, clears 4.5:1 whatever t
 });
 
 Deno.test("heroPaletteFrom: a chromatic source keeps its hue; a neutral one gets the slate", () => {
-	const [r, g, b] = rgbOf(heroPaletteFrom(SOURCES.brandRed).cyan);
+	const [r, g, b] = rgbOf(heroPaletteFrom(SOURCES.brandRed).glow);
 	assert(r > g && r > b, "a red picture tints the hero red");
 	assertEquals(heroPaletteFrom(SOURCES.white), heroPaletteFrom(SOURCES.black));
 	assertEquals(heroPaletteFrom(SOURCES.grey), heroPaletteFrom(SOURCES.black));

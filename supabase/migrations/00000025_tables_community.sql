@@ -258,7 +258,7 @@ CREATE TABLE community.feedback_ideas (
         AND (team_response IS NULL OR char_length(btrim(team_response)) BETWEEN 1 AND 2000)
     ),
     CONSTRAINT feedback_ideas_pii_categories_check CHECK (
-        pii_categories <@ ARRAY['email', 'payment_link', 'contact_link', 'social_handle', 'handle', 'crypto', 'iban', 'card', 'phone']::text[]
+        pii_categories <@ ARRAY['email', 'payment_link', 'contact_link', 'social_handle', 'handle', 'crypto', 'iban', 'bank_account', 'card', 'phone']::text[]
     )
 );
 

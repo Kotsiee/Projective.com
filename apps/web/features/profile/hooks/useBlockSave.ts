@@ -1,4 +1,5 @@
 import { type Signal, useSignal } from "@preact/signals";
+import { requestDiscoveryRefresh } from "@features/discovery/core/score-live.ts";
 import type { OwnerSaveResult } from "../core/owner-store.ts";
 
 /** One block editor's save state. */
@@ -12,7 +13,11 @@ export interface BlockSave {
 	run: (task: () => Promise<OwnerSaveResult>, onSaved: () => void) => Promise<void>;
 }
 
-/** The busy flag, refusal line and field errors every inline editor keeps the same way. */
+/**
+ * The busy flag, refusal line and field errors every inline editor keeps the same way. A successful
+ * save also asks for a fresh Discovery Score, so the owner bar's ring moves and a finished step is
+ * celebrated without a reload.
+ */
 export function useBlockSave(): BlockSave {
 	const busy = useSignal(false);
 	const message = useSignal("");
@@ -27,6 +32,8 @@ export function useBlockSave(): BlockSave {
 		if (res.ok) {
 			errors.value = {};
 			onSaved();
+			// A saved block may have moved the Discovery Score (Decision #687): the host re-reads it.
+			requestDiscoveryRefresh();
 			return;
 		}
 		errors.value = res.errors;

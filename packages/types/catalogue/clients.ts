@@ -233,3 +233,27 @@ export const ClientDetailSchema = ClientSummarySchema.extend({
 });
 export type ClientDetail = z.infer<typeof ClientDetailSchema>;
 // #endregion
+
+// #region Inquiry conversion
+/** The window inquiry conversion counts first contacts over, in days. */
+export const CONVERSION_WINDOW_DAYS = 30;
+
+/**
+ * How many buyers first reached the seller about a listing with a question over the window, and how
+ * many of those went on to pay (Decision #680).
+ *
+ * - The unit is one buyer on one listing.
+ * - An inquiry is a pair whose earliest engagement is pre-sale (a thread, a quote request or a
+ *   discovery call) and was opened inside the window.
+ * - It converted when the same buyer has an order, a sitting or a project on the same listing.
+ * - `complete` is `false` when the pipeline read was cut at its ceiling. The oldest engagements may
+ *   then be missing, so a pair's first contact cannot be known, and the figures must not be shown.
+ * - A message on a profile with no listing subject is not in the pipeline, so it is not counted.
+ */
+export const InquiryConversionSchema = z.object({
+	inquiries: z.number().int().min(0),
+	converted: z.number().int().min(0),
+	complete: z.boolean(),
+});
+export type InquiryConversion = z.infer<typeof InquiryConversionSchema>;
+// #endregion

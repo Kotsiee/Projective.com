@@ -18,3 +18,5 @@ export * from "./catalog.ts";
 export * from "./notifications.ts";
 export * from "./preferences.ts";
 export * from "./pii.ts";
+export * from "./profanity.ts";
+export * from "./outbound.ts";

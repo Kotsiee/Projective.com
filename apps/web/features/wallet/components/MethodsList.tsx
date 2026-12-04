@@ -41,12 +41,12 @@ export function MethodsList(props: MethodsListProps): JSX.Element {
 	return (
 		<section class="wlt-section wlt-methods" id="methods" aria-labelledby="wlt-methods-title">
 			<header class="wlt-section__head">
-				<h2 id="wlt-methods-title" class="wlt-section__title">Payment methods</h2>
+				<h2 id="wlt-methods-title" class="wlt-section__title">Payout & payment methods</h2>
 				{props.add && (
 					<Button
 						variant="text"
 						size="sm"
-						label="Add"
+						label="Add method"
 						icon={<Icon name="plus" />}
 						aria-label={props.add.locked ? "Add payment method, unavailable" : "Add payment method"}
 						onClick={() => props.add && props.onAdd(props.add)}

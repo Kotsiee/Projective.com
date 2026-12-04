@@ -123,4 +123,25 @@ Deno.test("analytics answers for every adult home, seller-side or buyer-side by 
 		assert(HomeViewModelSchema.safeParse(result.home).success);
 	}
 });
+
+Deno.test("?range= picks the chart's window; an unknown range reads as 30d and is never redirected", async () => {
+	const cases = [["?range=7d", "7d"], ["?range=12m", "12m"], ["?range=all", "30d"], [
+		"",
+		"30d",
+	]] as const;
+	for (const [query, range] of cases) {
+		for (const active of [PERSONAL, BUSINESS]) {
+			const result = await loadHomeData(request(active, `/home/analytics${query}`), "analytics");
+			assert(
+				"home" in result && result.home.tab === "analytics",
+				`${query || "no range"} answered`,
+			);
+			assert(HomeViewModelSchema.safeParse(result.home).success);
+			const analytics = result.home.analytics;
+			if (analytics.ok && analytics.data.flow?.ok) {
+				assertEquals(analytics.data.flow.data.range, range);
+			}
+		}
+	}
+});
 // #endregion

@@ -354,6 +354,33 @@ export function ledgerKindOf(reason: string): LedgerKind {
 	return "other";
 }
 
+/**
+ * Which money the analytics cash flow sums (`?source=`, Decision #681): every line, the escrow lines
+ * only (funded and released), or the direct sales that never passed through escrow. Decided on each
+ * line's family, so it is the same map the Transactions filter and the line labels use.
+ */
+export const WalletFlowFilter = z.enum(["all", "escrow", "direct"]);
+export type WalletFlowFilter = z.infer<typeof WalletFlowFilter>;
+
+/** The line families each narrowing flow filter keeps; `all` keeps every line. */
+export const FLOW_FILTER_KINDS: Readonly<
+	Record<Exclude<WalletFlowFilter, "all">, readonly LedgerKind[]>
+> = {
+	escrow: ["escrow_hold", "escrow_release"],
+	direct: ["service_sale", "product_sale", "order_payment"],
+};
+
+/** Whether a ledger line's `reason` counts under a flow filter. */
+export function flowFilterAdmits(filter: WalletFlowFilter, reason: string): boolean {
+	return filter === "all" || FLOW_FILTER_KINDS[filter].includes(ledgerKindOf(reason));
+}
+
+/** A `?source=` value as a filter; a missing or unknown value reads as every line. */
+export function toWalletFlowFilter(raw: string | null | undefined): WalletFlowFilter {
+	const parsed = WalletFlowFilter.safeParse(raw);
+	return parsed.success ? parsed.data : "all";
+}
+
 /** Who sits on the other side of a ledger line — a person, a team or a business (`assignment_type`). */
 export const LedgerPartyKind = z.enum(["user", "team", "business"]);
 export type LedgerPartyKind = z.infer<typeof LedgerPartyKind>;

@@ -10,31 +10,147 @@
  * `--pf-*` token.
  */
 
-/* #region Owner bar */
+/*
+ * #region Owner bar (Decision #687) — one row above the owner's page: the Discovery Score's compact
+ * strip at the inline start, the 40px Settings circle at the end. No hairline under it and no fill:
+ * spacing alone separates it from the hero (§B.4.1); the strip and the circle carry their own
+ * borders because they are controls. Below the strip's fit the circle wraps nothing — the strip
+ * shrinks (its next step truncates), the circle keeps its place.
+ */
 .pf-ownerbar {
+    box-sizing: border-box;
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
-    justify-content: space-between;
-    gap: var(--space-2) var(--space-5);
+    gap: var(--space-3);
+    inline-size: 100%;
     max-inline-size: 90rem;
     margin-inline: auto;
-    padding: var(--space-3) var(--space-5);
-    border-block-end: var(--hairline);
+    padding: var(--space-4) var(--space-5) 0;
+}
+
+.pf-ownerbar__start {
+    flex: 1 1 auto;
+    min-inline-size: 0;
+}
+
+.pf-ownerbar__end {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    margin-inline-start: auto;
 }
 
 .pf-ownerbar__note {
-    display: flex;
-    align-items: center;
-    gap: var(--space-2);
     margin: 0;
     font-size: var(--text-sm);
     line-height: var(--leading-snug, 1.35);
     color: var(--text-secondary);
 }
 
-.ui-button.pf-ownerbar__link {
+/* #endregion */
+
+/*
+ * #region Empty-block invitation (Decision #687) — the whole box is the one control that opens the
+ * block's editor, so it may carry a full border (§B.4): the house empty-slot contour, dashed
+ * `--hairline-strong` on `--surface-1`, lifting to `--surface-2` on hover and focus. A 36px circle
+ * with the block's icon, the imperative title, one meta line (what visitors get · the points), and
+ * the `+ Add` cue at the end. The press is `transform: scale()` only; both reduced-motion channels
+ * remove it.
+ */
+.pf-ownerempty {
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    inline-size: 100%;
+    margin: 0;
+    padding: var(--space-3) var(--space-4);
+    border: 1px dashed var(--hairline-strong-color);
+    border-radius: var(--card-radius);
+    background: var(--surface-1);
+    color: var(--on-surface);
+    font: inherit;
+    text-align: start;
     text-decoration: none;
+    cursor: pointer;
+    outline: none;
+    transition:
+        background-color var(--dur-fast) var(--ease-standard),
+        border-color var(--dur-fast) var(--ease-standard),
+        transform var(--dur-fast) var(--ease-standard);
+}
+
+.pf-ownerempty:hover,
+.pf-ownerempty:focus-visible {
+    background: var(--surface-2);
+    border-color: var(--outline);
+}
+
+.pf-ownerempty:active {
+    transform: scale(var(--btn-press-scale));
+    transition-duration: var(--dur-press);
+}
+
+.pf-ownerempty__icon {
+    flex: none;
+    display: inline-grid;
+    place-items: center;
+    inline-size: 36px;
+    block-size: 36px;
+    border-radius: var(--radius-full);
+    background: var(--surface-2);
+    color: var(--text-secondary);
+}
+
+.pf-ownerempty:hover .pf-ownerempty__icon,
+.pf-ownerempty:focus-visible .pf-ownerempty__icon {
+    background: var(--surface-3);
+    color: var(--on-surface);
+}
+
+.pf-ownerempty__text {
+    flex: 1 1 auto;
+    min-inline-size: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+}
+
+.pf-ownerempty__title {
+    font-size: var(--text-base);
+    font-weight: var(--fw-medium);
+    line-height: var(--leading-snug, 1.35);
+}
+
+.pf-ownerempty__meta {
+    font-size: var(--text-sm);
+    color: var(--text-secondary);
+}
+
+.pf-ownerempty__pts {
+    color: var(--primary-ink);
+    font-variant-numeric: tabular-nums;
+}
+
+.pf-ownerempty__add {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    font-size: var(--text-sm);
+    font-weight: var(--fw-medium);
+    color: var(--primary-ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .pf-ownerempty:active {
+        transform: none;
+    }
+}
+
+:root[data-motion="reduced"] .pf-ownerempty:active {
+    transform: none;
 }
 
 /* #endregion */

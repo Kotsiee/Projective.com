@@ -37,6 +37,18 @@ export interface AreaChartSeries {
 	mark?: "area" | "line";
 	/** Plot below the zero baseline — one axis, two directions. */
 	invert?: boolean;
+	/**
+	 * The colour slot (`--ui-chart-1…4`) the series wears. Defaults to its position, so a consumer that
+	 * hides a series keeps every other series in its own colour by pinning it here.
+	 */
+	tone?: 1 | 2 | 3 | 4;
+	/** Draw the series' line dashed — a second, non-colour channel between two lines. */
+	dash?: boolean;
+}
+
+/** The colour slot a series wears: its pinned {@link AreaChartSeries.tone}, else its position. */
+function slotOf(s: AreaChartSeries, i: number): number {
+	return s.tone ?? (i % 4) + 1;
 }
 
 /** Props for {@link AreaChart}. */
@@ -61,10 +73,21 @@ export interface AreaChartProps {
 	hint?: string;
 	/**
 	 * Where the live readout sits: under the plot beside the legend (`foot`, default), above the plot
-	 * (`head`), or nowhere (`none`) when the consumer prints its own from {@link onActiveChange} — it
-	 * must then announce it politely itself.
+	 * (`head`), in a floating tip beside the crosshair (`tooltip`; the polite live region is kept for
+	 * assistive tech, visually hidden), or nowhere (`none`) when the consumer prints its own from
+	 * {@link onActiveChange} — it must then announce it politely itself.
 	 */
-	readout?: "foot" | "head" | "none";
+	readout?: "foot" | "head" | "tooltip" | "none";
+	/**
+	 * The floating tip's content at a bucket, for `readout="tooltip"`. Without it the tip shows the
+	 * bucket's name and every series' value, as the readout does.
+	 */
+	tooltip?: (index: number) => ComponentChildren;
+	/** Whether the legend draws under the plot (default `true`). Off when the consumer's own toggles
+	 * already name every series. */
+	legend?: boolean;
+	/** How many y gridlines the scale aims for (default 4; d3's `ticks(n)`, so it may land one off). */
+	yTicks?: number;
 	/** Hears the focused bucket change (`null` when the crosshair leaves), for a readout of its own. */
 	onActiveChange?: (index: number | null) => void;
 	/**
@@ -107,7 +130,7 @@ export function AreaChart(props: AreaChartProps): JSX.Element {
 	const washId = useId(undefined, "ui-chart-wash");
 	const canvasRef = useRef<HTMLCanvasElement>(null);
 	const probeRef = useRef<HTMLSpanElement>(null);
-	const geo = areaGeometry(series);
+	const geo = areaGeometry(series, CHART_VIEW.width, CHART_VIEW.height, props.yTicks);
 	const count = geo.xs.length;
 	const blank = props.empty !== undefined && seriesEmpty(series);
 	const xTicks = xTickIndices(count, X_TICKS);
@@ -139,7 +162,7 @@ export function AreaChart(props: AreaChartProps): JSX.Element {
 			for (const { s, i } of order) {
 				const path = viewPath(geo.series[i].path, CHART_VIEW.width, CHART_VIEW.height, box);
 				const edge = viewPath(geo.series[i].edge, CHART_VIEW.width, CHART_VIEW.height, box);
-				const n = (i % 4) + 1;
+				const n = slotOf(s, i);
 				const ink = colour(`var(--ui-chart-c${n})`);
 				if (s.mark !== "line") {
 					const ys = geo.series[i].ys;
@@ -159,6 +182,7 @@ export function AreaChart(props: AreaChartProps): JSX.Element {
 				ctx.lineWidth = 2;
 				ctx.lineJoin = "round";
 				ctx.lineCap = "round";
+				ctx.setLineDash(s.dash ? [6, 4] : []);
 				ctx.stroke(edge);
 			}
 		},
@@ -193,7 +217,7 @@ export function AreaChart(props: AreaChartProps): JSX.Element {
 						<span class="ui-chart__when">{nameOf(at)}</span>
 						{series.map((s, i) => (
 							<span key={s.id} class="ui-chart__pair">
-								<span class="ui-chart__swatch" data-series={(i % 4) + 1} aria-hidden="true" />
+								<span class="ui-chart__swatch" data-series={slotOf(s, i)} aria-hidden="true" />
 								{formatValue(s.values[at] ?? 0, s)}
 								<span class="ui-chart__name">{s.shortLabel ?? s.label}</span>
 							</span>
@@ -224,6 +248,7 @@ export function AreaChart(props: AreaChartProps): JSX.Element {
 			</figcaption>
 			<span ref={probeRef} class="ui-chart__probe" aria-hidden="true" />
 			{readoutAt === "head" && <div class="ui-chart__head">{readout}</div>}
+			{readoutAt === "tooltip" && <div class="ui-visually-hidden">{readout}</div>}
 			<div class="ui-chart__frame">
 				<div class="ui-chart__yaxis" aria-hidden="true">
 					{geo.ticks.map((t) => (
@@ -275,7 +300,7 @@ export function AreaChart(props: AreaChartProps): JSX.Element {
 											<linearGradient
 												key={s.id}
 												id={`${washId}-${i}`}
-												data-series={(i % 4) + 1}
+												data-series={slotOf(s, i)}
 												x1="0"
 												x2="0"
 												y1={s.invert ? "1" : "0"}
@@ -292,7 +317,7 @@ export function AreaChart(props: AreaChartProps): JSX.Element {
 										<path
 											key={`${s.id}-area`}
 											class="ui-chart__area"
-											data-series={(i % 4) + 1}
+											data-series={slotOf(s, i)}
 											d={geo.series[i].path}
 											style={styleVars({ "--ui-chart-fill": `url(#${washId}-${i})` })}
 										/>
@@ -302,7 +327,8 @@ export function AreaChart(props: AreaChartProps): JSX.Element {
 									<path
 										key={`${s.id}-edge`}
 										class="ui-chart__line"
-										data-series={(i % 4) + 1}
+										data-series={slotOf(s, i)}
+										data-dash={s.dash ? "true" : undefined}
 										d={geo.series[i].edge}
 									/>
 								))}
@@ -324,10 +350,26 @@ export function AreaChart(props: AreaChartProps): JSX.Element {
 								<span
 									key={s.id}
 									class="ui-chart__dot"
-									data-series={(i % 4) + 1}
+									data-series={slotOf(s, i)}
 									style={styleVars({ "--ui-chart-y": geo.series[i].ys[at] })}
 								/>
 							))}
+							{readoutAt === "tooltip" && (
+								<div class="ui-chart__tip" data-flip={(geo.xs[at] ?? 0) > 0.6 ? "true" : undefined}>
+									{props.tooltip ? props.tooltip(at) : (
+										<>
+											<span class="ui-chart__when">{nameOf(at)}</span>
+											{series.map((s, i) => (
+												<span key={s.id} class="ui-chart__pair">
+													<span class="ui-chart__swatch" data-series={slotOf(s, i)} />
+													{formatValue(s.values[at] ?? 0, s)}
+													<span class="ui-chart__name">{s.shortLabel ?? s.label}</span>
+												</span>
+											))}
+										</>
+									)}
+								</div>
+							)}
 						</div>
 					)}
 				</div>
@@ -348,21 +390,28 @@ export function AreaChart(props: AreaChartProps): JSX.Element {
 				</div>
 			</div>
 
-			<div class="ui-chart__foot">
-				<ul class="ui-chart__legend" aria-hidden="true">
-					{series.map((s, i) => (
-						<li
-							key={s.id}
-							class="ui-chart__key"
-							data-series={(i % 4) + 1}
-							data-mark={s.mark ?? "area"}
-						>
-							{s.label}
-						</li>
-					))}
-				</ul>
-				{readoutAt === "foot" && readout}
-			</div>
+			{(props.legend ?? true) || readoutAt === "foot"
+				? (
+					<div class="ui-chart__foot">
+						{(props.legend ?? true) && (
+							<ul class="ui-chart__legend" aria-hidden="true">
+								{series.map((s, i) => (
+									<li
+										key={s.id}
+										class="ui-chart__key"
+										data-series={slotOf(s, i)}
+										data-mark={s.mark ?? "area"}
+										data-dash={s.dash ? "true" : undefined}
+									>
+										{s.label}
+									</li>
+								))}
+							</ul>
+						)}
+						{readoutAt === "foot" && readout}
+					</div>
+				)
+				: null}
 
 			<div class="ui-visually-hidden">
 				<table>

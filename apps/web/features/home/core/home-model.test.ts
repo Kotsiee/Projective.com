@@ -1,10 +1,27 @@
 /// <reference lib="dom" />
 import { assert, assertEquals } from "@std/assert";
 import type { UserContext } from "@projective/types/auth";
-import type { LedgerLine, WalletOverview } from "@projective/types/finance";
-import { type HomeContext, HomeViewModelSchema, resolveHomeContext } from "@projective/types/home";
+import type {
+	ActivityView,
+	IncomeSourcesView,
+	KindSlice,
+	LedgerKind,
+	LedgerLine,
+	MoneyAggregate,
+	MoneyView,
+	WalletOverview,
+} from "@projective/types/finance";
+import {
+	HomeBuyerAnalyticsSchema,
+	type HomeContext,
+	HomeSellerAnalyticsSchema,
+	HomeViewModelSchema,
+	resolveHomeContext,
+} from "@projective/types/home";
 import type { ProfileSetupProgress } from "@projective/types/org";
-import type { ListingSummary } from "@projective/types/catalogue";
+import type { AccountSetup } from "@projective/types/user";
+import type { CatalogueDigest, ListingSummary } from "@projective/types/catalogue";
+import type { ProfileReach } from "@projective/types/profile";
 import type { ProjectItem } from "@projective/types/explore";
 import type { ProjectSummary, SentApplication, WorkloadCapacity } from "@projective/types/projects";
 import type { CalendarEvent, SchedulePage } from "@projective/types/scheduling";
@@ -18,23 +35,39 @@ import {
 	activeProjects,
 	activityCategories,
 	activityCategoryFrom,
+	activityRangeOf,
+	analyticsRangeFrom,
 	badgeOf,
 	briefsOf,
+	buyerAnalytics,
 	categorySources,
 	commissionOf,
+	conversionOf,
 	draftsOf,
 	entityChecklist,
+	flowBucketLabel,
+	flowBucketName,
+	flowOf,
 	headerLinks,
 	homeCreateActions,
 	homePulse,
 	isActiveRow,
+	keywordsOf,
 	ledgerEvent,
 	memberEvent,
+	netEarningsOf,
+	offeringsOf,
 	personChecklist,
 	type PersonChecklistFacts,
+	personIdentity,
 	principalRows,
 	proposalsView,
+	reachOf,
+	revenueMixOf,
 	roomPath,
+	sellerAnalytics,
+	sellerBento,
+	sharesBp,
 	switcherEntries,
 	teamsOf,
 	upcomingItems,
@@ -986,5 +1019,372 @@ Deno.test("commission: the wallet's rung read as rates, the ladder in level orde
 	assertEquals(commission?.nextLabel, "Trusted");
 	assertEquals(commission?.ladder.map((r) => r.commissionBp), [800, 800, 750, 700, 650]);
 	assertEquals(commission?.platformFeeBp, 500, "the flat project fee, which never tapers");
+});
+// #endregion
+
+// #region Identity
+/** The person's setup read: hours every day, 9:00 to 17:30 London; noon (NOW) is inside them. */
+function setupWith(workload: { current: number; cap: number } | null): AccountSetup {
+	return {
+		handle: "maris",
+		seller: true,
+		progress: PROGRESS,
+		verificationStamp: "none",
+		hours: {
+			timezone: "Europe/London",
+			rules: [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({
+				weekday,
+				startMinute: 9 * 60,
+				endMinute: 17 * 60 + 30,
+			})),
+		},
+		standing: { level: 2, label: "Established" },
+		workload,
+	};
+}
+
+Deno.test("identity: availability is derived from the hours and the held load, and links to the hours", () => {
+	const at = (workload: { current: number; cap: number } | null, home = PERSONAL_HOME) =>
+		personIdentity({
+			home,
+			context: CONTEXT,
+			user: null,
+			setup: setupWith(workload),
+			now: NOW,
+			workload,
+		});
+	const free = at({ current: 2.4, cap: 10 });
+	assertEquals(free.availabilityStatus, "available");
+	assert(free.availabilityLabel?.startsWith("Available now"), free.availabilityLabel ?? "");
+	assertEquals(free.availabilityHref, "/@maris#availability", "changed where it is derived from");
+
+	const full = at({ current: 10, cap: 10 });
+	assertEquals(full.availabilityStatus, "busy", "at the soft cap inside hours (#680 (B))");
+	assert(full.availabilityLabel?.startsWith("Busy"), full.availabilityLabel ?? "");
+
+	const minor = at(null, resolveHomeContext({ ...CONTEXT, restricted: true }));
+	assertEquals(minor.availabilityStatus, null, "a 13–17 account publishes no hours");
+	assertEquals(minor.availabilityHref, null);
+});
+// #endregion
+
+// #region Analytics bento (Decision #680)
+function gbp(minor: number): MoneyView {
+	return { minor, currency: "GBP", display: `£${(minor / 100).toFixed(2)}`, origin: null };
+}
+
+function agg(minor: number, over: Partial<MoneyAggregate> = {}): MoneyAggregate {
+	return { ...gbp(minor), estimated: false, asOf: null, stale: false, excluded: [], ...over };
+}
+
+function slice(kind: LedgerKind, inMinor: number, outMinor: number): KindSlice {
+	return {
+		kind,
+		amountIn: gbp(inMinor),
+		amountOut: gbp(outMinor),
+		volume: gbp(inMinor + outMinor),
+		shareBp: 0,
+		lines: 1,
+	};
+}
+
+function activityView(over: Partial<ActivityView> = {}): ActivityView {
+	return {
+		range: "30d",
+		grain: "day",
+		timezone: "Europe/London",
+		flow: [
+			{ label: "5 Oct", start: "2026-10-05", inMinor: 10_000, outMinor: 2_500, netMinor: 7_500 },
+			{ label: "6 Oct", start: "2026-10-06", inMinor: 0, outMinor: 4_000, netMinor: -4_000 },
+		],
+		byCategory: [],
+		byKind: [],
+		byProject: [],
+		topProjects: [],
+		releases: [],
+		totalIn: agg(10_000),
+		totalOut: agg(6_500),
+		net: agg(3_500),
+		lockedCapital: null,
+		projectedIncome: null,
+		burnDown: null,
+		...over,
+	};
+}
+
+function digest(over: Partial<CatalogueDigest> = {}): CatalogueDigest {
+	return {
+		window: { from: "2026-10-31", through: "2026-11-29" },
+		currency: "GBP",
+		converted: false,
+		active: true,
+		totals: { impressions: 900, clicks: 120, views: 300 },
+		listings: [
+			{
+				id: "00000000-0000-4000-8000-000000000001",
+				slug: "svc-brand",
+				title: "Brand identity",
+				kind: "service",
+				views: 120,
+				orders: 4,
+				grossMinor: 72_000,
+			},
+			{
+				id: "00000000-0000-4000-8000-000000000002",
+				slug: "prd-kit",
+				title: "UI kit",
+				kind: "product",
+				views: 80,
+				orders: 0,
+				grossMinor: null,
+			},
+		],
+		keywords: [
+			{ query: "brand identity", impressions: 40, sessions: 9, clicks: 6, ctr: 0.15 },
+			{ query: "ui kit", impressions: 25, sessions: 5, clicks: 1, ctr: null },
+		],
+		...over,
+	};
+}
+
+const REACH: ProfileReach = { windowDays: 30, floored: false, viewers: 7, returning: 2 };
+
+Deno.test("the Analytics range is one of four windows; anything else is 30d, read as the wallet's own window", () => {
+	assertEquals(analyticsRangeFrom("7d"), "7d");
+	assertEquals(analyticsRangeFrom("90d"), "90d");
+	assertEquals(analyticsRangeFrom("12m"), "12m");
+	for (const raw of [null, undefined, "", "all", "180d", "30D", "5y"]) {
+		assertEquals(analyticsRangeFrom(raw), "30d", String(raw));
+	}
+	assertEquals(
+		(["7d", "30d", "90d", "12m"] as const).map(activityRangeOf),
+		["7d", "30d", "90d", "12m"],
+	);
+});
+
+Deno.test("a bucket is named by its grain in the viewer's locale, and a bad locale falls back", () => {
+	assertEquals(flowBucketName("2026-10-05", "day", "en-GB"), "Mon 5 Oct");
+	assertEquals(flowBucketName("2026-10-05", "week", "en-GB"), "Week of 5 Oct");
+	assertEquals(flowBucketName("2026-10-01", "month", "en-GB"), "October 2026");
+	assertEquals(flowBucketLabel("2026-10-05", "day", "en-GB"), "5 Oct");
+	assertEquals(flowBucketLabel("2026-10-01", "month", "en-GB"), "Oct 2026");
+	assertEquals(flowBucketName("2026-10-05", "day", "not a locale!"), "Mon 5 Oct");
+	const us = flowBucketName("2026-10-05", "day", "en-US");
+	assert(us.includes("Oct") && us.includes("5") && us !== "Mon 5 Oct", us);
+});
+
+Deno.test("the Money In chart is the wallet's own window: its buckets named, its totals carried", () => {
+	const flow = flowOf(activityView({ grain: "week" }), "90d", "en-GB");
+	assertEquals(flow.range, "90d");
+	assertEquals(flow.currency, "GBP");
+	assertEquals(flow.points[0], {
+		label: "5 Oct",
+		name: "Week of 5 Oct",
+		inCents: 10_000,
+		outCents: 2_500,
+		netCents: 7_500,
+	});
+	assertEquals(flow.points[1].netCents, -4_000, "a bucket may net negative");
+	assertEquals(flow.totals.net, {
+		cents: 3_500,
+		currency: "GBP",
+		display: "£35.00",
+		estimated: false,
+	});
+	const long = activityView({
+		flow: Array.from({ length: 70 }, (_, i) => ({
+			label: "x",
+			start: `2026-01-${String((i % 28) + 1).padStart(2, "0")}`,
+			inMinor: i,
+			outMinor: 0,
+			netMinor: i,
+		})),
+	});
+	assertEquals(
+		flowOf(long, "12m", "en-GB").points.length,
+		64,
+		"the contract's cap keeps the newest",
+	);
+});
+
+Deno.test("net earnings are earned lines less the platform's FX margin and refunds; null when a currency is left out", () => {
+	const month = activityView({
+		byKind: [
+			slice("escrow_release", 100_000, 0),
+			slice("product_sale", 20_000, 0),
+			slice("service_sale", 0, 0),
+			slice("platform_fee", 0, 500),
+			slice("refund", 1_000, 3_000),
+			slice("transfer", 99_999, 0),
+			slice("payout", 0, 50_000),
+			slice("escrow_hold", 0, 40_000),
+		],
+	});
+	assertEquals(netEarningsOf(month, "en-GB"), {
+		cents: 116_500,
+		currency: "GBP",
+		display: "£1,165.00",
+		estimated: false,
+	});
+	assertEquals(
+		netEarningsOf({ ...month, totalIn: agg(1, { estimated: true }) }, "en-GB")?.estimated,
+		true,
+	);
+	assertEquals(netEarningsOf({ ...month, totalOut: agg(1, { excluded: ["JPY"] }) }, "en-GB"), null);
+	assertEquals(netEarningsOf(null, "en-GB"), null);
+});
+
+Deno.test("shares are whole basis points that always sum to 10,000", () => {
+	assertEquals(sharesBp([1, 1, 1]), [3334, 3333, 3333]);
+	assertEquals(sharesBp([300, 100]), [7500, 2500]);
+	assertEquals(sharesBp([5]), [10_000]);
+	assertEquals(sharesBp([0, 0]), [0, 0]);
+	assertEquals(sharesBp([]), []);
+});
+
+Deno.test("the revenue mix is the database's classes in a fixed order; nothing earned is empty, a lost currency is null", () => {
+	const income: IncomeSourcesView = {
+		firstDay: "2026-11-01",
+		timezone: "Europe/London",
+		slices: [
+			{ source: "staged_projects", amount: agg(300_000), lines: 2 },
+			{ source: "digital_products", amount: agg(100_000, { estimated: true }), lines: 5 },
+		],
+		total: agg(400_000),
+	};
+	const mix = revenueMixOf(income);
+	assertEquals(mix?.map((s) => [s.key, s.label, s.shareBp]), [
+		["staged_projects", "Staged projects", 7500],
+		["digital_products", "Digital products", 2500],
+	]);
+	assertEquals(mix?.[1].amount, {
+		cents: 100_000,
+		currency: "GBP",
+		display: "£1000.00",
+		estimated: true,
+	});
+	assertEquals(revenueMixOf({ ...income, slices: [], total: agg(0) }), []);
+	assertEquals(revenueMixOf({ ...income, total: agg(400_000, { excluded: ["JPY"] }) }), null);
+	assertEquals(revenueMixOf(null), null);
+});
+
+Deno.test("reach keeps the floor, draws no invented series, and names listing reach only when there is a catalogue", () => {
+	assertEquals(reachOf(REACH, digest()), {
+		floored: false,
+		viewers: 7,
+		returning: 2,
+		series: [],
+		listings: { impressions: 900, clicks: 120, views: 300 },
+	});
+	const floored = reachOf({ windowDays: 30, floored: true, viewers: null, returning: null }, null);
+	assertEquals(floored, {
+		floored: true,
+		viewers: null,
+		returning: null,
+		series: [],
+		listings: null,
+	});
+	assertEquals(reachOf(REACH, digest({ active: false })).listings, null);
+});
+
+Deno.test("offerings link to each listing's Analytics tab, under the team's catalogue on a team home", () => {
+	const mine = offeringsOf(digest(), "en-GB");
+	assertEquals(mine.map((o) => o.href), [
+		"/catalogue/svc-brand?tab=analytics",
+		"/catalogue/prd-kit?tab=analytics",
+	]);
+	assertEquals(mine[0].gross, {
+		cents: 72_000,
+		currency: "GBP",
+		display: "£720.00",
+		estimated: false,
+	});
+	assertEquals(mine[1].gross, null, "no gross in the rollup is null, never zero");
+	const team = offeringsOf(digest({ converted: true }), "en-GB", "northloop");
+	assertEquals(team[0].href, "/teams/northloop/catalogue/svc-brand?tab=analytics");
+	assertEquals(team[0].gross?.estimated, true);
+	assertEquals(keywordsOf(digest()), [
+		{ query: "brand identity", impressions: 40, clicks: 6 },
+		{ query: "ui kit", impressions: 25, clicks: 1 },
+	]);
+});
+
+Deno.test("conversion is a whole percent of inquiries; none to divide by is null, a cut read is no figure at all", () => {
+	assertEquals(conversionOf({ inquiries: 4, converted: 3, complete: true }), {
+		inquiries: 4,
+		converted: 3,
+		ratePct: 75,
+	});
+	assertEquals(conversionOf({ inquiries: 0, converted: 0, complete: true })?.ratePct, null);
+	assertEquals(conversionOf({ inquiries: 3, converted: 1, complete: true })?.ratePct, 33);
+	assertEquals(conversionOf({ inquiries: 4, converted: 3, complete: false }), null);
+	assertEquals(conversionOf(null), null);
+});
+
+Deno.test("the seller bento fails per tile, and a team home has no reach", () => {
+	const base = {
+		range: "90d" as const,
+		locale: "en-GB",
+		flow: { ok: true as const, data: activityView({ grain: "week" }) },
+		month: activityView({ byKind: [slice("escrow_release", 5_000, 0)] }),
+		income: null,
+		profile: { ok: true as const, data: REACH },
+		digest: { ok: true as const, data: digest() },
+		conversion: { inquiries: 2, converted: 1, complete: true },
+	};
+	const analytics = sellerAnalytics({
+		overview: overview({}),
+		activity: null,
+		workload: null,
+		bento: base,
+	});
+	assert(
+		HomeSellerAnalyticsSchema.safeParse(analytics).success,
+		"the bento parses against the contract",
+	);
+	assertEquals(analytics.flow?.ok && analytics.flow.data.range, "90d");
+	assertEquals(analytics.netEarnings30d?.cents, 5_000);
+	assertEquals(analytics.revenueMix, null, "an unread mix is null");
+	assertEquals(analytics.conversion30d?.ratePct, 50);
+	assertEquals(analytics.offerings?.ok && analytics.offerings.data.length, 2);
+
+	const down = { ok: false as const, message: "Down." };
+	const failed = sellerBento({ ...base, digest: down, flow: down });
+	assertEquals(failed.flow, down);
+	assertEquals(failed.reach, down, "reach is not shown half-read");
+	assertEquals(failed.offerings, down);
+	assertEquals(failed.keywords, down);
+
+	const team = sellerBento({ ...base, profile: null, teamHandle: "northloop" });
+	assertEquals(team.reach, null);
+	assert(team.offerings?.ok && team.offerings.data[0].href.startsWith("/teams/northloop/"));
+
+	const idle = sellerBento({ ...base, digest: { ok: true, data: digest({ active: false }) } });
+	assertEquals(idle.offerings, null, "nothing published, nothing to rank");
+	assertEquals(idle.keywords, null);
+	assertEquals(idle.reach?.ok && idle.reach.data.listings, null);
+
+	const before = sellerAnalytics({ overview: overview({}), activity: null, workload: null });
+	assert(!("flow" in before) && !("reach" in before), "no bento without its reads");
+});
+
+Deno.test("a buyer's Analytics carries the spend chart's window when it was read", () => {
+	const view = buyerAnalytics({
+		overview: overview({}),
+		activity: null,
+		detail: null,
+		bench: null,
+		flow: { range: "7d", locale: "en-GB", read: { ok: true, data: activityView() } },
+	});
+	assert(HomeBuyerAnalyticsSchema.safeParse(view).success);
+	assertEquals(view.flow?.ok && view.flow.data.points[0].name, "Mon 5 Oct");
+	const failed = buyerAnalytics({
+		overview: overview({}),
+		activity: null,
+		detail: null,
+		bench: null,
+		flow: { range: "7d", locale: "en-GB", read: { ok: false, message: "Down." } },
+	});
+	assertEquals(failed.flow, { ok: false, message: "Down." });
 });
 // #endregion

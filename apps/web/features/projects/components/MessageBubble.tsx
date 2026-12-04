@@ -17,6 +17,8 @@ import { MessageContextMenu } from "./MessageContextMenu.tsx";
 import { MessageReplyQuote } from "./MessageReplyQuote.tsx";
 import { MessageBody } from "./MessageBody.tsx";
 import { MessageEditor } from "./MessageEditor.tsx";
+import { MessageDelivery } from "./MessageDelivery.tsx";
+import type { BubbleDelivery } from "../core/chat-outbox.ts";
 import { ReplyIcon, WonkyStarIcon } from "./chat-glyphs.tsx";
 import { PinIcon } from "./channel-glyphs.tsx";
 import { UserAvatar } from "@web/components/UserAvatar.tsx";
@@ -45,12 +47,16 @@ import { QuoteThreadCard } from "@web/features/quotes/components/QuoteThreadCard
  *   - **Selection** — when its surface runs `useMessageSelection`, the row carries that binding's
  *     state (`data-selected` / `data-focused`, which the surface CSS turns into the highlight-mode
  *     glow and blur), its click / context-menu / touch-gesture handlers, and — while it holds the
- *     keyboard cursor in highlight mode — the {@link MessageContextMenu}. A swipe reveals the reply cue
- *     at the row's edge.
+ *     keyboard cursor in highlight mode — the {@link MessageContextMenu}, led by the link actions when
+ *     the right-click landed on a link or a link card. A swipe reveals the reply cue at the row's edge.
  *   - **Edits and deletes** (PROJECTS CH1) — Edit and Delete for everyone in both menus while the
  *     surface passes them (the author's own message, allowed now); the body becomes the inline
  *     {@link MessageEditor} while it is being edited; an edited message carries an "Edited" MetaLine
  *     beneath it, and a deleted one is a "Message deleted" tombstone with nothing to act on.
+ *   - **Delivery** (Decision #684) — while the page's outbox holds the viewer's own message, the row
+ *     carries `data-delivery` and a {@link MessageDelivery} line under the bubble (sending · sent ·
+ *     failed · flagged). A copy that is not stored yet has nothing to act on: no actions, no menu, no
+ *     selection, and its files open nowhere until the stored row replaces it.
  */
 
 export interface MessageBubbleProps {
@@ -87,11 +93,20 @@ export interface MessageBubbleProps {
 	saving?: boolean;
 	onSaveEdit?: (id: string, text: string, delta: MessageDelta | null) => void;
 	onCancelEdit?: () => void;
+	/**
+	 * The viewer's own message's delivery while the page's outbox holds it (`deliveryOf`), else null:
+	 * a local copy's sending / failed / flagged, or a just-stored row's sent.
+	 */
+	delivery?: BubbleDelivery | null;
 }
 
 export function MessageBubble(props: MessageBubbleProps): JSX.Element {
-	const { row, canPin, selection } = props;
+	const { row, canPin } = props;
 	const m = row.message;
+	const delivery = m.isOwn ? props.delivery ?? null : null;
+	// A local copy (not stored yet) has no id the server knows: nothing on it can be acted on.
+	const pending = delivery !== null && delivery.status !== "sent";
+	const selection = pending ? undefined : props.selection;
 	const own = m.isOwn;
 	const showMeta = !own && row.firstOfGroup;
 	const sender = m.sender;
@@ -123,6 +138,7 @@ export function MessageBubble(props: MessageBubbleProps): JSX.Element {
 			data-own={own ? "true" : undefined}
 			data-pos={row.groupPos}
 			data-active={menuActive.value ? "true" : undefined}
+			data-delivery={delivery?.status}
 			{...selection?.attrs}
 			{...selection?.handlers}
 		>
@@ -187,7 +203,7 @@ export function MessageBubble(props: MessageBubbleProps): JSX.Element {
 						{m.attachments.length > 0 && (
 							<MessageMedia
 								attachments={m.attachments}
-								onOpen={props.onOpenAttachment
+								onOpen={props.onOpenAttachment && !pending
 									? (index, trigger) => props.onOpenAttachment?.(m.id, index, trigger)
 									: undefined}
 							/>
@@ -208,7 +224,7 @@ export function MessageBubble(props: MessageBubbleProps): JSX.Element {
 
 					{/* The side rail — ghost actions beside the bubble, the own sent time beneath them. */}
 					<div class="msg-row__side">
-						{!deleted && !editing && (
+						{!deleted && !editing && !pending && (
 							<MessageActions
 								message={m}
 								canPin={canPin}
@@ -224,9 +240,13 @@ export function MessageBubble(props: MessageBubbleProps): JSX.Element {
 								onOpenChange={(open) => (menuActive.value = open)}
 							/>
 						)}
-						{own && <span class="msg-row__own-time" aria-hidden="true">{m.timeLabel}</span>}
+						{own && !delivery && (
+							<span class="msg-row__own-time" aria-hidden="true">{m.timeLabel}</span>
+						)}
 					</div>
 				</div>
+
+				{delivery && <MessageDelivery id={m.id} delivery={delivery} timeLabel={m.timeLabel} />}
 
 				{m.editedAt && !deleted && (
 					<MetaLine class="msg-row__edited" as="span" size="xs" items={["Edited"]} />
@@ -268,6 +288,8 @@ export function MessageBubble(props: MessageBubbleProps): JSX.Element {
 					onEdit={onEdit}
 					onDelete={onDelete}
 					onReport={onReport}
+					link={selection.link}
+					onDismiss={selection.dismiss}
 				/>
 			)}
 		</div>

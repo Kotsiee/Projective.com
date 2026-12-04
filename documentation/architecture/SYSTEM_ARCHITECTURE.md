@@ -1189,7 +1189,7 @@ with no thread yet resolves to a VIRTUAL conversation (an empty page), never a m
 INTERNAL link (the serving origin, `APP_URL`, or a canonical product host) becomes a card read
 through the service that owns it, under the reader's identity (`ProfileBackendService`,
 `ProjectBackendService`, `ExploreBackendService`); an EXTERNAL one gets the link-scan verdict and,
-only when `safe`, the page's title, description and re-hosted icon. Signed-in readers only, 30 per
+only when `safe`, the page's title, description and re-hosted icon (an `unscannable` link gets Google's re-hosted icon alone, Decision #682 (a)). Signed-in readers only, 30 per
 minute, cards cached 60 s per reader. The browser batches every bubble's links into one request
 (`features/links/core/link-previews.ts`) and routes any external link whose verdict is not `safe`
 — including one not yet answered — through `/exit` (`exitHref`), whose verdict comes from
@@ -1200,8 +1200,10 @@ sees a remembered verdict plus the URL's own shape, so the page is never an anon
 
 The protected-phase contact filter (`PRODUCT_SPEC.md` §Messaging 1 "Platform Integrity" and §3 "The
 Handover State") is a three-tier, edge-to-database pipeline. **Tier 2 is the authority**; Tiers 1
-and 3 may add detection but never relax it, and none of the three runs once
-`projects.handover_unlocked_at` is set.
+and 3 may add detection but never relax it. For contact details none of the three runs once
+`projects.handover_unlocked_at` is set. Financial details (`PII_FINANCIAL_CATEGORIES`: payment links
+and handles, crypto, IBANs, bank details, cards) are refused by Tier 1 and masked by Tier 2 in every
+phase (Decision #683).
 
 ```text
 send ─▶ Tier 1  in-process pre-filter (fat service, sync, <2 ms) ──refuse──▶ 422 to the composer
@@ -1237,6 +1239,31 @@ TypeScript functions and, through the generated `supabase/probes/pii_corpus.sql`
 through `tldts` rather than `linkify-it`, whose fuzzy-link TLD list misses `.app` (`cash.app`). Hot
 paths may move into the `WASM` package (§Packages → WASM) when profiling warrants; the contract is
 unchanged.
+
+**The financial kind and the profanity mask (Decision #683).** The verdict is one pure function,
+`inspectOutboundMessage` (`packages/types/comms/outbound.ts`). The composer runs it before a send
+with no phase (`PREFLIGHT_CONTEXT`), so only a financial detail can be refused there: shake + toast,
+draft kept. The send door runs it with `detectPii`'s link-aware categories.
+- A financial detail (a UK sort code and account number, US routing and account, SWIFT/BIC, IBAN,
+  card, payment link or handle, crypto address) is refused in every phase without a lookup
+  (`errors.text = "bank_details"`), and both mask triggers mask it outside the phase too
+  (`comms.mask_pii_financial`).
+- A message sent while the conversation is pre-engagement (`comms.fn_send_is_pre_engagement`: no
+  escrow yet between the sender and someone there they are not connected to) has its profanity
+  masked before the insert, never refused (`send-screen.ts#maskSendProfanity`). The mask uses the
+  word list (`profanity.ts`, twin of `comms.mask_profanity`, which both triggers run as the floor).
+  While `HOSTED_MODERATION_LIVE` is on with usable credentials, it also uses Sightengine's rules-mode
+  profanity matches. Sightengine is sent that text under a `PreEngagementChatTarget`, the one private
+  material `sightengine.ts` admits, with a 2.5 s timeout, failing open to the list.
+- The mask keeps every code-point length, so the Delta is respelt over it (`respellRuns` /
+  `comms.fn_delta_respell`) and the formatting survives.
+- Between the text screen and the mask, a message's pictures and videos are screened on the safety
+  node (`attachment-screen.ts#screenAttachments`, Decision #684) when its conversation is pre-hire
+  (exposed labels), a pre-hire first contact (covered labels too) or reaches a minor
+  (`comms.fn_send_reaches_minor`: both tiers in any conversation, a project room included). It fails
+  closed: a scope lookup that throws screens, a node that does not answer is a `503` with nothing
+  written, and production without `MODERATION_BACKEND_LIVE` refuses every screened send.
+- Probes: `pii_corpus.sql` (the twins), `pre_engagement_mask.sql` (the triggers).
 
 **Tier 2 — database enforcement (shipped).** `trg_mask_message_pii` (`comms.project_messages`) and
 `trg_dm_messages_mask_pii` (`comms.dm_messages`), both
@@ -1355,6 +1382,15 @@ are cut; re-hosted favicons are the one `public_assets` write it skips (EPI §6.
 5. Every verdict is kept in `files.publication_screenings` (`files.record_publication_screening`,
    service role, which also sends the notice). Only pictures may be made Public, and a Public library
    picture is served as its screened, metadata-stripped copy (`files.fn_reads_public_copy`).
+6. **Suggestive** (Decision #686) → the node is also sent NudeNet's covered labels
+   (`SUGGESTIVE_IMAGE_THRESHOLDS`, never the param), which never refuse: the verdict is kept clean
+   and `suggestive`, and `files.fn_is_suggestive` marks the picture and everything cut from it. A
+   publisher under 18 is refused instead, with a `child_safety` finding. A marked picture is withheld
+   from a signed-in viewer who is not provably 18 by their stored date of birth
+   (`files.fn_withholds_suggestive`): in SQL by `files.fn_public_media_ref` and `org.profiles_index`
+   under the viewer's own JWT, and, for reads shared across viewers (the explore catalogue, an
+   anonymous retry, the media proxy), by `services/files/suggestive-media.ts`, whose request scope
+   the global middleware opens beside `runWithCurrency`.
 
 A picture the node passed is then screened by **Sightengine** (T&S SN4, Decision #651), the
 violence and hate-symbol models, on the same still and the frames the node sampled; one verdict is
@@ -1982,7 +2018,7 @@ attacker-supplied and a chunked response has none); `link-reputation.ts` asks Go
 sniff, 64 KiB) rather than hotlinking it, because a hotlinked favicon sends every viewer's IP to a
 host the link's author chose. The icon is asked of Google's favicon service first, for its 128px
 answer, by our server and naming only the domain, and of the page's own icon after; the page's
-`og:image` is re-hosted the same way (2 MiB, `link_image_url`, Decision #396). Verdicts are cached per URL (safe 1 h, flagged 24 h but never past
+`og:image` is re-hosted the same way (2 MiB, `link_image_url`, Decision #396). An `unscannable` link gets Google's icon alone, never the page's own icon or image, and a flagged link none (Decision #682 (a)). Verdicts are cached per URL (safe 1 h, flagged 24 h but never past
 the listing's `expireTime`, unscannable 10 min) and concurrent scans of one URL share one promise.
 The verdict axis keeps `unscannable` distinct from `suspicious`: *"we could not reach it"* is not
 *"we found something"*.
@@ -2171,7 +2207,9 @@ functions and writes through `org.save_profile` / `org.set_profile_avatar` / `or
   `md` ≤ 128px, `lg` beyond, per `TIER_LONG_EDGE.avatar`), else the sign-in provider's picture
   (`get_party_cards.oauth_avatar`, user-writable, so rendered only through the provider-host allowlist
   `safeOAuthAvatarUrl`), else `null`. The server applies the first two rungs (`party-cards.ts`,
-  `UserBackendService.me`); the UI applies the third — `UserAvatar` paints `DEFAULT_AVATAR_URL` for a
+  `UserBackendService.me`, and the profile page: `org.get_profile_view.oauth_avatar` through
+  `profile/live-profile.ts`, Decision #687, so a Google sign-up's picture shows on `/[handle]` as it
+  does in the top bar); the UI applies the third — `UserAvatar` paints `DEFAULT_AVATAR_URL` for a
   `null` and for a photo that fails to load, with initials beneath (Decision #127).
 
 **The media pipeline** (`@server/services/media/`) is the only way bytes reach a public bucket:

@@ -3,6 +3,7 @@ import { useRef } from "preact/hooks";
 import { useSignal } from "@preact/signals";
 import { Popover, Tooltip } from "@projective/ui/feedback";
 import { Icon } from "@projective/ui/icons";
+import { MetaLine } from "@projective/ui/display";
 import { MoneyView } from "@projective/ui/display/money";
 import type {
 	FundState,
@@ -32,6 +33,7 @@ import { ActionIcon, FundStateIcon } from "./wallet-glyphs.tsx";
 import { HeroTools } from "./WalletTools.tsx";
 import { HeroAurora } from "./HeroAurora.tsx";
 import { ScopeSwitcher } from "./ScopeSwitcher.tsx";
+import { KhatamField } from "@features/explore/components/KhatamField.tsx";
 
 /** Props for {@link WalletHero}. */
 export interface WalletHeroProps {
@@ -131,13 +133,44 @@ function MetricMark({ state }: { state: FundState }): JSX.Element {
 		: <FundStateIcon state={state} size="2xs" class="wlt-metric__glyph" />;
 }
 
+/**
+ * The compact banner's one line under the page's name: the balance, and where the money is held when
+ * the page is drawn in another currency. The figure is a `MoneyView` node, so Screen Sharing hides it.
+ */
+function CompactMeta(
+	{ overview, label }: { overview: WalletOverview; label: string },
+): JSX.Element | null {
+	const shown = overview.capital.currency.toUpperCase();
+	const held = overview.available.origin?.currency.toUpperCase();
+	return (
+		<MetaLine
+			class="wlt-hero__meta"
+			items={[
+				{
+					text: `${label} ${overview.capital.display}`,
+					node: (
+						<>
+							{label} <MoneyView value={overview.capital} size="body" hideOrigin />
+						</>
+					),
+				},
+				held && held !== shown && `Held in ${held}`,
+			]}
+		/>
+	);
+}
+
 function ActionPill(
-	{ item, onAction }: { item: ResolvedAction; onAction: (a: ResolvedAction) => void },
+	{ item, slim, onAction }: {
+		item: ResolvedAction;
+		slim: boolean;
+		onAction: (a: ResolvedAction) => void;
+	},
 ): JSX.Element {
 	const button = (
 		<button
 			type="button"
-			class="wlt-pill"
+			class={slim ? "wlt-pill wlt-pill--slim" : "wlt-pill"}
 			data-locked={item.locked ? "true" : undefined}
 			{...{ [WALLET_ACTION_ATTR]: item.action }}
 			aria-label={actionName(item) ?? undefined}
@@ -154,7 +187,11 @@ function ActionPill(
 }
 
 function MorePill(
-	{ items, onAction }: { items: ResolvedAction[]; onAction: (a: ResolvedAction) => void },
+	{ items, slim, onAction }: {
+		items: ResolvedAction[];
+		slim: boolean;
+		onAction: (a: ResolvedAction) => void;
+	},
 ): JSX.Element {
 	const open = useSignal(false);
 	return (
@@ -166,7 +203,7 @@ function MorePill(
 				<button
 					type="button"
 					ref={api.ref as RefObject<HTMLButtonElement>}
-					class="wlt-pill"
+					class={slim ? "wlt-pill wlt-pill--slim" : "wlt-pill"}
 					{...{ [WALLET_MORE_ATTR]: "" }}
 					aria-haspopup="menu"
 					aria-expanded={api.expanded}
@@ -207,14 +244,15 @@ function MorePill(
 /**
  * The luminous hero on every wallet page: the scope carousel over the balance it names, the
  * fund-state figures, and the capability-gated action pills — the one home of every money action
- * (the lane carries none). Off the overview the balance gives way to a compact title naming the page,
- * with the same carousel and the same actions.
+ * (the lane carries none). Off the overview the hero is the compact banner (Decision #681): the same
+ * selector, then one line holding the page's name, the balance as a meta line and the same actions as
+ * slim pills.
  *
  * The carousel and the balance are one deck: dragging it sideways moves the balance with the pointer
  * and, past the commit point, navigates to the neighbouring wallet's address for the same page; the
- * chevrons, the arrow keys and the dropdown go to the same addresses. The gradient runs up behind the
- * glass top bar, the hero stays pinned while the dashboard sheet slides over it, and its top
- * inline-end corner holds the display-currency and settings tools.
+ * chevrons, the arrow keys and the dropdown go to the same addresses. The hero starts below the top
+ * bar and clips its own ground, it stays pinned while the dashboard sheet slides over it, and its top
+ * inline-end corner holds the Settings button alone.
  */
 export function WalletHero(props: WalletHeroProps): JSX.Element {
 	const { overview, switcher, actions, view } = props;
@@ -235,6 +273,31 @@ export function WalletHero(props: WalletHeroProps): JSX.Element {
 		},
 	});
 	const hasActions = actions.pills.length + actions.more.length > 0;
+	// In the compact banner the pills sit inside the swipe deck, so a press that starts on one never
+	// starts a wallet swipe.
+	const actionsOrNote = hasActions
+		? (
+			<div
+				class="wlt-actions"
+				role="group"
+				aria-label="Wallet actions"
+				onPointerDown={compact ? (e) => e.stopPropagation() : undefined}
+			>
+				{actions.pills.map((item) => (
+					<ActionPill key={item.action} item={item} slim={compact} onAction={props.onAction} />
+				))}
+				{actions.more.length > 0 && (
+					<MorePill items={actions.more} slim={compact} onAction={props.onAction} />
+				)}
+			</div>
+		)
+		: (
+			<p class="wlt-hero__note">
+				{aggregate
+					? "A read-only total. Choose an account to move money."
+					: "You can view this vault. Money actions belong to its owners and admins."}
+			</p>
+		);
 	return (
 		<section
 			class={compact ? "wlt-hero wlt-hero--compact" : "wlt-hero"}
@@ -242,7 +305,9 @@ export function WalletHero(props: WalletHeroProps): JSX.Element {
 			aria-labelledby="wlt-title"
 		>
 			<HeroAurora host={heroRef} />
-			<HeroTools display={props.display} />
+			{/* The khatam weave over the lit corner, masked into the charcoal (Decision #680). */}
+			<KhatamField id="wlt-hero-weave" class="wlt-hero__weave" scale={1.25} />
+			<HeroTools />
 			<div class="wlt-hero__inner">
 				<div
 					ref={swipe.deckRef}
@@ -259,70 +324,57 @@ export function WalletHero(props: WalletHeroProps): JSX.Element {
 						onStep={swipe.leave}
 					/>
 
-					<div ref={swipe.slideRef} class="wlt-hero__slide">
-						{compact
-							? (
-								<div class="wlt-hero__balance">
-									<h1 id="wlt-title" class="wlt-hero__title">{viewLabel(view)}</h1>
-									<p class="wlt-hero__meta">
-										{balanceLabel} <MoneyView value={overview.capital} size="body" hideOrigin />
-									</p>
-								</div>
-							)
-							: (
-								<div class="wlt-hero__balance">
-									<h1 id="wlt-title" class="ui-visually-hidden">Wallet</h1>
-									<p class="wlt-hero__label">{balanceLabel}</p>
-									<p class="wlt-hero__figure">
-										<MoneyView value={overview.capital} size="hero" />
-									</p>
-									{!aggregate && <Conversion overview={overview} />}
-								</div>
-							)}
+					{compact && (
+						<div class="wlt-hero__bar">
+							<div ref={swipe.slideRef} class="wlt-hero__slide">
+								<h1 id="wlt-title" class="wlt-hero__title">{viewLabel(view)}</h1>
+								<CompactMeta overview={overview} label={balanceLabel} />
+							</div>
+							{actionsOrNote}
+						</div>
+					)}
+					{compact && !aggregate && (
+						<CurrencyTabs overview={overview} switcher={switcher} view={view} />
+					)}
 
-						{!aggregate && <CurrencyTabs overview={overview} switcher={switcher} view={view} />}
+					{!compact && (
+						<div ref={swipe.slideRef} class="wlt-hero__slide">
+							<div class="wlt-hero__balance">
+								<h1 id="wlt-title" class="ui-visually-hidden">Wallet</h1>
+								<p class="wlt-hero__label">{balanceLabel}</p>
+								<p class="wlt-hero__figure">
+									<MoneyView value={overview.capital} size="hero" />
+								</p>
+								{!aggregate && <Conversion overview={overview} />}
+							</div>
 
-						{!compact && !aggregate && (
-							<dl class="wlt-metrics">
-								{metricsOf(overview).map((m) => (
-									<div class="wlt-metric" key={m.state}>
-										<dt class="wlt-metric__label">
-											<Tooltip content={m.hint}>
-												<span class="wlt-metric__term">
-													<MetricMark state={m.state} />
-													{fundStateLabel(m.state)}
-												</span>
-											</Tooltip>
-											<span class="ui-visually-hidden">: {m.hint}</span>
-										</dt>
-										<dd class="wlt-metric__value">
-											<MoneyView value={m.value} size="body" hideOrigin />
-										</dd>
-									</div>
-								))}
-							</dl>
-						)}
-					</div>
-				</div>
+							{!aggregate && <CurrencyTabs overview={overview} switcher={switcher} view={view} />}
 
-				{hasActions
-					? (
-						<div class="wlt-actions" role="group" aria-label="Wallet actions">
-							{actions.pills.map((item) => (
-								<ActionPill key={item.action} item={item} onAction={props.onAction} />
-							))}
-							{actions.more.length > 0 && (
-								<MorePill items={actions.more} onAction={props.onAction} />
+							{!aggregate && (
+								<dl class="wlt-metrics">
+									{metricsOf(overview).map((m) => (
+										<div class="wlt-metric" key={m.state}>
+											<dt class="wlt-metric__label">
+												<Tooltip content={m.hint}>
+													<span class="wlt-metric__term">
+														<MetricMark state={m.state} />
+														{fundStateLabel(m.state)}
+													</span>
+												</Tooltip>
+												<span class="ui-visually-hidden">: {m.hint}</span>
+											</dt>
+											<dd class="wlt-metric__value">
+												<MoneyView value={m.value} size="body" hideOrigin />
+											</dd>
+										</div>
+									))}
+								</dl>
 							)}
 						</div>
-					)
-					: (
-						<p class="wlt-hero__note">
-							{aggregate
-								? "A read-only total. Choose an account to move money."
-								: "You can view this vault. Money actions belong to its owners and admins."}
-						</p>
 					)}
+				</div>
+
+				{!compact && actionsOrNote}
 			</div>
 		</section>
 	);

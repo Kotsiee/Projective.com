@@ -961,7 +961,8 @@ SET search_path = ''
 AS $$
 DECLARE
     v_order constant text[] := ARRAY[
-        'email', 'payment_link', 'contact_link', 'social_handle', 'handle', 'crypto', 'iban', 'card', 'phone'];
+        'email', 'payment_link', 'contact_link', 'social_handle', 'handle', 'crypto', 'iban', 'bank_account',
+        'card', 'phone'];
     v_words constant text[] := ARRAY[
         'email addresses',
         'payment links',
@@ -970,6 +971,7 @@ DECLARE
         'payment handles',
         'crypto wallet addresses',
         'bank account numbers',
+        'sort codes and account numbers',
         'card numbers',
         'phone numbers'];
     v_nouns text[] := '{}';
@@ -1093,7 +1095,8 @@ SET search_path = ''
 AS $$
 DECLARE
     v_order constant text[] := ARRAY[
-        'email', 'payment_link', 'contact_link', 'social_handle', 'handle', 'crypto', 'iban', 'card', 'phone'];
+        'email', 'payment_link', 'contact_link', 'social_handle', 'handle', 'crypto', 'iban', 'bank_account',
+        'card', 'phone'];
     v_found text[] := '{}';
     v_leaf text;
     v_link text;

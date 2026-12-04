@@ -709,6 +709,85 @@ END;
 $$;
 -- #endregion
 
+-- #region 6a. files.fn_is_suggestive / files.fn_withholds_suggestive — the suggestive mark (#686)
+-- The owner's rule (2026-12-03): explicit or suggestive content is never shown to anyone under 18.
+-- Explicit pictures never publish (the publication gate refuses them); a suggestive one (lingerie,
+-- swimwear: NudeNet's covered labels at the suggestive tier) publishes MARKED, and these two decide who
+-- is shown it.
+--
+-- fn_is_suggestive: whether a picture carries the mark, on a verdict about itself or about the library
+-- original it was cut from (`derived_from_id`: an avatar, a showcase slot, a listing picture, a group
+-- photo, a Public copy are all cut from one), so everything cut from a marked original is marked. A
+-- fact about the picture, the same for every viewer. Service role and the definer reads only: it
+-- answers for any id, a private one included.
+CREATE OR REPLACE FUNCTION files.fn_is_suggestive (p_item_id uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT EXISTS (
+        SELECT 1
+          FROM files.publication_screenings s
+         WHERE s.suggestive
+           AND s.item_id IN (
+               p_item_id,
+               (SELECT i.derived_from_id FROM files.items i WHERE i.id = p_item_id)
+           )
+    );
+$$;
+
+-- fn_withholds_suggestive: whether the CALLER is withheld marked pictures: signed in and not provably
+-- 18 by their stored date of birth (org.fn_is_minor, which fails closed for an identity with no date
+-- of birth). Never a request flag or a token claim: the date of birth is read on every call. A
+-- signed-out caller and the service role are no person (fn_is_minor(NULL) is false), so a guest is
+-- shown what any adult is (#686 flag (a)). One boolean about the caller alone, so `authenticated` may
+-- ask it: the shared reads (the explore catalogue, read once for every visitor) ask it per request to
+-- run their viewer pass.
+CREATE OR REPLACE FUNCTION files.fn_withholds_suggestive ()
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT org.fn_is_minor (auth.uid ());
+$$;
+
+-- fn_public_suggestive: the mark on a picture that is already PUBLIC and live; false for anything
+-- else, so it tells nobody anything about a private file. A view that projects raw bucket/path
+-- columns for every reader (org.profiles_index) calls it as that reader, anon included, so a read
+-- shared across viewers can drop a marked picture for a viewer under 18.
+CREATE OR REPLACE FUNCTION files.fn_public_suggestive (p_item_id uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT EXISTS (
+        SELECT 1 FROM files.items i
+         WHERE i.id = p_item_id
+           AND i.visibility = 'public'::files.file_visibility
+           AND i.deleted_at IS NULL
+    ) AND files.fn_is_suggestive (p_item_id);
+$$;
+
+-- fn_withheld_from_caller: a public picture the mark keeps from THIS caller (marked, and the caller is
+-- withheld marked pictures). Such a view joins a picture only when this is false, so a read under the
+-- viewer's own session never projects a withheld picture's bucket or path at all.
+CREATE OR REPLACE FUNCTION files.fn_withheld_from_caller (p_item_id uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT files.fn_public_suggestive (p_item_id) AND files.fn_withholds_suggestive ();
+$$;
+-- #endregion
+
 -- #region 6. files.fn_public_media_ref — one stored image, as a public reference with its tiers
 -- The projection every public surface reads an image through: where the original lives, what is
 -- known about it before it loads (dimensions, BlurHash, average colour) and the WebP tiers the
@@ -721,6 +800,12 @@ $$;
 --
 -- SECURITY DEFINER because the caller may be anonymous and the item row is not theirs to read; the
 -- visibility test above is what makes that safe — nothing it returns is not already world-readable.
+--
+-- A picture with the suggestive mark (files.fn_is_suggestive, Decision #686) is NULL for a caller under
+-- 18 (files.fn_withholds_suggestive), the same honest absence, so every read that runs under the
+-- viewer's own session withholds it with no change of its own. Any other caller is told the mark
+-- (`suggestive: true`, present only when marked), so a read shared across viewers or run as the
+-- service role can drop it for a viewer under 18 in its own viewer pass.
 CREATE OR REPLACE FUNCTION files.fn_public_media_ref (p_item_id uuid)
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -731,6 +816,7 @@ AS $$
 DECLARE
     v_item files.items%ROWTYPE;
     v_media jsonb;
+    v_suggestive boolean;
 BEGIN
     IF p_item_id IS NULL THEN
         RETURN NULL;
@@ -743,9 +829,14 @@ BEGIN
        OR v_item.status <> 'uploaded'::files.file_status THEN
         RETURN NULL;
     END IF;
+    v_suggestive := files.fn_is_suggestive (v_item.id);
+    IF v_suggestive AND files.fn_withholds_suggestive () THEN
+        RETURN NULL;
+    END IF;
 
     v_media := v_item.metadata -> 'media';
-    RETURN jsonb_build_object(
+    RETURN CASE WHEN v_suggestive THEN '{"suggestive": true}'::jsonb ELSE '{}'::jsonb END
+        || jsonb_build_object(
         'id', v_item.id,
         'bucket', v_item.bucket_id,
         'path', v_item.storage_path,
@@ -2035,7 +2126,8 @@ $$;
 -- mandatory correction notice (`publication.refused`) to the person who asked, in the same transaction,
 -- so a refusal is never silent. Takes ids, labels, entity types, scores and versions only. Refusals:
 -- 22023 (a field missing), 23514 (an unknown purpose or verdict, the table's CHECKs), 23503 (no such
--- file).
+-- file). `p_suggestive` is the suggestive mark (Decision #686; files.fn_is_suggestive reads it);
+-- `suggestive` in p_notify is the refusal of a publisher under 18.
 CREATE OR REPLACE FUNCTION files.record_publication_screening (
     p_item_id uuid,
     p_purpose text,
@@ -2043,7 +2135,8 @@ CREATE OR REPLACE FUNCTION files.record_publication_screening (
     p_scores jsonb,
     p_model_versions jsonb,
     p_actor_user_id uuid,
-    p_notify text[] DEFAULT '{}'
+    p_notify text[] DEFAULT '{}',
+    p_suggestive boolean DEFAULT false
 )
 RETURNS uuid
 LANGUAGE plpgsql
@@ -2063,17 +2156,21 @@ BEGIN
             MESSAGE = 'screenings: the file, purpose, verdict, scores and versions are required';
     END IF;
 
-    INSERT INTO files.publication_screenings (item_id, purpose, verdict, scores, model_versions, actor_user_id)
-    VALUES (p_item_id, p_purpose, p_verdict, p_scores, p_model_versions, p_actor_user_id)
+    INSERT INTO files.publication_screenings (item_id, purpose, verdict, suggestive, scores,
+                                              model_versions, actor_user_id)
+    VALUES (p_item_id, p_purpose, p_verdict, COALESCE (p_suggestive, false), p_scores,
+            p_model_versions, p_actor_user_id)
     RETURNING id INTO v_id;
 
     IF p_verdict = 'flagged' AND p_actor_user_id IS NOT NULL
        AND pg_catalog.cardinality (COALESCE (p_notify, '{}'::text[])) > 0 THEN
         -- Every category found, in one order, as publicationRefusalWhat words it (files/screening.ts):
-        -- the node's nudity and contact details (SN3), Sightengine's violence and hate symbols (SN4).
+        -- the node's nudity and contact details (SN3), Sightengine's violence and hate symbols (SN4),
+        -- and suggestive content, which refuses a publisher under 18 only (#686).
         SELECT pg_catalog.array_agg(w.phrase ORDER BY w.ord) INTO v_phrases
           FROM (VALUES (1, 'nudity', 'nudity'), (2, 'contact_details', 'contact details'),
-                       (3, 'violence', 'violence'), (4, 'hate_symbols', 'a hate symbol'))
+                       (3, 'violence', 'violence'), (4, 'hate_symbols', 'a hate symbol'),
+                       (5, 'suggestive', 'suggestive content'))
                AS w (ord, category, phrase)
          WHERE w.category = ANY (p_notify);
         v_what := CASE

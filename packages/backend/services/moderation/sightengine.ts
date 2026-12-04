@@ -7,10 +7,13 @@ import {
 	type ModerationHostedThresholds,
 	ModerationHostedThresholdsSchema,
 	type PublicTextSurface,
+	SIGHTENGINE_PROFANITY_LANGUAGES,
 	SIGHTENGINE_TEXT_MAX_CHARS,
 	SightengineErrorSchema,
 	type SightengineImageResponse,
 	SightengineImageResponseSchema,
+	type SightengineProfanityResponse,
+	SightengineProfanityResponseSchema,
 	type SightengineTextResponse,
 	SightengineTextResponseSchema,
 } from "@projective/types/ops";
@@ -25,10 +28,19 @@ import { getServiceClient } from "../../core/supabase.ts";
  * surface (SN3's publication purposes) and public copy (a headline, a bio, listing, product, article and
  * service copy, a project's brief). A request can only be built from a {@link GlassFrontTarget}, which
  * only {@link glassFrontImage} and {@link glassFrontText} make, and only for those purposes and
- * surfaces; both requests check the target again before a byte leaves. A private file, a message, a
- * submission or anything else from the private zone has no target to be sent under (EPI §3.5 rule 2).
- * Nudity is never asked of it: that stays on the safety node (NudeNet), and Sightengine is not its
- * fallback.
+ * surfaces; both requests check the target again before a byte leaves. A private file, a submission or
+ * anything else from the private zone has no target to be sent under (EPI §3.5 rule 2). Nudity is never
+ * asked of it: that stays on the safety node (NudeNet), and Sightengine is not its fallback.
+ *
+ * **One narrow exception (Decision #683, owner ruling 2026-12-03):** the text of a message sent while
+ * its conversation is pre-engagement (`comms.fn_send_is_pre_engagement` answered true at the send
+ * door) may be sent for a profanity check in rules mode, and nothing else: {@link checkProfanity}, only
+ * under a {@link PreEngagementChatTarget}, which only {@link preEngagementChat} makes, and only from the
+ * door's own `true`. Strangers who have not yet hired each other are not yet collaborating, and their
+ * first words are masked for the other's sake; once an escrow is funded nothing of theirs is sent.
+ * Like every hosted call it runs only while `HOSTED_MODERATION_LIVE` is on, which waits on the signed
+ * data-processing terms. A message in any other phase, an attachment, or a word of a project room
+ * after funding has no target.
  *
  * This module moves bytes and parses answers; it decides no verdict (the thresholds are the callers').
  * Nothing sent is logged: a failure line names the route, the status and Sightengine's error type and
@@ -49,8 +61,11 @@ export const SIGHTENGINE_TEXT_MODELS = "general";
 /** What a recorded hosted verdict's `model_versions` names. */
 export const SIGHTENGINE_MODEL_VERSION = "violence+offensive-2.0";
 
-/** How long the app waits for each call before it counts as unanswered. */
-export const SIGHTENGINE_TIMEOUT_MS = { image: 15_000, text: 10_000 } as const;
+/**
+ * How long the app waits for each call before it counts as unanswered. A message's profanity check
+ * holds a send, so it waits least; past it the word list masks instead.
+ */
+export const SIGHTENGINE_TIMEOUT_MS = { image: 15_000, text: 10_000, profanity: 2_500 } as const;
 
 /** The placeholder every secret in `.env.example` carries; it counts as absent (EPI §3.2). */
 const PLACEHOLDER = "XXXX-XXXX";
@@ -150,6 +165,34 @@ function assertGlassFront(target: GlassFrontTarget, kind: "image" | "text"): voi
 			? isPublicationPurpose((target as { purpose?: unknown }).purpose)
 			: isPublicTextSurface((target as { surface?: unknown }).surface));
 	if (!ok) throw new PrivateZoneError(`a ${kind} request without a Glass Front target`);
+}
+
+declare const PRE_ENGAGEMENT_CHAT: unique symbol;
+
+/**
+ * The one private-zone material a hosted request may carry (Decision #683): a message the send door
+ * was told is pre-engagement, for a profanity check and nothing else.
+ */
+export type PreEngagementChatTarget = {
+	readonly kind: "profanity";
+	readonly zone: "pre_engagement_chat";
+	readonly [PRE_ENGAGEMENT_CHAT]: true;
+};
+
+/**
+ * The target a pre-engagement message is checked under, from the send door's answer
+ * (`comms.fn_send_is_pre_engagement`). Anything but that answer's `true` throws.
+ */
+export function preEngagementChat(preEngagement: boolean): PreEngagementChatTarget {
+	if (preEngagement !== true) throw new PrivateZoneError("a message that is not pre-engagement");
+	return { kind: "profanity", zone: "pre_engagement_chat" } as PreEngagementChatTarget;
+}
+
+/** The runtime half of that brand. */
+function assertPreEngagementChat(target: PreEngagementChatTarget): void {
+	if (target?.zone !== "pre_engagement_chat" || target.kind !== "profanity") {
+		throw new PrivateZoneError("a profanity request without a pre-engagement target");
+	}
 }
 // #endregion
 
@@ -261,6 +304,36 @@ export function checkText(
 		form,
 		SightengineTextResponseSchema,
 		SIGHTENGINE_TIMEOUT_MS.text,
+		fetcher,
+	);
+}
+
+/**
+ * Ask rules mode for the profanity in one pre-engagement message (Decision #683), in
+ * {@link SIGHTENGINE_PROFANITY_LANGUAGES}: slang, obfuscation and other languages the word list does not
+ * reach. A message over {@link SIGHTENGINE_TEXT_MAX_CHARS} is not sent (the answer is `refused`); the
+ * caller masks with the list then.
+ */
+export function checkProfanity(
+	target: PreEngagementChatTarget,
+	text: string,
+	config: SightengineConfig,
+	fetcher: SightengineFetch = fetch,
+): Promise<SightengineAnswer<SightengineProfanityResponse>> {
+	assertPreEngagementChat(target);
+	if (text.length > SIGHTENGINE_TEXT_MAX_CHARS) return Promise.resolve({ kind: "refused" });
+	const form = new FormData();
+	form.append("text", text);
+	form.append("lang", SIGHTENGINE_PROFANITY_LANGUAGES.join(","));
+	form.append("mode", "rules");
+	form.append("categories", "profanity");
+	form.append("api_user", config.apiUser);
+	form.append("api_secret", config.apiSecret);
+	return post(
+		"text/check.json",
+		form,
+		SightengineProfanityResponseSchema,
+		SIGHTENGINE_TIMEOUT_MS.profanity,
 		fetcher,
 	);
 }

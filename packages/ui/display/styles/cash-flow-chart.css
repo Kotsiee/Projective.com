@@ -1,0 +1,246 @@
+/*
+ * CashFlowChart (Decision #680) — the money-in / money-out / net chart Home and the Wallet share.
+ * Token-only, strict BEM. The chart is not a tile: the host's grid supplies the region around it.
+ *
+ *   .ui-cashflow           the root; it pins the three series' colours on the AreaChart beneath it.
+ *   .ui-cashflow__head     the title (+ the host's action) at the start, the filter and the period
+ *                          switch at the end; wraps under 30rem.
+ *   .ui-cashflow__toggles  one aria-pressed button per series: its mark, its name and its total.
+ *   .ui-cashflow__tip      the floating readout's rows (inside AreaChart's `.ui-chart__tip`).
+ *
+ * In is the brand teal as a washed area (18% → 0%); Out a solid muted coral line; Net a dashed
+ * neutral line — the derived series is the quiet one. Each keeps 3:1 against `--surface-1`.
+ */
+
+/* #region Root */
+.ui-cashflow {
+	--ui-chart-1: var(--ui-cashflow-in, var(--primary));
+	--ui-chart-2: var(--ui-cashflow-out, color-mix(in oklab, var(--danger) 72%, var(--warning)));
+	--ui-chart-3: var(--ui-cashflow-net, var(--on-surface-variant));
+	--ui-chart-wash-1: var(--ui-cashflow-wash, 0.18);
+
+	container: ui-cashflow / inline-size;
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-4);
+	min-inline-size: 0;
+}
+
+.ui-cashflow[aria-busy="true"] .ui-chart__svg,
+.ui-cashflow[aria-busy="true"] .ui-chart__canvas {
+	opacity: var(--ui-cashflow-busy, 0.45);
+	transition: opacity var(--dur-fast) var(--ease-standard);
+}
+/* #endregion */
+
+/* #region Head */
+.ui-cashflow__head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-3) var(--space-4);
+}
+
+.ui-cashflow__titles {
+	display: flex;
+	align-items: baseline;
+	gap: var(--space-3);
+	min-inline-size: 0;
+}
+
+.ui-cashflow__title {
+	margin: 0;
+	font-size: var(--text-base);
+	font-weight: var(--fw-semibold);
+	line-height: var(--leading-snug);
+	color: var(--on-surface);
+}
+
+.ui-cashflow__tools {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-2) var(--space-3);
+}
+
+@container ui-cashflow (max-width: 30rem) {
+	.ui-cashflow__tools {
+		inline-size: 100%;
+	}
+}
+/* #endregion */
+
+/* #region Series toggles */
+.ui-cashflow__toggles {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-2) var(--space-5);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.ui-cashflow__toggle {
+	display: inline-flex;
+	align-items: baseline;
+	gap: var(--space-2);
+	margin: 0;
+	padding: var(--space-1) 0;
+	border: none;
+	background: none;
+	font: inherit;
+	font-size: var(--text-sm);
+	font-variant-numeric: tabular-nums;
+	color: var(--on-surface);
+	cursor: pointer;
+	transition: transform var(--dur-fast) var(--spring-standard);
+}
+
+.ui-cashflow__toggle:active:not([aria-disabled="true"]) {
+	transform: scale(var(--btn-press-scale));
+}
+
+.ui-cashflow__toggle[aria-disabled="true"] {
+	cursor: default;
+}
+
+.ui-cashflow__toggle-name {
+	color: var(--text-secondary);
+}
+
+/* The series' own mark: a filled square for the area, a stroke for a line, dashed for the dashed one. */
+.ui-cashflow__mark {
+	align-self: center;
+	flex: none;
+	inline-size: var(--space-3);
+	block-size: var(--space-3);
+	border-radius: var(--radius-xs);
+	background: var(--ui-chart-ink);
+}
+
+.ui-cashflow__mark[data-mark="line"] {
+	block-size: 0;
+	border-radius: 0;
+	border-block-start: calc(var(--space-px) * 2) solid var(--ui-chart-ink);
+	background: none;
+}
+
+.ui-cashflow__mark[data-dash="true"] {
+	border-block-start-style: dashed;
+}
+
+/* A hidden series keeps its words at full ink; only its mark empties (text never dims). */
+.ui-cashflow__toggle[aria-pressed="false"] .ui-cashflow__mark {
+	background: none;
+	box-shadow: inset 0 0 0 var(--space-px) var(--ui-chart-ink);
+}
+
+.ui-cashflow__toggle[aria-pressed="false"] .ui-cashflow__mark[data-mark="line"] {
+	box-shadow: none;
+	opacity: var(--ui-cashflow-off, 0.4);
+}
+
+.ui-cashflow__toggle[aria-pressed="false"] .ui-cashflow__toggle-figure {
+	text-decoration: line-through;
+	text-decoration-thickness: var(--space-px);
+	text-decoration-color: var(--text-secondary);
+}
+
+[data-series="1"].ui-cashflow__mark,
+.ui-cashflow [data-series="1"] {
+	--ui-chart-ink: var(--ui-chart-1);
+}
+
+.ui-cashflow [data-series="2"] {
+	--ui-chart-ink: var(--ui-chart-2);
+}
+
+.ui-cashflow [data-series="3"] {
+	--ui-chart-ink: var(--ui-chart-3);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.ui-cashflow__toggle,
+	.ui-cashflow__toggle:active:not([aria-disabled="true"]) {
+		transition: none;
+		transform: none;
+	}
+}
+
+:root[data-motion="reduced"] .ui-cashflow__toggle,
+:root[data-motion="reduced"] .ui-cashflow__toggle:active:not([aria-disabled="true"]) {
+	transition: none;
+	transform: none;
+}
+/* #endregion */
+
+/* #region Plot */
+/* At most three horizontal hairlines, the zero baseline among them (the chart asks d3 for 2 ticks). */
+.ui-cashflow .ui-chart__gridline:not([data-zero="true"]) {
+	border-block-start-color: var(--hairline-color);
+}
+
+/* A quiet window: one dashed zero baseline and the note, no other rules. */
+.ui-cashflow .ui-chart[data-empty="true"] .ui-chart__gridline:not([data-zero="true"]) {
+	display: none;
+}
+
+.ui-cashflow .ui-chart[data-empty="true"] .ui-chart__gridline[data-zero="true"] {
+	border-block-start-style: dashed;
+}
+
+.ui-cashflow__empty {
+	display: grid;
+	justify-items: center;
+	gap: var(--space-2);
+	color: var(--text-secondary);
+}
+
+.ui-cashflow__empty-mark {
+	display: grid;
+	place-items: center;
+	inline-size: var(--space-7);
+	block-size: var(--space-7);
+	border-radius: var(--radius-full);
+	background: var(--surface-2);
+	color: var(--on-surface-variant);
+}
+
+.ui-cashflow__error {
+	margin: 0;
+	padding-block: var(--space-6);
+	text-align: center;
+	font-size: var(--text-sm);
+	color: var(--text-secondary);
+}
+/* #endregion */
+
+/* #region Tooltip rows */
+.ui-cashflow__tip {
+	display: grid;
+	grid-template-columns: auto auto;
+	gap: var(--space-1) var(--space-4);
+	align-items: baseline;
+	font-size: var(--text-sm);
+	font-variant-numeric: tabular-nums;
+}
+
+.ui-cashflow__tip-when {
+	grid-column: 1 / -1;
+	font-weight: var(--fw-medium);
+	color: var(--on-surface);
+}
+
+.ui-cashflow__tip-name {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-2);
+	color: var(--text-secondary);
+}
+
+.ui-cashflow__tip-value {
+	justify-self: end;
+	color: var(--on-surface);
+}
+/* #endregion */

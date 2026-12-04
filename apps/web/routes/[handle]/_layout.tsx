@@ -12,9 +12,9 @@ import ProfileTabs from "@features/profile/islands/ProfileTabs.island.tsx";
 import ProfileStyleAnchor from "@features/profile/islands/ProfileStyleAnchor.island.tsx";
 import OwnerBar from "@features/profile/islands/OwnerBar.island.tsx";
 import OwnerContextBar from "@features/profile/islands/OwnerContextBar.island.tsx";
-import DiscoveryScoreCard from "@features/discovery/islands/DiscoveryScoreCard.island.tsx";
+import DiscoveryScoreStrip from "@features/discovery/islands/DiscoveryScoreStrip.island.tsx";
 import { type OwnScore, readOwnScore } from "@features/discovery/core/score-ssr.ts";
-import { DISCOVERY_SCORE_ANCHOR } from "@features/discovery/core/score-model.ts";
+import { ownerBlockPoints } from "@features/discovery/core/owner-hints.ts";
 import ReportButton from "@features/reports/islands/ReportButton.island.tsx";
 import { canReport } from "@features/reports/core/report-form.ts";
 import { ProfileContextBar } from "@features/profile/components/ProfileContextBar.tsx";
@@ -47,7 +47,6 @@ import {
 	defaultTabFor,
 	estimatedSpendFor,
 	isSellerKind,
-	ownerNoteFor,
 	TABS_ANCHOR,
 } from "@features/profile/core/profile-model.ts";
 
@@ -83,9 +82,11 @@ import {
  * session — never the unverified chrome token) and their edit model was read
  * (`ctx.state.profileEdit`), the page is the visitor's page with its blocks editable where they stand
  * (Decision #439): the hero's name and showcase, the {@link OwnerContextBar} in place of the server
- * bar, and the sections' own owner islands. The rig still explains itself rather than acting. The
- * {@link OwnerBar} above it says what visitors do not see and opens the account-level settings —
- * Settings → Profile as the contextual modal, or a workspace's console Settings. `/[handle]/edit` and
+ * bar, and the sections' own owner islands. The rig still explains itself rather than acting. One
+ * utility row sits above it (Decision #687): a freelancer's Discovery Score as a compact strip — its
+ * next atomic step, and the score's modal — and the {@link OwnerBar}'s Settings circle, opening
+ * Settings → Profile as the contextual modal, or a workspace's console Settings. Blocks a visitor would
+ * not see stand as inviting empty states, the owner's only. `/[handle]/edit` and
  * `/[handle]/edit/availability` are retired to 308s onto this page.
  *
  * # A business's page (Decision #244)
@@ -256,6 +257,8 @@ export default define.page(async function ProfileLayout(ctx) {
 		authed && !owner && seller && !restricted ? resolveHireProjects(actor, profile.handle) : [],
 		ownSellerPage ? readOwnScore(actor, { type: "freelancer" }) : null,
 	]);
+	// What filling each empty owner block adds to the score (Decision #687) — exact points only.
+	const ownerHints = ownerBlockPoints(ownScore?.score);
 	// The migrated sticky header — resolved HERE, from the same reads the hero takes, so the band's
 	// rig and the hero's rig are hydrated from one answer and cannot offer different controls.
 	const stickyHeader = (
@@ -271,25 +274,28 @@ export default define.page(async function ProfileLayout(ctx) {
 	);
 	return shell(
 		<div class="pf-scope">
+			{
+				/* The owner's one utility row (Decision #687): the Discovery Score's compact strip — the
+				   ring, the figure, the next atomic step, and the way to every step — then the Settings
+				   circle. A visitor's page renders none of it. */
+			}
 			{owner && (
-				<OwnerBar
-					note={owned
-						? ownerNoteFor(profile)
-						: "Your profile can't be edited right now. Try again in a moment."}
-					personal={profile.owner?.type === "user"}
-					consoleSettingsHref={profile.workspace?.settingsHref ?? null}
-				/>
-			)}
-			{ownScore && (ownScore.score || ownScore.note) && (
-				<div class="discovery-score-host--profile">
-					<DiscoveryScoreCard
-						score={ownScore.score}
-						note={ownScore.note}
-						subjectType="freelancer"
-						handle={profile.handle.replace(/^@+/, "")}
-						id={DISCOVERY_SCORE_ANCHOR}
-						titleId="pf-discovery-score-title"
-						emphasis="fill"
+				<div class="pf-ownerbar">
+					{ownScore && (ownScore.score || ownScore.note) && (
+						<div class="pf-ownerbar__start">
+							<DiscoveryScoreStrip
+								score={ownScore.score}
+								note={ownScore.note}
+								subjectType="freelancer"
+								handle={profile.handle.replace(/^@+/, "")}
+								compact
+							/>
+						</div>
+					)}
+					<OwnerBar
+						note={owned ? null : "Your profile can't be edited right now. Try again in a moment."}
+						personal={profile.owner?.type === "user"}
+						consoleSettingsHref={profile.workspace?.settingsHref ?? null}
 					/>
 				</div>
 			)}
@@ -317,10 +323,17 @@ export default define.page(async function ProfileLayout(ctx) {
 							model={owned.model}
 							edit={owned.edit}
 							weekStartsOn={firstWeekdayOf(context?.locale)}
+							hints={ownerHints}
 						/>
 					)
 					: <ProfileContextBar profile={profile} />}
-				<ProfileServicesSection services={services} authed={authed} />
+				<ProfileServicesSection
+					services={services}
+					authed={authed}
+					ownerEmpty={ownSellerPage && owned
+						? { href: "/catalogue?create=service", points: ownerHints.services ?? null }
+						: null}
+				/>
 				<ProfileProductsSection products={products} authed={authed} />
 				<section id={TABS_ANCHOR} class="pf-sections" aria-label="Profile sections">
 					<ProfileTabs profile={profile} active={active} />

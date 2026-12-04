@@ -14,8 +14,18 @@ import { z } from "zod";
  */
 
 // #region Purposes
-/** What the node is told a screen is for: the contract's closed `purpose` list. */
-export const SCREEN_NODE_PURPOSES = ["avatar", "showcase", "catalogue", "public_asset"] as const;
+/**
+ * What the node is told a screen is for: the contract's closed `purpose` list. `message` is an
+ * attachment on a message the pre-hire or minor screen covers (`message-screening.ts`), the one
+ * private-zone screen.
+ */
+export const SCREEN_NODE_PURPOSES = [
+	"avatar",
+	"showcase",
+	"catalogue",
+	"public_asset",
+	"message",
+] as const;
 export const ScreenNodePurpose = z.enum(SCREEN_NODE_PURPOSES);
 export type ScreenNodePurpose = z.infer<typeof ScreenNodePurpose>;
 
@@ -151,6 +161,29 @@ export const DEFAULT_MODERATION_IMAGE_THRESHOLDS: Readonly<Record<string, number
 };
 
 /**
+ * The suggestive tier: NudeNet's covered labels and the score at which each marks a picture as
+ * suggestive (lingerie, swimwear, sheer or tight cover). One table serves both zones (Decision #684,
+ * #686): a message screen refuses a first contact or a send a minor would see; the publication gate
+ * refuses nothing for it, it MARKS the picture so no viewer under 18 is shown it. They are never added
+ * to `moderation_image_thresholds`, which refuses at publication (a covered label there would refuse
+ * a swimwear listing). Set against the local node (2026-12-03): the lingerie test image scores 0.71
+ * on a covered breast and 0.69 on covered genitalia; fifteen portraits, products and banners score
+ * under 0.15 on every covered label. Belly, armpit and feet labels are left out, so a crop top or a
+ * beach photo is never suggestive on its own.
+ */
+export const SUGGESTIVE_IMAGE_THRESHOLDS: Readonly<Record<string, number>> = {
+	FEMALE_GENITALIA_COVERED: 0.45,
+	ANUS_COVERED: 0.45,
+	FEMALE_BREAST_COVERED: 0.60,
+	BUTTOCKS_COVERED: 0.60,
+};
+
+/** Whether a NudeNet label belongs to the suggestive tier ({@link SUGGESTIVE_IMAGE_THRESHOLDS}). */
+export function isSuggestiveLabel(label: string): boolean {
+	return Object.hasOwn(SUGGESTIVE_IMAGE_THRESHOLDS, label);
+}
+
+/**
  * The param's shape: label or entity names (upper snake case) to numbers from 0 to 1, at least one.
  * The node refuses an unknown name with a 400, so a typo in the param fails every screen closed.
  */
@@ -171,14 +204,16 @@ export const PUBLIC_COPY_MAX_EDGE = 2560;
 // #region What a person is told
 /**
  * Why a picture was kept off a public surface: the node's NudeNet and OCR (`nudity`,
- * `contact_details`, T&S SN3) and the hosted classifier's violence and hate-symbol models (`violence`,
- * `hate_symbols`, T&S SN4).
+ * `contact_details`, T&S SN3), the hosted classifier's violence and hate-symbol models (`violence`,
+ * `hate_symbols`, T&S SN4), and `suggestive`, which refuses only a publisher under 18 (Decision
+ * #686): anyone else's suggestive picture publishes, marked, and is withheld from viewers under 18.
  */
 export const PUBLICATION_REFUSAL_CATEGORIES = [
 	"nudity",
 	"contact_details",
 	"violence",
 	"hate_symbols",
+	"suggestive",
 ] as const;
 export type PublicationRefusalCategory = typeof PUBLICATION_REFUSAL_CATEGORIES[number];
 
@@ -188,6 +223,7 @@ const REFUSAL_PHRASES: Readonly<Record<PublicationRefusalCategory, string>> = {
 	contact_details: "contact details",
 	violence: "violence",
 	hate_symbols: "a hate symbol",
+	suggestive: "suggestive content",
 };
 
 /**
@@ -234,6 +270,12 @@ export const ONLY_PICTURES_PUBLIC =
  */
 export const PublicationScoresSchema = ScreenScoresSchema.extend({
 	tier1: z.array(z.string().min(1).max(64)).max(16).optional(),
+	/**
+	 * The suggestive tier's covered labels the node scored at or over {@link
+	 * SUGGESTIVE_IMAGE_THRESHOLDS} (Decision #686). Kept apart from `categories`, which lists only what
+	 * refuses: a covered label marks the picture, it does not refuse it.
+	 */
+	covered: z.array(ScreenLabelSchema).max(SCREEN_MAX_FRAMES * 4).optional(),
 });
 export type PublicationScores = z.infer<typeof PublicationScoresSchema>;
 
@@ -244,6 +286,12 @@ export const PublicationScreeningSchema = z.object({
 	itemId: z.string().uuid().nullable(),
 	purpose: PublicationPurpose,
 	verdict: z.enum(["clean", "flagged"]),
+	/**
+	 * The suggestive mark (Decision #686): the node scored a covered label at or over its threshold.
+	 * A marked picture still publishes; `files.fn_is_suggestive` reads the mark, and every public read
+	 * withholds the picture (and everything cut from it) from a viewer under 18.
+	 */
+	suggestive: z.boolean(),
 	scores: PublicationScoresSchema,
 	/** The node's `version` (`{simulated: "pj.dev.moderation"}` for a development simulation). */
 	modelVersions: z.record(z.string().min(1).max(32), z.string().max(128)),
@@ -257,11 +305,12 @@ export type PublicationScreening = z.infer<typeof PublicationScreeningSchema>;
 // #region The Dev Context Switcher's moderation axis
 /**
  * `pj.dev.moderation` (EPI §3.6): the publication gate's verdict without the node. `clean` and
- * `flagged` answer as the node would (a `flagged` simulation is nudity); `unavailable` answers as a
- * node that is down. Absent (`auto`) = the environment decides. Honoured under `DENO_ENV=development`
- * only.
+ * `flagged` answer as the node would (a `flagged` simulation is nudity); `suggestive` answers clean
+ * with a covered label at 0.71, so a publication is marked (Decision #686) and a message screen
+ * applies its suggestive tier (#684); `unavailable` answers as a node that is down. Absent (`auto`) =
+ * the environment decides. Honoured under `DENO_ENV=development` only.
  */
-export type ModerationOverride = "clean" | "flagged" | "unavailable";
+export type ModerationOverride = "clean" | "flagged" | "suggestive" | "unavailable";
 
 /** The cookie that carries {@link ModerationOverride}. */
 export const MODERATION_OVERRIDE_COOKIE = "pj.dev.moderation";
@@ -269,6 +318,9 @@ export const MODERATION_OVERRIDE_COOKIE = "pj.dev.moderation";
 /** Read the override from a cookie value; anything unrecognised means "no override". */
 export function parseModerationOverride(raw: string | null | undefined): ModerationOverride | null {
 	const value = raw?.trim();
-	return value === "clean" || value === "flagged" || value === "unavailable" ? value : null;
+	return value === "clean" || value === "flagged" || value === "suggestive" ||
+			value === "unavailable"
+		? value
+		: null;
 }
 // #endregion

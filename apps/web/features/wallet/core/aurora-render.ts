@@ -130,9 +130,9 @@ export function createWebGL2Renderer(
 		ceiling: at("uCeiling"),
 		base: at("uBase"),
 		deep: at("uDeep"),
-		cobalt: at("uCobalt"),
-		violet: at("uViolet"),
-		cyan: at("uCyan"),
+		bridge: at("uBridge"),
+		shade: at("uShade"),
+		glow: at("uGlow"),
 	};
 	ctx.useProgram(program);
 	ctx.bindVertexArray(vao);
@@ -168,9 +168,9 @@ export function createWebGL2Renderer(
 				if (disposed) return;
 				rgb(uniforms.base, palette.base);
 				rgb(uniforms.deep, palette.deep);
-				rgb(uniforms.cobalt, palette.cobalt);
-				rgb(uniforms.violet, palette.violet);
-				rgb(uniforms.cyan, palette.cyan);
+				rgb(uniforms.bridge, palette.bridge);
+				rgb(uniforms.shade, palette.shade);
+				rgb(uniforms.glow, palette.glow);
 				ctx.uniform1f(uniforms.ceiling, ceiling);
 			},
 			draw(time) {

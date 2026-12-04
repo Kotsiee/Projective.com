@@ -1,9 +1,11 @@
 import type { JSX } from "preact";
-import { effect, useComputed, useSignal, useSignalEffect } from "@preact/signals";
+import { effect, useSignal, useSignalEffect } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
 import "../styles/wallet.css";
 import { displayCurrency as storeCurrency } from "@projective/ui/display/money";
+import { InlineNotice } from "@projective/ui/feedback";
 import { Icon } from "@projective/ui/icons";
+import { FLOW_FILTER_KINDS, type WalletFlowFilter } from "@projective/types/finance";
 import { useOfflineStall } from "@web/utils/use-offline-stall.ts";
 import { type WalletContext, WalletService } from "../core/WalletService.ts";
 // Types only: `wallet-ssr` imports the fat service, which must never enter the client bundle.
@@ -33,7 +35,6 @@ import {
 import {
 	openWalletDialog,
 	walletFlowLive,
-	walletLedgerTools,
 	walletOverviewLive,
 	type WalletSchedules,
 	walletSchedulesLive,
@@ -58,8 +59,9 @@ import type {
 	WalletOverview,
 	WalletSwitcher,
 } from "../types/wallet-types.ts";
+import { scopeHref } from "../core/scope-deck.ts";
 import { WalletHero } from "../components/WalletHero.tsx";
-import { CashFlow } from "../components/CashFlow.tsx";
+import { WalletCashFlow } from "../components/CashFlow.tsx";
 import { UpcomingList } from "../components/UpcomingList.tsx";
 import { LedgerFeed, LedgerPreview } from "../components/LedgerList.tsx";
 import { LedgerFilters } from "../components/LedgerFilters.tsx";
@@ -68,7 +70,7 @@ import { WalletDialogs } from "../components/WalletDialogs.tsx";
 import { AllocationMeter } from "../components/AllocationMeter.tsx";
 import { AnalyticsView } from "../components/AnalyticsView.tsx";
 import { InvoicesPanel } from "../components/InvoicesPanel.tsx";
-import { RangeRuler } from "../components/WalletTools.tsx";
+import { DownloadButton, RangeSwitch } from "../components/WalletTools.tsx";
 import { VerificationGate } from "../components/VerificationGate.tsx";
 import { WalletPageNav } from "../components/WalletPageNav.tsx";
 import { WalletRails } from "../components/WalletRails.tsx";
@@ -87,6 +89,11 @@ interface Part<T> {
 function partOf<T>(read: WalletRead<T> | null): Part<T> | null {
 	if (!read) return null;
 	return read.ok ? { data: read.data, error: null } : { data: null, error: read.message };
+}
+
+/** The cache key of one read window: the window, and the family of lines it sums. */
+function windowKey(period: FlowPeriod, flows: WalletFlowFilter): string {
+	return `${period}|${flows}`;
 }
 
 /** Ledger lines the overview previews before linking to the full ledger. */
@@ -156,9 +163,14 @@ function Home({ data }: { data: WalletHomeData }): JSX.Element {
 
 	const activityRead = partOf(data.activity);
 	const period = useSignal<FlowPeriod>(data.period);
-	const flows = useSignal<Partial<Record<FlowPeriod, ActivityView>>>(
-		activityRead?.data ? { [data.period]: activityRead.data } : {},
+	/** Which lines the analytics cash flow sums (`?source=`, Decision #681). */
+	const flowFilter = useSignal<WalletFlowFilter>(data.flows);
+	/** Every window read so far, by window and flows filter (`windowKey`). */
+	const windows = useSignal<Record<string, ActivityView>>(
+		activityRead?.data ? { [windowKey(data.period, data.flows)]: activityRead.data } : {},
 	);
+	/** The window last drawn, kept on screen (its marks dimmed) while the next one loads. */
+	const lastWindow = useRef<ActivityView | null>(activityRead?.data ?? null);
 	const flowError = useSignal<string | null>(activityRead?.error ?? null);
 	const flowBusy = useSignal(false);
 
@@ -172,15 +184,14 @@ function Home({ data }: { data: WalletHomeData }): JSX.Element {
 	const invoicesBusy = useSignal(false);
 	/** Statement, bill and receipt PDFs: fetched, saved, or refused in words (Audit R10, R11). */
 	const documents = useDocumentDownload();
+	/** Why the last CSV download was refused, said below the head that offered it. */
+	const exportError = useSignal<string | null>(null);
 
 	const mounted = useSignal(false);
 	/** Where a movement opened by a link (`?back=`) returns when it is done; `null` without one. */
 	const returnTo = useSignal<{ href: string; label: string } | null>(null);
 	const heroRef = useRef<HTMLElement>(null);
 	const sheetRef = useRef<HTMLDivElement>(null);
-	const rulebarRef = useRef<HTMLDivElement>(null);
-	/** What the pinned ruler floats over: the aurora at the top, the sheet once it slides under. */
-	const rulerGround = useSignal<"aurora" | "sheet">("aurora");
 
 	const query = (): WalletContext => ({
 		wallet: data.wallet,
@@ -192,11 +203,14 @@ function Home({ data }: { data: WalletHomeData }): JSX.Element {
 	// #region Reads
 	const loadActivity = async (next: FlowPeriod) => {
 		flowBusy.value = true;
-		const res = await WalletService.activity(query(), periodRange(next));
-		if (res.ok && res.data) flows.value = { ...flows.peek(), [next]: res.data.activity };
+		const filter = flowFilter.peek();
+		const res = await WalletService.activity(query(), periodRange(next), filter);
+		if (res.ok && res.data) {
+			windows.value = { ...windows.peek(), [windowKey(next, filter)]: res.data.activity };
+		}
 		// A slower answer for a window the reader has already left is cached above, but it must not clear
 		// the spinner or set the error of the window they are looking at now.
-		if (period.peek() !== next) return;
+		if (period.peek() !== next || flowFilter.peek() !== filter) return;
 		flowBusy.value = false;
 		flowError.value = res.ok && res.data
 			? null
@@ -299,7 +313,7 @@ function Home({ data }: { data: WalletHomeData }): JSX.Element {
 	const refresh = async (fresh: WalletOverview | null) => {
 		if (fresh) overview.value = fresh;
 		const current = period.peek();
-		flows.value = {};
+		windows.value = {};
 		const [main] = await Promise.all([
 			WalletService.overview(query()),
 			reloadLedger(),
@@ -323,7 +337,7 @@ function Home({ data }: { data: WalletHomeData }): JSX.Element {
 		timezone.value = zone;
 		const drawnIn = activityRead?.data?.timezone ?? null;
 		if (zone && drawnIn && zone !== drawnIn) {
-			flows.value = {};
+			windows.value = {};
 			void loadActivity(period.peek());
 			void reloadLedger();
 		}
@@ -357,49 +371,6 @@ function Home({ data }: { data: WalletHomeData }): JSX.Element {
 
 	useSignalEffect(() => {
 		walletSchedulesLive.value = schedulesOf(funding.value, payouts.value);
-	});
-
-	// The pinned ruler takes the ground it floats over: hero glass on the aurora, the sheet's glass
-	// once the sheet has slid up beneath it.
-	useEffect(() => {
-		if (view !== "overview") return;
-		let frame = 0;
-		const measure = () => {
-			frame = 0;
-			const ruler = rulebarRef.current?.querySelector<HTMLElement>(".wlt-ruler");
-			const sheet = sheetRef.current;
-			if (!ruler || !sheet) return;
-			const box = ruler.getBoundingClientRect();
-			const under = sheet.getBoundingClientRect().top < box.top + box.height / 2;
-			rulerGround.value = under ? "sheet" : "aurora";
-		};
-		const queue = () => {
-			if (!frame) frame = requestAnimationFrame(measure);
-		};
-		measure();
-		globalThis.addEventListener("scroll", queue, { passive: true });
-		globalThis.addEventListener("resize", queue);
-		globalThis.addEventListener("load", queue);
-		return () => {
-			globalThis.removeEventListener("scroll", queue);
-			globalThis.removeEventListener("resize", queue);
-			globalThis.removeEventListener("load", queue);
-			if (frame) cancelAnimationFrame(frame);
-		};
-	}, []);
-
-	// The footer band drives the Transactions and Analytics pages' window and download.
-	const canExport = useComputed(() =>
-		view === "analytics" ? flows.value[period.value] != null : lines.value.length > 0
-	);
-	useSignalEffect(() => {
-		if (view !== "transactions" && view !== "analytics") return;
-		walletLedgerTools.value = {
-			period: period.value,
-			canExport: canExport.value,
-			choose: choosePeriod,
-			exportCsv: exportLedger,
-		};
 	});
 
 	// A team's or a business's hero takes its colour from the vault's picture.
@@ -486,12 +457,32 @@ function Home({ data }: { data: WalletHomeData }): JSX.Element {
 		if (next === defaultPeriodFor(view)) url.searchParams.delete("flow");
 		else url.searchParams.set("flow", next);
 		history.replaceState(history.state, "", url);
-		if (!flows.peek()[next]) void loadActivity(next);
+		if (!windows.peek()[windowKey(next, flowFilter.peek())]) void loadActivity(next);
 	}
 
-	// Analytics downloads every line in the window it charts; Transactions, the ledger as filtered.
+	/** The analytics flows filter: written into the address, then the window re-read over it. */
+	function chooseFlows(next: WalletFlowFilter) {
+		flowFilter.value = next;
+		flowError.value = null;
+		flowBusy.value = false;
+		const url = new URL(location.href);
+		if (next === "all") url.searchParams.delete("source");
+		else url.searchParams.set("source", next);
+		history.replaceState(history.state, "", url);
+		if (!windows.peek()[windowKey(period.peek(), next)]) void loadActivity(period.peek());
+	}
+
+	// Analytics downloads every line in the window it charts, of the families its flows filter keeps;
+	// Transactions, the ledger as filtered.
 	const exportLedger = async (): Promise<string | null> => {
-		const scope = view === "analytics" ? { ...UNFILTERED, period: period.peek() } : filters.peek();
+		const flows = flowFilter.peek();
+		const scope = view === "analytics"
+			? {
+				...UNFILTERED,
+				period: period.peek(),
+				kinds: flows === "all" ? [] : [...FLOW_FILTER_KINDS[flows]],
+			}
+			: filters.peek();
 		const res = await WalletService.exportLedger(query(), ledgerParamsOf(scope));
 		if (!res.ok) return res.message;
 		saveBlob(res.blob, res.filename);
@@ -520,25 +511,23 @@ function Home({ data }: { data: WalletHomeData }): JSX.Element {
 	});
 	const sideErrors = [funding.value?.error, payouts.value?.error, approvals.value?.error]
 		.filter((m): m is string => !!m);
-	const activity = flows.value[period.value] ?? null;
+	const current = windows.value[windowKey(period.value, flowFilter.value)] ?? null;
+	if (current) lastWindow.current = current;
+	const activity = current ?? (flowBusy.value ? lastWindow.current : null);
 	const addMethod = o.quickActions.includes("add_method") ? resolve("add_method") : null;
 	const aggregate = o.ref.scope === "aggregate";
 	const pageHref = (target: WalletView) =>
 		walletPageHref(target, data.wallet, display.value, period.value, data.currency);
+	/** A window's own address on this page, so the chart's and the ledger's switches are real links. */
+	const windowHref = (next: FlowPeriod) => {
+		const href = walletPageHref(view, data.wallet, display.value, next, data.currency);
+		if (view !== "analytics" || flowFilter.value === "all") return href;
+		return `${href}${href.includes("?") ? "&" : "?"}source=${flowFilter.value}`;
+	};
+	const businesses = switcher.value.accounts.filter((ref) => ref.scope === "business");
 
 	return (
 		<section class="wlt" data-view={view} aria-labelledby="wlt-title">
-			{
-				/* The overview's cash-flow window. Transactions and Analytics carry theirs in the footer
-				   band (`walletFooterFor`). */
-			}
-			{view === "overview" && (
-				<div class="wlt-rulebar" ref={rulebarRef} data-ground={rulerGround.value}>
-					<div class="wlt-rulebar__slot">
-						<RangeRuler value={period.value} onChange={choosePeriod} />
-					</div>
-				</div>
-			)}
 			<WalletHero
 				view={view}
 				overview={o}
@@ -571,8 +560,12 @@ function Home({ data }: { data: WalletHomeData }): JSX.Element {
 					/>
 				</div>
 
+				{
+					/* The overview board (Decision #681): the allocation meter, then the cash flow beside what
+					   is upcoming and pending, then recent transactions beside the payment methods. */
+				}
 				{view === "overview" && (
-					<div class="wlt-sheet__grid" data-methods={methods.value ? "true" : undefined}>
+					<div class="wlt-board">
 						{!aggregate && (
 							<AllocationMeter
 								overview={o}
@@ -581,50 +574,91 @@ function Home({ data }: { data: WalletHomeData }): JSX.Element {
 								period={period.value}
 							/>
 						)}
-						<CashFlow
-							period={period.value}
-							activity={activity}
-							loading={flowBusy.value}
-							error={flowError.value}
-							onRetry={() =>
-								void loadActivity(period.value)}
-							moreHref={pageHref("analytics")}
-						/>
-						<UpcomingList
-							items={upcoming}
-							errors={sideErrors}
-							retrying={sideBusy.value}
-							onAction={onUpcoming}
-							onRetry={() =>
-								void loadSide()}
-						/>
-						<LedgerPreview
-							lines={lines.value}
-							limit={LEDGER_PREVIEW}
-							href={pageHref("transactions")}
-							error={ledgerError.value}
-							loading={ledgerBusy.value}
-							mounted={mounted.value}
-							onOpen={openLine}
-							onRetry={() => void reloadLedger()}
-							documents={documents}
-						/>
-						{methods.value && (
-							<MethodsList
-								methods={methods.value.data?.methods ?? []}
-								error={methods.value.error}
-								retrying={sideBusy.value}
-								add={addMethod}
-								onAdd={(item) => openAction(item.action)}
-								onRetry={() => void loadSide()}
-							/>
-						)}
+						<div class="wlt-board__row wlt-board__row--wide">
+							<div class="wlt-tile wlt-tile--chart">
+								<WalletCashFlow
+									id="cash-flow"
+									period={period.value}
+									activity={activity}
+									display={display.value}
+									loading={flowBusy.value}
+									error={flowError.value}
+									onRetry={() => void loadActivity(period.value)}
+									onPeriodChange={choosePeriod}
+									hrefFor={windowHref}
+									headerAction={
+										<a class="wlt-textlink" href={pageHref("analytics")}>
+											Analytics
+											<Icon name="chevron-right" size="xs" class="wlt-mirror" />
+										</a>
+									}
+								/>
+							</div>
+							<div class="wlt-tile">
+								<UpcomingList
+									items={upcoming}
+									errors={sideErrors}
+									retrying={sideBusy.value}
+									onAction={onUpcoming}
+									onRetry={() => void loadSide()}
+								/>
+							</div>
+						</div>
+						<div class="wlt-board__row">
+							<div class="wlt-tile">
+								<LedgerPreview
+									lines={lines.value}
+									limit={LEDGER_PREVIEW}
+									href={pageHref("transactions")}
+									error={ledgerError.value}
+									loading={ledgerBusy.value}
+									mounted={mounted.value}
+									onOpen={openLine}
+									onRetry={() => void reloadLedger()}
+									documents={documents}
+								/>
+							</div>
+							{methods.value && (
+								<div class="wlt-tile">
+									<MethodsList
+										methods={methods.value.data?.methods ?? []}
+										error={methods.value.error}
+										retrying={sideBusy.value}
+										add={addMethod}
+										onAdd={(item) => openAction(item.action)}
+										onRetry={() => void loadSide()}
+									/>
+								</div>
+							)}
+						</div>
 					</div>
 				)}
 
 				{view === "transactions" && (
 					<div class="wlt-sheet__page wlt-sheet__page--ledger">
-						<section class="wlt-section wlt-ledger" id="transactions" aria-label="Transactions">
+						<section
+							class="wlt-section wlt-ledger"
+							id="transactions"
+							aria-labelledby="wlt-ledger-title"
+						>
+							{
+								/* The ledger's head carries its window and its download (Decision #681); a long list
+								   is never boxed, so the head is the card's only frame. */
+							}
+							<header class="wlt-section__head wlt-ledger__head">
+								<h2 id="wlt-ledger-title" class="wlt-section__title">Ledger</h2>
+								<span class="wlt-section__tools">
+									<RangeSwitch value={period.value} hrefFor={windowHref} onChange={choosePeriod} />
+									<DownloadButton
+										disabled={lines.value.length === 0}
+										onDownload={exportLedger}
+										onFailed={(message) => (exportError.value = message)}
+									/>
+								</span>
+							</header>
+							{exportError.value && (
+								<InlineNotice text={exportError.value} align="start" class="wlt-notice" />
+							)}
 							<LedgerFilters filters={filters.value} onChange={applyFilters} />
 							<DocumentNotice download={documents} />
 							<LedgerFeed
@@ -652,17 +686,21 @@ function Home({ data }: { data: WalletHomeData }): JSX.Element {
 				)}
 
 				{view === "analytics" && (
-					<div class="wlt-sheet__page wlt-sheet__page--analytics">
-						<AnalyticsView
-							period={period.value}
-							activity={activity}
-							loading={flowBusy.value}
-							error={flowError.value}
-							onRetry={() => void loadActivity(period.value)}
-							mounted={mounted.value}
-							allocation={o.allocation}
-						/>
-					</div>
+					<AnalyticsView
+						period={period.value}
+						hrefFor={windowHref}
+						onPeriodChange={choosePeriod}
+						flows={flowFilter.value}
+						onFlowsChange={chooseFlows}
+						activity={activity}
+						display={display.value}
+						loading={flowBusy.value}
+						error={flowError.value}
+						onRetry={() => void loadActivity(period.value)}
+						onDownload={exportLedger}
+						mounted={mounted.value}
+						standing={{ locked: o.locked, pending: o.pending }}
+					/>
 				)}
 
 				{view === "invoices" && (
@@ -675,6 +713,8 @@ function Home({ data }: { data: WalletHomeData }): JSX.Element {
 							onRetry={() => void loadInvoices()}
 							documents={documents}
 							feeStatements={data.feeStatements}
+							businesses={businesses}
+							hrefFor={(ref) => scopeHref(ref, "invoices", display.value, null)}
 						/>
 					</div>
 				)}
@@ -697,9 +737,11 @@ function Home({ data }: { data: WalletHomeData }): JSX.Element {
 
 /**
  * Every `/wallet` page: a luminous hero under a dashboard sheet, with every money action in a dialog.
- * The overview's sheet carries the allocation meter, accounts, cash flow, upcoming obligations, recent
- * transactions and payment methods; `/wallet/transactions` the filtered, windowed ledger;
- * `/wallet/analytics` the regional analytics grid; `/wallet/invoices` a business vault's bills. One
+ * The overview's sheet is the two-column board (Decision #681): the allocation meter, the cash flow
+ * beside what is upcoming and pending, recent transactions beside the payment methods;
+ * `/wallet/transactions` the filtered, windowed ledger under a head carrying its window and Download;
+ * `/wallet/analytics` the KPI strip and the analytics board; `/wallet/invoices` a business vault's
+ * bills, or the one step to a vault that has them. One
  * island serves all four so the dialogs the lane opens are hosted on whichever page is open.
  */
 export default function WalletHome({ home }: WalletHomeProps): JSX.Element {

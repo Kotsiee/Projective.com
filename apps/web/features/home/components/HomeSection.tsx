@@ -1,13 +1,17 @@
 import type { ComponentChildren } from "preact";
 import { Button } from "@projective/ui/fields";
 import { InlineNotice } from "@projective/ui/feedback";
-import { Icon } from "@projective/ui/icons";
+import { Icon, type IconName } from "@projective/ui/icons";
 
 /**
- * HomeSection — one unboxed region of `/home`: a section header in the label register (uppercase
- * `--text-xs`, `--fw-semibold`, `--text-secondary`) pulled toward its content and pushed `--space-7`
- * from the region above (§B.4.1), an optional aside (a fact or one link) at the inline end, then the
- * body. Never a box (§B.9): the canvas, space and the rows' own hairlines carry it.
+ * HomeSection — one region of `/home`: a section header in the label register (uppercase
+ * `--text-xs`, `--fw-semibold`, `--text-secondary`) pulled toward its content, an optional aside (a
+ * fact or one link) at the inline end, then the body.
+ *
+ * On the canvas it is unboxed (§B.9): space and the rows' own hairlines carry it. As a bento `tile`
+ * (Decision #680) it is one solid `--surface-1` step with the card tokens' padding and radius and no
+ * border (§B.4: tint OR one hairline) — and so it never holds a card of its own (§B.9.7): a region of
+ * cards, like Active work, stays on the canvas.
  */
 export interface HomeSectionProps {
 	/** The heading's id stem; the section is labelled by it. */
@@ -17,6 +21,8 @@ export interface HomeSectionProps {
 	aside?: ComponentChildren;
 	/** One way onward beside the heading, as a text link. */
 	link?: { label: string; href: string };
+	/** Draw the region as a bento tile: a solid tonal step, never a bordered box. */
+	tile?: boolean;
 	class?: string;
 	children?: ComponentChildren;
 }
@@ -26,7 +32,9 @@ export function HomeSection(props: HomeSectionProps) {
 	return (
 		<section
 			id={props.id}
-			class={props.class ? `home-sec ${props.class}` : "home-sec"}
+			class={["home-sec", props.tile ? "home-sec--tile" : null, props.class].filter(Boolean).join(
+				" ",
+			)}
 			aria-labelledby={titleId}
 		>
 			<header class="home-sec__head">
@@ -60,4 +68,47 @@ export function HomeSection(props: HomeSectionProps) {
 /** A section's read that failed: its own sentence, in its own place. */
 export function HomeNotice({ text }: { text: string }) {
 	return <InlineNotice align="start" text={text} />;
+}
+
+/** Props for {@link HomeEmpty}. */
+export interface HomeEmptyProps {
+	icon: IconName;
+	/** One line: what is (not) here. */
+	title: string;
+	/** One sentence: why, or what lands here. */
+	text: string;
+	/** The one way onward, as a text link. */
+	action?: { label: string; href: string } | null;
+}
+
+/**
+ * HomeEmpty — a region with nothing in it yet (Decision #680): a 36px circular `--surface-2` badge
+ * holding the region's glyph, a one-line title, one sentence, and at most one text link onward. Calm,
+ * not an error: a failed read is a {@link HomeNotice} instead.
+ */
+export function HomeEmpty(props: HomeEmptyProps) {
+	return (
+		<div class="home-empty">
+			<span class="home-empty__badge" aria-hidden="true">
+				<Icon name={props.icon} size="sm" />
+			</span>
+			<div class="home-empty__body">
+				<p class="home-empty__title">{props.title}</p>
+				<p class="home-empty__text">{props.text}</p>
+				{props.action
+					? (
+						<Button
+							href={props.action.href}
+							variant="text"
+							size="sm"
+							label={props.action.label}
+							icon={<Icon name="arrow-right" />}
+							iconPos="right"
+							class="home-empty__action"
+						/>
+					)
+					: null}
+			</div>
+		</div>
+	);
 }

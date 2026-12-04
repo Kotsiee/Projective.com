@@ -1143,7 +1143,7 @@ seller who has published working hours gets an availability block: the weekly sc
 current local time — every one of them DERIVED from the same weekly bands the bookable
 `/[handle]/availability` calendar paints and from the clock, so the badge cannot say something the
 calendar contradicts. Presence (an "online" pip) is still not shown: it is the one of the old three
-facts that has no data behind it a visitor can check. Beside the block, the at-a-glance facts: the
+facts that has no data behind it a visitor can check. The owner's OWN presence — the avatar pip in the top bar, the account menu's presence line and Home's status (Decision #680 (B)) — reads the same bands plus the seller's held workload: **Available now** inside a band, **Busy** inside a band once the held $W_i$ has reached the Global Soft Cap, **Away** outside one whatever the load. It is never set by hand (Decision #676 (A)): each of those controls opens the working hours. A visitor's badge stays Available now ⁄ Away. Beside the block, the at-a-glance facts: the
 measured average response time, the **Fast responder** mark (earned against the SAME threshold the
 discovery card's "Fast replies" chip uses), the **Free consultation** mark (a disclosure of a
 courtesy discovery call the seller actually offers), and an estimated project spend — the cheapest
@@ -1459,12 +1459,28 @@ messaging channels.
   who are not connected starts its window again (Decision #622). Both lengths are dials, 30 days
   each: `protected_marketplace_window_days` and `protected_cooling_off_days` (T&S P2b, #636).
 - **Restricted Data:** Sharing of bank details, external social media handles, personal emails, or
-  phone numbers is strictly prohibited.
+  phone numbers is strictly prohibited. Details fall in two kinds (Decision #683):
+  - **Financial details** are refused in chat in **every phase**, the Unlock included, because in a
+    chat they only ever serve to pay outside escrow or to redirect someone else's payment. They are
+    bank details (a UK sort code and account number, a US routing and account number, an IBAN, a
+    SWIFT/BIC code), card numbers, payment links and handles, and crypto addresses.
+  - **Contact details** are refused while the conversation is protected. They are email addresses,
+    phone numbers, messaging and social links, and social handles, written with or without an `@`
+    (`IG: ahmed.kotwal`).
+  - A bare service or bank word ("pay by bank transfer?") is never refused on its own: it only turns
+    the number or handle beside it into one.
 - **Consequences:** Attempting to circumvent the platform’s payment system results in severe
   penalties, ranging from temporary account suspension to permanent bans.
 - **The "Projective Unlock":** Once a project is successfully completed and escrow is released,
-  these restrictions are lifted. We encourage clients and freelancers to exchange contact details
-  for long-term relationships or potential employment.
+  the contact restrictions are lifted. We encourage clients and freelancers to exchange contact
+  details for long-term relationships or potential employment. The Unlock never lifts the
+  financial ones: every payment between them still goes through escrow (Decision #683).
+- **Courtesy before a hire:** A conversation between people who are not connected and have never
+  had an escrow funded between them is not yet a collaboration: a client's first message to a
+  stranger, a freelancer's reply to a brief, a room on a project nobody has funded. Profanity in it
+  is **masked, never refused** (`Fucking wanker` → `F****** w*****`): the first letter stays and
+  the rest becomes asterisks, so the sentence keeps its shape. From the first funded stage between
+  them the words are their own, as the private zone's safe harbor (§1.C) promises (Decision #683).
 
 > **Why the change?** We believe that if Projective has successfully facilitated a high-value
 > connection, that success is our best marketing. Furthermore, our internal tools—Kanban, Automated
@@ -1478,8 +1494,8 @@ is authoritative: the other two may add checks but can never relax what the data
 
 | Tier | Where it runs | When | What it does | Status |
 | :--- | :------------ | :--- | :----------- | :----- |
-| **1 · Edge pre-filter** | In-process, inside the fat send services (Deno, TypeScript/WASM), before the insert | Synchronous, < 2 ms, $0 infrastructure | Normalises Unicode confusables/homoglyphs, extracts URLs and domains (`tldts` / `linkify-it`), Luhn-checks digit runs so a card number is caught and a long numeric reference is not; refuses a protected-phase message that carries a contact detail before it is stored, with a `422` naming what cannot be shared, shown in the composer; nothing of the text is kept, the refusal is counted per person and day (Decision #340, ruling T4) | **Shipped** (T&S P1d): `packages/types/comms/pii-detect.ts` at the one send door and at a hiring request's intro |
-| **2 · Database enforcement** | `BEFORE INSERT` triggers on `comms.project_messages` and `comms.dm_messages`, calling `comms.mask_pii` | Every insert, on every path (service, RPC or direct write) | While the conversation is protected (`projects.is_protected_phase` for a stage room; `comms.fn_dm_is_protected` for a direct message: an engagement, the marketplace window or a cooling-off), rewrites each match to a category placeholder (`[email hidden]` · `[link hidden]` · `[handle hidden]` · `[wallet hidden]` · `[iban hidden]` · `[card hidden]` · `[phone hidden]`), the same categories Tier 1 refuses, and sets `pii_masked = true` + `pii_categories` | **Shipped** (`00001300` / `00001840`) |
+| **1 · Edge pre-filter** | In-process, inside the fat send services (Deno, TypeScript/WASM), before the insert; the composer runs the same verdict first (`inspectOutboundMessage`) | Synchronous, < 2 ms, $0 infrastructure | Normalises Unicode confusables/homoglyphs, extracts URLs and domains (`tldts` / `linkify-it`), Luhn-checks digit runs so a card number is caught and a long numeric reference is not. It refuses a message carrying a financial detail in any phase, or a contact detail in the protected phase, before it is stored, with a `422` naming what cannot be shared. The composer shakes once and shows one floating notice; the draft is kept. Nothing of the text is kept, and the refusal is counted per person and day (Decision #340, ruling T4; Decision #683). It then masks the profanity of a pre-engagement message (§1 **Courtesy before a hire**) before the insert. | **Shipped** (T&S P1d; #683): `packages/types/comms/pii-detect.ts` + `outbound.ts` at the one send door and at a hiring request's intro |
+| **2 · Database enforcement** | `BEFORE INSERT OR UPDATE` triggers on `comms.project_messages` and `comms.dm_messages`, calling `comms.mask_pii` / `comms.mask_pii_financial` and `comms.mask_profanity` | Every insert and edit, on every path (service, RPC or direct write) | It rewrites each financial detail in every phase. While the conversation is protected (`projects.is_protected_phase` for a stage room; `comms.fn_dm_is_protected` for a direct message: an engagement, the marketplace window or a cooling-off), it rewrites each contact detail too. Each match becomes a category placeholder (`[email hidden]` · `[link hidden]` · `[handle hidden]` · `[wallet hidden]` · `[iban hidden]` · `[bank details hidden]` · `[card hidden]` · `[phone hidden]`), the same categories Tier 1 refuses, and the row gets `pii_masked = true` + `pii_categories`. While the conversation is pre-engagement (`comms.fn_is_pre_engagement`) it also masks profanity from its word list, keeping the formatting. | **Shipped** (`00001300` / `00001840`; #683) |
 | **3 · Deep NLP** | Self-hosted Microsoft Presidio microservice (spaCy NER + rule matchers) | Asynchronous, after commit, off the send path | Scores obfuscated intent the regexes cannot see — spelled-out numerals, disguised handles, split addresses — and files the message for review | **Built · gated off** (T&S SN6, #653): `ops.moderation_queue`, the `moderation-drain` job and `ModerationBackendService.drainQueue` on the safety node's Presidio; scores once `MODERATION_BACKEND_LIVE` is on, until then queued messages wait |
 
 Rules that hold across the tiers:
@@ -1489,8 +1505,13 @@ Rules that hold across the tiers:
 - **Tier 3 never edits, deletes or delays a message.** Its output is evidence: a review-queue entry
   feeding the **Consequences** ladder above. Whether an automated restriction may be applied without
   telling the user is an open question (Decision #147 flag (d)).
-- **Tiers 1 and 3 run only where Tier 2 would mask** — inside the protected phase — so the Projective
-  Unlock lifts all three at once.
+- **Tiers 1 and 3 run only where Tier 2 would mask.** For contact details that is the protected
+  phase, so the Projective Unlock lifts all three at once. For financial details it is every phase,
+  so Tier 1 refuses one and Tier 2 masks one even after the Unlock (Decision #683).
+- **Profanity is masked, never refused, and only before an engagement.** The send door masks it
+  with the same word list as Tier 2. While hosted moderation is on, it also masks Sightengine's
+  profanity matches (slang, obfuscation, other languages), sending a pre-engagement message's text
+  for that check and nothing else. Tier 2's list is the floor under both (Decision #683).
 - **Tier 3 reads across messages.** A number, address or handle split over several messages ("555",
   "123", "4567") is caught by joining a sender's recent messages in a conversation over a short
   window. The window is read from the stored messages when they are scored, so no second copy
@@ -1542,7 +1563,7 @@ Content is moderated by **where it is seen**, not by what it is. Two zones, two 
 | **Scope** | Public profiles (`org.users_public`: avatar, banner, `headline`, `bio`), the showcase carousel, digital marketplace listings (`catalogue`), public service cards (`marketplace.service_blueprints`), public project briefs, a library file made public, and a group's photo (world-readable by its link) (Decision #340, ruling T3) | Project channels (`comms.project_messages`), stage deliverables (`projects.stage_submissions`), DMs (`comms.dm_messages`), project and message attachments (`files`) |
 | **Audience** | Anyone, signed in or not; cached at the edge | Only the parties to the engagement or conversation |
 | **Regime** | **Proactive.** Automated pre-screening before anything is published | **Reactive.** No automated content screening; moderation starts from a user report |
-| **Screened for** | Explicit content (nudity, sexual content, graphic violence, hate symbols and speech) and platform leakage (§1.B) | Nothing automatically, except the protected-phase contact filter (§1.A), which is platform integrity and still applies |
+| **Screened for** | Explicit content (nudity, sexual content, graphic violence, hate symbols and speech) and platform leakage (§1.B) | Nothing automatically, except platform integrity (§1.A), which still applies: the financial filter in every phase, the protected-phase contact filter, and the profanity mask before an engagement (§1 **Courtesy before a hire**, Decision #683); and pictures and videos before a hire (explicit media throughout, suggestive media on a first contact) and in any conversation someone under 18 is part of, screened before delivery (below, Decision #684) |
 | **Status** | **Pictures screened** for nudity and contact details (T&S SN3, Decision #645), and for violence and hate symbols, with public text screened for hate, abuse and threats (T&S SN4, Decision #651): **built**, the hosted half switched off until its provider's data-processing terms are signed | **Built**: a person reports from the thing itself (Decision #635) and reports are reviewed at `/admin/reports` (Decision #632) |
 
 **Public zone — screen, then publish.** An image only becomes public when the pipeline cuts its
@@ -1553,7 +1574,10 @@ it appears to contain nudity") and keeps the original in their private library, 
 a private copy harms nobody. Public text follows §1.B and is screened for hate speech the same way.
 Nothing in this zone is ever exempt — no creative brief, no Standing level and no plan buys an
 exception. Nudity is screened by a self-hosted model; violence, hate symbols and toxic public text
-by a hosted service (Sightengine) that is sent public-zone material only, never a private file. An
+by a hosted service (Sightengine) that is sent public-zone material only, never a private file. It
+has one narrow exception: the text of a message sent before an engagement (§1 **Courtesy before a
+hire**) may be sent for a profanity check alone, and only while hosted moderation is switched on
+(Decision #683). An
 animated image or a video is screened one frame every 2 seconds, at most 30 frames, always including
 the first and the last, and every thumbnail cut from one of its frames is screened too (Decision
 #340, ruling T2; the density is the safety node's own setting).
@@ -1569,10 +1593,45 @@ dialogue, voice acting with profanity, medical and forensic illustration. Inside
 collaboration none of this is scanned, flagged or blocked (the known-illegal-imagery match above is
 the one exception); an automated classifier here would misfire on legitimate work, chill the briefs
 Projective exists to host, and cost compute on every message and file. The safe harbor covers
-material that serves the work and is shared among the people engaged on it. It **never** covers
+material that serves the work and is shared among the people engaged on it, so it begins with the
+engagement: before one, profanity is masked (§1 **Courtesy before a hire**). It **never** covers
 content that is illegal (including any sexual content involving minors), harassment or threats
 directed at a participant, or explicit material sent to someone who has not engaged on that work —
 all reportable, and illegal content is escalated beyond the platform as the law requires.
+
+**Before a hire — screened before it is delivered (Decision #684).** The safe harbor's one automated
+edge is the direct conversation (a DM, a group or a service inquiry) between people who are not yet
+working together: not connected, and never had an escrow funded between them (§1 **Courtesy before
+a hire**, Decision #683). Its pictures and videos are screened by the self-hosted model **before
+anything is delivered**, in two tiers (owner ruling, 2026-12-03):
+
+- **Explicit media** (exposed nudity) can't be sent at any point before a hire.
+- **Suggestive media** (lingerie, swimwear, other covered nudity) can't be sent on a **first
+  contact**: while no other person in the conversation has sent a message of their own (an
+  auto-reply is not an answer). Once the other side has written it goes through; explicit media
+  still waits for a hire.
+
+A flagged attachment blocks the whole message: the recipient receives nothing (no message, no
+notice, no tombstone), and only the sender sees "Blocked: explicit content detected · Not
+delivered" (or "suggestive content detected") with Remove, never Retry. The file stays private in
+the sender's own library, as a refused public image does. Explicit media also files a finding (ids
+and scores, never the image) for the review queue, where it penalises nobody until a reviewer
+confirms it; suggestive media breaks no rule, so it files none. A video the model cannot sample is
+refused the same way, because unverified media is never let through, and a screen that cannot run
+refuses the send for now (retryable), so nothing is delivered unchecked.
+
+**Never shown to a minor.** Explicit or suggestive media is never shown to anyone under 18 (owner
+ruling, 2026-12-03; §Age guardrails). Every conversation a minor is part of (a direct conversation
+in any phase, a project room, a team's or business's channel) is screened for both tiers, whoever
+sends, the minor included. The sender is told only that the media can't be sent in this
+conversation, never who or why. Either tier found there files a finding under "content that
+sexualises or endangers a minor", which reviewers take first.
+
+**Otherwise, project channels, a team's or business's channels, and conversations between people
+who are already connected or have worked together are never screened**: nudity is permitted there
+and is moderated only when someone reports it (owner ruling, 2026-12-03). Files that are not
+pictures or videos were already refused at upload if they were programs, scripts, shortcuts or disk
+images, and scanned for malware, in every conversation (Decisions #396, #662).
 
 **Reporting.** Any party who can see a message, submission, file, DM or public item can report it,
 choosing a reason from one closed list (Decision #533): taking contact or payment off Projective ·
@@ -1764,11 +1823,15 @@ context without "ping fatigue."
   party to it). An external link is checked server-side before anyone is sent to it: the sender's
   link is never fetched by the reader's browser, private and local addresses are refused, and the
   address is checked against Google Web Risk. A link found **safe** opens directly and may
-  show the page's title; a **suspicious** or **blocked** link shows no preview, carries the badge
-  "Suspicious link — proceed with caution" (or "Blocked link"), and opens only through the
-  `/exit` interstitial, which asks for an explicit "I understand" first — and never opens a
-  blocked link at all. A link not yet checked also goes through `/exit`, so the safe default holds
-  before the verdict arrives. The interstitial never forwards anybody by itself.
+  show the page's title and its icon; a link that could not be checked shows only the site's icon (Google's copy, fetched and re-hosted by the server, never by the reader's browser) and why it could not be checked; a **suspicious** or **blocked** link shows no preview — its
+  card names the site and says "Suspicious link" (or "Blocked link") with the reason, in words
+  rather than a badge — and opens only through the `/exit` interstitial, which asks for an
+  explicit "I understand" first — and never opens a blocked link at all. A link not yet checked
+  also goes through `/exit`, so the safe default holds before the verdict arrives. The
+  interstitial never forwards anybody by itself, and it is a page of its own with no app
+  navigation around it. Right-clicking a link in a message offers Open link (the same safe road
+  a click takes), Copy link, Copy domain and Safety details (what the check found, without leaving
+  the chat) (Decision #682).
 - **Formatting (every channel and conversation).** A message may carry four inline marks —
   **bold**, _italic_, underline and ~~strikethrough~~ — applied by highlighting text while writing.
   Nothing else (no headings, lists, colours or embedded links: a written link is still detected and
@@ -1851,6 +1914,18 @@ context without "ping fatigue."
 - **Selecting messages.** Readers can select several messages (Ctrl/Shift-click, the arrow keys, or
   a long press on a phone) to copy them together — the copy reads as a transcript with who said
   what and when. Selecting is a reading aid only: it changes nothing anybody else sees.
+- **Sending (Decision #684).** Send clears the composer at once and the message appears straight
+  away at the end of the conversation, slightly faded, with a clock by its time ("Uploading 1 of 3",
+  then "Checking", while files travel), so nobody waits on the network to keep writing. Once it is
+  stored it brightens and a check shows briefly by its time; it is never shown twice, whether the
+  send's answer or the live update arrives first. A send that fails stays on the sender's screen
+  only, marked in red: "Failed to send" with **Retry** and **Remove**, or, when only a change to the
+  draft can fix it (a contact or bank detail, a file too large), **Edit**, which hands the draft back
+  to the composer when it is empty. A message blocked for explicit or suggestive media (§1.C) says
+  "Blocked: explicit content detected · Not delivered" (or "suggestive content detected") with
+  **Remove** only; the line's tooltip gives the reason in words that name nobody and no age. Leaving
+  the page while a message is still sending asks first. Nobody else ever sees a message that was not
+  stored.
 - **Sharing:** every _Share_ control on the platform (a discovery card, a listing, a project)
   opens ONE share surface, headed **Send to…**: a search over the same ranked people first, where
   a press chooses a person rather than sending, then the link with the external quick actions
@@ -4035,36 +4110,41 @@ How these apply (Decision #178; the concrete dials are in `finance-model.md` §1
 
 ##### Discovery Score (Decisions #670, #675)
 
-A seller's setup and discovery standing is **one earned number from 0 to 1000**, the Discovery
+A seller's setup and discovery standing is **one earned number from 0 to 100**, the Discovery
 Score, read the way a credit score is: it says how ready a solo freelancer or a team (a
 micro-agency) is to be found and hired, and what would raise it. It replaced the setup checklist,
 Discovery Readiness and the account popover's profile-setup ring for every seller (Decision #675). A
 buyer-only account has no score and keeps its setup checklist (Decision #155).
 
-**Four tiers.** 0–399 _Getting Started_ · 400–599 _Emerging_ · 600–799 _Established_ · 800–1000 _Top
-Tier_.
+**Four tiers.** 0–49 _Foundation_ · 50–74 _Emerging_ · 75–89 _Established_ · 90–100 _Top Tier_.
+Points are whole numbers.
 
-**Phase 1 — setup (0–400): four steps.**
+**Phase 1 — setup (0–40): four steps.**
 
-- A freelancer's: verify the email and account details (+50); verify their identity and add a
-  verified payout account (+120); add a photo, headline, bio, catalogue skills and published working
-  hours (+100); publish a service or digital product, or send a first proposal (+130).
-- A team's: introduce the team and make it public (+50); seat two members who passed the earning
-  gate, in different roles (+120); add a cover image, two showcase pieces and a stage-payout split
-  (+100); publish a team service or product, or send a team proposal (+130).
+- A freelancer's: verify the email and account details (+5); verify their identity and add a
+  verified payout account (+12); add a photo, headline, bio, catalogue skills and published working
+  hours (+10, two points for each of the five, so the step is shown and earned as five parts,
+  Decision #687); publish a service or digital product, or send a first proposal (+13). The photo
+  part counts the picture the person is shown with: an uploaded photo, or their sign-in provider's
+  picture (Google) wherever the profile draws it (Decision #687 (h)). The account ring's photo step
+  reads the same rule, so the two never disagree.
+- A team's: introduce the team and make it public (+5); seat two members who passed the earning
+  gate, in different roles (+12); add a cover image, two showcase pieces and a stage-payout split
+  (+10); publish a team service or product, or send a team proposal (+13).
 
-**Phase 2 — growth (400–1000): four factors.**
+**Phase 2 — growth (40–100): four factors.**
 
-- Catalogue and offerings (up to +200): up to four live listings, shown work, cover images and
+- Catalogue and offerings (up to +20): up to four live listings, shown work, cover images and
   rated services.
-- Ratings and buyer reviews (up to +180): a 4.8★ average (Bayesian, so three reviews cannot fake
+- Ratings and buyer reviews (up to +18): a 4.8★ average (Bayesian, so three reviews cannot fake
   it), ten reviews and repeat buyers.
-- Standing and delivery (up to +140): the Standing score, deadline and estimate accuracy once
+- Standing and delivery (up to +14): the Standing score, deadline and estimate accuracy once
   Standing has enough history, and completed stages.
-- Search and responsiveness (up to +80): catalogue skills, availability and replying within a day.
+- Search and responsiveness (up to +8): catalogue skills, availability and replying within a day.
 
-**Phase 2 counts only once every Phase 1 step is complete**, so a score under 400 always means
-setup is unfinished, and a seller who undoes a step drops back into setup.
+**Phase 2 counts only once every Phase 1 step is complete**, so a score under 40 always means
+setup is unfinished, and a seller who undoes a step drops back into setup. A finished setup alone
+scores 40, still _Foundation_: the first growth points carry a seller into _Emerging_.
 
 **The gate stays binary beside the score.** A freelancer is marketplace-eligible once their
 identity is verified and a verified payout account is in place (the step that awards Phase 1's
@@ -4074,22 +4154,39 @@ members pass that gate themselves. Points never open the gate.
 
 **Explore.** A seller stands on the Explore Home's curated people rails ("Freelancers to watch out
 for", its team shelves and the people it recommends from them) when they pass the gate **and** score
-at least 400, that is, once setup is complete. The bar is the platform parameter
-`discovery_rail_min_score`. Nothing else changes: a rail's order is still the one quality score
-above. Category browse, search, the personal rails, Trending and a direct link show a seller below
-the bar exactly as before. The score never moves a rank (Decision #670 (A)).
+at least 50, the _Emerging_ floor: setup complete plus ten growth points. The bar is the platform
+parameter `discovery_rail_min_score`. Nothing else changes: a rail's order is still the one quality
+score above. Category browse, search, the personal rails, Trending and a direct link show a seller
+below the bar exactly as before. The score never moves a rank (Decision #670 (A)).
 
 **Earned only (zero pay-to-win).** No plan, entitlement, subscription, wallet balance, payment or
 promotion earns a point, opens the gate or hides the score. Every seller sees their score and its
 insights for free, on every plan.
 
 **Where it shows.** The score is private to its owner. Home's Overview opens with it: during setup,
-the score, its tier, a two-segment bar marking 400, and the four steps as rows the seller can press.
+the score, its tier, a two-segment bar marking 40, and the four steps as rows the seller can press.
 After setup it is a compact _Momentum & score insights_ strip: the score, the week's change and the
-three actions that would add the most points, with what each factor earns behind a disclosure. The
-same card sits on the freelancer's own profile and on a team console's Overview for the members who
-edit the team's profile. The account popover carries one row, "Discovery Score · 170 / 1000", that
-opens it. No public card, profile or Explore surface ever shows a score.
+three actions that would add the most points, with what each factor earns behind a disclosure. A
+team console's Overview carries the same card for the members who edit the team's profile. No public
+card, profile or Explore surface ever shows a score.
+
+**One breakdown, opened in place (Decision #687).** The full breakdown is a centred modal that any
+page can open without leaving it. The account popover's row ("Discovery Score · 17 / 100") opens it
+wherever the seller is: on Explore, in the wallet or on a profile. Home's one-line strip opens the
+same modal, and so does the strip on the seller's own profile. The modal names what the next
+threshold unlocks: setup's 40 starts growth points, and the rails' 50 puts the seller on Explore. A
+composite step opens into its parts, each linking straight to the editor that completes it. The
+strip's "Next" is always the single next part, never the whole step.
+
+**A gain is acknowledged once.** When a saved edit raises the score, the seller sees one toast with
+the points and what earned them ("+2 pts · Skills added"). Two moments take their own words:
+finishing setup ("Setup complete") and reaching the rails ("You're on Explore"). A drop, or a score
+that did not move, says nothing.
+
+**The owner's own profile.** Above the page sits one compact row: the score's next step on the left
+and a Settings button on the right. An empty Story, Skills, Working hours, Portfolio or Services
+block becomes an invitation to fill it, naming the exact points it is worth when a step pays for it.
+Visitors never see an empty block or an invitation.
 
 The score is recomputed when the facts it reads change, and daily for the time-based ones. A daily
 history, kept for 35 days, gives the week's change. The weights, the tiers, the bar and the history
@@ -4257,10 +4354,10 @@ curated people rails' gate (§2, Discovery Score, Decisions #670, #675), which n
 
 **Profile setup progress** is a buyer's setup rule (Decision #155): computed in one place on the
 server, it is the account details, a confirmed email and chosen skills or interests (the 40% a
-finished sign-up reads), then a profile photo, a headline and story, and published working hours
-(20% each). It drives a buyer's account-popover ring and Home's "Get set up". A seller's setup and
+finished sign-up reads), then a profile photo (an upload, or the sign-in picture the profile shows,
+Decision #687 (h)), a headline and story, and published working hours (20% each). It drives a buyer's account-popover ring and Home's "Get set up". A seller's setup and
 discovery are one rule instead, the **Discovery Score** (§2, Decision #675): the popover's ring runs
-to its 400-point setup mark, and its row replaces the setup nudge.
+to its 40-point setup mark, and its row replaces the setup nudge.
 
 ##### Buyers are not gamified
 
@@ -4905,6 +5002,18 @@ never accepted from a request body, never stored as a flag — and lifts on the 
    page would offer Buy, Book, Hire or Apply, one line explains that buying services and selling work
    unlock on the 18th birthday; Settings → Account names it a "Limited account". Choosing "I want to
    work" at sign-up starts the account as a client.
+7. **Never shown explicit or suggestive media.** Every picture and video in a conversation a minor is
+   part of is screened before it is delivered, whoever sends it, and explicit or suggestive media is
+   never delivered there (§Messaging 1.C, Decision #684). Public pictures and videos are screened at
+   publication for everyone (T&S SN3): explicit media never publishes, and suggestive media (a
+   swimwear listing, a lingerie portfolio) publishes **marked**, with everything cut from it
+   (Decision #686). A marked picture is never shown to a signed-in person who is not provably 18 by
+   their stored date of birth, re-derived on every request and failing closed: not in Explore or its
+   cards, not on a profile (avatar, banner, showcase, portfolio), not in a listing's gallery, an
+   article's cover, a review's byline or the media proxy. It draws the absence a missing picture
+   already draws (initials, the banner, no slide). A signed-out visitor has no date of birth and is
+   shown it. A restricted account cannot publish suggestive media: the publication is refused and a
+   child-safety finding is filed.
 
 #### 18 and over — Full
 
@@ -5360,8 +5469,8 @@ Who can open a file in the modal is exactly who can read it, as on the inspector
 |               | `/login`                  |                          | User login                                                                                     |
 |               | `/join`                   |                          | User registration (account creation — canonical; renamed from `/register`, 2026-07-13)         |
 |               | `/forgot-password`        |                          | Password recovery                                                                              |
-| **Dashboard** | `/home`                   | `index`                  | **The command center** of whoever the session acts as — the person (as a freelancer or a client), a team, a business, or a 13–17 account's narrowed home (Decision #633). A single-rail page with no section lane (Decision #676), laid out as one centred column (Decision #677). The principals they can switch to sit in its top-left corner and what they can create in its top-right. Centred below, the header greets them by name on their own clock. Their avatar and name open their profile, beside their verification crest. Under the name, one line gives their handle, Standing rung or client trust, their availability as derived from their working hours (read-only here, set on the calendar) and a seller's live workload. Under the tabs, one line shows a seller's Discovery Score (Decision #675) or a buyer's setup progress with the single next step, and the full breakdown opens beside the page. Then comes one stack. First is what needs them now, most urgent first, unread notifications included, each with the deadline the platform enforces: a submission's auto-approval, a claim's lapse, a report's window. Only when nothing does, it says they are caught up and offers a way to find work or post a brief. Next are their four most recent live engagements with each stage's status. Then come a seller's proposals still awaiting a client's answer, with their proposal allowance, and open funded briefs matched to the seller's skills while they hold fewer than two live engagements (never one they already work on or have proposed to). After those come the drafts they have not published, their basket, and the sittings and discovery calls of the next 48 hours with a Join once the room opens. Last is their money at a glance: escrow held, clearing and available, with a seller's team (or live workload); for a buyer, escrow, available funds, approvals and engagements. Every figure on it is in their display currency. A 13–17 account sees no money, selling or basket here. Overview · Analytics · Activity are one underlined tab strip under the header (Analytics never shown to a 13–17 account). The inbox (`/notifications`) and the saved items (`/saved`) stay top-level addresses of their own, never tabs of Home; `/dashboard` stays retired — Home is the dashboard (Decision #296 (B)) |
-|               | `/home`                   | `analytics`              | Money in flight (escrow held, clearing, available), workload against the cap, Standing and its terms beside the marketplace commission its rung earns and the rungs above it (finance-model.md §16.3: earned through delivered work only, never bought with a plan; the flat project fee beside it never tapers), and the last 30 days — earnings and what is expected next for a seller; escrow, the pool, spend awaiting approval, spend and the bench's re-hire rate for a buyer. Never a 13–17 account's: it is sent to `/home` |
+| **Dashboard** | `/home`                   | `index`                  | **The command center** of whoever the session acts as — the person (as a freelancer or a client), a team, a business, or a 13–17 account's narrowed home (Decision #633). A single-rail page with no section lane (Decision #676), laid out since Decision #680 as a two-column bento under a spacious centred header, the same frame `/wallet` uses. At the header's top centre, one pill names who they are acting as with that account's available balance (`[avatar] Personal · £0.00`); it opens the switch between the person, their teams and their businesses, starting a team or business, and the wallet. In its top-right corner, a `···` menu (also opened by a right-click on the header) starts a new project, service or proposal, sets their availability, and opens settings, beside a Settings button. Centred below, the header greets them by name on their own clock. Their avatar and name open their profile, beside their verification crest. Under the name, one line gives their handle, Standing rung or client trust and a seller's live workload, and beside it their availability — Available now, Busy or Away, derived from their working hours and held workload, never chosen — which opens the working hours it comes from. Overview · Analytics · Activity are one tab bar that docks under the top bar as they scroll (Analytics never shown to a 13–17 account). Under the tabs, one line shows a seller's Discovery Score (Decision #675) or a buyer's setup progress with the single next step, and the full breakdown opens beside the page. The main column holds what needs them now, most urgent first, unread notifications included, each with the deadline the platform enforces: a submission's auto-approval, a claim's lapse, a report's window (only when nothing does, it says they are caught up and offers a way to find work, or for a buyer to post a brief); their four most recent live engagements with each stage's status; and a seller's proposals still awaiting a client's answer, with their proposal allowance, and open funded briefs matched to the seller's skills while they hold fewer than two live engagements (never one they already work on or have proposed to). Beside it: the sittings and discovery calls of the next 48 hours with a Join once the room opens, the drafts they have not published, their basket, and a seller's teams. An empty region says, with its own icon, what will land there. Every figure on it is in their display currency. A 13–17 account sees no money, selling or basket here. The inbox (`/notifications`) and the saved items (`/saved`) stay top-level addresses of their own, never tabs of Home; `/dashboard` stays retired — Home is the dashboard (Decision #296 (B)) |
+|               | `/home`                   | `analytics`              | Real figures only, as a two-column bento (Decision #680); anything the platform does not measure yet says so in words, never a placeholder number. For a seller: net earnings over 30 days, escrow held, distinct profile viewers (shown only from three people up, so no single visit can be traced) with their listings' views, and how many inquiries became paid work; money in and out over 7 days, 30 days, 90 days or a year, each window its own address; where the earnings came from (staged projects, services, digital products) beside the marketplace commission their Standing earns and the rungs above it, 8.0% down to 6.5% (finance-model.md §16.3: earned through delivered work only, never bought with a plan; the flat project fee beside it never tapers); how many people viewed their profile and how many came back (views by day are not recorded yet, and the page says so); their best-performing listings; Standing's pillars; what is expected to clear next; and the search phrases that showed their listings. For a buyer: escrow, the pool, spend awaiting approval, engagements, spend over the same windows and the bench's re-hire rate. Never a 13–17 account's: it is sent to `/home` |
 |               | `/home`                   | `activity`               | Everything that happened to the acting account's money, submissions and (for a team or business) membership, newest first, a page at a time, filtered by All · Escrow & payouts · Stages & submissions · Team & membership; an empty filter says what will appear there                                                                                                                       |
 |               | `/become-partner`         |                          | Freelancer conversion funnel (Client/Operator → unlock freelancer suite)                       |
 |               | `/businesses`             | `index`                  | Show all businesses (any adult account — Decision #230 (a))                                   |

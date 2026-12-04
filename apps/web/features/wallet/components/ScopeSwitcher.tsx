@@ -2,11 +2,13 @@ import type { JSX, RefObject } from "preact";
 import { useSignal } from "@preact/signals";
 import { Popover, Tooltip } from "@projective/ui/feedback";
 import { Icon } from "@projective/ui/icons";
-import { Avatar } from "@projective/ui/display";
+import { Avatar, Flag } from "@projective/ui/display";
 import { MoneyView } from "@projective/ui/display/money";
+import { DISPLAY_CURRENCIES } from "@projective/types/finance";
 import { personFallbackImage } from "@web/components/UserAvatar.tsx";
 import type { WalletRef, WalletSwitcher } from "../types/wallet-types.ts";
-import { type FlowPeriod, heldIn, walletScopeNoun, type WalletView } from "../core/wallet-model.ts";
+import { type FlowPeriod, walletScopeNoun, type WalletView } from "../core/wallet-model.ts";
+import { CurrencyChoices } from "./WalletTools.tsx";
 import {
 	deckParam,
 	deckPosition,
@@ -107,12 +109,14 @@ function StepLink(
 }
 
 /**
- * The hero's scope carousel: `‹ · [avatar · name · currency ▾] · ›` over a row of position dots. The
- * chevrons are real `?w=` links to the neighbouring wallets (the deck wraps), the pill opens the
- * dropdown of every wallet in the same order, and ←/→ step it while focus is anywhere in the group
- * (mirrored under a right-to-left writing direction). Every way of switching is a navigation to an
- * address — the page and the lane are read again for the new wallet, and the acting context is never
- * touched. With one wallet only the pill is drawn.
+ * The hero's one selector (Decision #681): `‹ · [avatar · name · flag currency ▾] · ›` over a row of
+ * position dots. The pill names the wallet on screen and the currency the page is DRAWN in, and its
+ * menu chooses both: every wallet in the deck's order, then the display currency (`CurrencyChoices`,
+ * the same store Settings writes). The chevrons are real `?w=` links to the neighbouring wallets (the
+ * deck wraps) and ←/→ step it while focus is anywhere in the group (mirrored under a right-to-left
+ * writing direction). Every way of switching a wallet is a navigation to an address — the page and the
+ * lane are read again for the new wallet, and the acting context is never touched. With one wallet
+ * only the pill is drawn.
  */
 export function ScopeSwitcher(props: ScopeSwitcherProps): JSX.Element {
 	const { switcher, display } = props;
@@ -122,6 +126,7 @@ export function ScopeSwitcher(props: ScopeSwitcherProps): JSX.Element {
 	const at = deckPosition(deck, deckParam(active));
 	const stepping = at.prev !== null && at.next !== null;
 	const hrefOf = (ref: WalletRef) => scopeHref(ref, props.view, display, props.flow);
+	const shownIn = DISPLAY_CURRENCIES.find((c) => c.code === display) ?? null;
 
 	const onKeyDown = (e: KeyboardEvent) => {
 		if (!stepping || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
@@ -148,7 +153,7 @@ export function ScopeSwitcher(props: ScopeSwitcherProps): JSX.Element {
 				<Popover
 					open={open}
 					placement="bottom"
-					label="Choose a wallet"
+					label="Wallet and display currency"
 					class="wlt-glass-pop wlt-scope-pop"
 					trigger={(api) => (
 						<button
@@ -165,16 +170,19 @@ export function ScopeSwitcher(props: ScopeSwitcherProps): JSX.Element {
 							<span class="wlt-scope__name">{scopeName(active)}</span>
 							<span class="wlt-scope__sep" aria-hidden="true">·</span>
 							<span class="wlt-scope__currency">
-								{active.scope === "aggregate" ? display : heldIn(active.available).currency}
+								{shownIn && <Flag code={shownIn.country} size="xs" class="wlt-scope__flag" />}
+								{display}
 							</span>
-							{stepping && (
-								<span class="ui-visually-hidden">, wallet {at.index + 1} of {at.count}</span>
-							)}
+							<span class="ui-visually-hidden">
+								, shown in {shownIn?.label ?? display}
+								{stepping ? `, wallet ${at.index + 1} of ${at.count}` : ""}
+							</span>
 							<Icon name="chevron-down" size="xs" class="wlt-scope__chevron" />
 						</button>
 					)}
 				>
-					<ul class="wlt-scope-menu">
+					<p class="wlt-scope-pop__head" id="wlt-scope-wallets">Wallets</p>
+					<ul class="wlt-scope-menu" aria-labelledby="wlt-scope-wallets">
 						{deck.map((ref) => {
 							const param = deckParam(ref);
 							const current = param === deckParam(active);
@@ -215,6 +223,13 @@ export function ScopeSwitcher(props: ScopeSwitcherProps): JSX.Element {
 							);
 						})}
 					</ul>
+					<p class="wlt-scope-pop__head">Display currency</p>
+					<CurrencyChoices
+						current={display}
+						onPicked={() => {
+							open.value = false;
+						}}
+					/>
 				</Popover>
 				{stepping && at.next && (
 					<StepLink step="next" target={at.next} href={hrefOf(at.next)} onStep={props.onStep} />

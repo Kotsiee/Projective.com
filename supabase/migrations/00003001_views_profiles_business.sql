@@ -162,16 +162,21 @@ u.active_project_count,
     NULL::text as contact_handle,
     NULL::text as contact_name,
     CASE WHEN u.is_freelancer THEN COALESCE(es.reliability_efficiency, (SELECT org.fn_reliability_efficiency_baseline())) END::numeric
-        as reliability_efficiency
+        as reliability_efficiency,
+    -- The suggestive mark on each picture (Decision #686): a read shared across viewers drops a
+    -- marked one for a viewer under 18. A picture withheld from THIS caller is not joined at all.
+    files.fn_public_suggestive (fa.id) as avatar_suggestive,
+    files.fn_public_suggestive (fb.id) as banner_suggestive,
+    files.fn_public_suggestive (fs.id) as showcase_suggestive
 FROM org.users_public u
     LEFT JOIN org.freelancer_profiles f ON u.user_id = f.user_id
     LEFT JOIN org.entity_standing es ON u.is_freelancer
         AND es.subject_type = 'freelancer'::org.standing_subject AND es.subject_id = u.user_id
     LEFT JOIN org.standing_levels sl ON u.is_freelancer AND sl.level = COALESCE(es.level, 1)
-    LEFT JOIN files.items fa ON fa.id = u.avatar_file_id AND fa.visibility = 'public' AND fa.deleted_at IS NULL
-    LEFT JOIN files.items fb ON fb.id = u.banner_file_id AND fb.visibility = 'public' AND fb.deleted_at IS NULL
+    LEFT JOIN files.items fa ON fa.id = u.avatar_file_id AND fa.visibility = 'public' AND fa.deleted_at IS NULL AND NOT files.fn_withheld_from_caller (fa.id)
+    LEFT JOIN files.items fb ON fb.id = u.banner_file_id AND fb.visibility = 'public' AND fb.deleted_at IS NULL AND NOT files.fn_withheld_from_caller (fb.id)
     LEFT JOIN org.profile_showcase_items si ON si.owner_type = 'user' AND si.owner_id = u.user_id AND si.position = 1
-    LEFT JOIN files.items fs ON fs.id = si.file_id AND fs.visibility = 'public' AND fs.deleted_at IS NULL
+    LEFT JOIN files.items fs ON fs.id = si.file_id AND fs.visibility = 'public' AND fs.deleted_at IS NULL AND NOT files.fn_withheld_from_caller (fs.id)
 WHERE u.visibility IN ('public', 'unlisted')
 
 UNION ALL
@@ -237,13 +242,18 @@ b.active_project_count,
     cu.username as contact_handle,
     NULLIF(btrim(concat_ws(' ', cu.first_name, cu.last_name)), '') as contact_name,
     -- A business buys, so it has no delivery record to rank on.
-    NULL::numeric as reliability_efficiency
+    NULL::numeric as reliability_efficiency,
+    -- The suggestive mark on each picture (Decision #686): a read shared across viewers drops a
+    -- marked one for a viewer under 18. A picture withheld from THIS caller is not joined at all.
+    files.fn_public_suggestive (fa.id) as avatar_suggestive,
+    files.fn_public_suggestive (fb.id) as banner_suggestive,
+    files.fn_public_suggestive (fs.id) as showcase_suggestive
 FROM org.business_profiles b
     LEFT JOIN org.users_public cu ON cu.user_id = b.owner_user_id
-    LEFT JOIN files.items fa ON fa.id = b.logo_file_id AND fa.visibility = 'public' AND fa.deleted_at IS NULL
-    LEFT JOIN files.items fb ON fb.id = b.banner_file_id AND fb.visibility = 'public' AND fb.deleted_at IS NULL
+    LEFT JOIN files.items fa ON fa.id = b.logo_file_id AND fa.visibility = 'public' AND fa.deleted_at IS NULL AND NOT files.fn_withheld_from_caller (fa.id)
+    LEFT JOIN files.items fb ON fb.id = b.banner_file_id AND fb.visibility = 'public' AND fb.deleted_at IS NULL AND NOT files.fn_withheld_from_caller (fb.id)
     LEFT JOIN org.profile_showcase_items si ON si.owner_type = 'business' AND si.owner_id = b.id AND si.position = 1
-    LEFT JOIN files.items fs ON fs.id = si.file_id AND fs.visibility = 'public' AND fs.deleted_at IS NULL
+    LEFT JOIN files.items fs ON fs.id = si.file_id AND fs.visibility = 'public' AND fs.deleted_at IS NULL AND NOT files.fn_withheld_from_caller (fs.id)
 -- A business is in the directory only once published, and only as its owner chose (Decision #230 (h)):
 -- `public` listed, `unlisted` by handle only, `invite_only` absent.
 WHERE b.status = 'active' AND b.visibility IN ('public', 'unlisted')
@@ -336,13 +346,18 @@ t.active_project_count,
           LEFT JOIN org.entity_standing es_m ON es_m.subject_type = 'freelancer'::org.standing_subject
                                             AND es_m.subject_id = tm.user_id
          WHERE tm.team_id = t.id AND tm.status = 'active'
-    ), es.reliability_efficiency, (SELECT org.fn_reliability_efficiency_baseline()))::numeric as reliability_efficiency
+    ), es.reliability_efficiency, (SELECT org.fn_reliability_efficiency_baseline()))::numeric as reliability_efficiency,
+    -- The suggestive mark on each picture (Decision #686): a read shared across viewers drops a
+    -- marked one for a viewer under 18. A picture withheld from THIS caller is not joined at all.
+    files.fn_public_suggestive (fa.id) as avatar_suggestive,
+    files.fn_public_suggestive (fb.id) as banner_suggestive,
+    files.fn_public_suggestive (fs.id) as showcase_suggestive
 FROM org.teams t
     LEFT JOIN org.users_public cu ON cu.user_id = t.owner_user_id
     LEFT JOIN org.entity_standing es ON es.subject_type = 'team'::org.standing_subject AND es.subject_id = t.id
     LEFT JOIN org.standing_levels sl ON sl.level = COALESCE(es.level, 1)
-    LEFT JOIN files.items fa ON fa.id = t.avatar_file_id AND fa.visibility = 'public' AND fa.deleted_at IS NULL
-    LEFT JOIN files.items fb ON fb.id = t.banner_file_id AND fb.visibility = 'public' AND fb.deleted_at IS NULL
+    LEFT JOIN files.items fa ON fa.id = t.avatar_file_id AND fa.visibility = 'public' AND fa.deleted_at IS NULL AND NOT files.fn_withheld_from_caller (fa.id)
+    LEFT JOIN files.items fb ON fb.id = t.banner_file_id AND fb.visibility = 'public' AND fb.deleted_at IS NULL AND NOT files.fn_withheld_from_caller (fb.id)
     LEFT JOIN org.profile_showcase_items si ON si.owner_type = 'team' AND si.owner_id = t.id AND si.position = 1
-    LEFT JOIN files.items fs ON fs.id = si.file_id AND fs.visibility = 'public' AND fs.deleted_at IS NULL
+    LEFT JOIN files.items fs ON fs.id = si.file_id AND fs.visibility = 'public' AND fs.deleted_at IS NULL AND NOT files.fn_withheld_from_caller (fs.id)
 WHERE t.status = 'active' AND t.visibility IN ('public', 'unlisted');
