@@ -13,9 +13,11 @@ import { z } from "zod";
  * door. These schemas parse those shapes 1:1, and `discovery-score.contract.test.ts` pins every step,
  * factor, signal and weight below to the SQL.
  *
- * Two phases. Phase 1 (setup, 0–40) is four checklist steps; Phase 2 (growth, +60) is four factors
- * of signals, and counts only once every step is complete, so a score under 40 always means setup
- * is unfinished. Beside the score sits the binary eligibility gate (`isMarketplaceEligible`, its unmet
+ * Two phases. Phase 1 (setup, 0–40) is the checklist steps; Phase 2 (growth, +60) is four factors
+ * of signals, and counts only once setup is complete. Some steps are ALTERNATIVES (a `group`,
+ * Decision #689): a freelancer's first service, first product and first proposal each earn their own
+ * points, and setup needs any one of them — so a seller in growth may hold fewer than 40 setup
+ * points, and the ones they skipped stay open as extra points. Beside the score sits the binary eligibility gate (`isMarketplaceEligible`, its unmet
  * conditions in `blockers`). The score is earned only: no plan, entitlement, subscription or promotion
  * is read, and neither the score nor the gate moves the ranking — together they decide only whether
  * Explore's curated people rails may show the seller.
@@ -112,13 +114,28 @@ export interface DiscoveryWeight {
 	points: number;
 }
 
-/** A freelancer's Phase 1 steps, in order (5 · 12 · 10 · 13 = 40). */
+/**
+ * A freelancer's Phase 1 steps, in order (5 · 12 · 10 · 5 · 4 · 4 = 40). The last three are the
+ * `first_offer` alternatives (Decision #689): a service, a digital product, a proposal.
+ */
 export const FREELANCER_SETUP_STEPS: readonly DiscoveryWeight[] = [
 	{ id: "setup_account", points: 5 },
 	{ id: "setup_payouts", points: 12 },
 	{ id: "setup_profile", points: 10 },
-	{ id: "setup_first_offer", points: 13 },
+	{ id: "setup_first_service", points: 5 },
+	{ id: "setup_first_product", points: 4 },
+	{ id: "setup_first_proposal", points: 4 },
 ];
+
+/** The group a freelancer's three first-offer steps share; any one completes it. */
+export const DISCOVERY_FIRST_OFFER_GROUP = "first_offer";
+
+/** Which freelancer steps are alternatives, by group (pinned to the SQL by the contract test). */
+export const FREELANCER_STEP_GROUPS: Readonly<Record<string, string>> = {
+	setup_first_service: DISCOVERY_FIRST_OFFER_GROUP,
+	setup_first_product: DISCOVERY_FIRST_OFFER_GROUP,
+	setup_first_proposal: DISCOVERY_FIRST_OFFER_GROUP,
+};
 
 /** A team's Phase 1 steps, in order (5 · 12 · 10 · 13 = 40). */
 export const TEAM_SETUP_STEPS: readonly DiscoveryWeight[] = [
@@ -223,11 +240,45 @@ export const DiscoveryChecklistItemSchema = z.object({
 	unlocks: z.enum(["explore"]).nullable(),
 	/** The step's atomic parts when it is scored part by part; empty for a single-action step. */
 	parts: z.array(DiscoveryStepPartSchema).max(8).default([]),
+	/**
+	 * The set of ALTERNATIVE steps this one belongs to (Decision #689), or `null` for a step setup
+	 * always needs. Each step of a group earns its own points; setup needs any one of the group.
+	 */
+	group: z.string().min(1).max(40).nullable().default(null),
 }).refine((item) => item.earned <= item.points, {
 	message: "earned exceeds points",
 	path: ["earned"],
 });
 export type DiscoveryChecklistItem = z.infer<typeof DiscoveryChecklistItemSchema>;
+
+/**
+ * Whether setup is complete over a checklist — the SQL's rule (`search.fn_discovery_doc`): every
+ * step with no group complete, and at least one step of each group. An empty checklist is not.
+ */
+export function discoverySetupComplete(
+	checklist: readonly Pick<DiscoveryChecklistItem, "id" | "completed" | "group">[],
+): boolean {
+	if (checklist.length === 0) return false;
+	const sets = new Map<string, boolean>();
+	for (const item of checklist) {
+		const key = item.group ?? `step:${item.id}`;
+		sets.set(key, (sets.get(key) ?? false) || item.completed);
+	}
+	return [...sets.values()].every(Boolean);
+}
+
+/**
+ * Whether a step still needs doing for setup: open, and not one whose group another step already
+ * completed. An open alternative of a done group is extra points, not setup.
+ */
+export function discoveryStepRequired(
+	item: Pick<DiscoveryChecklistItem, "completed" | "group">,
+	checklist: readonly Pick<DiscoveryChecklistItem, "completed" | "group">[],
+): boolean {
+	if (item.completed) return false;
+	if (item.group === null) return true;
+	return !checklist.some((other) => other.group === item.group && other.completed);
+}
 
 /** One Phase 2 signal (`search.fn_discovery_signal`). */
 export const DiscoverySignalSchema = z.object({

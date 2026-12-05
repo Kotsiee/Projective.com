@@ -4,12 +4,12 @@ import { ownerBlockPoints } from "./owner-hints.ts";
 
 /** The empty blocks' hints (Decision #687): exact points only, by the anchor that opens the editor. */
 
-Deno.test("open profile parts hint by anchor; the first offer hints Services", () => {
+Deno.test("open profile parts hint by anchor; the first service hints Services", () => {
 	const gated = simulatedScore("gated", "freelancer", "ren")!;
-	assertEquals(ownerBlockPoints(gated), { skills: 2, availability: 2, services: 13 });
+	assertEquals(ownerBlockPoints(gated), { skills: 2, availability: 2, services: 5 });
 });
 
-Deno.test("the headline and story share #about, so it hints both", () => {
+Deno.test("the headline and the story are separate blocks, each hinting its own part", () => {
 	const gated = simulatedScore("gated", "freelancer", "ren")!;
 	const fresh = {
 		...gated,
@@ -20,10 +20,11 @@ Deno.test("the headline and story share #about, so it hints both", () => {
 	};
 	assertEquals(ownerBlockPoints(fresh), {
 		photo: 2,
-		about: 4,
+		headline: 2,
+		story: 2,
 		skills: 2,
 		availability: 2,
-		services: 13,
+		services: 5,
 	});
 });
 

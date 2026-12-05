@@ -5,8 +5,10 @@ import {
 	type RawProfile,
 	type RawRoster,
 	rosterOf,
+	type RawPiece,
 	standingFactorsOf,
 	visibilityOf,
+	workPieceOf,
 } from "./live-profile.ts";
 
 /**
@@ -363,4 +365,101 @@ Deno.test("rosterOf — a team row carries its public role, since and at most tw
 	// No skills on record: the row carries no skills key, so nothing renders for it.
 	assertStrictEquals("skills" in members[1], false);
 });
+// #endregion
+
+// #region Portfolio pieces (Decision #688)
+const STORAGE = "https://storage.example.test";
+
+function withStorage<T>(run: () => T): T {
+	const previous = Deno.env.get("SUPABASE_PUBLIC_URL");
+	Deno.env.set("SUPABASE_PUBLIC_URL", STORAGE);
+	try {
+		return run();
+	} finally {
+		if (previous === undefined) Deno.env.delete("SUPABASE_PUBLIC_URL");
+		else Deno.env.set("SUPABASE_PUBLIC_URL", previous);
+	}
+}
+
+const still = (id: string) => ({
+	id,
+	bucket: "showcase",
+	path: `u1/showcase/${id}/full.webp`,
+	mime: "image/webp",
+	width: 1600,
+	height: 1000,
+	variants: {
+		md: { bucket: "showcase", path: `u1/showcase/${id}/md.webp`, width: 1280, height: 800 },
+		lg: { bucket: "showcase", path: `u1/showcase/${id}/lg.webp`, width: 1600, height: 1000 },
+	},
+});
+const clip = {
+	id: "v1",
+	bucket: "showcase",
+	path: "u1/showcase/v1/full.mp4",
+	mime: "video/mp4",
+	width: 1920,
+	height: 1080,
+	variants: { md: { bucket: "showcase", path: "u1/showcase/v1/md.webp", width: 1280, height: 720 } },
+};
+const model = { id: "m1", bucket: "showcase", path: "u1/showcase/m1/model.glb", mime: "model/gltf-binary" };
+
+const rawPiece = (over: Partial<RawPiece> = {}): RawPiece => ({
+	id: "p1",
+	title: "Lantern",
+	client: null,
+	category: "  ",
+	description: null,
+	is_public: true,
+	created_at: "2026-11-02T10:00:00Z",
+	cover: null,
+	items: [
+		{ kind: "video", position: 1, caption: null, media: clip, file_id: "v1" },
+		{ kind: "model", position: 2, caption: " Turntable ", media: model, file_id: "m1" },
+		{ kind: "image", position: 3, caption: null, media: still("i1") },
+	],
+	...over,
+});
+
+Deno.test("workPieceOf — items keep their order and kind; the first is the tile", () =>
+	withStorage(() => {
+		const piece = workPieceOf(rawPiece())!;
+		assertEquals(piece.items.map((i) => i.kind), ["video", "model", "image"]);
+		assertEquals(piece.media.kind, "video");
+		assertEquals(piece.media.poster, `${STORAGE}/storage/v1/object/public/showcase/u1/showcase/v1/md.webp`);
+		assertEquals(piece.items[1].aspect, 16 / 10);
+		assertEquals(piece.items[1].src, `${STORAGE}/storage/v1/object/public/showcase/u1/showcase/m1/model.glb`);
+		assertEquals(piece.items[1].caption, "Turntable");
+		assertEquals(piece.items[1].fileId, "m1");
+		assertEquals(piece.items[2].fileId, undefined);
+		assertEquals(piece.category, "Work");
+		assertEquals(piece.publishedAt, "2026-11-02T10:00:00Z");
+		assertEquals(piece.cover, undefined);
+	}));
+
+Deno.test("workPieceOf — a still cover overrides the tile; the href is its largest tier", () =>
+	withStorage(() => {
+		const piece = workPieceOf(rawPiece({ cover: still("c1"), cover_file_id: "c1" }))!;
+		assertEquals(piece.cover?.fileId, "c1");
+		assertEquals(piece.media, piece.cover);
+		assertEquals(piece.href, `${STORAGE}/storage/v1/object/public/showcase/u1/showcase/c1/lg.webp`);
+		assertEquals(piece.items.length, 3);
+	}));
+
+Deno.test("workPieceOf — a model is never guessed from a mime, a video never drawn as a model", () =>
+	withStorage(() => {
+		const piece = workPieceOf(rawPiece({
+			items: [
+				{ kind: "image", media: model },
+				{ kind: "model", media: clip },
+			],
+		}))!;
+		assertEquals(piece.items.map((i) => i.kind), ["image", "video"]);
+	}));
+
+Deno.test("workPieceOf — nothing drawable is no piece", () =>
+	withStorage(() => {
+		assertEquals(workPieceOf(rawPiece({ items: [] })), null);
+		assertEquals(workPieceOf(rawPiece({ items: [{ kind: "image", media: { junk: true } }] })), null);
+	}));
 // #endregion

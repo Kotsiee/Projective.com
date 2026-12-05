@@ -25,6 +25,8 @@ import { type HireProject, reviewsHref } from "../core/profile-model.ts";
 import { headerCondensed } from "@features/shell/core/migrating-header.ts";
 import { useMinuteClock } from "../hooks/useMinuteClock.ts";
 import { liveProfile } from "../core/owner-store.ts";
+import type { OwnerEdit } from "../core/owner-edit.ts";
+import { isOwnerEditing } from "../core/profile-state.ts";
 import { useTrustSignalOverride } from "../hooks/useTrustSignalOverride.ts";
 import type { ProfileView, ServiceItem } from "../types/profile-types.ts";
 import { settingsOf } from "@projective/types/profile";
@@ -60,6 +62,9 @@ import { onAvatarChanged } from "@web/utils/avatar-sync.ts";
  * condition. Every control in it acts through `core/rig-actions.ts`, on the same signals the hero's
  * modals are mounted on, so a listing picked here opens the modal a listing picked there would.
  *
+ * While the OWNER edits their page (Decision #689) the band carries no rig, as the hero carries none:
+ * the visitor's controls return with Visitor preview.
+ *
  * The badge and the clock are NOT a live region — the context bar's block already announces the
  * change of state, and a second `role="status"` would read it twice. The local clock follows the
  * owner's own switch (`settings.showLocalTime`), exactly as the context bar's does.
@@ -81,6 +86,8 @@ export interface ProfileStickyHeaderProps {
 	consultation: PublicCallOffer | null;
 	/** The VIEWER's open projects — the Add-to-project popover's rows. */
 	hireProjects: HireProject[];
+	/** The owner's edit rights — in Edit mode the band has no rig; `null` for a visitor. */
+	ownerEdit?: OwnerEdit | null;
 }
 
 function pad(n: number): string {
@@ -180,18 +187,20 @@ export default function ProfileStickyHeader(props: ProfileStickyHeaderProps): JS
 				)}
 			</div>
 
-			<ProfileRig
-				profile={profile}
-				canEdit={false}
-				preview={preview}
-				authed={authed}
-				restricted={props.restricted}
-				services={services}
-				consultation={consultation}
-				hireProjects={hireProjects}
-				variant="band"
-				class="pf-band__actions"
-			/>
+			{!isOwnerEditing(props.ownerEdit) && (
+				<ProfileRig
+					profile={profile}
+					canEdit={false}
+					preview={preview}
+					authed={authed}
+					restricted={props.restricted}
+					services={services}
+					consultation={consultation}
+					hireProjects={hireProjects}
+					variant="band"
+					class="pf-band__actions"
+				/>
+			)}
 		</div>
 	);
 }

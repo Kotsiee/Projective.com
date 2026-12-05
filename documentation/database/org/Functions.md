@@ -915,7 +915,7 @@ so a private profile's existence is never disclosed by a different answer. The f
 | `get_profile_experience(handle)`     | Career, education and certifications (individuals only).                                                                                                                                                                                                                                                                 |
 | `get_profile_reviews(handle, limit)` | The latest reviews of the profile (default 60), each with its author's card. A team's are the reviews whose subject is the team (`target_entity_type = 'team'`) — never a member's personal reviews (Teams P1, probe D). Visible reviews only, each with the listing it was bought from (`listing_title`, `listing_slug`) and the reply (`reply_comment`, `replied_at`, `reply_edited_at`) (Decision #487).                                                                                                                                                                                                                                              |
 | `get_profile_roster(handle)`         | A team's, business's or enterprise's members. A team member's row is PUBLIC facts only (Teams P1): `role` is the base preset's label (`Owner` · `Admin` · `Lead` · `Member`) — a custom role reads as its base preset, since its name is member-only under `org.team_roles` RLS and no role carries a "public" flag; never the member's `title` — plus `since` (`joined_at`) and `skills` (the member's first two `freelancer_profiles.skills`, by `org.skills` label — `[]` unless the member's own profile admits the caller, `fn_profile_visible('user', …)`, so a private member's skills stay off the team page as they are off their own); no stake, no workload. A business member's is their `title`, else the base preset's label (`Owner` · `Admin` · `Member`) — never a custom role's name, which `org.business_roles` RLS keeps to members — and a business row carries `since` (the membership's `joined_at`) (BP1, Decision #244). Ordered by preset rank then join date.                                                                                                                  |
-| `get_profile_portfolio(handle)`      | The "Selected work" pieces with their cover references, `description` and `is_public` (the owner also reads their private ones); a piece with no picture, or an archived one, is omitted, never drawn empty.                                                                                                            |
+| `get_profile_portfolio(handle)`      | The "Selected work" pieces (Decision #688): each piece's `items` in order (`{kind, position, caption, media}`, `media` the public reference), its optional `cover` still, `description`, `is_public` and `created_at` (the owner also reads their private ones, and alone reads each item's and the cover's file id, which their editor keeps an item by). A piece written before items existed draws its cover as its one item. An item whose rendition is gone or withheld from this viewer is left out; a piece left with no item, or an archived one, is omitted, never drawn empty. |
 | `get_profile_past_projects(handle)`  | Up to 24 **completed** projects the profile posted or delivered on (a delivery assignment that was not declined, cancelled or never funded), only where the project is `public` **and** its `portfolio_display_rights = 'allowed'`, newest first.                                                                        |
 
 ### `org.get_own_private_profile()` — the owner's own date of birth and zone
@@ -1052,24 +1052,38 @@ a crafted request and the row.
   grid (`[{position, file_id, alt}]`; an absent slot is emptied). Each file must be a live, public
   `showcase` rendition of this owner, and **slot 1 must be an image** — it is the thumbnail every card
   of the profile leads with. Renditions that drop out of the grid are retired.
-- **`org.save_portfolio_piece(owner_type, owner_id, piece jsonb) → jsonb`** (Decision #439) —
+- **`org.save_portfolio_piece(owner_type, owner_id, piece jsonb) → jsonb`** (Decisions #439, #688) —
   creates or edits ONE "Selected work" piece:
-  `{id?, title, client?, category?, description?, is_public, cover_file_id?}`. A freelancer's profile
-  only (`owner: only a freelancer's profile has a portfolio`); the freelancer row is locked so the cap
-  and the order hold under concurrent saves. No `id` is a new piece: it needs a cover
-  (`cover: choose a cover picture`), at most 60 live pieces (`piece: up to 60 portfolio pieces`), and
-  it is stored first in the order. An `id` must be one of the caller's live pieces
-  (`piece: not one of your portfolio pieces`) and every field is replaced; an edit without
-  `cover_file_id` keeps the cover. Limits: title 1–120 after trimming, client ≤ 120, category ≤ 60,
+  `{id?, title, client?, category?, description?, is_public, cover_file_id?, media?}`. A freelancer's
+  profile only (`owner: only a freelancer's profile has a portfolio`); the freelancer row is locked so
+  the cap and the order hold under concurrent saves, and an edited piece's own row is locked so two
+  saves cannot interleave their item lists. No `id` is a new piece: it needs `media`
+  (`media: add a picture, a video or a 3D model`), at most 60 live pieces
+  (`piece: up to 60 portfolio pieces`), and it is stored first in the order. An `id` must be one of
+  the caller's live pieces (`piece: not one of your portfolio pieces`) and every field is replaced.
+  **Items** (`media`, one to five `{file_id, kind?, caption?}` in order): an edit without `media`
+  keeps the items, one with it REPLACES the list. A `file_id` already one of this piece's items (or,
+  on a piece written before items existed, its cover) is kept with the kind it was stored as; any
+  other must be a live, public `showcase` rendition of this person, of the stated kind (`image/*` ·
+  `video/*` · `model/gltf-binary` ⁄ `model/gltf+json`), held by no showcase slot, listing, other
+  piece or other item (`media: that file is already in use`). Refusals: `media: add between one and
+  five pictures, videos or 3D models`, `media: the same file is in the piece twice`, `media: that
+  file is not the kind it was added as`, `media: not processed media for this profile`, `caption:
+  must be 200 characters or fewer`. **Cover** (`cover_file_id`, the optional still over the tile):
+  absent keeps it, `null` clears it, an id sets it (held to the same rules, and a still); a cover
+  that is also one of the items is dropped as a cover — which is how a legacy piece moves its cover
+  into its first item. Limits: title 1–120 after trimming, client ≤ 120, category ≤ 60,
   description ≤ 2,000; an empty client or category is stored as `NULL`. A cover must be a live,
   public, `uploaded` **still** (`image/*`) with `purpose = 'showcase'` in the `showcase` bucket, owned
   by this person, and held by no showcase slot, listing media row or other piece
   (`cover: that picture is already in use`) — so retiring it later can never take a picture off
-  another surface. A replaced cover is retired (soft delete). Returns `{ok, id}`. Granted to
-  `authenticated`; the backend cuts the cover through the showcase pipeline first and retires it again
-  if this refuses.
+  another surface. Whatever the write stops holding (a dropped item, a replaced or cleared cover) is
+  retired (soft delete). Returns `{ok, id}`. Granted to `authenticated`; the backend cuts every new
+  item and cover through the pipeline first (a still or video through `showcase-rendition.ts`, a glTF
+  model through `model-rendition.ts`) and retires them all again if this refuses.
 - **`org.archive_portfolio_piece(owner_type, owner_id, piece_id) → jsonb`** (Decision #439) — takes
-  one live piece off the profile: stamps `archived_at` (never a delete) and retires its cover. Any
+  one live piece off the profile: stamps `archived_at` (never a delete) and retires its cover and
+  every item's rendition (Decision #688; the item rows stay with the archived piece). Any
   piece that is not the caller's live one is `piece: not one of your portfolio pieces`. Returns
   `{ok}`. Granted to `authenticated`.
 

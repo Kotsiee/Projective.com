@@ -118,6 +118,9 @@ ALTER TABLE org.org_join_requests ENABLE ROW LEVEL SECURITY;
 
 ALTER TABLE org.portfolios ENABLE ROW LEVEL SECURITY;
 
+-- Decision #688: definer-only like org.portfolios — no client policy, no grant.
+ALTER TABLE org.portfolio_media ENABLE ROW LEVEL SECURITY;
+
 -- Added with the ranked contact picker (which reads follows in both directions). The table had RLS
 -- OFF under 00002500's blanket `GRANT ALL … TO anon, authenticated`, so any caller — signed in or
 -- not — could read, forge (`follower_user_id` = anyone) or delete any follow row. See 00002010.

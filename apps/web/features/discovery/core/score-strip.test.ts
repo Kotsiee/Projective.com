@@ -11,7 +11,7 @@ Deno.test("scoreStrip — the ring is the score's share of 100, the facts are ti
 	assertEquals(strip.meta, ["Established", "+2 pts this week"]);
 });
 
-Deno.test("stripNext — in setup, the step that unlocks Explore comes first, linked to its control", () => {
+Deno.test("stripNext — in setup, the step that unlocks Explore comes first, linked to its row", () => {
 	const model = scoreCardModel(simulatedScore("gated", "freelancer", "ren")!);
 	assertEquals(stripNext(model), {
 		label: model.rows.find((r) => r.id === "setup_payouts")!.title,
@@ -66,3 +66,11 @@ Deno.test("stripNext — nothing left to do offers no step", () => {
 	assertEquals(stripNext({ ...model, rows: done, gate: null }), null);
 });
 // #endregion
+
+Deno.test("stripNext — a growth action outranks a first offer left over as extra points", () => {
+	const model = scoreCardModel(simulatedScore("emerging", "freelancer", "ren")!);
+	assertEquals(model.rows[0].id, "setup_first_product", "the open offer leads the card's list");
+	const next = stripNext(model)!;
+	assert(next.href !== model.rows[0].href, "the strip offers what still builds the score first");
+	assertEquals(next.label, model.rows.find((r) => r.required)!.title);
+});

@@ -34,7 +34,7 @@ build storage paths through it rather than hardcoding bucket ids or path strings
 | `verification`  | **Service** | 20 MiB · img,pdf | `{subject_id}`     | KYC / KYB identity documents — service-role only.                                     |
 | `public_assets` | Public      | 10 MiB · img     | `{owner_id}`       | Misc public assets (general/legacy): platform imagery, re-hosted link favicons. **Service-role write.** |
 | `avatars`       | Public      | 5 MiB · img      | `{entity_id}`      | Profile photos (user / team / business / enterprise) and group-conversation photos (under the uploader's id). **Service-role write only.** |
-| `showcase`      | Public      | 50 MiB · img,vid | `{entity_id}`      | A profile's six-slot showcase — stills and full-length videos. **Service-role write.** |
+| `showcase`      | Public      | 50 MiB · img,vid,glTF | `{entity_id}` | A profile's six-slot showcase — stills and full-length videos — and its portfolio pieces' items, glTF 3D models included (Decision #688). **Service-role write.** |
 | `catalogue`     | Public      | 10 MiB · img     | `{seller_id}`      | Marketplace storefront media (products, service showcase). **Service-role write.**    |
 | `contact`       | Private     | 10 MiB · img,pdf,txt | `{user_id}`    | Files attached to a `/contact` request (Decision #276). **Operator read; service-role write.** |
 | `data_exports`  | **Service** | 50 MiB · zip     | `{user_id}`        | A person's copy of their own data (Decision #450). **Service-role only;** downloaded through a link minted per read. |
@@ -86,12 +86,22 @@ only, 5 MiB). Public read (`"Showcase media is viewable by everyone"`); written 
 pipeline, exactly like `avatars`. 50 MiB is the platform's global object ceiling, so a larger bucket
 limit would be unenforceable.
 
+It also holds a portfolio piece's items (Decision #688, `org.portfolio_media`): stills and videos cut
+exactly as a showcase slot's, and **glTF 3D models**, which is why its MIME allowlist also admits
+`model/gltf-binary` and `model/gltf+json` (`00005040_seed_storage_buckets.sql`, `config.toml`). A model
+is always published as ONE GLB (`model-rendition.ts`): a `.gltf` has its `data:` buffers and images
+packed into the binary chunk; external URIs and Draco ⁄ Meshopt ⁄ KTX2 ⁄ AVIF compression are refused;
+every embedded texture (PNG ⁄ JPEG ⁄ WebP, sniffed from its bytes) is screened as a picture; at most
+25 MB and 16 textures. Hosted projects keep their bucket row on `ON CONFLICT DO NOTHING`, so the
+allowlist is updated there by hand at deploy.
+
 ```text
 showcase/
 └── [entity_id]/
     └── showcase/[rendition_id]/
         ├── full.webp                     -- a still, cropped to 16:10 (≤ 3200 px)
         ├── video.{mp4|webm|mov}          -- a video slot's REMUXED bytes (T&S SN5): no tag, chapter or extra stream
+        ├── model.glb                     -- a portfolio item's 3D model, normalised to one GLB (Decision #688)
         └── {sm|md|lg}.webp               -- 480 / 1280 / 2400 px tiers (a video's are its screened poster)
 ```
 

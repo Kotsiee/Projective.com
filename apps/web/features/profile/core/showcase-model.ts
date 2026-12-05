@@ -4,9 +4,11 @@ import type { ProfileShowcase, ProfileShowcaseItem } from "../types/profile-type
 
 /**
  * showcase-model — the pure, JSX-free rules of the hero showcase carousel: which slides a profile
- * shows, how an index wraps, when a swipe commits, where the rail's roving focus goes, and the one
- * timing rule the auto-advance obeys. Everything the carousel decides that is not a DOM read lives
- * here so it can be pinned by a unit test rather than watched in a browser.
+ * shows, how they map onto the lightbox, and the one timing rule the auto-advance obeys. Everything
+ * the showcase decides that is not a DOM read lives here so it can be pinned by a unit test rather
+ * than watched in a browser. The carousel mechanics themselves — index stepping and wrapping, the
+ * drag, the snap, the keys and the pager — are the design system's one engine
+ * (`useSnapCarousel` + `CarouselPager`, `@projective/ui/display`), shared with the `/view` stage.
  */
 
 // #region Slides
@@ -55,79 +57,6 @@ export function showcaseGallery(slides: readonly ProfileShowcaseItem[]): Lightbo
 		poster: item.poster,
 		alt: item.alt,
 	}));
-}
-// #endregion
-
-// #region Index arithmetic
-/** Wrap an index into `[0, count)`; a count of zero has no valid index and returns 0. */
-export function wrapIndex(index: number, count: number): number {
-	if (count <= 0) return 0;
-	return ((index % count) + count) % count;
-}
-
-/**
- * The key-driven move of the rail's ROVING FOCUS (not the selection): the arrows step one dot,
- * wrapping at the ends, Home/End jump. `null` for any other key so the caller leaves it alone.
- */
-export function rovingFocusFor(key: string, focused: number, count: number): number | null {
-	switch (key) {
-		case "ArrowRight":
-			return wrapIndex(focused + 1, count);
-		case "ArrowLeft":
-			return wrapIndex(focused - 1, count);
-		case "Home":
-			return 0;
-		case "End":
-			return Math.max(0, count - 1);
-		default:
-			return null;
-	}
-}
-// #endregion
-
-// #region Swipe
-/** The share of the viewport a drag must cover to commit a slide change on release. */
-export const SWIPE_COMMIT_RATIO = 0.18;
-/** A release faster than this (px per ms) commits regardless of distance — a flick. */
-export const SWIPE_FLICK_VELOCITY = 0.45;
-/** The smallest travel a flick may commit on, so a tap with a twitch is not a swipe. */
-export const SWIPE_MIN_PX = 24;
-
-/**
- * Which way a released drag moves the carousel: `+1` (next), `-1` (previous) or `0` (snap back).
- *
- * `dx` is PHYSICAL travel (positive = the pointer moved right). In LTR the next slide sits to the
- * right, so dragging the content left reveals it; in RTL the slides run the other way and the same
- * physical drag reveals the PREVIOUS one — which is why the writing direction is an input, and why
- * the caller passes physical pixels rather than pre-flipping them.
- */
-export function resolveSwipe(
-	dx: number,
-	width: number,
-	velocity: number,
-	rtl = false,
-): -1 | 0 | 1 {
-	const travel = Math.abs(dx);
-	const commit = travel >= Math.max(SWIPE_MIN_PX, width * SWIPE_COMMIT_RATIO) ||
-		(travel >= SWIPE_MIN_PX && Math.abs(velocity) >= SWIPE_FLICK_VELOCITY);
-	if (!commit) return 0;
-	const towardNext = dx < 0;
-	const step: 1 | -1 = towardNext ? 1 : -1;
-	return rtl ? (step === 1 ? -1 : 1) : step;
-}
-
-/**
- * The drag offset the track draws while the pointer is down. Past the first or last slide there is
- * nothing to reveal, so the travel is damped rather than blocked — the reader feels the end without
- * the content simply refusing to move.
- */
-export function dampedDrag(dx: number, index: number, count: number, rtl = false): number {
-	const atStart = index === 0;
-	const atEnd = index >= count - 1;
-	// Which physical direction reveals "next" depends on the writing direction.
-	const revealingNext = rtl ? dx > 0 : dx < 0;
-	const overshooting = revealingNext ? atEnd : atStart;
-	return overshooting ? dx * 0.3 : dx;
 }
 // #endregion
 

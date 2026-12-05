@@ -1,8 +1,8 @@
 import { page } from "fresh";
 import { define } from "@web/utils/state.ts";
-import type { ProfileTabPayload } from "@projective/types/profile";
-import { resolveProfileTab } from "@features/profile/core/profile-ssr.ts";
-import { ProfileTabContent } from "@features/profile/components/ProfileTabContent.tsx";
+import { type ProfilePanels as Panels, resolveProfilePanels } from "@features/profile/core/profile-ssr.ts";
+import { ProfilePanels } from "@features/profile/components/ProfilePanels.tsx";
+import { parseReviewStance, type ReviewStance, tabsFor } from "@features/profile/core/profile-model.ts";
 import { readActor } from "@web/utils/api-session.ts";
 import { recordViewInBackground } from "@features/explore/core/record-view.ts";
 import { ownerOf } from "@features/profile/core/owner-ssr.ts";
@@ -14,6 +14,9 @@ import { ownerOf } from "@features/profile/core/owner-ssr.ts";
  * portfolio masonry and — for a multi-member entity — the roster. `/[handle]/work` canonicalises here
  * (a 308 in `[tab].tsx`) so one section has one address. The profile is resolved by
  * `[handle]/_middleware.ts` onto `ctx.state.profile`.
+ *
+ * Every OTHER section is rendered too, hidden (Decision #689): the tab bar switches sections in place,
+ * so the page carries all of its panels from the first byte (`resolveProfilePanels`).
  */
 export const handler = define.handlers({
 	async GET(ctx) {
@@ -25,21 +28,27 @@ export const handler = define.handlers({
 			ctx.state.description = profile.headline;
 			recordViewInBackground(ctx, profile.handle.replace(/^@/, ""));
 		}
-		const payload = profile ? await resolveProfileTab(profile.handle, "work", readActor(ctx)) : null;
-		return page({ payload });
+		const panels = profile
+			? await resolveProfilePanels(profile.handle, tabsFor(profile.kind), readActor(ctx))
+			: null;
+		return page({ panels, reviewStance: parseReviewStance(ctx.url.searchParams.get("as")) });
 	},
 });
 
 export default define.page<typeof handler>(function ProfileHomePage(ctx) {
 	const profile = ctx.state.profile;
-	const { payload } = ctx.data as { payload: ProfileTabPayload | null };
-	if (!profile || !payload) return null; // the layout renders the not-found chrome
+	const { panels, reviewStance } = ctx.data as {
+		panels: Panels | null;
+		reviewStance?: ReviewStance;
+	};
+	if (!profile || !panels?.work) return null; // the layout renders the not-found chrome
 	return (
-		<ProfileTabContent
+		<ProfilePanels
 			profile={profile}
-			tab="work"
-			payload={payload}
+			active="work"
+			panels={panels}
 			authed={!!ctx.state.isAuthenticated}
+			reviewStance={reviewStance}
 			owner={ownerOf(ctx)}
 		/>
 	);

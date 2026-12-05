@@ -8,6 +8,9 @@ import {
 } from "@projective/types/explore";
 import {
 	checklistRow,
+	CHOICE_LABEL,
+	COMPLETED_LABEL,
+	EXTRA_LABEL,
 	FACTOR_TITLES,
 	FREELANCER_PROFILE_PART_COPY,
 	FREELANCER_STEP_COPY,
@@ -15,6 +18,7 @@ import {
 	scoreBar,
 	scoreCardModel,
 	scoreGate,
+	setupSections,
 	signalCopy,
 	simulatedScore,
 	TEAM_STEP_COPY,
@@ -119,12 +123,16 @@ Deno.test("weekDeltaLabel — signed, and absent without history", () => {
 	assertEquals(weekDeltaLabel(-1), "−1 pt this week");
 });
 
-Deno.test("scoreBar — setup fills first; growth only past 40", () => {
-	assertEquals(scoreBar(0), { setup: 0, growth: 0 });
-	assertEquals(scoreBar(17), { setup: 43, growth: 0 });
-	assertEquals(scoreBar(40), { setup: 100, growth: 0 });
-	assertEquals(scoreBar(70), { setup: 100, growth: 50 });
-	assertEquals(scoreBar(100), { setup: 100, growth: 100 });
+Deno.test("scoreBar — each phase from its own points; growth only once setup is finished", () => {
+	const bar = (phase: "setup" | "growth", setupPoints: number, growthPoints: number) =>
+		scoreBar({ phase, setupPoints, growthPoints });
+	assertEquals(bar("setup", 0, 0), { setup: 0, growth: 0 });
+	assertEquals(bar("setup", 17, 5), { setup: 43, growth: 0 }, "growth is not drawn during setup");
+	assertEquals(bar("growth", 40, 0), { setup: 100, growth: 0 });
+	assertEquals(bar("growth", 40, 30), { setup: 100, growth: 50 });
+	assertEquals(bar("growth", 40, 60), { setup: 100, growth: 100 });
+	// Setup finished on one first offer (Decision #689): the setup segment is not full.
+	assertEquals(bar("growth", 32, 18), { setup: 80, growth: 30 });
 });
 // #endregion
 
@@ -151,31 +159,87 @@ Deno.test("simulatedScore — every position parses and lands in the phase and t
 	}
 });
 
-Deno.test("setup: the four steps as rows; the gate step carries its control and unlocks Explore", () => {
+Deno.test("setup: every step as a row; the gate step unlocks Explore and holds no second control", () => {
 	const s = simulatedScore("gated", "freelancer", "ren")!;
 	const model = scoreCardModel(s);
 	assertEquals(model.phase, "setup");
 	assertEquals(model.figure, `${s.score} / 100`);
 	assertEquals(model.tierName, "Foundation");
-	assertEquals(model.rows.length, 4);
+	assertEquals(model.rows.length, 6);
 	const payouts = model.rows.find((r) => r.id === "setup_payouts")!;
 	assertEquals(payouts.points, "+12 pts");
 	assertEquals(payouts.unlocks, "Unlocks Explore");
-	assertEquals(payouts.action, {
-		label: "Verify identity",
-		href: "/settings/verification#identity-check",
-	});
-	assertEquals(model.rows.filter((r) => r.action).length, 1, "one control on the list");
+	assertEquals(payouts.href, "/settings/verification#identity-check", "the row is the way forward");
+	assert(!("action" in payouts), "no nested control (Decision #689)");
 	assertEquals(model.gate, null, "identity and payout are the step, not a gate line");
 });
 
-Deno.test("checklistRow — a done step has no control and no unlock", () => {
-	const s = simulatedScore("emerging", "freelancer", "ren")!;
+Deno.test("setup sections — open steps first, the first offers as one choice, completed last", () => {
+	const model = scoreCardModel(simulatedScore("gated", "freelancer", "ren")!);
+	assertEquals(
+		model.sections.map((sec) => [sec.id, sec.label, sec.rows.map((r) => r.id)]),
+		[
+			["open", null, ["setup_payouts", "setup_profile"]],
+			["choice", CHOICE_LABEL, [
+				"setup_first_service",
+				"setup_first_product",
+				"setup_first_proposal",
+			]],
+			["done", COMPLETED_LABEL, ["setup_account"]],
+		],
+	);
+	assertEquals(
+		model.rows.filter((r) => r.group === "first_offer").map((r) => r.points),
+		["+5 pts", "+4 pts", "+4 pts"],
+		"service · product · proposal each earn their own points",
+	);
+	// A team's checklist has no alternatives: no choice run.
+	const team = scoreCardModel(simulatedScore("gated", "team", "studio")!);
+	assert(team.sections.every((sec) => sec.id !== "choice"));
+});
+
+Deno.test("setupSections — an alternative left over once its set is done is extra points", () => {
+	const s = simulatedScore("setup", "freelancer", "ren")!;
+	const checklist = s.checklist.map((item) =>
+		item.id === "setup_first_service" ? { ...item, earned: 5, completed: true } : item
+	);
+	// Setup is not finished here only because payouts are reopened — the offer set itself is done.
+	const reopened = checklist.map((item) =>
+		item.id === "setup_payouts" ? { ...item, earned: 0, completed: false } : item
+	);
+	const sections = setupSections(reopened.map((item) => checklistRow(item, reopened)));
+	assertEquals(sections.map((sec) => [sec.id, sec.label, sec.rows.map((r) => r.id)]), [
+		["open", null, ["setup_payouts"]],
+		["extra", EXTRA_LABEL, ["setup_first_product", "setup_first_proposal"]],
+		["done", COMPLETED_LABEL, ["setup_account", "setup_profile", "setup_first_service"]],
+	]);
+});
+
+Deno.test("checklistRow — a done step unlocks nothing and is no longer required", () => {
+	const s = simulatedScore("established", "freelancer", "ren")!;
 	for (const item of s.checklist) {
-		const row = checklistRow(item);
+		const row = checklistRow(item, s.checklist);
 		assert(row.done);
-		assertEquals([row.action, row.unlocks], [null, null]);
+		assertEquals([row.unlocks, row.required], [null, false]);
 	}
+});
+
+Deno.test("any one first offer finishes setup; the rest stay open as extra points", () => {
+	const s = simulatedScore("emerging", "freelancer", "ren")!;
+	assertEquals(s.phase, "growth");
+	assertEquals(s.setupPoints, 36, "service and proposal in, product open");
+	assertEquals(s.score, 52);
+	const model = scoreCardModel(s);
+	assertEquals(model.sections, [], "growth draws no setup runs");
+	const product = model.rows[0];
+	assertEquals([product.id, product.done, product.required, product.points], [
+		"setup_first_product",
+		false,
+		false,
+		"+4 pts",
+	]);
+	assertEquals(model.bar, { setup: 90, growth: 27 });
+	assertEquals(model.complete, false);
 });
 
 Deno.test("growth: at most three actions, all actionable, with the factor breakdown", () => {
@@ -227,6 +291,8 @@ Deno.test("parts: the profile step is a group of five 2-point rows, earned in th
 		["hours", false, "+2 pts"],
 	]);
 	assertEquals(row.partsDone, "3 of 5");
+	assertEquals(row.parts[1].href, "/@ren#headline", "the headline opens its own block");
+	assertEquals(row.parts[2].href, "/@ren#story", "and the story its own (Decision #689)");
 	assertEquals(row.parts[3].href, "/@ren#skills");
 	assertEquals(row.parts[4].href, "/@ren#availability");
 	const account = checklistRow(s.checklist.find((i) => i.id === "setup_account")!);
@@ -236,7 +302,7 @@ Deno.test("parts: the profile step is a group of five 2-point rows, earned in th
 
 Deno.test("unlockLine — setup names both thresholds, growth the points left, none on the rails", () => {
 	const gated = simulatedScore("gated", "freelancer", "ren")!;
-	assert(unlockLine(gated)!.startsWith("Finish setup at 40"));
+	assert(unlockLine(gated)!.startsWith("Finish setup to start earning growth points."));
 	assert(unlockLine(gated)!.includes("open at 50 once your identity and payouts are verified"));
 	const team = simulatedScore("gated", "team", "studio")!;
 	assert(unlockLine(team)!.endsWith("once two verified members are seated."));

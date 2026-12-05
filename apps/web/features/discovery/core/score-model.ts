@@ -13,12 +13,15 @@ import {
 	type DiscoveryFactorId,
 	type DiscoveryPhase,
 	type DiscoveryScore,
+	discoverySetupComplete,
 	type DiscoveryStepPart,
+	discoveryStepRequired,
 	type DiscoverySubjectType,
 	type DiscoveryTier,
 	discoveryTierOf,
 	FREELANCER_PROFILE_PARTS,
 	FREELANCER_SETUP_STEPS,
+	FREELANCER_STEP_GROUPS,
 	growthActions,
 	TEAM_SETUP_STEPS,
 } from "@projective/types/explore";
@@ -45,6 +48,15 @@ export const INSIGHTS_TITLE = "Momentum & score insights";
 
 /** The one quiet line when every signal earns in full. */
 export const SCORE_COMPLETE_LINE = "Every signal is earning in full. Keep delivering to hold it.";
+
+/** The divider over the steps already done (Decision #689). */
+export const COMPLETED_LABEL = "Completed";
+
+/** The divider over a set of alternative steps still open: any one of them finishes setup. */
+export const CHOICE_LABEL = "Any one of these finishes setup";
+
+/** The divider over alternatives left open once another of their set finished setup. */
+export const EXTRA_LABEL = "Extra points";
 
 /** What each gate condition no setup step covers asks for. */
 const UNCOVERED_CLAUSE: Partial<Record<DiscoveryBlocker, string>> = {
@@ -87,13 +99,20 @@ export interface ScoreBar {
 	growth: number;
 }
 
-/** How full each segment is. Growth is drawn only once setup is complete, as the score counts it. */
-export function scoreBar(score: number): ScoreBar {
-	const setup = Math.min(score, DISCOVERY_SETUP_POINTS);
-	const growth = Math.max(0, score - DISCOVERY_SETUP_POINTS);
+/**
+ * How full each segment is, from each phase's own points — not from the score, because a seller who
+ * finished setup on one of the first offers (Decision #689) is in growth with fewer than 40 setup
+ * points. Growth is drawn only once setup is complete, as the score counts it.
+ */
+export function scoreBar(
+	s: Pick<DiscoveryScore, "phase" | "setupPoints" | "growthPoints">,
+): ScoreBar {
+	const setup = Math.min(Math.max(s.setupPoints, 0), DISCOVERY_SETUP_POINTS);
+	const growthMax = DISCOVERY_SCORE_MAX - DISCOVERY_SETUP_POINTS;
+	const growth = s.phase === "growth" ? Math.min(Math.max(s.growthPoints, 0), growthMax) : 0;
 	return {
 		setup: Math.round((setup / DISCOVERY_SETUP_POINTS) * 100),
-		growth: Math.round((growth / (DISCOVERY_SCORE_MAX - DISCOVERY_SETUP_POINTS)) * 100),
+		growth: Math.round((growth / growthMax) * 100),
 	};
 }
 
@@ -104,7 +123,7 @@ export function scoreValueText(score: number, tier: DiscoveryTier): string {
 // #endregion
 
 // #region Rows
-/** One row's optional control: the step's own way forward, above the row's link. */
+/** A labelled way forward: the gate line's one control. */
 export interface ScoreRowAction {
 	label: string;
 	href: string;
@@ -125,7 +144,11 @@ export interface ScorePartRow {
 	value: number;
 }
 
-/** One checklist or growth row, ready for `DiscoveryChecklistRow`. */
+/**
+ * One checklist or growth row, ready for `DiscoveryChecklistRow`. The whole row is its one control:
+ * no step carries a second control inside it (Decision #689 retired the gate step's nested
+ * `Verify identity` button — the row's own link goes to the same place).
+ */
 export interface ScoreRow {
 	id: string;
 	title: string;
@@ -136,11 +159,29 @@ export interface ScoreRow {
 	points: string;
 	/** `Unlocks Explore` on the open step that opens the gate. */
 	unlocks: string | null;
-	action: ScoreRowAction | null;
+	/**
+	 * Whether setup still needs this row: open, and not an alternative whose set another step already
+	 * finished (that one is extra points). Always `false` once done; `true` for a growth action.
+	 */
+	required: boolean;
+	/** The set of alternatives the step belongs to (`first_offer`), or `null`. */
+	group: string | null;
 	/** A composite step's atomic parts (the accordion's rows); empty for a single-action row. */
 	parts: ScorePartRow[];
 	/** `2 of 5` over the parts; `null` for a single-action row. */
 	partsDone: string | null;
+}
+
+/**
+ * One labelled run of rows in the setup list (Decision #689): the steps setup still needs, a set of
+ * alternatives any one of which finishes it, alternatives left over as extra points, and the steps
+ * already done — always last, under `Completed`.
+ */
+export interface ScoreRowSection {
+	id: "open" | "choice" | "extra" | "done";
+	/** The muted divider over the run; `null` for the first, unlabelled run. */
+	label: string | null;
+	rows: ScoreRow[];
 }
 
 /** A part of a step as a row. */
@@ -155,20 +196,16 @@ export function partRow(part: DiscoveryStepPart): ScorePartRow {
 	};
 }
 
-/** The gate step's control, named for what is left on it. */
-function stepAction(item: DiscoveryChecklistItem): ScoreRowAction | null {
-	if (item.completed || item.unlocks !== "explore") return null;
-	if (item.href.endsWith("#identity-check")) {
-		return { label: "Verify identity", href: item.href };
-	}
-	if (item.href.endsWith("#payouts")) return { label: "Add payout account", href: item.href };
-	if (item.href.endsWith("/members")) return { label: "Invite a member", href: item.href };
-	return null;
-}
-
-/** A Phase 1 step as a row. */
-export function checklistRow(item: DiscoveryChecklistItem): ScoreRow {
+/**
+ * A Phase 1 step as a row. `checklist` is the whole list, so an alternative whose set is already
+ * finished reads as extra points rather than as setup; without it every open step is required.
+ */
+export function checklistRow(
+	item: DiscoveryChecklistItem,
+	checklist: readonly DiscoveryChecklistItem[] = [item],
+): ScoreRow {
 	const parts = (item.parts ?? []).map(partRow);
+	const group = item.group ?? null;
 	return {
 		id: item.id,
 		title: item.title,
@@ -177,7 +214,14 @@ export function checklistRow(item: DiscoveryChecklistItem): ScoreRow {
 		href: item.href,
 		points: pointsLabel(item.points, item.earned, item.completed),
 		unlocks: !item.completed && item.unlocks === "explore" ? "Unlocks Explore" : null,
-		action: stepAction(item),
+		required: discoveryStepRequired(
+			{ completed: item.completed, group },
+			checklist.map((c) => ({
+				completed: c.completed,
+				group: c.group ?? null,
+			})),
+		),
+		group,
 		parts,
 		partsDone: parts.length > 0 ? `${parts.filter((p) => p.done).length} of ${parts.length}` : null,
 	};
@@ -193,10 +237,31 @@ export function actionRow(action: DiscoveryAction): ScoreRow {
 		href: action.href,
 		points: `+${ptsLabel(action.gain)}`,
 		unlocks: null,
-		action: null,
+		required: true,
+		group: null,
 		parts: [],
 		partsDone: null,
 	};
+}
+
+/**
+ * The setup list's runs (Decision #689), each in the steps' designed order: what setup still needs
+ * first, then any open set of alternatives under {@link CHOICE_LABEL}, then alternatives left over
+ * as {@link EXTRA_LABEL}, and the steps already done last under {@link COMPLETED_LABEL}. Empty runs
+ * are dropped.
+ */
+export function setupSections(rows: readonly ScoreRow[]): ScoreRowSection[] {
+	const sections: ScoreRowSection[] = [
+		{ id: "open", label: null, rows: rows.filter((r) => !r.done && r.required && !r.group) },
+		{
+			id: "choice",
+			label: CHOICE_LABEL,
+			rows: rows.filter((r) => !r.done && r.required && !!r.group),
+		},
+		{ id: "extra", label: EXTRA_LABEL, rows: rows.filter((r) => !r.done && !r.required) },
+		{ id: "done", label: COMPLETED_LABEL, rows: rows.filter((r) => r.done) },
+	];
+	return sections.filter((s) => s.rows.length > 0);
 }
 // #endregion
 
@@ -259,8 +324,13 @@ export interface ScoreCardModel {
 	bar: ScoreBar;
 	valueText: string;
 	gate: ScoreGate | null;
-	/** Setup: the four steps. Growth: the top actions. */
+	/**
+	 * Setup: every step, in the designed order. Growth: the first offers still open (extra points,
+	 * Decision #689), then the top actions.
+	 */
 	rows: ScoreRow[];
+	/** Setup: the rows as the list draws them — open first, done last ({@link setupSections}). */
+	sections: ScoreRowSection[];
 	/** Growth: what each factor earns. */
 	factors: FactorLine[];
 	/** Growth with nothing left to act on. */
@@ -270,9 +340,10 @@ export interface ScoreCardModel {
 }
 
 /**
- * What the score's next threshold opens (Decision #687), from the score's own facts: setup's 40 starts
- * the growth points, and Explore's curated rails open at `railMinScore` once the gate is clear. The
- * rails are not promised at 40 — they open at the Emerging floor (Decision #680 ruling (A)).
+ * What the score's next threshold opens (Decision #687), from the score's own facts: finishing setup
+ * starts the growth points, and Explore's curated rails open at `railMinScore` once the gate is
+ * clear. Setup is finished by its steps, not by a figure — a freelancer finishes it on any one first
+ * offer (Decision #689) — so the line names no number for it.
  */
 export function unlockLine(s: DiscoveryScore): string | null {
 	if (s.railEligible) return null;
@@ -281,7 +352,7 @@ export function unlockLine(s: DiscoveryScore): string | null {
 		const gate = s.subjectType === "team"
 			? "two verified members are seated"
 			: "your identity and payouts are verified";
-		return `Finish setup at ${DISCOVERY_SETUP_POINTS} to start earning growth points. ${rails} once ${gate}.`;
+		return `Finish setup to start earning growth points. ${rails} once ${gate}.`;
 	}
 	return s.isMarketplaceEligible
 		? `${rails}: ${ptsLabel(Math.max(0, s.railMinScore - s.score))} to go.`
@@ -292,6 +363,10 @@ export function unlockLine(s: DiscoveryScore): string | null {
 export function scoreCardModel(s: DiscoveryScore): ScoreCardModel {
 	const growth = s.phase === "growth";
 	const actions = growth ? growthActions(s.factors) : [];
+	const steps = s.checklist.map((item) => checklistRow(item, s.checklist));
+	// A first offer skipped on the way through setup stays open as extra points (Decision #689).
+	const extras = growth ? steps.filter((row) => !row.done) : [];
+	const rows = growth ? [...extras, ...actions.map(actionRow)] : steps;
 	return {
 		phase: s.phase,
 		score: s.score,
@@ -300,10 +375,11 @@ export function scoreCardModel(s: DiscoveryScore): ScoreCardModel {
 		tierName: tierLabel(s.tier),
 		delta: weekDeltaLabel(s.weekDelta),
 		rail: s.railEligible ? "Shown in Explore" : null,
-		bar: scoreBar(s.score),
+		bar: scoreBar(s),
 		valueText: scoreValueText(s.score, s.tier),
 		gate: scoreGate(s),
-		rows: growth ? actions.map(actionRow) : s.checklist.map(checklistRow),
+		rows,
+		sections: growth ? [] : setupSections(steps),
 		factors: growth
 			? s.factors.map((f) => ({
 				id: f.id,
@@ -311,7 +387,7 @@ export function scoreCardModel(s: DiscoveryScore): ScoreCardModel {
 				figure: `${f.earned} / ${f.points}`,
 			}))
 			: [],
-		complete: growth && actions.length === 0,
+		complete: growth && rows.length === 0,
 		unlock: unlockLine(s),
 	};
 }
@@ -367,13 +443,36 @@ export const FREELANCER_STEP_COPY: Readonly<Record<string, StepCopy>> = {
 			href: (base) => base,
 		},
 	},
-	setup_first_offer: {
-		title: "Publish a service, digital product, or send your first proposal",
+	// The first offers (Decision #689): three alternatives, any one of which finishes setup.
+	setup_first_service: {
+		title: "Publish your first service",
 		open: {
-			subtitle: "A live listing or a proposal puts you in front of buyers",
+			subtitle: "A live service lets clients hire you straight from your profile",
 			href: () => "/catalogue?create=service",
 		},
-		done: { subtitle: "You have a live listing in the catalogue", href: () => "/catalogue" },
+		done: {
+			subtitle: "Your first service is live in the catalogue",
+			href: () => "/catalogue?type=service",
+		},
+	},
+	setup_first_product: {
+		title: "Publish a digital product",
+		open: {
+			subtitle: "A template, asset or guide clients can buy and download",
+			href: () => "/catalogue?create=product",
+		},
+		done: {
+			subtitle: "Your first product is live in the catalogue",
+			href: () => "/catalogue?type=product",
+		},
+	},
+	setup_first_proposal: {
+		title: "Send your first proposal",
+		open: {
+			subtitle: "Pitch an open project that fits your skills",
+			href: () => "/explore?category=projects",
+		},
+		done: { subtitle: "Your first proposal is out", href: () => "/explore?category=projects" },
 	},
 };
 
@@ -441,8 +540,8 @@ export const FREELANCER_PROFILE_PART_COPY: Readonly<
 	Record<string, { title: string; anchor: string }>
 > = {
 	photo: { title: "Add a profile photo", anchor: "photo" },
-	headline: { title: "Write your headline", anchor: "about" },
-	bio: { title: "Tell your story", anchor: "about" },
+	headline: { title: "Write your headline", anchor: "headline" },
+	bio: { title: "Tell your story", anchor: "story" },
 	skills: { title: "Choose your skills", anchor: "skills" },
 	hours: { title: "Publish your working hours", anchor: "availability" },
 };
@@ -512,12 +611,33 @@ type SimPosition = Exclude<DevDiscoveryScore, "auto">;
 const SIM_STEPS: Record<DiscoverySubjectType, Record<SimPosition, Record<string, number>>> = {
 	freelancer: {
 		// 11: email and details, three of the five profile parts.
-		gated: { setup_account: 5, setup_payouts: 0, setup_profile: 6, setup_first_offer: 0 },
+		gated: { setup_account: 5, setup_payouts: 0, setup_profile: 6 },
 		// 27: everything but a first offer.
-		setup: { setup_account: 5, setup_payouts: 12, setup_profile: 10, setup_first_offer: 0 },
-		emerging: { setup_account: 5, setup_payouts: 12, setup_profile: 10, setup_first_offer: 13 },
-		established: { setup_account: 5, setup_payouts: 12, setup_profile: 10, setup_first_offer: 13 },
-		top_tier: { setup_account: 5, setup_payouts: 12, setup_profile: 10, setup_first_offer: 13 },
+		setup: { setup_account: 5, setup_payouts: 12, setup_profile: 10 },
+		// 36: setup finished on a service and a proposal; the product is still open as extra points.
+		emerging: {
+			setup_account: 5,
+			setup_payouts: 12,
+			setup_profile: 10,
+			setup_first_service: 5,
+			setup_first_proposal: 4,
+		},
+		established: {
+			setup_account: 5,
+			setup_payouts: 12,
+			setup_profile: 10,
+			setup_first_service: 5,
+			setup_first_product: 4,
+			setup_first_proposal: 4,
+		},
+		top_tier: {
+			setup_account: 5,
+			setup_payouts: 12,
+			setup_profile: 10,
+			setup_first_service: 5,
+			setup_first_product: 4,
+			setup_first_proposal: 4,
+		},
 	},
 	team: {
 		// 12: introduced and public, one verified member, a cover.
@@ -557,17 +677,18 @@ const SIM_STEPS: Record<DiscoverySubjectType, Record<SimPosition, Record<string,
 
 /**
  * Each simulated position's signal points (the same for both subjects), each one the SQL could
- * produce. The growth scores add Phase 1's 40.
+ * produce. The growth scores add the position's setup points (40 with every first offer in).
  */
 const SIM_SIGNALS: Record<SimPosition, Record<string, number>> = {
 	gated: { search_available: 2, search_response: 3 },
 	setup: { search_skills: 1, search_available: 2, search_response: 3 },
-	// 54: a first listing with a cover, one piece of work and a start on skills.
+	// +16: a first listing with a cover, one piece of work and three catalogue skills — 52 for a
+	// freelancer one first offer short (Decision #689), 56 for a team.
 	emerging: {
 		catalog_listings: 2,
 		catalog_portfolio: 2,
 		catalog_media: 4,
-		search_skills: 1,
+		search_skills: 3,
 		search_available: 2,
 		search_response: 3,
 	},
@@ -644,6 +765,7 @@ export function simulatedScore(
 			parts: subjectType === "freelancer" && w.id === "setup_profile"
 				? simulatedParts(base, earned)
 				: [],
+			group: subjectType === "freelancer" ? FREELANCER_STEP_GROUPS[w.id] ?? null : null,
 		};
 	});
 	const signals = signalCopy(subjectType, base);
@@ -666,7 +788,7 @@ export function simulatedScore(
 	});
 	const setupPoints = checklist.reduce((sum, item) => sum + item.earned, 0);
 	const growthPoints = factors.reduce((sum, f) => sum + f.earned, 0);
-	const setupDone = checklist.every((item) => item.completed);
+	const setupDone = discoverySetupComplete(checklist);
 	const score = Math.min(DISCOVERY_SCORE_MAX, setupPoints + (setupDone ? growthPoints : 0));
 	const blockers: DiscoveryBlocker[] = position !== "gated"
 		? []

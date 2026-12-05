@@ -17,7 +17,8 @@ import { OwnerEmptyBlock } from "./edit/OwnerEmptyBlock.tsx";
  *
  * The OWNER of a seller page with no listing sees the region as an invitation instead (Decision
  * #687): `List your first service`, with the Discovery Score points a first offer earns, linking to
- * the catalogue's create flow. A visitor never sees it.
+ * the catalogue's create flow. A visitor never sees it, and neither does the owner's Visitor preview
+ * (Decision #689): the region is `pf-owneronly`, which the page's mode hides.
  */
 export interface ProfileServicesSectionProps {
 	services: ServiceItem[];
@@ -36,12 +37,12 @@ export function ProfileServicesSection(
 	if (services.length === 0) {
 		if (!ownerEmpty) return null;
 		return (
-			<section id={SERVICES_ANCHOR} class="pf-services" aria-labelledby={headingId}>
+			<section id={SERVICES_ANCHOR} class="pf-services pf-owneronly" aria-labelledby={headingId}>
 				<h2 id={headingId} class="pf-h">Services</h2>
 				<OwnerEmptyBlock
 					icon="service"
-					title="List your first service"
-					note="A live service puts you in front of buyers"
+					title="Publish your first service"
+					note="Clients can hire you straight from your profile"
 					points={ownerEmpty.points}
 					href={ownerEmpty.href}
 				/>

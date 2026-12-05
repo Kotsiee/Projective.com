@@ -258,6 +258,12 @@ Two link shapes are **fixed platform-wide**; every route, island, and link build
   Hire control is a real anchor to it, so it works with JavaScript off), and the Reviews stance filter
   mirrors into `/[handle]/reviews?as=freelancer|client` (`parseReviewStance`; SSR honours it, the
   island keeps it in step with `replaceState`, and anything else reads as "all").
+- **The sections switch in place, on the same addresses (Decision #689).** Every section's panel is
+  server-rendered on every section address (all but the addressed one `hidden`), and the tab bar
+  shows a section by toggling its panel and `pushState`-ing that section's own address. The
+  address the bar writes is exactly the one the server answers, so a refresh, a shared link or no
+  JavaScript lands on the same section; `popstate` walks the sections in place. No Fresh Partials
+  (Decision #52).
 - **`/pricing` query (Decision #252; built by SBP S6).** `?plane=individual|team|business` picks the
   audience tab (default: the acting context's audience — team → `team`, business or enterprise →
   `business`, otherwise `individual`); `?cycle=monthly|annual` the billing cycle (`annual` only
@@ -957,14 +963,26 @@ segment, when one is missing from `RESERVED_HANDLES`; the same test pins `RESERV
 ### The owner edits their profile in place
 
 `/:handle` is both the page visitors read and the page its owner edits (Decision #439, superseding
-the Preview · Edit · Availability owner nav of #408). There is no edit mode and no owner route: the
-owner's page is the visitor's layout with each block's pencil swapping it for its form in place, and
-ownership is the live read's `viewer.isOwner`, with the owner's edit model read once by
+the Preview · Edit · Availability owner nav of #408). There is no owner route: the owner's page is
+the visitor's layout with each block's pencil swapping it for its form in place, and ownership is
+the live read's `viewer.isOwner`, with the owner's edit model read once by
 `[handle]/_middleware.ts` (`ctx.state.profileEdit`) for the in-place editors. A visitor's page holds
 none of the owner markup.
 
+**Edit mode and Visitor preview (Decision #689).** The owner's page has two modes on the same
+addresses. Edit mode is the default. **`?preview=1`** is Visitor preview: the page exactly as a
+visitor reads it, all four sections. It is honoured on `/:handle` and every `/:handle/:tab`, and
+only for the owner; a visitor's `?preview=1` changes nothing. The Preview toggle writes or removes
+it with `replaceState`, and a section switch keeps it. In Edit mode only Work and Experience are
+tabs, so `/:handle/reviews` and `/:handle/posts` open in Visitor preview for the owner (there is no
+edit-mode view of a section the owner does not fill); leaving preview there lands on Work
+(`replaceState`). Any other value is Edit mode. A block anchor is a request to edit, so it opens in
+Edit mode whatever the query says. Builders: `opensInPreview` · `PREVIEW_PARAM`
+(`features/profile/core/owner-edit.ts`).
+
 **Block anchors.** A block's editor is addressable by fragment, so a link elsewhere can open it:
-`/:handle#basics` (the name) · `#about` (headline and story) · `#location` · `#availability` ·
+`/:handle#basics` (the name) · `#headline` · `#story` (Decision #689; `#about` still opens the
+headline, for links already in the world) · `#location` · `#availability` ·
 `#skills` · `#languages` · `#showcase` · `#work` (opens Add work) on `/:handle`, and
 `/:handle/experience#experience`; `#privacy` opens Settings → Profile as the contextual modal. A
 fragment no block on the page owns is ignored, and a taken fragment is an instruction, not page

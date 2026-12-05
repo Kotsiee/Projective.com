@@ -27,9 +27,13 @@ import {
  */
 export interface ProfileContextBarProps {
 	profile: ProfileView;
+	/** The seller offers a consultation call: the availability block offers Book consultation. */
+	consult?: boolean;
 }
 
-export function ProfileContextBar({ profile }: ProfileContextBarProps): JSX.Element | null {
+export function ProfileContextBar(
+	{ profile, consult = false }: ProfileContextBarProps,
+): JSX.Element | null {
 	const facts = contextFactsOf(profile);
 	const { skills, languages, hours, place } = facts;
 	const facetsShown = skills.length > 0 || languages.length > 0 || hours !== null ||
@@ -55,7 +59,7 @@ export function ProfileContextBar({ profile }: ProfileContextBarProps): JSX.Elem
 					{hours && (
 						<div class="pf-context__facet">
 							<h2 class="pf-h">Availability</h2>
-							<HoursView facts={facts} hours={hours} />
+							<HoursView facts={facts} hours={hours} consult={consult} />
 						</div>
 					)}
 					{skills.length > 0 && (

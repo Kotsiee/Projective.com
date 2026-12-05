@@ -1123,6 +1123,9 @@ $$;
 -- `href` is where the step is done (or, once done, where it lives); `unlocks` names what completing it
 -- opens (`explore` on the step that opens the eligibility gate), else NULL. `parts` is the step's
 -- atomic parts (search.fn_discovery_part) when it is scored part by part, else an empty array.
+-- `group` names a set of ALTERNATIVE steps (a freelancer's first service, first product and first
+-- proposal are `first_offer`, Decision #689): each earns its own points, and setup needs any one of
+-- the set complete, not all of them (search.fn_discovery_doc). NULL for a step setup always needs.
 CREATE OR REPLACE FUNCTION search.fn_discovery_step(
     p_id text,
     p_title text,
@@ -1131,7 +1134,8 @@ CREATE OR REPLACE FUNCTION search.fn_discovery_step(
     p_earned integer,
     p_href text,
     p_unlocks text DEFAULT NULL,
-    p_parts jsonb DEFAULT '[]'::jsonb
+    p_parts jsonb DEFAULT '[]'::jsonb,
+    p_group text DEFAULT NULL
 )
 RETURNS jsonb
 LANGUAGE sql
@@ -1147,7 +1151,8 @@ AS $$
         'completed', LEAST(GREATEST(COALESCE(p_earned, 0), 0), p_points) = p_points,
         'href', p_href,
         'unlocks', p_unlocks,
-        'parts', COALESCE(p_parts, '[]'::jsonb)
+        'parts', COALESCE(p_parts, '[]'::jsonb),
+        'group', p_group
     );
 $$;
 
@@ -1213,8 +1218,9 @@ AS $$
 $$;
 
 -- The score document both compute functions return: the subject, the score and its tier and phase,
--- the two phases' points, the gate, the checklist and the factors. Phase 2 counts only once every
--- checklist step is complete.
+-- the two phases' points, the gate, the checklist and the factors. Phase 2 counts only once setup is
+-- complete: every step with no `group` complete, and at least one step of each `group` (Decision
+-- #689). `setup_points` is every step's earned points, alternatives included.
 CREATE OR REPLACE FUNCTION search.fn_discovery_doc(
     p_subject_type text,
     p_subject_id uuid,
@@ -1234,9 +1240,17 @@ DECLARE
     v_done boolean;
     v_score integer;
 BEGIN
-    SELECT COALESCE(sum((c ->> 'earned')::integer), 0)::integer, COALESCE(bool_and((c ->> 'completed')::boolean), false)
-    INTO v_setup, v_done
+    SELECT COALESCE(sum((c ->> 'earned')::integer), 0)::integer
+    INTO v_setup
     FROM jsonb_array_elements(p_checklist) AS c;
+    -- A step with no group is its own set of one; a group is done when any of its steps is.
+    SELECT COALESCE(bool_and(g.done), false)
+    INTO v_done
+    FROM (
+        SELECT bool_or((c ->> 'completed')::boolean) AS done
+        FROM jsonb_array_elements(p_checklist) AS c
+        GROUP BY COALESCE(c ->> 'group', 'step:' || (c ->> 'id'))
+    ) g;
     SELECT COALESCE(sum((f ->> 'earned')::integer), 0)::integer
     INTO v_growth
     FROM jsonb_array_elements(p_factors) AS f;
@@ -1259,7 +1273,8 @@ END;
 $$;
 
 -- The score a ready seller needs to appear on the curated rails (`discovery_rail_min_score`, 50: the
--- Emerging floor, so Phase 1's 40 and ten growth points; Decision #675, re-ruled 2026-12-03).
+-- Emerging floor; Decision #675, re-ruled 2026-12-03). With every first offer in that is Phase 1's
+-- 40 and ten growth points; a seller who finished setup on one offer earns the rest in growth.
 CREATE OR REPLACE FUNCTION search.fn_discovery_rail_min_score()
 RETURNS integer
 LANGUAGE sql
@@ -1499,7 +1514,8 @@ DECLARE
     v_skills boolean;
     v_hours boolean;
     v_missing text[];
-    v_listings integer;
+    v_services integer;
+    v_products integer;
     v_proposals integer;
     v_work integer;
     v_catalogue_skills integer;
@@ -1558,8 +1574,13 @@ BEGIN
         CASE WHEN NOT v_skills THEN 'skills' END,
         CASE WHEN NOT v_hours THEN 'working hours' END
     ], NULL);
-    -- A first offer: a published listing of the person's own, or a proposal sent to a project.
-    SELECT count(*)::integer INTO v_listings
+    -- The first offers (Decision #689): a published service of the person's own, a published digital
+    -- product of their own, a proposal sent to a project. Each is its own step with its own points;
+    -- any one of them completes setup's `first_offer` group.
+    SELECT
+        count(*) FILTER (WHERE l.kind = 'service'::catalogue.listing_kind)::integer,
+        count(*) FILTER (WHERE l.kind = 'product'::catalogue.listing_kind)::integer
+    INTO v_services, v_products
     FROM catalogue.listings l
     WHERE l.owner_user_id = p_user_id AND l.owner_team_id IS NULL
         AND l.status = 'published'::catalogue.listing_status;
@@ -1603,29 +1624,48 @@ BEGIN
             10, 2 * (v_avatar::integer + v_headline::integer + v_bio::integer + v_skills::integer + v_hours::integer),
             CASE
                 WHEN NOT v_avatar THEN v_profile || '#photo'
-                WHEN NOT v_headline OR NOT v_bio THEN v_profile || '#about'
+                WHEN NOT v_headline THEN v_profile || '#headline'
+                WHEN NOT v_bio THEN v_profile || '#story'
                 WHEN NOT v_skills THEN v_profile || '#skills'
                 WHEN NOT v_hours THEN v_profile || '#availability'
                 ELSE v_profile
             END,
             NULL,
             -- Each part opens its own editor in place on the owner's page (`#photo` the photo picker,
-            -- `#about` the headline and story, `#skills`, `#availability`).
+            -- `#headline` and `#story` their own blocks (Decision #689), `#skills`, `#availability`).
             jsonb_build_array(
                 search.fn_discovery_part('photo', 'Add a profile photo', 2, v_avatar, v_profile || '#photo'),
-                search.fn_discovery_part('headline', 'Write your headline', 2, v_headline, v_profile || '#about'),
-                search.fn_discovery_part('bio', 'Tell your story', 2, v_bio, v_profile || '#about'),
+                search.fn_discovery_part('headline', 'Write your headline', 2, v_headline, v_profile || '#headline'),
+                search.fn_discovery_part('bio', 'Tell your story', 2, v_bio, v_profile || '#story'),
                 search.fn_discovery_part('skills', 'Choose your skills', 2, v_skills, v_profile || '#skills'),
                 search.fn_discovery_part('hours', 'Publish your working hours', 2, v_hours, v_profile || '#availability')
             )),
-        search.fn_discovery_step('setup_first_offer', 'Publish a service, digital product, or send your first proposal',
+        -- The first offers: three alternatives (5 · 4 · 4 = the 13 one combined step carried). Each
+        -- earns its own points; any one completes setup (`first_offer`, search.fn_discovery_doc).
+        search.fn_discovery_step('setup_first_service', 'Publish your first service',
             CASE
-                WHEN v_listings > 0 THEN 'You have a live listing in the catalogue'
-                WHEN v_proposals > 0 THEN 'Your first proposal is out'
-                ELSE 'A live listing or a proposal puts you in front of buyers'
+                WHEN v_services > 0 THEN 'Your first service is live in the catalogue'
+                ELSE 'A live service lets clients hire you straight from your profile'
             END,
-            13, CASE WHEN v_listings > 0 OR v_proposals > 0 THEN 13 ELSE 0 END,
-            CASE WHEN v_listings > 0 THEN '/catalogue' ELSE '/catalogue?create=service' END)
+            5, CASE WHEN v_services > 0 THEN 5 ELSE 0 END,
+            CASE WHEN v_services > 0 THEN '/catalogue?type=service' ELSE '/catalogue?create=service' END,
+            NULL, '[]'::jsonb, 'first_offer'),
+        search.fn_discovery_step('setup_first_product', 'Publish a digital product',
+            CASE
+                WHEN v_products > 0 THEN 'Your first product is live in the catalogue'
+                ELSE 'A template, asset or guide clients can buy and download'
+            END,
+            4, CASE WHEN v_products > 0 THEN 4 ELSE 0 END,
+            CASE WHEN v_products > 0 THEN '/catalogue?type=product' ELSE '/catalogue?create=product' END,
+            NULL, '[]'::jsonb, 'first_offer'),
+        search.fn_discovery_step('setup_first_proposal', 'Send your first proposal',
+            CASE
+                WHEN v_proposals > 0 THEN 'Your first proposal is out'
+                ELSE 'Pitch an open project that fits your skills'
+            END,
+            4, CASE WHEN v_proposals > 0 THEN 4 ELSE 0 END,
+            '/explore?category=projects',
+            NULL, '[]'::jsonb, 'first_offer')
     );
 
     -- Phase 2.

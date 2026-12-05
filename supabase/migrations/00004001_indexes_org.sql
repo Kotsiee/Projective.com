@@ -119,4 +119,7 @@ CREATE INDEX idx_education_entries_user ON org.education_entries (user_id, sort_
 CREATE INDEX idx_experience_entries_user ON org.experience_entries (user_id, sort_order);
 CREATE INDEX idx_certifications_user ON org.certifications (user_id, sort_order);
 CREATE INDEX idx_portfolios_user ON org.portfolios (user_id, sort_order);
+-- A piece's items by file, for the in-use check a new rendition is held to (org.save_portfolio_piece);
+-- the (portfolio_id, position) unique constraint already serves the read in order.
+CREATE INDEX idx_portfolio_media_file ON org.portfolio_media (file_id);
 -- #endregion

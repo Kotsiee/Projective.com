@@ -202,9 +202,20 @@ export type ReviewEntry = z.infer<typeof ReviewEntrySchema>;
 // #endregion
 
 // #region Work pieces (the portfolio masonry)
-/** The media a portfolio tile is made of. */
+/**
+ * What one portfolio item is (Decision #688): a screened still, a screened video, or a glTF 3D model
+ * whose embedded textures were screened as pictures. Mirrors `org.portfolio_media.kind`.
+ */
+export const WorkPieceMediaKind = z.enum(["image", "video", "model"]);
+export type WorkPieceMediaKind = z.infer<typeof WorkPieceMediaKind>;
+
+/**
+ * One portfolio item — and, as {@link WorkPiece.media}, the tile. `src` is the still, the video or the
+ * `.glb` / `.gltf` the model canvas loads; a model carries no intrinsic shape, so its `aspect` is the
+ * showcase frame's 16:10.
+ */
 export const WorkPieceMediaSchema = z.object({
-	kind: z.enum(["image", "video"]),
+	kind: WorkPieceMediaKind,
 	src: z.string(),
 	/** A still for a video tile (the frame drawn before playback, and the print fallback). */
 	poster: z.string().optional(),
@@ -217,12 +228,26 @@ export const WorkPieceMediaSchema = z.object({
 	 */
 	aspect: z.number().positive(),
 	alt: z.string(),
+	/**
+	 * Width-described stills across the stored tiers (the poster's, for a video), so the grid draws a
+	 * small one and the inspector a large one from the same item. Absent when there is no choice.
+	 */
+	srcset: z.string().optional(),
+	/** The owner's line under the item in the inspector (Decision #688). */
+	caption: z.string().optional(),
+	/**
+	 * The stored file this item is — on the OWNER's read only, because their editor keeps an item by
+	 * naming its file (`org.save_portfolio_piece`). A visitor's payload never carries it.
+	 */
+	fileId: z.string().optional(),
 });
 export type WorkPieceMedia = z.infer<typeof WorkPieceMediaSchema>;
 
 /**
- * One portfolio tile. The three captions (title · client · category) are the ONLY text a tile ever
+ * One portfolio piece. The three captions (title · client · category) are the ONLY text a tile ever
  * carries, and it carries them on hover (or permanently below `--bp-md`) — a tile at rest is media.
+ * A piece is made of one to five {@link items} (Decision #688); its tile is `media` — the optional
+ * still `cover` when the owner set one, else the first item.
  */
 export const WorkPieceSchema = z.object({
 	id: z.string(),
@@ -230,7 +255,14 @@ export const WorkPieceSchema = z.object({
 	/** The client the piece was made for, when it is disclosed. */
 	client: z.string().optional(),
 	category: z.string(),
+	/** The tile: {@link cover} when set, else the first of {@link items}. */
 	media: WorkPieceMediaSchema,
+	/** Every item, in the owner's order — what the inspector steps through. At least the tile. */
+	items: z.array(WorkPieceMediaSchema).max(5),
+	/** The still that overrides the tile, when the owner chose one. */
+	cover: WorkPieceMediaSchema.optional(),
+	/** When the piece was first published (ISO) — the inspector's date line. */
+	publishedAt: z.string().optional(),
 	/** Where the tile opens — the profile-scoped item viewer. */
 	href: z.string(),
 	/** The piece's stored description, as the owner's editor reopens it. */

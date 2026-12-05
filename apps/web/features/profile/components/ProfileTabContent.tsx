@@ -3,14 +3,9 @@ import OwnerExperience from "../islands/OwnerExperience.island.tsx";
 import { type ReviewStance, TAB_LABEL } from "../core/profile-model.ts";
 import { canEditBlock } from "../core/owner-edit.ts";
 import type { OwnerContext } from "../core/owner-ssr.ts";
-import { tabIcon } from "./profile-glyphs.tsx";
+import { ProfileEmptySection } from "./ProfileEmptySection.tsx";
 import { ExperienceTab, PostsTab, ReviewsTab, WorkTab } from "./tabs/mod.ts";
-import type {
-	ProfileKind,
-	ProfileTab,
-	ProfileTabPayload,
-	ProfileView,
-} from "../types/profile-types.ts";
+import type { ProfileTab, ProfileTabPayload, ProfileView } from "../types/profile-types.ts";
 
 /**
  * ProfileTabContent — the thin dispatcher for one profile section (root CLAUDE.md §8 Decision #96).
@@ -22,7 +17,9 @@ import type {
  *
  * For the owner (Decision #439) the sections they fill are never "empty": the Experience section is
  * the {@link OwnerExperience} island and Work carries the owner's portfolio, each with its own Add
- * and a stub where a visitor would see nothing.
+ * and a dashed invitation where a visitor would see nothing. In Visitor preview (Decision #689) the
+ * owner reads what a visitor would: the islands drop their controls, and an owner's Work with nothing
+ * in it shows the visitor's empty state (`pf-visitoronly`, toggled by the page's mode).
  */
 export interface ProfileTabContentProps {
 	profile: ProfileView;
@@ -59,50 +56,6 @@ function countFor(tab: ProfileTab, payload: ProfileTabPayload): number {
 	}
 }
 
-/** What the section is FOR, in the visitor's terms — the one sentence the empty state teaches. */
-const EMPTY_NOTE: Record<ProfileTab, string> = {
-	work: "Completed projects and selected work — what this profile has shipped.",
-	experience: "Roles held, qualifications earned, and the certifications behind them.",
-	reviews: "Reviews arrive once an engagement completes — on both sides of it.",
-	posts: "Written pieces — process notes, case studies, guides.",
-};
-
-/**
- * A business's own sentences where the generic one would mislead (Decision #244): it ships nothing
- * itself — it commissions — and it is reviewed from one side only.
- */
-const BUSINESS_EMPTY_NOTE: Partial<Record<ProfileTab, string>> = {
-	work: "Projects it commissioned and the people behind it.",
-	reviews: "Freelancers review a business once an engagement completes.",
-};
-
-/**
- * A team's own sentence for its Reviews (Teams P1): it is reviewed as a whole, by its clients, and
- * its members' personal reviews live on their own pages.
- */
-const TEAM_EMPTY_NOTE: Partial<Record<ProfileTab, string>> = {
-	reviews: "Clients review the team as a whole once an engagement completes.",
-};
-
-/** The empty state's sentence for a section on a profile of `kind`. */
-function emptyNoteFor(tab: ProfileTab, kind: ProfileKind): string {
-	const own = kind === "business"
-		? BUSINESS_EMPTY_NOTE[tab]
-		: kind === "team"
-		? TEAM_EMPTY_NOTE[tab]
-		: undefined;
-	return own ?? EMPTY_NOTE[tab];
-}
-
-function EmptySection({ tab, kind }: { tab: ProfileTab; kind: ProfileKind }): JSX.Element {
-	return (
-		<div class="pf-empty">
-			<span class="pf-empty__mark" aria-hidden="true">{tabIcon(tab)}</span>
-			<span class="pf-empty__title">No {TAB_LABEL[tab].toLowerCase()} yet</span>
-			<p class="pf-empty__note">{emptyNoteFor(tab, kind)}</p>
-		</div>
-	);
-}
 // #endregion
 
 // #region Body dispatch
@@ -148,12 +101,21 @@ function ownerFills(tab: ProfileTab, owner: ProfileTabContentProps["owner"]): bo
 
 export function ProfileTabContent(props: ProfileTabContentProps): JSX.Element {
 	const { tab, payload, profile } = props;
-	const empty = countFor(tab, payload) === 0 && !ownerFills(tab, props.owner);
+	const nothing = countFor(tab, payload) === 0;
+	const owned = ownerFills(tab, props.owner);
+	const empty = nothing && !owned;
 	return (
 		<div class="pf-panel">
 			<h2 class="ui-visually-hidden">{TAB_LABEL[tab]}</h2>
 			<div class="pf-panel__body">
-				{empty ? <EmptySection tab={tab} kind={profile.kind} /> : sectionBody(props)}
+				{empty ? <ProfileEmptySection tab={tab} kind={profile.kind} /> : sectionBody(props)}
+				{
+					/* The owner's Work with nothing in it, as Visitor preview shows it (Decision #689).
+					   Experience needs no copy: its island draws the visitor's empty state itself. */
+				}
+				{nothing && owned && tab === "work" && (
+					<ProfileEmptySection tab={tab} kind={profile.kind} class="pf-visitoronly" />
+				)}
 			</div>
 		</div>
 	);

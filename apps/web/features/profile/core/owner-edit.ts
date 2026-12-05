@@ -1,4 +1,4 @@
-import type { ProfileKind, ProfileView } from "../types/profile-types.ts";
+import type { ProfileKind, ProfileTab, ProfileView } from "../types/profile-types.ts";
 
 /**
  * owner-edit — what the owner may change in place on `/[handle]` (Decision #439): the blocks this
@@ -10,12 +10,18 @@ import type { ProfileKind, ProfileView } from "../types/profile-types.ts";
  * in Settings, which the owner's page opens as the contextual modal.
  */
 
-/** The owner's editable blocks, in page order. */
+/**
+ * The owner's editable blocks, in page order. `about` is the right to edit the profile's copy and the
+ * address of the column that holds it; the copy itself is two blocks, each saved on its own
+ * (Decision #689): `headline` and `story`. A legacy `#about` link opens the headline's editor.
+ */
 export const EDIT_ANCHORS = [
 	"showcase",
 	"photo",
 	"basics",
 	"about",
+	"headline",
+	"story",
 	"location",
 	"availability",
 	"skills",
@@ -35,6 +41,32 @@ export interface OwnerEdit {
 	kind: ProfileKind;
 	/** The blocks this profile has. */
 	sections: EditAnchor[];
+	/**
+	 * Whether the page OPENED in Visitor preview (Decision #689): `?preview=1`, or a section only a
+	 * visitor's page shows (Reviews, Posts). The server's answer, so the first paint and hydration
+	 * agree; once the owner toggles, `ownerPreview` (`profile-state.ts`) wins — read both through
+	 * `isOwnerPreview`.
+	 */
+	preview: boolean;
+}
+
+/** The query flag that opens the owner's page in Visitor preview (`/@handle?preview=1`). */
+export const PREVIEW_PARAM = "preview";
+
+/** The sections the owner edits on: Edit mode shows these tabs only (Decision #689). */
+export const EDIT_MODE_TABS: readonly ProfileTab[] = ["work", "experience"];
+
+/** Whether `tab` is one Edit mode shows; Reviews and Posts are a visitor's sections. */
+export function isEditModeTab(tab: ProfileTab): boolean {
+	return EDIT_MODE_TABS.includes(tab);
+}
+
+/**
+ * Whether the owner's page opens in Visitor preview: asked for by `?preview=1`, or the section in
+ * the address is one only Visitor preview shows.
+ */
+export function opensInPreview(url: URL, active: ProfileTab): boolean {
+	return url.searchParams.get(PREVIEW_PARAM) === "1" || !isEditModeTab(active);
 }
 
 /**
@@ -47,6 +79,8 @@ export function editAnchorsFor(kind: ProfileKind, options: { scheduling: boolean
 	return EDIT_ANCHORS.filter((anchor) => {
 		switch (anchor) {
 			case "about":
+			case "headline":
+			case "story":
 				return kind !== "enterprise";
 			case "location":
 				return kind !== "team";
@@ -67,11 +101,16 @@ export function editAnchorsFor(kind: ProfileKind, options: { scheduling: boolean
 /** The owner's edit rights on `profile`, or `null` unless the database says the viewer owns it. */
 export function ownerEditFor(
 	profile: Pick<ProfileView, "handle" | "kind" | "viewer">,
-	options: { scheduling: boolean },
+	options: { scheduling: boolean; preview?: boolean },
 ): OwnerEdit | null {
 	if (profile.viewer?.isOwner !== true) return null;
 	const handle = profile.handle.startsWith("@") ? profile.handle : `@${profile.handle}`;
-	return { handle, kind: profile.kind, sections: editAnchorsFor(profile.kind, options) };
+	return {
+		handle,
+		kind: profile.kind,
+		sections: editAnchorsFor(profile.kind, options),
+		preview: options.preview ?? false,
+	};
 }
 
 /** Whether the owner may edit `anchor` here; always `false` for a visitor. */

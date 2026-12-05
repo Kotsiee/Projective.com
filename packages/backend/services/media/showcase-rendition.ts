@@ -435,6 +435,11 @@ export interface ShowcasePlacement {
 	position: number;
 	/** The sentence a video offered for slot 1 is refused with. */
 	stillOnly?: string;
+	/**
+	 * The surface takes a video at any position — a portfolio item (Decision #688), whose tile is a
+	 * playing clip — so slot 1's still-only rule does not apply.
+	 */
+	videoFirst?: boolean;
 	displayName?: string;
 	/** The surface the gate records it for (default `showcase`; a listing's `catalogue`). */
 	screening?: PublicationPurpose;
@@ -461,7 +466,7 @@ export async function cutShowcaseRendition(
 			errors: { sourceAssetId: "not_found" },
 		});
 	}
-	if (source.kind === "video" && placement.position === 1) {
+	if (source.kind === "video" && placement.position === 1 && !placement.videoFirst) {
 		return fail(422, {
 			message: placement.stillOnly ?? "Slot 1 is the cover and has to be a still image.",
 			errors: { position: "video_primary" },

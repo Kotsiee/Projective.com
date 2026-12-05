@@ -542,10 +542,12 @@ CREATE TABLE org.portfolios (
     cover_url text,
     attachment_id uuid,
     is_public boolean NOT NULL DEFAULT true,
-    -- The piece's picture as an asset reference — the profile's "Selected work" masonry reads its
-    -- public rendition and WebP tiers through files.fn_public_media_ref. `cover_url` predates the
-    -- asset layer and is kept for rows written before it; a piece with neither is not drawable and
-    -- the read leaves it out rather than painting an empty tile.
+    -- The piece's cover still as an asset reference, read through files.fn_public_media_ref. Since
+    -- Decision #688 a piece is made of org.portfolio_media items and the cover is an OPTIONAL
+    -- override of its tile (the first item otherwise); a piece written before that has only this, and
+    -- the read draws it as the piece's one item. `cover_url` predates the asset layer and is kept for
+    -- rows written before it; a piece with no item and no cover is not drawable and the read leaves it
+    -- out rather than painting an empty tile.
     cover_file_id uuid REFERENCES files.items (id) ON DELETE SET NULL,
     -- The two captions a tile carries besides its title. Both optional: undisclosed work names no
     -- client, and a piece need not be filed under a category to be shown.
@@ -560,6 +562,30 @@ CREATE TABLE org.portfolios (
     archived_at timestamp with time zone,
         CONSTRAINT portfolios_pkey PRIMARY KEY (id),
         CONSTRAINT portfolios_user_id_fkey FOREIGN KEY (user_id) REFERENCES org.freelancer_profiles (user_id) ON DELETE CASCADE
+);
+
+-- The media a portfolio piece is made of (Decision #688): one to five items in order, each a public
+-- rendition the pipeline cut for it — a screened WebP still, a remuxed and screened video, or a glTF
+-- binary whose embedded textures were screened as pictures. Position 1 is the piece's tile unless
+-- `org.portfolios.cover_file_id` overrides it with a still. A piece written before this table has no
+-- rows, and the read draws its cover as its one item. Written only by org.save_portfolio_piece; an
+-- item dropped from a piece has its rendition retired (soft-deleted) and its row removed, the same
+-- rule an emptied showcase slot follows.
+CREATE TABLE org.portfolio_media (
+    id uuid NOT NULL DEFAULT gen_random_uuid (),
+    portfolio_id uuid NOT NULL,
+    position smallint NOT NULL,
+    kind text NOT NULL,
+    file_id uuid REFERENCES files.items (id) ON DELETE SET NULL,
+    -- An optional line under the item in the inspector. NULL when the owner wrote none.
+    caption text,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT portfolio_media_pkey PRIMARY KEY (id),
+    CONSTRAINT portfolio_media_portfolio_fkey FOREIGN KEY (portfolio_id) REFERENCES org.portfolios (id) ON DELETE CASCADE,
+    CONSTRAINT portfolio_media_position_check CHECK (position BETWEEN 1 AND 5),
+    CONSTRAINT portfolio_media_kind_check CHECK (kind IN ('image', 'video', 'model')),
+    CONSTRAINT portfolio_media_caption_check CHECK (caption IS NULL OR char_length(caption) BETWEEN 1 AND 200),
+    CONSTRAINT portfolio_media_slot_unique UNIQUE (portfolio_id, position)
 );
 
 CREATE TABLE org.profile_links (

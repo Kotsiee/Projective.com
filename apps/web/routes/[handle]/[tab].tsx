@@ -1,8 +1,8 @@
 import { page } from "fresh";
 import { define } from "@web/utils/state.ts";
-import { ProfileTab, type ProfileTabPayload } from "@projective/types/profile";
-import { resolveProfileTab } from "@features/profile/core/profile-ssr.ts";
-import { ProfileTabContent } from "@features/profile/components/ProfileTabContent.tsx";
+import { ProfileTab } from "@projective/types/profile";
+import { type ProfilePanels as Panels, resolveProfilePanels } from "@features/profile/core/profile-ssr.ts";
+import { ProfilePanels } from "@features/profile/components/ProfilePanels.tsx";
 import { ownerOf } from "@features/profile/core/owner-ssr.ts";
 import { readActor } from "@web/utils/api-session.ts";
 import {
@@ -17,8 +17,9 @@ import {
 /**
  * `/[handle]/[tab]` — the single dynamic route that serves the three non-index profile sections
  * (`experience` · `reviews` · `posts`; Work is the index). It validates the segment against the
- * profile's kind matrix (a team has no Experience) and SSR-resolves the section payload from the fat
- * service. Static sibling routes (`availability`, `view/[item]`, `index`) win over this dynamic
+ * profile's kind matrix (a team has no Experience) and SSR-resolves the section payloads from the fat
+ * service — every section's, the named one shown and the rest hidden, because the tab bar switches
+ * sections in place (Decision #689). Static sibling routes (`availability`, `view/[item]`, `index`) win over this dynamic
  * segment in Fresh.
  *
  * **Legacy addresses redirect, they do not 404.** The eleven retired tab segments (`services`,
@@ -55,31 +56,31 @@ export const handler = define.handlers({
 			ctx.state.title = profile ? "Section not found · Projective" : "Profile not found · Projective";
 			// The middleware already stamps 404 on a missing profile; an off-matrix section on a real
 			// profile is a missing page too, and must not answer 200 with a "not found" body.
-			return page({ tab: null, payload: null }, { status: 404 });
+			return page({ tab: null, panels: null }, { status: 404 });
 		}
-		const payload = await resolveProfileTab(profile.handle, tab, readActor(ctx));
+		const panels = await resolveProfilePanels(profile.handle, tabsFor(profile.kind), readActor(ctx));
 		ctx.state.title = `${TAB_LABEL[tab]} · ${profile.name} · Projective`;
 		// Reviews carries its stance filter in `?as=` so a filtered view is shareable; SSR honours it.
 		const reviewStance = parseReviewStance(ctx.url.searchParams.get("as"));
-		return page({ tab, payload, reviewStance });
+		return page({ tab, panels, reviewStance });
 	},
 });
 
 export default define.page<typeof handler>(function ProfileTabPage(ctx) {
 	const profile = ctx.state.profile;
-	const { tab, payload, reviewStance } = ctx.data as {
+	const { tab, panels, reviewStance } = ctx.data as {
 		tab: ProfileTab | null;
-		payload: ProfileTabPayload | null;
+		panels: Panels | null;
 		reviewStance?: ReviewStance;
 	};
-	if (!profile || !tab || !payload) {
+	if (!profile || !tab || !panels?.[tab]) {
 		return <p class="pf-empty__note">This section isn’t available for this profile.</p>;
 	}
 	return (
-		<ProfileTabContent
+		<ProfilePanels
 			profile={profile}
-			tab={tab}
-			payload={payload}
+			active={tab}
+			panels={panels}
 			authed={!!ctx.state.isAuthenticated}
 			reviewStance={reviewStance}
 			owner={ownerOf(ctx)}

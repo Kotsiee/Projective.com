@@ -6,8 +6,9 @@ import { ProfileBackendService } from "@server/services/profile/ProfileBackendSe
 
 /**
  * `POST /api/profile/:handle/portfolio` — create or edit one of a freelancer's portfolio pieces.
- * Body: {@link SavePortfolioPieceSchema} (no `id` is a new piece, which needs a cover). A new cover is
- * cut from the caller's library asset in the media pipeline and the definer RPC decides whether the
+ * Body: {@link SavePortfolioPieceSchema} (no `id` is a new piece, which needs one to five media items,
+ * Decision #688). Each new item (a still, a video or a glTF model) and a new cover are published from
+ * the caller's library — screened, as public renditions — and the definer RPC decides whether the
  * piece may go on this profile; the answer is the owner's whole portfolio as now stored.
  */
 export const handler = define.handlers({

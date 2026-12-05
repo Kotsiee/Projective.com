@@ -206,11 +206,57 @@ export const PORTFOLIO_LIMITS = {
 	client: 120,
 	category: 60,
 	description: 2000,
+	/** Items per piece (Decision #688) — `org.portfolio_media.position` is 1–5. */
+	items: 5,
+	/** An item's caption — `org.portfolio_media.caption`. */
+	caption: 200,
+	/**
+	 * The largest glTF model a piece takes, in MB: every visitor's grid downloads it to turn it, so it
+	 * is held well under the showcase bucket's 50 MiB object ceiling.
+	 */
+	modelMb: 25,
+	/** The most embedded textures a model may carry — each is screened as a picture of its own. */
+	modelTextures: 16,
 } as const;
 
 /**
+ * The disciplines the piece editor suggests for its Category (Decision #688). A suggestion, not a
+ * vocabulary: the owner may type any category of their own, and the store keeps free text.
+ */
+export const PORTFOLIO_CATEGORIES = [
+	"Product Design",
+	"UX Research",
+	"UI Design",
+	"Brand Identity",
+	"Illustration",
+	"Graphic Design",
+	"Motion Graphics",
+	"3D & Motion",
+	"3D Modelling",
+	"Game Art",
+	"Photography",
+	"Video Production",
+	"Animation",
+	"Architecture",
+	"Interior Design",
+	"Industrial Design",
+	"Fashion Design",
+	"Sound Design",
+	"Music Production",
+	"Copywriting",
+	"Content Strategy",
+	"Full-Stack Engineering",
+	"Frontend Engineering",
+	"Mobile Apps",
+	"Data & Analytics",
+	"AI & Machine Learning",
+	"Marketing",
+] as const;
+
+/**
  * A new cover for a piece: one of the owner's LIBRARY assets, cut into a public 16:10 showcase
- * rendition server-side with this crop (the same cut the profile showcase makes).
+ * rendition server-side with this crop (the same cut the profile showcase makes). Since Decision #688
+ * a cover is an optional override of the tile — the first item is the tile otherwise.
  */
 export const PortfolioCoverSchema = z.object({
 	sourceAssetId: z.string().uuid(),
@@ -218,10 +264,31 @@ export const PortfolioCoverSchema = z.object({
 });
 export type PortfolioCover = z.infer<typeof PortfolioCoverSchema>;
 
+const itemCaption = z.string().trim().max(PORTFOLIO_LIMITS.caption).optional();
+
 /**
- * Create or edit one portfolio piece ("Selected work"). No `id` is a new piece, which needs a cover;
- * an edit may replace the cover or keep it. An empty client or category is stored as none.
- * `.strict()` so a key the editor never sends (a `sortOrder`, an `archivedAt`) is refused.
+ * One item of a piece as the editor sends it (Decision #688). A KEPT item names the stored file the
+ * owner's read handed it (`fileId`); a NEW one names one of the owner's library assets
+ * (`sourceAssetId`), which the server cuts into a public rendition — a still through the crop, a
+ * video remuxed, a glTF model checked and its textures screened. The kind is the server's to decide
+ * from the asset, never the editor's to claim.
+ */
+export const PortfolioMediaInputSchema = z.union([
+	z.object({ fileId: z.string().uuid(), caption: itemCaption }).strict(),
+	z.object({
+		sourceAssetId: z.string().uuid(),
+		crop: CropStateSchema.optional(),
+		caption: itemCaption,
+	}).strict(),
+]);
+export type PortfolioMediaInput = z.infer<typeof PortfolioMediaInputSchema>;
+
+/**
+ * Create or edit one portfolio piece ("Selected work"). No `id` is a new piece, which needs `media`
+ * (one to five items); an edit without `media` keeps its items and with it replaces the list. `cover`
+ * sets the still that overrides the tile, `null` clears it, absent keeps it. An empty client or
+ * category is stored as none. `.strict()` so a key the editor never sends (a `sortOrder`, an
+ * `archivedAt`) is refused.
  */
 export const SavePortfolioPieceSchema = z.object({
 	id: z.string().uuid().optional(),
@@ -230,10 +297,14 @@ export const SavePortfolioPieceSchema = z.object({
 	category: line(PORTFOLIO_LIMITS.category).nullable().optional(),
 	description: z.string().max(PORTFOLIO_LIMITS.description).default(""),
 	isPublic: z.boolean(),
-	cover: PortfolioCoverSchema.optional(),
-}).strict().refine((p) => p.id !== undefined || p.cover !== undefined, {
-	message: "Choose a cover picture.",
-	path: ["cover"],
+	media: z.array(PortfolioMediaInputSchema).min(1, "Add a picture, a video or a 3D model.").max(
+		PORTFOLIO_LIMITS.items,
+		`A piece holds up to ${PORTFOLIO_LIMITS.items} items.`,
+	).optional(),
+	cover: PortfolioCoverSchema.nullable().optional(),
+}).strict().refine((p) => p.id !== undefined || p.media !== undefined, {
+	message: "Add a picture, a video or a 3D model.",
+	path: ["media"],
 });
 export type SavePortfolioPiece = z.infer<typeof SavePortfolioPieceSchema>;
 

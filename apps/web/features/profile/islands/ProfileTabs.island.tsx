@@ -1,187 +1,168 @@
 import type { JSX } from "preact";
-import { useLayoutEffect, useRef } from "preact/hooks";
+import { useSignalEffect } from "@preact/signals";
+import { useEffect, useRef } from "preact/hooks";
 import { DockTabs } from "@projective/ui/navigation";
 import "../styles/profile.css";
-import { TAB_LABEL, tabHref, tabsFor } from "../core/profile-model.ts";
-import { noteTabScroll, tabScrollLanding, takeTabScroll } from "../core/tab-scroll.ts";
+import { activeTabOf, defaultTabFor, TAB_LABEL, tabHref, tabsFor } from "../core/profile-model.ts";
+import {
+	isEditModeTab,
+	opensInPreview,
+	type OwnerEdit,
+	PREVIEW_PARAM,
+} from "../core/owner-edit.ts";
+import { activeSection, isOwnerPreview, ownerPreview } from "../core/profile-state.ts";
+import { tabSwitchLanding } from "../core/tab-scroll.ts";
 import { headerCondensed } from "@features/shell/core/migrating-header.ts";
 import type { ProfileTab, ProfileView } from "../types/profile-types.ts";
 
 /**
- * ProfileTabs — the four-section tab bar (root CLAUDE.md §8 Decision #96): Work · Experience ·
- * Reviews · Posts, each a real anchor into its `/[handle]/<section>` sub-route (URL-driven active
- * state, so deep-links and refresh land right). Underlined text tabs on one shared hairline (§B.4 /
- * §D.4): the active tab carries a 2px `--on-surface` underline — monochrome, never the brand teal.
+ * ProfileTabs — the section tab bar (root CLAUDE.md §8 Decision #96): Work · Experience · Reviews ·
+ * Posts. Underlined text tabs on one shared hairline (§B.4 / §D.4): the active tab carries a 2px
+ * `--on-surface` underline — monochrome, never the brand teal.
  *
- * # Two states, one box
+ * # The tabs switch in place (Decision #689)
  *
- * In flow (**unstuck**) the bar is a full-width strip: transparent, sharp-cornered, closed by the
- * one hairline the tabs' underline lands on. Once it has scrolled up to its pinned line — a small
- * gap beneath the migrated header band — it is **stuck**, and the strip lets go of its hairline
- * while the pill around the tabs takes on chrome glass: a `--surface-1` veil, blur and hairline,
- * plus the elevation a thing that genuinely floats over scrolling
- * content is owed (§B.4.3, on a `::before` underlay). Nothing about the BOX changes between the
- * two — the pill is the tabs' own content width in both states and only its decoration moves — so
- * the transition costs no layout and the page beneath never shifts (CLS 0 by construction; the
- * pinned line itself is a CSS length, `--pf-tabs-top`, read from the shell's own chrome tokens).
+ * Every section's panel is server-rendered beneath the bar (`ProfilePanels`, one
+ * `[data-pf-panel]` each, all but the active one `hidden`), and a tab press shows the one it names:
+ * the panels' `hidden` flips, the address moves with `pushState` (`/@handle/experience`, the same
+ * address the server answers, so a refresh or a shared link lands on it), and the page title
+ * follows. Nothing above the bar reloads, so there is no flicker and no jump; Back and Forward walk
+ * the sections the same way. Fresh Partials stay retired (Decision #52) — this is the island acting
+ * on server-rendered DOM, which a control that drives it must (§3 gate 11). Each tab is still a real
+ * anchor: a modified or middle click opens the section in a new tab, and with no script the press is
+ * an ordinary navigation.
+ *
+ * Where the reader lands is `tabSwitchLanding`'s rule: above the bar they stay put; inside the old
+ * section they land at the top of the new one, the bar pinned.
+ *
+ * # The owner's two modes
+ *
+ * In Edit mode the owner's bar shows only the sections they edit on — Work and Experience
+ * (`EDIT_MODE_TABS`); Visitor preview shows all four. Leaving Visitor preview while a visitor-only
+ * section is open lands on Work.
  *
  * # The dock is shared
  *
  * The docking itself — the sentinel, the stuck measure, the glass pill — is `DockTabs` in
  * `@projective/ui/navigation` (Decision #680), which Home's tabs use too. This island hands it the
- * profile's pinned line (`profile-tabs.css`), re-measures it a beat after the header band reveals
+ * profile's pinned line (`profile-tabs.css`) and re-measures it a beat after the header band reveals
  * or collapses (`headerCondensed`: in the authenticated frame that reveal shifts the page with no
- * scroll event), and keeps the one thing that is the profile's own: the reader's place across tabs.
- *
- * # Switching a tab keeps the reader's place
- *
- * A tab is a full document load, which the browser starts at the top. The leaving page records its
- * scroll position and the bar's pinned offset as the anchor navigates (`noteTabScroll`); the
- * arriving page reads the note in a LAYOUT effect — before the first paint the reader sees — and
- * lands by `tabScrollLanding`'s rule: the same position when the new section still reaches it,
- * otherwise the top of the tab container, settled to smoothly (jump-to-final under reduced motion).
- * Only a fresh `navigate` is handled; a back ⁄ forward traversal is the browser's own restoration.
+ * scroll event).
  */
 export interface ProfileTabsProps {
 	profile: ProfileView;
+	/** The section the server rendered as active. */
 	active: ProfileTab | null;
+	/** The owner's edit rights; `null` for a visitor. */
+	edit?: OwnerEdit | null;
 }
 
-export default function ProfileTabs({ profile, active }: ProfileTabsProps): JSX.Element {
-	const tabs = tabsFor(profile.kind);
+/** The panel elements the layout rendered, by the section each holds. */
+function panelOf(tab: ProfileTab): HTMLElement | null {
+	return document.querySelector<HTMLElement>(`[data-pf-panel="${tab}"]`);
+}
+
+/** The document title the server gives a section (`index.tsx`, `[tab].tsx`). */
+function titleFor(profile: ProfileView, tab: ProfileTab): string {
+	return tab === "work"
+		? `${profile.name} (${profile.handle}) · Projective`
+		: `${TAB_LABEL[tab]} · ${profile.name} · Projective`;
+}
+
+export default function ProfileTabs(
+	{ profile, active, edit = null }: ProfileTabsProps,
+): JSX.Element {
+	const all = tabsFor(profile.kind);
+	const editing = !!edit && !isOwnerPreview(edit);
+	const tabs = editing ? all.filter(isEditModeTab) : all;
+	const current = activeSection.value ?? active;
 	const sentinel = useRef<HTMLDivElement>(null);
 	const bar = useRef<HTMLElement>(null);
 
-	/** The pinned line, as the stylesheet resolved it (`inset-block-start` → computed `top`, in px). */
-	const pinnedLine = (): number | null => {
-		const nav = bar.current;
-		if (!nav) return null;
-		const pinned = Number.parseFloat(getComputedStyle(nav).top);
-		return Number.isFinite(pinned) ? pinned : null;
+	/** The address a section lives at, keeping the owner's Visitor preview flag. */
+	const addressOf = (tab: ProfileTab): string => {
+		const href = tabHref(profile.handle, tab);
+		return edit && isOwnerPreview(edit) ? `${href}?${PREVIEW_PARAM}=1` : href;
 	};
 
-	/** The bar's natural document offset — the one number every section of a profile shares. */
-	const barTop = (): number | null => {
+	/**
+	 * Show `tab`'s panel and say so: the panels, the scroll landing, the address and the title.
+	 * `false` when the section has no panel on this page (it is then a full navigation).
+	 */
+	const show = (tab: ProfileTab, history: "push" | "replace" | "none"): boolean => {
+		if (!panelOf(tab)) return false;
+		for (const panel of document.querySelectorAll<HTMLElement>("[data-pf-panel]")) {
+			panel.hidden = panel.dataset.pfPanel !== tab;
+		}
+		activeSection.value = tab;
 		const mark = sentinel.current;
-		if (!mark) return null;
-		return mark.getBoundingClientRect().top + globalThis.scrollY;
+		const nav = bar.current;
+		if (mark && nav) {
+			const pinned = Number.parseFloat(getComputedStyle(nav).top);
+			const root = document.documentElement;
+			const landing = tabSwitchLanding({
+				scrollY: globalThis.scrollY,
+				barTop: mark.getBoundingClientRect().top + globalThis.scrollY,
+				pinned: Number.isFinite(pinned) ? pinned : 0,
+				maxScroll: Math.max(0, root.scrollHeight - globalThis.innerHeight),
+			});
+			if (landing !== null) globalThis.scrollTo({ top: landing, behavior: "auto" });
+		}
+		if (history !== "none") {
+			const address = addressOf(tab);
+			if (history === "push") globalThis.history.pushState({ pfTab: tab }, "", address);
+			else globalThis.history.replaceState({ pfTab: tab }, "", address);
+		}
+		document.title = titleFor(profile, tab);
+		return true;
 	};
 
-	/** The leaving half: written on the anchor's click, before the document unloads. */
-	const leave = (e: MouseEvent, key: string): void => {
-		const tab = key as ProfileTab;
-		// A modified or non-primary click opens a new tab ⁄ window, which starts at the top by right.
+	const press = (e: MouseEvent, key: string): void => {
+		// A modified or non-primary click opens a new tab ⁄ window: the anchor's own job.
 		if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) {
 			return;
 		}
-		if (tab === active) return;
-		const top = barTop();
-		if (top === null) return;
-		noteTabScroll({
-			handle: profile.handle,
-			offset: globalThis.scrollY - top,
-			at: Date.now(),
-		});
+		const tab = key as ProfileTab;
+		e.preventDefault();
+		if (tab === (activeSection.peek() ?? active)) return;
+		if (!show(tab, "push")) globalThis.location.assign(addressOf(tab));
 	};
 
-	// The arriving half — a LAYOUT effect, so the landing is set before the first frame the reader
-	// sees rather than after a paint at the top of the page.
-	useLayoutEffect(() => {
-		const note = takeTabScroll();
-		if (!note || note.handle !== profile.handle) return;
-		const nav = performance.getEntriesByType("navigation")[0] as
-			| PerformanceNavigationTiming
-			| undefined;
-		if (nav && nav.type !== "navigate") return;
-		const root = document.documentElement;
-		const land = () => {
-			const top = barTop();
-			const pinned = pinnedLine();
-			if (top === null || pinned === null) return null;
-			const maxScroll = Math.max(0, root.scrollHeight - globalThis.innerHeight);
-			return { barTop: top, landing: tabScrollLanding(note, { barTop: top, pinned, maxScroll }) };
+	// Back ⁄ Forward walk the sections in place, and the address's own mode comes with them.
+	useEffect(() => {
+		// Fresh stamps the document's first history entry `fClientNav: true`, and with client
+		// navigation off (Decision #52) its own popstate listener RELOADS on landing back on such an
+		// entry. The sections own this page's history, so the first entry is re-stamped as theirs.
+		const first: unknown = globalThis.history.state;
+		globalThis.history.replaceState(
+			{ ...(first && typeof first === "object" ? first : {}), fClientNav: false, pfTab: active },
+			"",
+		);
+		const onPop = () => {
+			const url = new URL(globalThis.location.href);
+			const tab = activeTabOf(url.pathname) ?? defaultTabFor(profile.kind);
+			if (!all.includes(tab)) return;
+			if (edit) ownerPreview.value = opensInPreview(url, tab);
+			if (!show(tab, "none")) globalThis.location.reload();
 		};
-		const first = land();
-		if (!first) return;
-		// The instant placement: the reader's own position, or (anchor mode) the nearest this document
-		// reaches, from which the settle below travels.
-		globalThis.scrollTo({ top: first.landing.from ?? first.landing.top, behavior: "auto" });
-
-		/*
-		 * HOLD the placement while the page's geometry is still arriving, then settle.
-		 *
-		 * The bar's document offset is not final at hydration: the header band reveals (and, in the
-		 * authenticated frame, grows its grid row and pushes everything beneath it down) BECAUSE this
-		 * placement scrolled the hero away, and in development the island's stylesheet can land a
-		 * frame after the island does. Each frame the offset is re-read and, while it keeps moving, the
-		 * placement is re-applied AGAINST it — the reader's distance from the bar is what the note
-		 * carries, so the same content stays under their eyes as the page shifts. Once the document
-		 * has finished loading AND the offset has held still for a few frames (or the budget is spent)
-		 * the anchor-mode settle runs: a smooth scroll to the top of the tab container, jump-to-final
-		 * under either reduced-motion channel — read at that instant, because the hook that resolves
-		 * them lands in an effect after this one. The reader's own first input ends the hold at once:
-		 * a page that keeps re-placing itself under a wheel that is already turning is worse than one
-		 * that landed a few pixels off.
-		 */
-		const STABLE_FRAMES = 4;
-		const BUDGET_MS = 3000;
-		const started = performance.now();
-		let last = first.barTop;
-		let still = 0;
-		let frame = 0;
-		let completeSince: number | null = null;
-		let released = false;
-		const release = () => {
-			released = true;
-		};
-		const INPUTS = ["wheel", "touchstart", "keydown", "pointerdown"] as const;
-		for (const type of INPUTS) globalThis.addEventListener(type, release, { passive: true });
-		const unlisten = () => {
-			for (const type of INPUTS) globalThis.removeEventListener(type, release);
-		};
-		const tick = () => {
-			if (released) return unlisten();
-			const now = land();
-			if (!now) return unlisten();
-			if (Math.abs(now.barTop - last) > 0.5) {
-				last = now.barTop;
-				still = 0;
-				globalThis.scrollTo({ top: now.landing.from ?? now.landing.top, behavior: "auto" });
-			} else {
-				still++;
-			}
-			// Stability counts only from the frame the document finished loading: the stylesheets a
-			// development server injects arrive with that flip, and a bar that held still for four
-			// unstyled frames has not held still at all.
-			if (document.readyState === "complete" && completeSince === null) {
-				completeSince = performance.now();
-				still = 0;
-			}
-			const settled = completeSince !== null && still >= STABLE_FRAMES;
-			if (!settled && performance.now() - started < BUDGET_MS) {
-				frame = requestAnimationFrame(tick);
-				return;
-			}
-			unlisten();
-			if (now.landing.mode !== "anchor") return;
-			const noMotion = (globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ??
-				false) || root.dataset.motion === "reduced";
-			globalThis.scrollTo({ top: now.landing.top, behavior: noMotion ? "auto" : "smooth" });
-		};
-		frame = requestAnimationFrame(tick);
-		return () => {
-			cancelAnimationFrame(frame);
-			unlisten();
-		};
+		globalThis.addEventListener("popstate", onPop);
+		return () => globalThis.removeEventListener("popstate", onPop);
 	}, []);
+
+	// Leaving Visitor preview on a visitor-only section lands on Work.
+	useSignalEffect(() => {
+		if (!edit || isOwnerPreview(edit)) return;
+		const now = activeSection.value ?? active;
+		if (now && !isEditModeTab(now)) show("work", "replace");
+	});
 
 	return (
 		<DockTabs
 			class="pf-tabs"
 			aria-label="Profile sections"
-			items={tabs.map((tab) => ({ key: tab, label: TAB_LABEL[tab], href: tabHref(profile.handle, tab) }))}
-			activeKey={active}
-			onNavigate={leave}
+			items={tabs.map((tab) => ({ key: tab, label: TAB_LABEL[tab], href: addressOf(tab) }))}
+			activeKey={current}
+			onNavigate={press}
 			sentinelRef={sentinel}
 			barRef={bar}
 			resettleOn={headerCondensed}

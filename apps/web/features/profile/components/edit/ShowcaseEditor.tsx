@@ -1,28 +1,35 @@
 import type { JSX } from "preact";
 import { useSignal } from "@preact/signals";
+import { useRef } from "preact/hooks";
 import { moveSlots } from "@projective/ui/display";
 import { ConfirmDialog } from "@projective/ui/feedback";
-import { Button } from "@projective/ui/fields";
+import { INITIAL_CROP } from "@projective/types/files";
 import type { ShowcaseSlot } from "@projective/types/profile";
 import { ShowcaseSlots } from "@web/features/files/components/showcase/ShowcaseSlots.tsx";
 import type { MediaCropChoice } from "@web/features/files/core/media/media-pick.ts";
 import { type ProfileMediaState, ProfileService } from "../../core/ProfileService.ts";
 import { applyProfileMedia } from "../../core/media-apply.ts";
+import { uploadLibraryMedia } from "../../core/portfolio-upload.ts";
+import { planShowcaseDrop, slotUnder } from "../../core/showcase-drop.ts";
 
 /**
- * ShowcaseEditor — the six-slot showcase, managed in place in the hero's showcase column (Decision
- * #439): every slot opens the File Picker in media mode, slots reorder by drag or keyboard, and a
- * filled slot empties after a confirm. Each change is IMMEDIATE — applying a picture already cuts a
- * public rendition on the server — so there is no draft and no Save, only Done; the grid redraws from
- * what the server says is stored, and `onChanged` lets the hero re-read its showcase. Slot 1 is the
- * thumbnail every card of this profile leads with, so it only ever takes a still.
+ * ShowcaseEditor — the six-slot showcase, managed in place in the hero's showcase column (Decisions
+ * #439, #688). In Edit mode it simply STANDS there — the 3×2 grid is the owner's showcase, with no
+ * pencil to press first: every slot opens the File Picker in media mode, slots reorder by drag or
+ * keyboard, a filled slot is replaced through the picker or emptied after a confirm, and pictures or
+ * videos dragged from the desktop onto a slot fill it (and then the empty slots, in order —
+ * `showcase-drop.ts`), going into the owner's library on the way.
+ *
+ * Each change is IMMEDIATE — applying a picture already cuts a public rendition on the server — so
+ * there is no draft and no Save; the grid redraws from what the server says is stored, and
+ * `onChanged` lets the hero re-read its showcase. Slot 1 is the thumbnail every card of this profile
+ * leads with, so it only ever takes a still.
  */
 export interface ShowcaseEditorProps {
 	handle: string;
 	initial: readonly ShowcaseSlot[];
 	/** A write landed: the stored slots, for the page to redraw from. */
 	onChanged: (slots: ShowcaseSlot[]) => void;
-	onDone: () => void;
 }
 
 export function ShowcaseEditor(props: ShowcaseEditorProps): JSX.Element {
@@ -32,6 +39,9 @@ export function ShowcaseEditor(props: ShowcaseEditorProps): JSX.Element {
 	const removing = useSignal<number | null>(null);
 	const confirmOpen = useSignal(false);
 	const busy = useSignal(false);
+	const dropSlot = useSignal<number | null>(null);
+	const dragging = useSignal(false);
+	const depth = useRef(0);
 
 	function adopt(state: ProfileMediaState): void {
 		slots.value = state.showcase;
@@ -56,6 +66,52 @@ export function ShowcaseEditor(props: ShowcaseEditorProps): JSX.Element {
 			? `Showcase slot ${done[0]} updated.`
 			: `Showcase slots ${done.join(", ")} updated.`;
 		return null;
+	}
+
+	/** Files dropped from the desktop: each into the library, then onto its slot, one at a time. */
+	async function dropFiles(files: readonly File[], target: number | null): Promise<void> {
+		const { drops, refused } = planShowcaseDrop(
+			files,
+			target,
+			slots.peek().map((s) => s.position),
+		);
+		if (!drops.length) {
+			notice.value = refused ?? "Drop pictures or videos onto a slot.";
+			return;
+		}
+		busy.value = true;
+		const done: number[] = [];
+		let failed: string | null = null;
+		for (const [i, drop] of drops.entries()) {
+			const of = drops.length > 1 ? ` (${i + 1} of ${drops.length})` : "";
+			notice.value = `Uploading ${drop.file.name}${of}…`;
+			const up = await uploadLibraryMedia(drop.file, () => undefined);
+			if (!up.ok) {
+				failed = up.message;
+				break;
+			}
+			notice.value = `Adding ${drop.file.name} to slot ${drop.position}${of}…`;
+			const res = await applyProfileMedia(
+				{ handle, target: "showcase", position: drop.position },
+				{
+					sourceAssetId: up.assetId,
+					crop: drop.kind === "image" ? INITIAL_CROP : undefined,
+					previewUrl: up.preview ?? "",
+					position: drop.position,
+				},
+			);
+			if (!res.ok) {
+				failed = res.message;
+				break;
+			}
+			adopt(res.state);
+			done.push(drop.position);
+		}
+		busy.value = false;
+		const landed = done.length
+			? `Showcase ${done.length === 1 ? "slot" : "slots"} ${done.join(", ")} updated.`
+			: "";
+		notice.value = [landed, failed, refused].filter(Boolean).join(" ");
 	}
 
 	async function store(
@@ -88,14 +144,53 @@ export function ShowcaseEditor(props: ShowcaseEditorProps): JSX.Element {
 		);
 	}
 
+	/** A drag from the desktop carrying files (a slot's own reorder drag carries none). */
+	const carriesFiles = (e: DragEvent) => !!e.dataTransfer?.types.includes("Files");
+	const endDrag = () => {
+		depth.current = 0;
+		dragging.value = false;
+		dropSlot.value = null;
+	};
+
 	return (
-		<div class="pf-showcase-edit" role="group" aria-label="Edit your showcase">
+		<div
+			class="pf-showcase-edit"
+			role="group"
+			aria-label="Edit your showcase"
+			aria-busy={busy.value ? "true" : undefined}
+			data-dropping={dragging.value || undefined}
+			data-drop-slot={dropSlot.value ?? undefined}
+			onDragEnter={(e) => {
+				if (!carriesFiles(e) || busy.peek()) return;
+				e.preventDefault();
+				depth.current += 1;
+				dragging.value = true;
+			}}
+			onDragOver={(e) => {
+				if (!carriesFiles(e) || busy.peek()) return;
+				e.preventDefault();
+				if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
+				dropSlot.value = slotUnder(e.target);
+			}}
+			onDragLeave={(e) => {
+				if (!carriesFiles(e)) return;
+				depth.current = Math.max(0, depth.current - 1);
+				if (depth.current === 0) endDrag();
+			}}
+			onDrop={(e) => {
+				if (!carriesFiles(e)) return;
+				e.preventDefault();
+				const target = slotUnder(e.target);
+				endDrag();
+				if (busy.peek()) return;
+				void dropFiles([...(e.dataTransfer?.files ?? [])], target);
+			}}
+		>
 			<div class="pf-showcase-edit__head">
 				<p class="pf-edit__hint">
-					Up to six pictures or videos. The first is your thumbnail on cards and in search, so it's
-					always a picture.
+					Up to six pictures or videos — pick from your library, or drop files onto a slot. The
+					first is your thumbnail on cards and in search, so it's always a picture.
 				</p>
-				<Button class="pf-edit__save" onClick={props.onDone}>Done</Button>
 			</div>
 			<ShowcaseSlots
 				requesterId="profile-showcase"

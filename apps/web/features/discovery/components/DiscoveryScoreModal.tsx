@@ -11,8 +11,10 @@ import { DiscoveryScoreCard } from "./DiscoveryScoreCard.tsx";
  * page: from the account popover's score row, from `/home`'s strip and from the `/[handle]` owner bar.
  *
  * The house `Dialog` (BodyPortal, the overlay stack, focus trap, Escape and backdrop close, a bottom
- * sheet below `--bp-md`) at `--overlay-w-md`, holding the card with its own heading dropped — the
- * dialog's title names it. The composite step holding the next action starts open, so the one thing
+ * sheet below `--bp-md`) at 720px (`--discovery-modal-w`, Decision #689: the steps' titles, their
+ * subtitles and their points sit on one line at that measure), with `--space-6` around the body,
+ * holding the card with its own heading dropped — the dialog's title names it. Open steps lead and
+ * the completed ones follow, greyed, under a `Completed` divider. The composite step holding the next action starts open, so the one thing
  * to do next is in view. Following any row, part or control closes the modal first, so the editor
  * it opens (`/@handle#skills`) is not hidden behind it.
  */
@@ -40,7 +42,7 @@ export function DiscoveryScoreModal(props: DiscoveryScoreModalProps): JSX.Elemen
 		<Dialog
 			visible={visible}
 			header={DISCOVERY_SCORE_TITLE}
-			width="var(--overlay-w-md)"
+			width="var(--discovery-modal-w)"
 			class="discovery-modal"
 			returnFocusRef={props.returnFocusRef}
 		>

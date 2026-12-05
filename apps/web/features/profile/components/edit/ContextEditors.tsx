@@ -52,31 +52,31 @@ function status(error: string | undefined): "invalid" | "default" {
 	return error ? "invalid" : "default";
 }
 
-// #region About
-/** The headline over the story. */
-export function AboutEditor({ handle, profile, model, close }: ModelEditorProps): JSX.Element {
+// #region Headline and story
+/*
+ * Two blocks, each saved on its own (Decision #689): the headline is one line, the story the prose
+ * beneath it, and changing one never asks the owner to re-confirm the other. Both fields carry
+ * `pf-prosefield` — the roomier inline padding prose is read and written in (`profile-edit.css`).
+ */
+
+/** The one-line headline. */
+export function HeadlineEditor({ handle, profile, model, close }: ModelEditorProps): JSX.Element {
 	const headline = useSignal(model.headline);
-	const story = useSignal(model.story);
 	const save = useBlockSave();
 	const err = save.errors.value;
-	const dirty = headline.value !== model.headline || story.value !== model.story;
+	const dirty = headline.value !== model.headline;
 
 	return (
 		<BlockForm
-			label="Edit your headline and story"
-			guardId="about"
+			label="Edit your headline"
+			guardId="headline"
 			dirty={dirty}
 			busy={save.busy.value}
 			message={save.message.value}
 			onCancel={close}
 			onSave={() =>
 				void save.run(
-					() =>
-						saveOwnerPatch(
-							handle,
-							blockPatch(model, { headline: headline.peek(), story: story.peek() }),
-							profile,
-						),
+					() => saveOwnerPatch(handle, blockPatch(model, { headline: headline.peek() }), profile),
 					close,
 				)}
 		>
@@ -95,10 +95,36 @@ export function AboutEditor({ handle, profile, model, close }: ModelEditorProps)
 						maxLength={PROFILE_LIMITS.headline}
 						placeholder="Brand designer for early-stage product teams"
 						fluid
+						class="pf-prosefield"
 						onValueChange={(v) => (headline.value = v)}
 					/>
 				)}
 			</FormControl>
+		</BlockForm>
+	);
+}
+
+/** The story: who they work with, and how. */
+export function StoryEditor({ handle, profile, model, close }: ModelEditorProps): JSX.Element {
+	const story = useSignal(model.story);
+	const save = useBlockSave();
+	const err = save.errors.value;
+	const dirty = story.value !== model.story;
+
+	return (
+		<BlockForm
+			label="Edit your story"
+			guardId="story"
+			dirty={dirty}
+			busy={save.busy.value}
+			message={save.message.value}
+			onCancel={close}
+			onSave={() =>
+				void save.run(
+					() => saveOwnerPatch(handle, blockPatch(model, { story: story.peek() }), profile),
+					close,
+				)}
+		>
 			<FormControl
 				label="Your story"
 				note={`${story.value.length} / ${PROFILE_LIMITS.story}`}
@@ -116,6 +142,8 @@ export function AboutEditor({ handle, profile, model, close }: ModelEditorProps)
 						autoResize
 						maxRows={20}
 						fluid
+						class="pf-prosefield"
+						placeholder="Who you work with, what you make, and how you work."
 						onValueChange={(v) => (story.value = v)}
 					/>
 				)}

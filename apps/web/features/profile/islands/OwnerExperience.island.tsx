@@ -3,7 +3,7 @@ import { useSignal } from "@preact/signals";
 import { useMemo } from "preact/hooks";
 import { ConfirmDialog, Tooltip } from "@projective/ui/feedback";
 import { Button } from "@projective/ui/fields";
-import { Icon } from "@projective/ui/icons";
+import { Icon, type IconName } from "@projective/ui/icons";
 import type { ProfileEditModel, ProfileTabPayload } from "@projective/types/profile";
 import "../styles/profile.css";
 import {
@@ -15,6 +15,8 @@ import {
 } from "../components/tabs/ExperienceTab.tsx";
 import { newestFirst } from "../components/tabs/tab-shared.tsx";
 import { OwnerEditButton } from "../components/edit/OwnerBlock.tsx";
+import { OwnerEmptyBlock } from "../components/edit/OwnerEmptyBlock.tsx";
+import { ProfileEmptySection } from "../components/ProfileEmptySection.tsx";
 import {
 	LEDGER_NOUN,
 	LedgerAddDialog,
@@ -31,6 +33,7 @@ import {
 } from "../core/owner-experience.ts";
 import { liveProfile, saveOwnerPatch } from "../core/owner-store.ts";
 import type { OwnerEdit } from "../core/owner-edit.ts";
+import { isOwnerPreview } from "../core/profile-state.ts";
 import { useOwnerAnchor } from "../hooks/useOwnerAnchor.ts";
 import { useOwnerModel } from "../hooks/useOwnerModel.ts";
 import type { ProfileView } from "../types/profile-types.ts";
@@ -40,7 +43,15 @@ import type { ProfileView } from "../types/profile-types.ts";
  * #439): the visitor's three ledgers — roles, education, certifications, newest first — with each row
  * editable in place or removable after a confirm, and each ledger's Add opening a dialog. Every change
  * saves the ledger through `org.save_profile`, and the rows redraw from the model the save answers
- * with. An empty ledger stands as a one-line stub, so the way to fill it is where it will be read.
+ * with.
+ *
+ * An empty ledger is ONE control (Decision #689): the dashed {@link OwnerEmptyBlock} under its
+ * heading ("Add a role", "Add education", "Add a certification"), so the way to fill it is where it
+ * will be read. Once it holds a row, the invitation gives way to the compact "+ Add …" in the ledger's
+ * header — never both at once.
+ *
+ * In Visitor preview the section reads exactly as a visitor's would: no Add, no edit or remove, an
+ * empty ledger left out, and the visitor's empty state when all three are empty.
  */
 export interface OwnerExperienceProps {
 	profile: ProfileView;
@@ -56,10 +67,11 @@ const TITLE: Record<Ledger, string> = {
 	certifications: "Certifications",
 };
 
-const STUB: Record<Ledger, string> = {
-	experience: "Visitors see the roles you've held once you add them.",
-	education: "Visitors see your qualifications once you add them.",
-	certifications: "Visitors see your certifications once you add them.",
+/** Each empty ledger's invitation: its glyph and what visitors get once it holds a row. */
+const INVITE: Record<Ledger, { icon: IconName; note: string }> = {
+	experience: { icon: "building", note: "The roles you've held, newest first" },
+	education: { icon: "category-educate", note: "Your degrees and qualifications" },
+	certifications: { icon: "seal-check", note: "Credentials a client can check" },
 };
 
 /** A row's address in the page, for focus to come back to once its editor closes. */
@@ -73,6 +85,7 @@ export default function OwnerExperience(props: OwnerExperienceProps): JSX.Elemen
 	const logos = useMemo(() => logosOf(props.payload), [props.payload]);
 	const entries = entriesOf(model, logos);
 	const handle = props.edit.handle;
+	const preview = isOwnerPreview(props.edit);
 	const editing = useSignal<string | null>(null);
 	const removing = useSignal<{ ledger: Ledger; id: string } | null>(null);
 	const confirmOpen = useSignal(false);
@@ -108,6 +121,7 @@ export default function OwnerExperience(props: OwnerExperienceProps): JSX.Elemen
 	}
 
 	function rowActions(ledger: Ledger, id: string): ComponentChildren {
+		if (preview) return null;
 		const noun = LEDGER_NOUN[ledger].one;
 		return (
 			<>
@@ -138,7 +152,7 @@ export default function OwnerExperience(props: OwnerExperienceProps): JSX.Elemen
 	function row(ledger: Ledger, id: string, view: (key: string) => JSX.Element): JSX.Element {
 		const key = rowKey(ledger, id);
 		const stored = draftOfRow(model, ledger, id);
-		if (editing.value === key && stored) {
+		if (!preview && editing.value === key && stored) {
 			return (
 				<li key={key} class="pf-tl pf-tl--editing" data-row={key}>
 					<LedgerRowEditor
@@ -156,25 +170,37 @@ export default function OwnerExperience(props: OwnerExperienceProps): JSX.Elemen
 		return view(key);
 	}
 
-	function section(ledger: Ledger, rows: JSX.Element[]): JSX.Element {
+	/**
+	 * One ledger. Empty in Edit mode it is the dashed invitation alone; with rows its header carries
+	 * the compact Add. In Visitor preview an empty ledger is left out, as a visitor's page leaves it.
+	 */
+	function section(ledger: Ledger, rows: JSX.Element[]): JSX.Element | null {
+		if (preview && rows.length === 0) return null;
 		return (
 			<section class="pf-exp__section" aria-labelledby={`pf-exp-${ledger}`}>
 				<div class="pf-ownerhead">
 					<h2 class="pf-h" id={`pf-exp-${ledger}`}>{TITLE[ledger]}</h2>
-					<Button
-						size="sm"
-						variant="text"
-						class="pf-edit__ghost"
-						aria-haspopup="dialog"
-						icon={<Icon name="plus" size="sm" />}
-						onClick={() => openAdd(ledger)}
-					>
-						{LEDGER_NOUN[ledger].add}
-					</Button>
+					{!preview && rows.length > 0 && (
+						<Button
+							size="sm"
+							variant="text"
+							class="pf-edit__ghost"
+							aria-haspopup="dialog"
+							icon={<Icon name="plus" size="sm" />}
+							onClick={() => openAdd(ledger)}
+						>
+							{LEDGER_NOUN[ledger].add}
+						</Button>
+					)}
 				</div>
-				{rows.length
-					? <ul class="pf-exp__list" role="list">{rows}</ul>
-					: <p class="pf-ownerstub__note">{STUB[ledger]}</p>}
+				{rows.length ? <ul class="pf-exp__list" role="list">{rows}</ul> : (
+					<OwnerEmptyBlock
+						icon={INVITE[ledger].icon}
+						title={LEDGER_NOUN[ledger].add}
+						note={INVITE[ledger].note}
+						onAdd={() => openAdd(ledger)}
+					/>
+				)}
 			</section>
 		);
 	}
@@ -232,6 +258,10 @@ export default function OwnerExperience(props: OwnerExperienceProps): JSX.Elemen
 			),
 		)
 	);
+
+	if (preview && experience.length + education.length + certifications.length === 0) {
+		return <ProfileEmptySection tab="experience" kind={profile.kind} />;
+	}
 
 	return (
 		<div class="pf-exp" id="experience">

@@ -733,15 +733,28 @@ function piecesFor(
 	clients: readonly string[],
 	seed: number,
 ): WorkPiece[] {
-	return products.map((p, i) => ({
-		id: p.id,
-		title: p.title,
-		// Roughly one tile in three is undisclosed work — the caption then carries no client line.
-		client: (seed + i) % 3 === 2 ? undefined : clients[(seed + i) % Math.max(1, clients.length)],
-		category: p.category,
-		media: pieceMediaFor(handle, p, (seed + i) % 4 === 1),
-		href: `/${handle}/view/${p.id}?type=products`,
-	}));
+	return products.map((p, i) => {
+		const media = pieceMediaFor(handle, p, (seed + i) % 4 === 1);
+		// Roughly one piece in three is a multi-item piece (Decision #688): the tile, then the other
+		// kind and a captioned still, so the inspector's strip and arrows are reachable from the stub.
+		const items = (seed + i) % 3 === 0
+			? [
+				media,
+				pieceMediaFor(handle, p, media.kind !== "video"),
+				{ ...pieceMediaFor(handle, p, false), caption: "Detail" },
+			]
+			: [media];
+		return {
+			id: p.id,
+			title: p.title,
+			// Roughly one tile in three is undisclosed work — the caption then carries no client line.
+			client: (seed + i) % 3 === 2 ? undefined : clients[(seed + i) % Math.max(1, clients.length)],
+			category: p.category,
+			media,
+			items,
+			href: `/${handle}/view/${p.id}?type=products`,
+		};
+	});
 }
 
 /** A tile's media: the product's cover, or — for a video piece — a clip with that cover as its poster. */

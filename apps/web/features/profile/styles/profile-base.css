@@ -23,6 +23,19 @@
     min-inline-size: 0;
 }
 
+/*
+ * The owner's two modes on the parts the SERVER renders (Decision #689). `.pf-scope[data-pf-mode]`
+ * is `edit` or `preview` from the first byte (`?preview=1`), and the OwnerBar island moves it with
+ * the toggle. A part only an editing owner reads is `.pf-owneronly`; a part only Visitor preview
+ * reads (an owner's empty section, as a visitor meets it) is `.pf-visitoronly`. A visitor's page
+ * carries no mode and renders neither, so these rules never touch it. Islands read the same fact
+ * from `ownerPreview` and render the right mode themselves.
+ */
+.pf-scope[data-pf-mode="preview"] .pf-owneronly,
+.pf-scope:not([data-pf-mode="preview"]) .pf-visitoronly {
+    display: none;
+}
+
 .pf {
     /* The horizontal page gutter. */
     --pf-gutter: var(--space-6);
@@ -70,6 +83,15 @@
 .pf-tabpanel {
     margin-block-start: var(--pf-block-gap);
     min-inline-size: 0;
+}
+
+/* One section's panel (Decision #689): every section is in the page, the inactive ones `hidden`. */
+.pf-tabpanel__pane {
+    min-inline-size: 0;
+}
+
+.pf-tabpanel__pane[hidden] {
+    display: none;
 }
 
 /* The section panel every tab body sits in. */

@@ -47,6 +47,22 @@ export async function resolveProfileTab(
 	return res.ok && res.data ? res.data.payload : null;
 }
 
+/** Every section's payload a profile page renders, by section; `null` for one that could not be read. */
+export type ProfilePanels = Partial<Record<ProfileTab, ProfileTabPayload | null>>;
+
+/**
+ * Resolve EVERY section's payload for SSR (Decision #689): the tab bar switches sections in place,
+ * so the page carries all of its panels from the first byte — one read per section, in one wave.
+ */
+export async function resolveProfilePanels(
+	handle: string,
+	tabs: readonly ProfileTab[],
+	actor: ReadActor,
+): Promise<ProfilePanels> {
+	const payloads = await Promise.all(tabs.map((tab) => resolveProfileTab(handle, tab, actor)));
+	return Object.fromEntries(tabs.map((tab, i) => [tab, payloads[i]]));
+}
+
 /**
  * Resolve the profile's active service listings for SSR — the Services row above the section tabs
  * and the context bar's spend floor. `[]` when the entity sells nothing or they could not be read.

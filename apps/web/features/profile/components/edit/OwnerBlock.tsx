@@ -158,15 +158,21 @@ export interface InlineEditBlockProps {
 	empty?: Pick<OwnerEmptyBlockProps, "icon" | "title" | "note" | "points">;
 	/** The editor, mounted only while editing. */
 	editor: () => ComponentChildren;
+	/**
+	 * Visitor preview (Decision #689): the block exactly as a visitor reads it — its content with no
+	 * pencil, and nothing at all where a visitor would see nothing (no stub, no invitation).
+	 */
+	preview?: boolean;
 	class?: string;
 }
 
 /**
  * InlineEditBlock — the shell every editable block shares: the heading with the pencil at its end
  * (or, headless, the content beside it), the content or a one-line stub, and the editor in their
- * place while open. Closing returns focus to the pencil.
+ * place while open. Closing returns focus to the pencil. In Visitor preview it is the visitor's block
+ * and nothing more.
  */
-export function InlineEditBlock(props: InlineEditBlockProps): JSX.Element {
+export function InlineEditBlock(props: InlineEditBlockProps): JSX.Element | null {
 	const pencil = useRef<HTMLButtonElement>(null);
 	const wasEditing = useRef(false);
 	const editing = props.editing.value;
@@ -179,6 +185,24 @@ export function InlineEditBlock(props: InlineEditBlockProps): JSX.Element {
 		}
 		wasEditing.current = editing;
 	}, [editing]);
+
+	if (props.preview) {
+		if (props.view === null) return null;
+		return (
+			<div id={props.anchor} class={`pf-ownerblock${props.class ? ` ${props.class}` : ""}`}>
+				{props.title
+					? (
+						<>
+							<div class="pf-ownerhead">
+								<h2 class="pf-h">{props.title}</h2>
+							</div>
+							{props.view}
+						</>
+					)
+					: props.view}
+			</div>
+		);
+	}
 
 	const open = () => (props.editing.value = true);
 	const invite = !editing && props.view === null && props.empty;

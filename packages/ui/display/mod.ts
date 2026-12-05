@@ -134,6 +134,24 @@ export type {
 } from "./islands/Galleria.tsx";
 export { Carousel } from "./islands/Carousel.tsx";
 export type { CarouselProps, CarouselResponsiveOption } from "./islands/Carousel.tsx";
+export { useSnapCarousel } from "./hooks/useSnapCarousel.ts";
+export type {
+	SnapCarousel,
+	SnapCarouselGoOptions,
+	SnapCarouselOptions,
+} from "./hooks/useSnapCarousel.ts";
+export { CarouselPager } from "./components/CarouselPager.tsx";
+export type { CarouselPagerProps } from "./components/CarouselPager.tsx";
+export {
+	clampSlide,
+	keyStep,
+	restSlide,
+	scrollForSlide,
+	slideAtScroll,
+	stepSlide,
+	wrapSlide,
+} from "./core/snap-carousel.ts";
+export type { RestInput as SnapCarouselRestInput } from "./core/snap-carousel.ts";
 export { GMap } from "./islands/GMap.tsx";
 export type { GMapCenter, GMapMarker, GMapProps, GMapUrlContext } from "./islands/GMap.tsx";
 export { AudioVisualizer } from "./islands/AudioVisualizer.tsx";

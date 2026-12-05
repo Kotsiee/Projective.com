@@ -30,17 +30,44 @@ function sqlBody(name: string): string {
 
 // #region Zod
 
-Deno.test("a new piece needs a cover; an edit may keep its own", () => {
+Deno.test("a new piece needs media; an edit may keep its own (Decision #688)", () => {
 	const fresh = SavePortfolioPieceSchema.safeParse({ title: "Night mode", isPublic: true });
 	assertFalse(fresh.success);
-	assertEquals(fresh.error?.issues[0]?.path, ["cover"]);
+	assertEquals(fresh.error?.issues[0]?.path, ["media"]);
 
 	assert(SavePortfolioPieceSchema.safeParse({
 		title: "Night mode",
 		isPublic: true,
-		cover: { sourceAssetId: ASSET },
+		media: [{ sourceAssetId: ASSET }],
 	}).success);
 	assert(SavePortfolioPieceSchema.safeParse({ id: ID, title: "Night mode", isPublic: false }).success);
+	// A cover is an optional override now: set, cleared with null, or absent.
+	assert(SavePortfolioPieceSchema.safeParse({ id: ID, title: "x", isPublic: true, cover: null }).success);
+	assert(
+		SavePortfolioPieceSchema.safeParse({ id: ID, title: "x", isPublic: true, cover: { sourceAssetId: ASSET } })
+			.success,
+	);
+});
+
+Deno.test("a piece holds one to five items, each kept by its file or added from the library", () => {
+	const base = { id: ID, title: "x", isPublic: true };
+	const kept = { fileId: ASSET, caption: "  The opening frame  " };
+	assertFalse(SavePortfolioPieceSchema.safeParse({ ...base, media: [] }).success);
+	assert(SavePortfolioPieceSchema.safeParse({ ...base, media: Array(PORTFOLIO_LIMITS.items).fill(kept) }).success);
+	assertFalse(
+		SavePortfolioPieceSchema.safeParse({ ...base, media: Array(PORTFOLIO_LIMITS.items + 1).fill(kept) }).success,
+	);
+	const parsed = SavePortfolioPieceSchema.parse({ ...base, media: [kept] });
+	assertEquals(parsed.media?.[0]?.caption, "The opening frame");
+	// An item names one source, never both, and never claims its own kind.
+	assertFalse(SavePortfolioPieceSchema.safeParse({ ...base, media: [{ fileId: ASSET, sourceAssetId: ASSET }] }).success);
+	assertFalse(SavePortfolioPieceSchema.safeParse({ ...base, media: [{ sourceAssetId: ASSET, kind: "model" }] }).success);
+	assertFalse(
+		SavePortfolioPieceSchema.safeParse({
+			...base,
+			media: [{ fileId: ASSET, caption: "c".repeat(PORTFOLIO_LIMITS.caption + 1) }],
+		}).success,
+	);
 });
 
 Deno.test("the piece is strict, trimmed and held to its limits", () => {
@@ -88,8 +115,22 @@ Deno.test("the door holds the same limits as the Zod", () => {
 	assertStringIncludes(door, `COALESCE(v_category, '')) > ${PORTFOLIO_LIMITS.category}`);
 	assertStringIncludes(door, `char_length(v_description) > ${PORTFOLIO_LIMITS.description}`);
 	assertStringIncludes(door, `>= ${PORTFOLIO_LIMITS.pieces} THEN`);
-	assertStringIncludes(door, "'cover: choose a cover picture'");
+	assertStringIncludes(door, `jsonb_array_length(v_media) NOT BETWEEN 1 AND ${PORTFOLIO_LIMITS.items}`);
+	assertStringIncludes(door, `COALESCE(v_caption, '')) > ${PORTFOLIO_LIMITS.caption}`);
+	assertStringIncludes(door, "'media: add a picture, a video or a 3D model'");
 	assertStringIncludes(door, "SECURITY DEFINER SET search_path = ''");
+});
+
+Deno.test("the item table mirrors the item limits and kinds (Decision #688)", () => {
+	const tables = read(TABLES_SQL);
+	assertStringIncludes(tables, "CREATE TABLE org.portfolio_media (");
+	assertStringIncludes(tables, `CHECK (position BETWEEN 1 AND ${PORTFOLIO_LIMITS.items})`);
+	assertStringIncludes(tables, `char_length(caption) BETWEEN 1 AND ${PORTFOLIO_LIMITS.caption}`);
+	assertStringIncludes(tables, "CHECK (kind IN ('image', 'video', 'model'))");
+	assertStringIncludes(read("supabase/migrations/00002001_policies_enable_rls.sql"), "ALTER TABLE org.portfolio_media ENABLE ROW LEVEL SECURITY;");
+	const door = sqlBody("org.save_portfolio_piece");
+	for (const kind of ["'image'", "'video'", "'model'"]) assertStringIncludes(door, kind);
+	assertStringIncludes(door, "'model/gltf-binary', 'model/gltf+json'");
 });
 
 Deno.test("an archived piece leaves the read and is never deleted", () => {

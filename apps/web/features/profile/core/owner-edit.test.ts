@@ -18,6 +18,8 @@ Deno.test("each kind offers only the blocks its save path takes", () => {
 		"photo",
 		"basics",
 		"about",
+		"headline",
+		"story",
 		"location",
 		"availability",
 		"languages",
@@ -28,6 +30,8 @@ Deno.test("each kind offers only the blocks its save path takes", () => {
 		"photo",
 		"basics",
 		"about",
+		"headline",
+		"story",
 		"availability",
 	]);
 	assertEquals(editAnchorsFor("business", scheduling), [
@@ -35,6 +39,8 @@ Deno.test("each kind offers only the blocks its save path takes", () => {
 		"photo",
 		"basics",
 		"about",
+		"headline",
+		"story",
 		"location",
 		"availability",
 	]);

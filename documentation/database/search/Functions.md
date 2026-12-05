@@ -400,12 +400,20 @@ function and table names keep #670's.
 `search.fn_discovery_doc(subject_type, subject_id, handle, blockers, checklist, factors) → jsonb`
 (`IMMUTABLE`) assembles what both compute functions return: `{ subject_type, subject_id, handle,
 score, tier, phase ('setup' | 'growth'), setup_points, growth_points, is_marketplace_eligible,
-blockers, checklist, factors }`, the score clamped to 0–100.
+blockers, checklist, factors }`, the score clamped to 0–100. `setup_points` is every step's
+`earned`. **Setup is complete (`phase = 'growth'`) when every step set is done**: a step with no
+`group` is a set of its own, and a group is done once ANY of its steps is complete (`GROUP BY
+COALESCE(group, 'step:' || id)`, `bool_or` within a set, `bool_and` across them; Decision #689).
+The score is `setup_points`, plus `growth_points` once setup is complete — so a freelancer who
+finished setup on one 4-point first offer is in growth at 31 setup points, and a first offer
+skipped then still adds its points when it is done.
 
-- **`search.fn_discovery_step(id, title, subtitle, points, earned, href, unlocks DEFAULT NULL, parts DEFAULT '[]')`**
-  — one checklist step `{ id, title, subtitle, points, earned, completed, href, unlocks, parts }`;
-  `earned` clamped to `0..points`, `completed` = `earned = points`; `parts` is the step's atomic
-  parts when it is scored part by part, else `[]` (Decision #687).
+- **`search.fn_discovery_step(id, title, subtitle, points, earned, href, unlocks DEFAULT NULL, parts DEFAULT '[]', group DEFAULT NULL)`**
+  — one checklist step `{ id, title, subtitle, points, earned, completed, href, unlocks, parts,
+  group }`; `earned` clamped to `0..points`, `completed` = `earned = points`; `parts` is the step's
+  atomic parts when it is scored part by part, else `[]` (Decision #687); `group` names a set of
+  ALTERNATIVE steps, any one of which completes setup, else `NULL` for a step setup always needs
+  (Decision #689). Only the freelancer's `first_offer` group exists today.
 - **`search.fn_discovery_part(id, title, points, done, href)`** — one atomic part of a composite
   step `{ id, title, points, done, href }`: a single thing to do and the address that opens its one
   editor (Decision #687). Only the freelancer's `setup_profile` carries parts today.
@@ -426,7 +434,13 @@ blockers, checklist, factors }`, the score clamped to 0–100.
 | `setup_account`     |      5 | 3 for a verified `org.user_emails` row, 2 for a full name and a date of birth                            |
 | `setup_payouts`     |     12 | 6 for KYC verified, 6 for `payout_ready`; `unlocks: 'explore'`                                           |
 | `setup_profile`     |     10 | 2 each: photo, headline, bio (`org.fn_bio_has_text`), a skill, published working hours                   |
-| `setup_first_offer` |     13 | a published listing of the person's own, or a sent `projects.project_applications` row                   |
+| `setup_first_service`  |   5 | a published `service` listing of the person's own; group `first_offer`; href `/catalogue?create=service` (once done `/catalogue?type=service`) |
+| `setup_first_product`  |   4 | a published `product` listing of the person's own; group `first_offer`; href `/catalogue?create=product` (once done `/catalogue?type=product`) |
+| `setup_first_proposal` |   4 | a sent `projects.project_applications` row (`applicant_type = 'freelancer'`); group `first_offer`; href `/explore?category=projects` |
+
+The three first offers replaced one 13-point `setup_first_offer` step (Decision #689): 5 + 4 + 4 is
+the 13 it carried, so setup's maximum stays 40. Any one completes setup; the others stay open for
+their points.
 
 The account and profile facts are `org.fn_compute_profile_setup_progress`'s own, so a step done for
 one counts for the other.
@@ -434,7 +448,8 @@ one counts for the other.
 `setup_profile` lists its five parts (`search.fn_discovery_part`, Decision #687), each worth 2 and
 each opening its own editor on the owner's page: `photo` Add a profile photo (`/@handle#photo`; an upload or a renderable sign-in picture, read by
 `org.fn_has_profile_picture`, #687 (h)) ·
-`headline` Write your headline (`#about`) · `bio` Tell your story (`#about`) · `skills` Choose your
+`headline` Write your headline (`#headline`) · `bio` Tell your story (`#story`; the two are separate
+blocks since Decision #689) · `skills` Choose your
 skills (`#skills`) · `hours` Publish your working hours (`#availability`). The step's own `href` is
 its first open part's (`#photo` while there is no photo).
 
@@ -460,7 +475,7 @@ passes `finance.fn_freelancer_payout_ready`. **Gate**: `inactive` (team not `act
 | `setup_team_profile`  |      5 | **3 for a headline and story, 2 for active and public** (five points do not halve)      |
 | `setup_roster`        |     12 | 4 per ready member up to two, 4 for two distinct roles; `unlocks: 'explore'`           |
 | `setup_team_identity` |     10 | 3 for a cover, **`round(1.5 × min(pieces, 2))` for the showcase: 2 for one, 3 for two**, 4 for an active `finance.split_rules` row |
-| `setup_first_offer`   |     13 | a published team listing, or a team proposal                                           |
+| `setup_first_offer`   |     13 | a published team listing, or a team proposal (one step, no `group`: Decision #689 (b)) |
 
 The same three shared factors (the team's listings, its showcase as the work), and its own search
 factor, scored as a freelancer's: `search_skills` catalogue skills across the team,

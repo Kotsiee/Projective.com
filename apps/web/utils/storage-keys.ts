@@ -90,16 +90,6 @@ export const SessionKeys = {
 	 */
 	DISCOVERY_SESSION: "pj.session.explore.discoverySession",
 	/**
-	 * The place a profile TAB switch leaves from — `{ handle, offset, at }`, the reader's distance
-	 * below the tab bar's natural top —
-	 * written by the tab bar just before its anchor navigates and read (then removed) by the tab bar
-	 * on the arriving section, which restores the position when it still lands inside the tab
-	 * content and otherwise settles at the top of the tab container
-	 * (`features/profile/core/tab-scroll.ts`). Session-scoped and removed on read: it describes one
-	 * navigation, never a reload.
-	 */
-	PROFILE_TAB_SCROLL: "pj.session.profile.tabScroll",
-	/**
 	 * The `/catalogue*` lane list's scroll offset, restored when the lane mounts on the next
 	 * `/catalogue` or `/catalogue/[id]` page so moving between them keeps the reader's place.
 	 */

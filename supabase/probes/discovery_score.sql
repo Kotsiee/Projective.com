@@ -1,8 +1,8 @@
 -- =============================================================================================
--- Probe: the Discovery Score (Decisions #670, #675, #687) — search.discovery_readiness and
+-- Probe: the Discovery Score (Decisions #670, #675, #687, #689) — search.discovery_readiness and
 -- search.discovery_score_history, the two compute functions, the triggers that keep the cache
 -- current, the week's change, the owner's door, the privacy walls, the earned-only rule, and the
--- profile step's atomic parts.
+-- profile step's atomic parts, and the first offers as alternatives.
 --
 -- Rollback-safe: one transaction, ends in ROLLBACK, writes nothing. Run against a migrated, seeded
 -- local DB (from PowerShell):
@@ -28,6 +28,7 @@ DECLARE
     v_doc jsonb;
     v_before jsonb;
     v_score integer;
+    v_setup integer;
     v_today date := (now() AT TIME ZONE 'UTC')::date;
 BEGIN
     -- #region Fixture
@@ -88,10 +89,12 @@ BEGIN
         SELECT 1 FROM search.discovery_readiness r
         WHERE (SELECT sum((i ->> 'points')::integer) FROM jsonb_array_elements(r.discovery_breakdown -> 'checklist') i) <> 40
             OR (SELECT sum((f ->> 'points')::integer) FROM jsonb_array_elements(r.discovery_breakdown -> 'factors') f) <> 60
-            OR jsonb_array_length(r.discovery_breakdown -> 'checklist') <> 4
+            -- A freelancer's first offer is three alternative steps (Decision #689); a team's is one.
+            OR jsonb_array_length(r.discovery_breakdown -> 'checklist')
+                <> CASE r.subject_type WHEN 'freelancer' THEN 6 ELSE 4 END
             OR jsonb_array_length(r.discovery_breakdown -> 'factors') <> 4
     ) THEN
-        RAISE EXCEPTION 'FAIL a seller''s setup does not total 40 in four steps, or growth 60 in four factors';
+        RAISE EXCEPTION 'FAIL a seller''s setup does not total 40 in six (freelancer) or four (team) steps, or growth 60 in four factors';
     END IF;
     IF EXISTS (
         SELECT 1 FROM search.discovery_readiness r
@@ -101,9 +104,11 @@ BEGIN
             OR r.discovery_score <> LEAST(100, (r.discovery_breakdown ->> 'setup_points')::integer
                 + CASE WHEN r.discovery_breakdown ->> 'phase' = 'growth'
                     THEN (r.discovery_breakdown ->> 'growth_points')::integer ELSE 0 END)
+            -- Growth once every set is done: a step with no group is its own set, a group needs one.
             OR (r.discovery_breakdown ->> 'phase' = 'growth') IS DISTINCT FROM (NOT EXISTS (
                 SELECT 1 FROM jsonb_array_elements(r.discovery_breakdown -> 'checklist') i
-                WHERE NOT (i ->> 'completed')::boolean))
+                GROUP BY COALESCE(i ->> 'group', 'step:' || (i ->> 'id'))
+                HAVING NOT bool_or((i ->> 'completed')::boolean)))
             OR r.discovery_breakdown ->> 'tier' <> search.fn_discovery_tier(r.discovery_score)
     ) THEN
         RAISE EXCEPTION 'FAIL a stored score is not setup + (growth once setup is complete), or its phase or tier is wrong';
@@ -208,13 +213,16 @@ BEGIN
     -- #endregion
 
     -- #region 5. Triggers keep the cache current; Phase 2 waits for Phase 1
+    SELECT (r.discovery_breakdown ->> 'setup_points')::integer INTO v_setup
+    FROM search.discovery_readiness r
+    WHERE r.subject_type = 'freelancer' AND r.subject_id = v_ren;
     UPDATE org.users_public SET headline = '' WHERE user_id = v_ren;
     SELECT * INTO v_row FROM search.discovery_readiness r
     WHERE r.subject_type = 'freelancer' AND r.subject_id = v_ren;
-    IF v_row.discovery_breakdown ->> 'phase' <> 'setup' OR v_row.discovery_score <> 38
+    IF v_row.discovery_breakdown ->> 'phase' <> 'setup' OR v_row.discovery_score <> v_setup - 2
         OR v_row.rail_eligible THEN
-        RAISE EXCEPTION 'FAIL clearing the headline did not drop renkoda back to setup at 38: % (%)',
-            v_row.discovery_score, v_row.discovery_breakdown ->> 'phase';
+        RAISE EXCEPTION 'FAIL clearing the headline did not drop renkoda back to setup at % - 2: % (%)',
+            v_setup, v_row.discovery_score, v_row.discovery_breakdown ->> 'phase';
     END IF;
     RAISE NOTICE 'PASS a profile edit refreshes the cache in the same transaction, and an unfinished setup holds growth back';
 
@@ -296,8 +304,10 @@ BEGIN
     END IF;
     IF (SELECT (p ->> 'done')::boolean FROM jsonb_array_elements(v_before -> 'parts') p WHERE p ->> 'id' = 'headline')
         OR (SELECT p ->> 'href' FROM jsonb_array_elements(v_before -> 'parts') p WHERE p ->> 'id' = 'headline')
-            NOT LIKE '/@renkoda#about' THEN
-        RAISE EXCEPTION 'FAIL a cleared headline left its part done, or the part does not open #about: %', v_before -> 'parts';
+            NOT LIKE '/@renkoda#headline'
+        OR (SELECT p ->> 'href' FROM jsonb_array_elements(v_before -> 'parts') p WHERE p ->> 'id' = 'bio')
+            NOT LIKE '/@renkoda#story' THEN
+        RAISE EXCEPTION 'FAIL a cleared headline left its part done, or the headline and bio do not open #headline and #story (Decision #689): %', v_before -> 'parts';
     END IF;
     IF EXISTS (
         SELECT 1 FROM jsonb_array_elements(v_doc -> 'checklist') i
@@ -309,6 +319,59 @@ BEGIN
         RAISE EXCEPTION 'FAIL a step other than the freelancer''s profile step carries parts';
     END IF;
     RAISE NOTICE 'PASS the profile step''s five parts sum to its points and earn as its facts do';
+    -- #endregion
+
+    -- #region 8. The first offers (Decision #689): three alternatives, any one finishes setup
+    v_doc := search.fn_compute_freelancer_discovery_score(v_ren);
+    IF (
+        SELECT array_agg(ARRAY[x.i ->> 'id', x.i ->> 'points', COALESCE(x.i ->> 'group', '')] ORDER BY x.n)
+        FROM jsonb_array_elements(v_doc -> 'checklist') WITH ORDINALITY AS x(i, n)
+        WHERE x.i ->> 'id' LIKE 'setup_first_%'
+    ) IS DISTINCT FROM ARRAY[
+        ARRAY['setup_first_service', '5', 'first_offer'],
+        ARRAY['setup_first_product', '4', 'first_offer'],
+        ARRAY['setup_first_proposal', '4', 'first_offer']
+    ] THEN
+        RAISE EXCEPTION 'FAIL a freelancer''s first offers are not service 5 · product 4 · proposal 4 in the first_offer group: %', v_doc -> 'checklist';
+    END IF;
+    IF EXISTS (
+        SELECT 1 FROM jsonb_array_elements(v_doc -> 'checklist') i
+        WHERE i ->> 'id' NOT LIKE 'setup_first_%' AND i ->> 'group' IS NOT NULL
+    ) OR EXISTS (
+        SELECT 1 FROM jsonb_array_elements(search.fn_compute_team_discovery_score(v_team) -> 'checklist') i
+        WHERE i ->> 'group' IS NOT NULL
+    ) THEN
+        RAISE EXCEPTION 'FAIL a step other than a freelancer''s first offers is an alternative';
+    END IF;
+    -- The rule itself, on a synthetic checklist: two required steps done and one of three offers.
+    v_before := jsonb_build_array(
+        search.fn_discovery_step('a', 'A', '', 10, 10, '/a'),
+        search.fn_discovery_step('b', 'B', '', 17, 17, '/b'),
+        search.fn_discovery_step('s', 'S', '', 5, 0, '/s', NULL, '[]'::jsonb, 'first_offer'),
+        search.fn_discovery_step('p', 'P', '', 4, 4, '/p', NULL, '[]'::jsonb, 'first_offer'),
+        search.fn_discovery_step('q', 'Q', '', 4, 0, '/q', NULL, '[]'::jsonb, 'first_offer')
+    );
+    v_doc := search.fn_discovery_doc('freelancer', v_ren, 'renkoda', ARRAY[]::text[], v_before,
+        jsonb_build_array(jsonb_build_object('earned', 20)));
+    IF v_doc ->> 'phase' <> 'growth' OR (v_doc ->> 'setup_points')::integer <> 31
+        OR (v_doc ->> 'score')::integer <> 51 THEN
+        RAISE EXCEPTION 'FAIL one first offer did not finish setup, or its points were miscounted: %', v_doc;
+    END IF;
+    v_before := jsonb_set(v_before, '{3,completed}', 'false'::jsonb);
+    v_before := jsonb_set(v_before, '{3,earned}', '0'::jsonb);
+    v_doc := search.fn_discovery_doc('freelancer', v_ren, 'renkoda', ARRAY[]::text[], v_before,
+        jsonb_build_array(jsonb_build_object('earned', 20)));
+    IF v_doc ->> 'phase' <> 'setup' OR (v_doc ->> 'score')::integer <> 27 THEN
+        RAISE EXCEPTION 'FAIL setup finished with no first offer, or growth counted during setup: %', v_doc;
+    END IF;
+    v_before := jsonb_set(v_before, '{1,completed}', 'false'::jsonb);
+    v_before := jsonb_set(v_before, '{4,completed}', 'true'::jsonb);
+    v_doc := search.fn_discovery_doc('freelancer', v_ren, 'renkoda', ARRAY[]::text[], v_before,
+        jsonb_build_array(jsonb_build_object('earned', 20)));
+    IF v_doc ->> 'phase' <> 'setup' THEN
+        RAISE EXCEPTION 'FAIL an offer stood in for a required step: %', v_doc;
+    END IF;
+    RAISE NOTICE 'PASS a freelancer''s first offers are three alternatives with their own points; any one finishes setup, none stands in for a required step';
     -- #endregion
 END $$;
 

@@ -4,12 +4,14 @@ import type { DiscoveryScore } from "@projective/types/explore";
  * owner-hints — what filling each empty block on the owner's own `/[handle]` would add to their
  * Discovery Score (Decision #687), so the block's empty state can say `+4 pts`. Pure, and exact: a
  * hint is only ever the points a completed part or step earns on its own — the profile step's open
- * parts by the anchor their editor opens at (`#about` carries the headline and the story, so `+4`),
- * and the first offer's points for the Services block. A growth signal whose next piece earns less
+ * parts by the anchor their editor opens at (`#headline` and `#story`, each its own block since
+ * Decision #689), and the first service's points for the Services block. A growth signal whose next piece earns less
  * than its whole (the portfolio) is not hinted, rather than overstated.
  */
 
-/** Points per owner block: `about`, `skills`, `availability`, `photo` and `services`. */
+/**
+ * Points per owner block: `headline`, `story`, `skills`, `availability`, `photo` and `services`.
+ */
 export type OwnerBlockPoints = Readonly<Record<string, number>>;
 
 /** The anchor a part's href opens (`/@ren#skills` → `skills`), or `null`. */
@@ -28,7 +30,8 @@ export function ownerBlockPoints(score: DiscoveryScore | null | undefined): Owne
 			const anchor = anchorOf(part.href);
 			if (anchor) out[anchor] = (out[anchor] ?? 0) + part.points;
 		}
-		if (item.id === "setup_first_offer" && !item.completed) {
+		// The Services block is filled by a first SERVICE (Decision #689) — the step that scores it.
+		if (item.id === "setup_first_service" && !item.completed) {
 			out.services = item.points - item.earned;
 		}
 	}

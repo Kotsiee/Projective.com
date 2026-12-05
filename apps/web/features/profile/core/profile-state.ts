@@ -1,6 +1,7 @@
 import { signal } from "@preact/signals";
 import type { HireProject } from "./profile-model.ts";
-import type { ServiceItem } from "../types/profile-types.ts";
+import type { OwnerEdit } from "./owner-edit.ts";
+import type { ProfileTab, ServiceItem } from "../types/profile-types.ts";
 
 /**
  * profile-state — the cross-island signal bridge for the profile surface. Islands that live in
@@ -84,3 +85,37 @@ export const followerCount = signal<number | null>(null);
  * the single `ProfileMessagePopover` mounted beside the hero reads it. Resets on navigation.
  */
 export const quickMessageOpen = signal(false);
+
+// #region The owner's two modes (Decision #689)
+/**
+ * Whether the OWNER is looking at their page as a visitor would (`true`, Visitor preview) or editing
+ * it (`false`, Edit mode), as the CLIENT last set it with the Preview toggle — `null` until then, so
+ * every reader falls through to the server's answer (`OwnerEdit.preview`) and the SSR paint and the
+ * hydrated one agree. Read it through {@link isOwnerPreview}.
+ */
+export const ownerPreview = signal<boolean | null>(null);
+
+/**
+ * Whether the page is in Visitor preview for the owner whose rights are `edit`. `false` for a
+ * visitor (`edit` is `null`): a visitor's page has no modes, it is simply the visitor's page.
+ */
+export function isOwnerPreview(edit: Pick<OwnerEdit, "preview"> | null | undefined): boolean {
+	if (!edit) return false;
+	return ownerPreview.value ?? edit.preview;
+}
+
+/**
+ * Whether the owner's editing controls show: an owner, in Edit mode. Every pencil, `+ Add` and
+ * empty invitation on the page reads this one rule.
+ */
+export function isOwnerEditing(edit: Pick<OwnerEdit, "preview"> | null | undefined): boolean {
+	return !!edit && !isOwnerPreview(edit);
+}
+
+/**
+ * The section the reader switched to on the CLIENT (Decision #689: the tabs switch in place, with
+ * the address following) — `null` until a tab is pressed, so the tab bar reads the server's
+ * `active` until then.
+ */
+export const activeSection = signal<ProfileTab | null>(null);
+// #endregion

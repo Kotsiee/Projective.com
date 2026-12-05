@@ -66,20 +66,46 @@ export function StoryView({ facts }: { facts: ContextFacts }): JSX.Element {
 	);
 }
 
+/** The headline alone — the owner edits it as its own block (Decision #689). */
+export function HeadlineView({ headline }: { headline: string }): JSX.Element {
+	return <p class="pf-context__headline">{headline}</p>;
+}
+
+/** The story alone, in the body register — the owner's second block under the headline. */
+export function StoryBodyView({ story }: { story: string }): JSX.Element {
+	return (
+		<div class="pf-context__body">
+			<div class="pf-story">
+				<p class="pf-story__text">{story}</p>
+			</div>
+		</div>
+	);
+}
+
 /** "Based in" — one fact line in the meta register. */
 export function PlaceView({ place }: { place: string }): JSX.Element {
 	return <p class="pf-context__place">{place}</p>;
 }
 
-/** The live availability block. */
+/**
+ * The live availability block. `consult` adds Book consultation (a visitor's page, for a seller with a
+ * call offer); `onEditHours` adds the owner's Edit hours.
+ */
 export function HoursView(
-	{ facts, hours }: { facts: ContextFacts; hours: ProfileHours },
+	{ facts, hours, consult = false, onEditHours }: {
+		facts: ContextFacts;
+		hours: ProfileHours;
+		consult?: boolean;
+		onEditHours?: () => void;
+	},
 ): JSX.Element {
 	return (
 		<ProfileAvailability
 			hours={hours}
 			calendarHref={facts.calendarHref}
 			showClock={facts.showClock}
+			consult={consult}
+			onEditHours={onEditHours}
 		/>
 	);
 }

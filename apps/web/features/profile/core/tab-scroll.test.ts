@@ -1,65 +1,34 @@
 import { assertEquals } from "@std/assert";
-import { tabScrollLanding } from "./tab-scroll.ts";
+import { tabSwitchLanding } from "./tab-scroll.ts";
 
 /**
- * The tab-switch landing rule, pinned at a fixed geometry: a tab bar whose natural top is at 1004
- * and pins at 104 (so it is exactly pinned at scrollY 900), over arriving documents of different
- * heights. Each case is a CLAIM about where a reader ends up after clicking a tab — the failure
- * mode is a page that jumps somewhere the reader did not ask to go, which a source-reading review
- * cannot see. The note carries a DISTANCE from the bar, never an absolute position.
+ * The in-place tab switch's landing rule (Decision #689), pinned at a fixed geometry: a tab bar whose
+ * natural top is at 1004 and pins at 104, so it is exactly pinned at scrollY 900. Each case is a
+ * claim about where a reader ends up after pressing a tab — the failure mode is a page that jumps
+ * somewhere the reader did not ask to go.
  */
 
 const barTop = 1004;
 const pinned = 104;
 
-Deno.test("a position still inside the arriving section is kept exactly", () => {
-	// 1500 below the bar's natural top → 2504.
-	assertEquals(
-		tabScrollLanding({ offset: 1500 }, { barTop, pinned, maxScroll: 5000 }),
-		{ top: 2504, mode: "keep" },
-	);
-	// Exactly the document's last scrollable pixel still counts as inside.
-	assertEquals(
-		tabScrollLanding({ offset: 3996 }, { barTop, pinned, maxScroll: 5000 }),
-		{ top: 5000, mode: "keep" },
-	);
+Deno.test("above the bar, the reader stays exactly where they are", () => {
+	assertEquals(tabSwitchLanding({ scrollY: 0, barTop, pinned, maxScroll: 5000 }), null);
+	assertEquals(tabSwitchLanding({ scrollY: 640, barTop, pinned, maxScroll: 5000 }), null);
 });
 
-Deno.test("a position above the tab bar is kept — nothing above it changed", () => {
-	assertEquals(
-		tabScrollLanding({ offset: -884 }, { barTop, pinned, maxScroll: 1400 }),
-		{ top: 120, mode: "keep" },
-	);
-	assertEquals(
-		tabScrollLanding({ offset: -1004 }, { barTop, pinned, maxScroll: 1400 }),
-		{ top: 0, mode: "keep" },
-	);
+Deno.test("with the bar exactly on its line, nothing moves", () => {
+	assertEquals(tabSwitchLanding({ scrollY: 900, barTop, pinned, maxScroll: 5000 }), null);
+	assertEquals(tabSwitchLanding({ scrollY: 900.4, barTop, pinned, maxScroll: 5000 }), null);
 });
 
-Deno.test("a shorter section anchors at the top of the tab container, settling from the page bottom", () => {
-	assertEquals(
-		tabScrollLanding({ offset: 2000 }, { barTop, pinned, maxScroll: 1400 }),
-		{ top: 900, mode: "anchor", from: 1400 },
-	);
+Deno.test("inside the old section, the reader lands at the top of the new one", () => {
+	assertEquals(tabSwitchLanding({ scrollY: 2504, barTop, pinned, maxScroll: 5000 }), 900);
 });
 
-Deno.test("a section too short to pin the bar anchors at the document's own bottom", () => {
-	// The bar cannot reach its pinned line on a 600px-scroll page: the closest honest place is the
-	// bottom, and the settle has nowhere to travel.
-	assertEquals(
-		tabScrollLanding({ offset: 2000 }, { barTop, pinned, maxScroll: 600 }),
-		{ top: 600, mode: "anchor", from: 600 },
-	);
-	// A page with no scroll range at all lands at 0 either way.
-	assertEquals(
-		tabScrollLanding({ offset: 2000 }, { barTop, pinned, maxScroll: 0 }),
-		{ top: 0, mode: "anchor", from: 0 },
-	);
+Deno.test("a new section shorter than the screen lands as close to its top as the page allows", () => {
+	assertEquals(tabSwitchLanding({ scrollY: 2504, barTop, pinned, maxScroll: 700 }), 700);
 });
 
-Deno.test("a distance that resolves above the document's top is treated as the top", () => {
-	assertEquals(
-		tabScrollLanding({ offset: -5000 }, { barTop, pinned, maxScroll: 1400 }),
-		{ top: 0, mode: "keep" },
-	);
+Deno.test("a bar pinned above the page's top never asks for a negative scroll", () => {
+	assertEquals(tabSwitchLanding({ scrollY: 300, barTop: 50, pinned, maxScroll: 5000 }), 0);
 });

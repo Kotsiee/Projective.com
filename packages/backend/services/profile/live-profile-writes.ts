@@ -6,8 +6,9 @@ import type {
 	SavePortfolioPiece,
 	SaveShowcase,
 	ShowcaseSlot,
+	WorkPieceMediaKind,
 } from "@projective/types/profile";
-import type { ImagePlaceholder as ProfileImagePlaceholder } from "@projective/types/files";
+import type { CropState, ImagePlaceholder as ProfileImagePlaceholder } from "@projective/types/files";
 import { fail, type FieldErrors, ok, type ServiceResult } from "../ServiceResult.ts";
 import { getServiceClient, getUserClient } from "../../core/supabase.ts";
 import { flattenRichText } from "@projective/types/richtext";
@@ -22,6 +23,7 @@ import {
 	retireRendition,
 	writeRendition,
 } from "../media/showcase-rendition.ts";
+import { cutModelRendition } from "../media/model-rendition.ts";
 import { mediaPlaceholder, mediaUrl, parseMediaRef } from "../files/public-media.ts";
 import { showcaseSlotsOf } from "./live-profile.ts";
 
@@ -370,10 +372,23 @@ export async function saveShowcaseGrid(
 
 // #region Portfolio pieces
 
-/** The snake_case piece `org.save_portfolio_piece` reads; an empty client or category travels as none. */
+/** One item as `org.save_portfolio_piece` reads it: a stored file, what it was added as, its caption. */
+export interface PortfolioItemPayload {
+	file_id: string;
+	/** Absent for a KEPT item — the door keeps the kind it stored. */
+	kind?: WorkPieceMediaKind;
+	caption: string | null;
+}
+
+/**
+ * The snake_case piece `org.save_portfolio_piece` reads (Decision #688). An empty client or category
+ * travels as none. `media` absent keeps the stored items; `cover` absent keeps the stored cover, and
+ * `null` clears it — the door tells the two apart by whether the key is there at all.
+ */
 export function portfolioPayload(
 	input: SavePortfolioPiece,
-	coverFileId: string | null,
+	media: readonly PortfolioItemPayload[] | undefined,
+	cover: string | null | undefined,
 ): Record<string, unknown> {
 	const blank = (v: string | null | undefined) => (v && v.trim() ? v.trim() : null);
 	return {
@@ -383,14 +398,44 @@ export function portfolioPayload(
 		category: blank(input.category),
 		description: input.description ?? "",
 		is_public: input.isPublic,
-		cover_file_id: coverFileId,
+		...(media ? { media } : {}),
+		...(cover !== undefined ? { cover_file_id: cover } : {}),
 	};
 }
 
 /**
- * Create or edit one portfolio piece. A new cover is cut first — a public 16:10 still from one of
- * the caller's library assets, through the showcase pipeline — and then the definer door decides
- * whether the piece and that cover may go on this profile; a refused write retires the cover again.
+ * Publish one NEW item of a piece from the owner's library: a still or a video through the showcase
+ * cut (a video may lead — a portfolio tile plays), else a glTF model through the model path. The
+ * library row decides which: a file the media reader does not know as a picture or a video is tried
+ * as a model, and one that is neither is "not in your library".
+ */
+async function cutPortfolioItem(
+	owner: ProfileOwner,
+	sourceAssetId: string,
+	crop: CropState | undefined,
+	actor: ReadActor,
+	position: number,
+): Promise<ServiceResult<{ rendition: Rendition; kind: WorkPieceMediaKind }>> {
+	const cut = await cutShowcaseRendition(sourceAssetId, crop, actor, {
+		owner,
+		position,
+		videoFirst: true,
+		displayName: `Portfolio item ${position}`,
+	});
+	if (cut.ok && cut.data) return ok({ rendition: cut.data.rendition, kind: cut.data.kind });
+	if (cut.status !== 404) return fail(cut.status, { message: cut.message, errors: cut.errors });
+	const model = await cutModelRendition(sourceAssetId, actor, owner, `Portfolio model ${position}`);
+	if (model.ok && model.data) return ok({ rendition: model.data.rendition, kind: "model" as const });
+	return model.status === 404
+		? fail(404, { message: cut.message, errors: cut.errors })
+		: fail(model.status, { message: model.message, errors: model.errors });
+}
+
+/**
+ * Create or edit one portfolio piece and its one to five items (Decision #688). Every NEW item and a
+ * new cover are cut first — public renditions from the caller's library assets, each screened — and
+ * then the definer door decides whether the piece and those files may go on this profile. A refusal
+ * anywhere retires every rendition this call cut, so a refused write leaves no public object behind.
  */
 export async function savePortfolioPiece(
 	owner: ProfileOwner,
@@ -398,21 +443,49 @@ export async function savePortfolioPiece(
 	actor: ReadActor,
 ): Promise<ServiceResult<{ id: string }>> {
 	if (!canReadLive(actor)) return denied();
-	let rendition: Rendition | null = null;
-	if (input.cover) {
-		const cut = await cutShowcaseRendition(input.cover.sourceAssetId, input.cover.crop, actor, {
+	const cut: Rendition[] = [];
+	const retireAll = async () => {
+		for (const rendition of cut) await retireRendition(rendition);
+	};
+	let media: PortfolioItemPayload[] | undefined;
+	if (input.media) {
+		media = [];
+		for (const [i, item] of input.media.entries()) {
+			const caption = item.caption?.trim() || null;
+			if ("fileId" in item) {
+				media.push({ file_id: item.fileId, caption });
+				continue;
+			}
+			const made = await cutPortfolioItem(owner, item.sourceAssetId, item.crop, actor, i + 1);
+			if (!made.ok || !made.data) {
+				await retireAll();
+				const errors: FieldErrors | undefined = made.status === 404 || made.status === 422
+					? { media: made.message ?? "That file can't be added to a piece." }
+					: undefined;
+				return fail(made.status, { message: made.message, errors });
+			}
+			cut.push(made.data.rendition);
+			media.push({ file_id: made.data.rendition.id, kind: made.data.kind, caption });
+		}
+	}
+	let cover: string | null | undefined;
+	if (input.cover === null) cover = null;
+	else if (input.cover) {
+		const made = await cutShowcaseRendition(input.cover.sourceAssetId, input.cover.crop, actor, {
 			owner,
 			position: 1,
 			stillOnly: "A portfolio cover has to be a still image.",
 			displayName: "Portfolio cover",
 		});
-		if (!cut.ok || !cut.data) {
-			const errors: FieldErrors | undefined = cut.status === 404 || cut.status === 422
-				? { cover: cut.message ?? "That picture can't be used as a cover." }
+		if (!made.ok || !made.data) {
+			await retireAll();
+			const errors: FieldErrors | undefined = made.status === 404 || made.status === 422
+				? { cover: made.message ?? "That picture can't be used as a cover." }
 				: undefined;
-			return fail(cut.status, { message: cut.message, errors });
+			return fail(made.status, { message: made.message, errors });
 		}
-		rendition = cut.data.rendition;
+		cut.push(made.data.rendition);
+		cover = made.data.rendition.id;
 	}
 	try {
 		const { data, error } = await getUserClient(actor.accessToken).schema("org").rpc(
@@ -420,26 +493,26 @@ export async function savePortfolioPiece(
 			{
 				p_owner_type: owner.type,
 				p_owner_id: owner.id,
-				p_piece: portfolioPayload(input, rendition?.id ?? null),
+				p_piece: portfolioPayload(input, media, cover),
 			},
 		);
 		if (error) {
-			if (rendition) await retireRendition(rendition);
+			await retireAll();
 			return refusalFrom(error);
 		}
 		const id = (data as { id?: string } | null)?.id ?? input.id;
 		if (!id) {
-			if (rendition) await retireRendition(rendition);
+			await retireAll();
 			return fail(503, { message: UNAVAILABLE });
 		}
 		return ok({ id });
 	} catch {
-		if (rendition) await retireRendition(rendition);
+		await retireAll();
 		return fail(503, { message: UNAVAILABLE });
 	}
 }
 
-/** Take one piece off the profile: archived (never deleted), its cover retired. */
+/** Take one piece off the profile: archived (never deleted), its cover and items retired. */
 export async function archivePortfolioPiece(
 	owner: ProfileOwner,
 	id: string,

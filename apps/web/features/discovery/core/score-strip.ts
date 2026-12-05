@@ -32,9 +32,9 @@ export interface ScoreStripModel {
  * The single highest-impact next action, in this order:
  *  1. the open setup step that unlocks Explore — until it is done the seller is on no rail at all;
  *  2. the gate's own way forward (availability, a public profile), for the same reason;
- *  3. the first open row — the setup steps in their designed order, or the growth actions, which the
- *     card already ranks by what they would add.
- * A row's own control (`Verify identity`) is where the step is done, so its link wins over the row's.
+ *  3. the first open row setup still needs — the setup steps in their designed order, or the growth
+ *     rows, which the card already ranks — before an alternative left over as extra points
+ *     (Decision #689).
  * A composite step offers its first open atomic part instead (Decision #687): `Add a profile photo
  * · +2 pts`, one action with one editor, never the five-part step.
  */
@@ -45,15 +45,15 @@ export function stripNext(model: ScoreCardModel): ScoreStripNext | null {
 	if (model.gate?.cta) {
 		return { label: model.gate.cta.label, href: model.gate.cta.href, meta: null };
 	}
-	const first = open[0];
+	const first = open.find((row) => row.required) ?? open[0];
 	return first ? rowNext(first) : null;
 }
 
-/** A row as the strip's next step: its first open part, else its own control or link. */
+/** A row as the strip's next step: its first open part, else the row's own link. */
 export function rowNext(row: ScoreRow): ScoreStripNext {
 	const part = row.parts.find((p) => !p.done);
 	if (part) return { label: part.title, href: part.href, meta: part.points };
-	return { label: row.title, href: row.action?.href ?? row.href, meta: row.points };
+	return { label: row.title, href: row.href, meta: row.points };
 }
 
 /** The strip's model from the card's. */

@@ -1027,12 +1027,32 @@ text: the member's public role (a preset's name; a custom role reads as the pres
 its own name being a members-only fact) · "since" the year they joined · their top two skills (only
 to a reader the member's own profile admits — a private member's skills stay off the team page as
 they are off their own) — each row linking to the member's own page; no payout stake and no
-workload is ever shown on the public page (Teams P1). A portfolio tile whose piece is a video carries the
-same control set's compact pair — play ⁄ pause and mute — in its top corner, revealed with the
-caption; it never starts on its own, and pressing a control never opens the piece. **Experience** shows a person's career history,
+workload is ever shown on the public page (Teams P1). **The portfolio ("Selected work") is a live
+grid of pieces (Decision #688).** A piece is one to five items — pictures, full-length videos and
+glTF 3D models, mixed — with a title, a Category (a discipline from a curated list or the owner's
+own words), the client when disclosed, what it is about, and an optional per-item caption. The
+first item is the piece's tile unless the owner chose a still as its cover. The grid MOVES while it
+is on screen: a video tile plays muted and looped, a 3D tile turns slowly on a turntable. Hovering
+or focusing one piece brings it forward — the others soften and dim, and their videos and
+turntables pause — so one piece plays at a time. Nothing moves on its own for a visitor who asked
+for reduced motion, or on a low-spec device (two or fewer cores, or two GB or less of memory): a
+video rests on its poster with a Play control and a model holds its opening view and turns under a
+drag. A tile reads its title and its client · category UNDER the picture, never over it, and a
+piece of several items says how many. Opening a piece shows it at full size in a widescreen
+inspector: the item on a stage (a video with its sound to turn on, a model to orbit and zoom, a
+picture to zoom into), the piece's items as a strip to step through (or ← ⁄ →), and beside it who
+made it, the title, the category, the client, when it was published, what it is about, how many
+items it holds, and the profile's Hire and Message — or, on the owner's own page, Edit piece.
+**Experience** shows a person's career history,
 education and verified certifications, and renders only for an individual (a company has no CV).
 **Reviews** is the dual-track reputation, filterable in place by the stance the profile held (all ·
-as freelancer · as client). A **team's** Reviews are its collective ones — the reviews whose subject
+as freelancer · as client). It opens on a rating summary (Decision #688): the score at display size
+with its stars and the number of reviews behind it, the 5★→1★ distribution as bars, and, under All
+for a person reviewed on both sides, each side's own score. The summary follows the filter — As
+client shows the client-side score and that side's distribution. The score is the stored aggregate
+over every review; the bars count the latest 60 reviews the section holds, and say so when a stance
+has more. Each review reads the author and their side of the engagement, the stars and the date, the
+review as a quote, and the project or listing it was left on. A **team's** Reviews are its collective ones — the reviews whose subject
 is the team — under one aggregate star rating with the review count beside it, and no stance
 filter (a team is only ever the provider); a member's personal reviews stay on that member's own
 page and are never merged in (Teams P1). **Posts** is what the entity has published. There is no fifth section;
@@ -1053,9 +1073,11 @@ is on it; a viewer who asked for reduced motion sees nothing move by itself. A v
 the platform's one video control set, revealed on hover or by a tap (and standing while the video
 is paused): play ⁄ pause, mute with an expanding volume slider, a seekable scrubber with the current
 time against the duration, and a playback-speed cycle. It starts silent — sound is the visitor's to
-turn on, and a slide the carousel returns to starts silent again. A centred rail along
-the bottom edge (‹ · one dot per slide, the active one a pill · ›) pages it by pointer, keyboard
-(the arrows move between the dots, Enter selects) or a swipe. When no showcase is uploaded the hero
+turn on, and a slide the carousel returns to starts silent again. It is the SAME carousel as a
+listing's media stage on its own page (Decision #688), so the two behave alike: a drag or a swipe
+scrubs it and comes to rest on one slide (a flick moves on by exactly one), ← ⁄ → step it while
+focus is inside it, and a centred rail along the bottom edge (‹ · one dot per slide, the active one
+a pill · ›) jumps or steps it, wrapping. A drag or a swipe in progress also holds the advance. When no showcase is uploaded the hero
 collapses to a single typography-first column; it never renders an empty frame, because an empty
 frame is a placeholder and a placeholder is an invitation nobody asked for. **A visitor may open the
 profile photo full size only when the owner has allowed it** (a privacy switch, off by default: a
@@ -1138,9 +1160,12 @@ visitor nothing, because a sentence the platform wrote reads as one the person w
 line and the live local clock each render only while the owner's privacy switches allow them.
 
 **Availability and the at-a-glance facts live in the context bar — derived, never asserted.** A
-seller who has published working hours gets an availability block: the weekly schedule ("Mon–Fri ·
-9:00 AM – 5:30 PM"), a live **Available now ⁄ Away** badge with its next edge, and the seller's
-current local time — every one of them DERIVED from the same weekly bands the bookable
+seller who has published working hours gets an availability block (Decision #688): a live
+**Available now ⁄ Away** status with its next edge ("Away · Back Mon 9:00 AM"), where they are and the
+time there as one line ("Europe/London · 3:41 PM", the time only while the owner shows their local
+clock), the week as a Mon–Sun grid — each day's working bands on a 24-hour track with its span in
+words, today marked and, with the clock shown, a "now" tick — and the way to act on it: **Book
+consultation** for a seller who takes calls, and the full bookable calendar — every one of them DERIVED from the same weekly bands the bookable
 `/[handle]/availability` calendar paints and from the clock, so the badge cannot say something the
 calendar contradicts. Presence (an "online" pip) is still not shown: it is the one of the old three
 facts that has no data behind it a visitor can check. The owner's OWN presence — the avatar pip in the top bar, the account menu's presence line and Home's status (Decision #680 (B)) — reads the same bands plus the seller's held workload: **Available now** inside a band, **Busy** inside a band once the held $W_i$ has reached the Global Soft Cap, **Away** outside one whatever the load. It is never set by hand (Decision #676 (A)): each of those controls opens the working hours. A visitor's badge stays Available now ⁄ Away. Beside the block, the at-a-glance facts: the
@@ -1159,37 +1184,61 @@ is both the page visitors read and the page the owner edits (Decision #439). The
 editor, preview or availability page: `/[handle]/edit` and `/[handle]/edit/availability` only
 redirect here.
 
-- **The layout is the visitor's.** The owner sees exactly the page a visitor does, and its conversion
-  controls say they are inert here rather than acting on the owner's own account — except that a
-  team's or a business's editor sees its console link (**Manage team** in Hire's place, **Manage
-  business** in Message's) (Decision #244; Teams P1). One quiet line above the page says what
-  visitors do not see and opens the owner's settings (below).
+- **One row above the page is the owner's (Decision #689).** On the left, the way back. In the
+  centre, their Discovery Score's one-line strip, which opens the full breakdown in place. On the
+  right, two round controls: **Preview** and **Settings**.
+- **Two modes, one page (Decision #689).** **Edit mode** is the owner's default. Every block is
+  editable where it stands. The visitor's conversion controls (Hire, Add to project, Message,
+  Follow) are not drawn. Only the two sections the owner fills on the page, **Work** and
+  **Experience**, are tabs. **Visitor preview** shows the page exactly as a visitor reads it: no
+  pencils, no empty invitations, the conversion controls back, all four tabs, and each empty section
+  as a visitor meets it. Preview is one press, it is addressable (`?preview=1`, so a refresh or a
+  shared link keeps it), and opening an editor's address leaves it. A team's or a business's editor
+  sees its console link in preview (**Manage team** in Hire's place, **Manage business** in
+  Message's) (Decision #244; Teams P1), and the conversion controls stay inert on the owner's own
+  account.
+- **The sections switch in place (Decision #689).** Pressing a section tab shows that section
+  without reloading the page or moving the reader. The address follows (`/@handle/experience`), so a
+  refresh or a shared link lands on it, and Back and Forward walk the sections.
 - **Every block is edited where it stands.** Each block the owner can change carries a pencil that
   shows while the block is hovered or focused (always, on touch). Pressing it swaps the block for its
   form in the same place, with Save and Cancel (and Escape, and Ctrl + S); nothing changes until Save,
   so reading the page can never edit it by accident. The blocks are the photo (its hover overlay opens
   the File Picker to upload a picture, choose one from their library or bring in their sign-in
-  account's picture, then frame it — Decision #158), the name, the headline and story, where they are
-  based (and, for a person, the time zone their local clock reads in), the availability block
-  (whether the weekly hours show on the profile and the time zone they are kept in), skills,
-  languages, the showcase, the portfolio, and the Experience section's roles, education and
-  certifications. A block a visitor would not see, because it is empty or hidden, stands in its
-  place as a one-line note with its pencil. A refused field is marked where it is, and leaving the
-  page with an open, changed form asks first. A visitor's page carries none of it.
-- **The showcase is managed in the hero.** Its pencil turns the showcase column into the six-slot
-  grid (below), where each change is applied at once — a picture is already a public rendition the
-  moment it is applied — and Done returns the showcase.
+  account's picture, then frame it — Decision #158), the name, the headline, the story (two blocks,
+  each saved on its own, Decision #689), where they are based (and, for a person, the time zone
+  their local clock reads in), the availability block (whether the weekly hours show on the profile
+  and the time zone they are kept in), skills, languages, the showcase, the portfolio, and the
+  Experience section's roles, education and certifications. A block a visitor would not see,
+  because it is empty, stands in its place as one dashed invitation to fill it, with what it adds
+  to the Discovery Score where that is exact (Decision #687). For the portfolio and each Experience
+  ledger, the invitation is the only Add while the list is empty ("Showcase your best work", "Add a
+  role", "Add education", "Add a certification"). Once the list holds an entry, the invitation gives
+  way to a compact "+ Add" beside the list's heading (Decision #689). A refused field is marked
+  where it is, and leaving the page with an open, changed form asks first. A visitor's page carries
+  none of it.
+- **The showcase is managed in the hero.** In Edit mode the showcase column IS the six-slot grid
+  (below) — no pencil to press first (Decision #688). A slot is filled from the library or by
+  dragging pictures or videos from the desktop onto it (the slot dropped on first, then the empty
+  slots in order; slot 1 only ever takes a picture); slots reorder by drag, and a filled one is
+  replaced or emptied. Each change is applied at once — a picture is already a public rendition the
+  moment it is applied. Visitor preview shows the carousel a visitor sees.
 - **New entries are added in a dialog.** Each Experience ledger has its own Add (a role, education, a
   certification) and the portfolio has **Add work**; each opens a dialog rather than growing the page,
   and the new entry stands on the page the moment the dialog saves. An existing ledger row is edited
   in place; an existing portfolio piece is edited in the same dialog it was added in, because a tile
-  is a picture in a masonry column and a form inside it would reflow every column around it. A
+  is a picture in a grid and a form inside it would reflow the grid around it. The dialog holds the
+  piece's items as a tray to reorder, caption and remove, its optional cover still, and its facts.
+  Files dragged from the desktop onto Selected work light it as a drop target ("Drop to add new
+  work"); dropping opens Add work with them already uploading into the owner's library (Decision
+  #688). A 3D model is a glTF file (.glb or .gltf, at most 25 MB) whose textures are screened like
+  any picture. A
   certification the platform has verified loses that verification the moment its name or issuer is
   edited, because the check described the credential that was checked. A removed portfolio piece is
   archived, never deleted; a private piece shows on the owner's page marked as theirs alone.
 - **Account-level settings are not on the page.** Who can see the profile (public · unlisted ·
   private), whether visitors may open the photo full size, and whether the location line and the
-  local clock show are **Settings → Profile**, which the owner line opens as the contextual Settings
+  local clock show are **Settings → Profile**, which the owner row's Settings circle opens as the contextual Settings
   modal; the handle is Settings → Account; a team's or business's visibility is its console's
   Settings. The discovery-call terms are **Settings → Scheduling**: whether calls are taken, automatic
   confirmation and whether a reason is required, a free courtesy call and ⁄ or a paid one with its
@@ -4119,18 +4168,22 @@ buyer-only account has no score and keeps its setup checklist (Decision #155).
 **Four tiers.** 0–49 _Foundation_ · 50–74 _Emerging_ · 75–89 _Established_ · 90–100 _Top Tier_.
 Points are whole numbers.
 
-**Phase 1 — setup (0–40): four steps.**
+**Phase 1 — setup (0–40).**
 
-- A freelancer's: verify the email and account details (+5); verify their identity and add a
-  verified payout account (+12); add a photo, headline, bio, catalogue skills and published working
-  hours (+10, two points for each of the five, so the step is shown and earned as five parts,
-  Decision #687); publish a service or digital product, or send a first proposal (+13). The photo
+- A freelancer's six steps: verify the email and account details (+5); verify their identity and
+  add a verified payout account (+12); add a photo, headline, bio, catalogue skills and published
+  working hours (+10, two points for each of the five, so the step is shown and earned as five
+  parts, Decision #687); and the **first offers**, three rows of their own (Decision #689): publish
+  a first service (+5), publish a first digital product (+4), send a first proposal (+4). **Any one
+  of the first offers completes setup.** Each earns its own points whenever it is done, so the ones
+  a seller skips stay open as extra points, and setup's 40 is reached by doing all three. The photo
   part counts the picture the person is shown with: an uploaded photo, or their sign-in provider's
   picture (Google) wherever the profile draws it (Decision #687 (h)). The account ring's photo step
   reads the same rule, so the two never disagree.
-- A team's: introduce the team and make it public (+5); seat two members who passed the earning
-  gate, in different roles (+12); add a cover image, two showcase pieces and a stage-payout split
-  (+10); publish a team service or product, or send a team proposal (+13).
+- A team's four steps: introduce the team and make it public (+5); seat two members who passed the
+  earning gate, in different roles (+12); add a cover image, two showcase pieces and a stage-payout
+  split (+10); publish a team service or product, or send a team proposal (+13). The team's first
+  offer stays one step (Decision #689 (b)).
 
 **Phase 2 — growth (40–100): four factors.**
 
@@ -4142,9 +4195,11 @@ Points are whole numbers.
   Standing has enough history, and completed stages.
 - Search and responsiveness (up to +8): catalogue skills, availability and replying within a day.
 
-**Phase 2 counts only once every Phase 1 step is complete**, so a score under 40 always means
-setup is unfinished, and a seller who undoes a step drops back into setup. A finished setup alone
-scores 40, still _Foundation_: the first growth points carry a seller into _Emerging_.
+**Phase 2 counts only once setup is complete**: every required step done, and any one of the first
+offers. A seller who undoes a step (or their only first offer) drops back into setup. A finished
+setup scores from 31 (one first proposal or product) to 40 (all three first offers), still
+_Foundation_: growth points carry a seller into _Emerging_, and a first offer they had skipped still
+adds its points when they do it.
 
 **The gate stays binary beside the score.** A freelancer is marketplace-eligible once their
 identity is verified and a verified payout account is in place (the step that awards Phase 1's
@@ -4154,7 +4209,8 @@ members pass that gate themselves. Points never open the gate.
 
 **Explore.** A seller stands on the Explore Home's curated people rails ("Freelancers to watch out
 for", its team shelves and the people it recommends from them) when they pass the gate **and** score
-at least 50, the _Emerging_ floor: setup complete plus ten growth points. The bar is the platform
+at least 50, the _Emerging_ floor: a complete setup plus growth points that reach it (ten after a
+full 40-point setup, more after a lighter one). The bar is the platform
 parameter `discovery_rail_min_score`. Nothing else changes: a rail's order is still the one quality
 score above. Category browse, search, the personal rails, Trending and a direct link show a seller
 below the bar exactly as before. The score never moves a rank (Decision #670 (A)).
@@ -4164,7 +4220,7 @@ promotion earns a point, opens the gate or hides the score. Every seller sees th
 insights for free, on every plan.
 
 **Where it shows.** The score is private to its owner. Home's Overview opens with it: during setup,
-the score, its tier, a two-segment bar marking 40, and the four steps as rows the seller can press.
+the score, its tier, a two-segment bar marking 40, and the setup steps as rows the seller can press.
 After setup it is a compact _Momentum & score insights_ strip: the score, the week's change and the
 three actions that would add the most points, with what each factor earns behind a disclosure. A
 team console's Overview carries the same card for the members who edit the team's profile. No public
@@ -4177,6 +4233,12 @@ same modal, and so does the strip on the seller's own profile. The modal names w
 threshold unlocks: setup's 40 starts growth points, and the rails' 50 puts the seller on Explore. A
 composite step opens into its parts, each linking straight to the editor that completes it. The
 strip's "Next" is always the single next part, never the whole step.
+
+**Open steps first, done steps last (Decision #689).** The modal (up to 720px wide) lists what is
+still to do at the top: the required steps, then the first offers under "Any one of these finishes
+setup" (or "Extra points" once setup is complete). The steps already done sit at the bottom under a
+muted "Completed" divider, dimmed and inert: they show what was earned and open nothing. Every open
+row is one control, pressed anywhere along its width; no row carries a second button inside it.
 
 **A gain is acknowledged once.** When a saved edit raises the score, the seller sees one toast with
 the points and what earned them ("+2 pts · Skills added"). Two moments take their own words:

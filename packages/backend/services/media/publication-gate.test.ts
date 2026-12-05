@@ -709,6 +709,7 @@ Deno.test("every object write to a public bucket passes the gate first; re-hoste
 	// Where each writer puts its bytes. A new one must be classified here, so no write slips past.
 	const WHERE: Record<string, "gated" | "private" | "favicon"> = {
 		"media/showcase-rendition.ts": "gated", // avatars, showcase (and catalogue, group photos) via writeRendition
+		"media/model-rendition.ts": "gated", // a portfolio piece's glTF model, each texture screened (#688)
 		"files/public-copy.ts": "gated", // a Public library picture's copy, beside its private original
 		"files/link-favicon.ts": "favicon", // public_assets: image-sniffed, 64 KiB (EPI §6.3)
 		"files/live-uploads.ts": "private", // the /files hub's library

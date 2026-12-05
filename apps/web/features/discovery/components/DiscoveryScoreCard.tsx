@@ -9,6 +9,8 @@ import {
 	INSIGHTS_TITLE,
 	SCORE_COMPLETE_LINE,
 	type ScoreCardModel,
+	type ScoreRow,
+	type ScoreRowSection,
 } from "../core/score-model.ts";
 import { DiscoveryChecklistRow } from "./DiscoveryChecklistRow.tsx";
 import { DiscoveryStepGroup } from "./DiscoveryStepGroup.tsx";
@@ -22,11 +24,14 @@ import { DiscoveryStepGroup } from "./DiscoveryStepGroup.tsx";
  * One unboxed region (§B.9). The score in the display register (`tabular-nums`) with its tier and the
  * week's change as MetaLine text, then a two-segment `--primary` bar — setup (0–40) and growth
  * (40–100) — whose break is the 40 mark where setup completes (the curated rails open at the Emerging
- * floor, 50, ten growth points on). Then the rows, each the house
- * `ChecklistRow` (the only boxed things here, because they are controls):
- *  - **setup** — the four Phase 1 steps with their points;
- *  - **growth** — "Momentum & score insights": the three highest-impact open signals, and what each
- *    factor earns behind a disclosure.
+ * floor, 50). Then the rows, each the house `ChecklistRow` (the only boxed things here, because they
+ * are controls):
+ *  - **setup** — the Phase 1 steps with their points, open ones first (Decision #689): what setup
+ *    still needs, a set of alternatives under "Any one of these finishes setup" (a freelancer's
+ *    first service, product and proposal), alternatives left over as "Extra points", and the steps
+ *    already done LAST under a muted "Completed" divider — greyed, static, no chevron;
+ *  - **growth** — "Momentum & score insights": any first offer still open (extra points), the three
+ *    highest-impact open signals, and what each factor earns behind a disclosure.
  * A freelancer's gate conditions no step carries (availability, a public profile) are one calm tonal
  * line with its single way forward.
  */
@@ -133,27 +138,16 @@ export function DiscoveryScoreCard(props: DiscoveryScoreCardProps): JSX.Element 
 					)}
 					{model.phase === "setup"
 						? (
-							<ol class="ui-checklist" aria-label="Setup steps">
-								{model.rows.map((row) =>
-									row.parts.length > 0
-										? (
-											<DiscoveryStepGroup
-												key={row.id}
-												row={row}
-												defaultOpen={props.openGroup === row.id}
-												onNavigate={onNavigate}
-											/>
-										)
-										: (
-											<DiscoveryChecklistRow
-												key={row.id}
-												row={row}
-												emphasis={emphasis}
-												onNavigate={onNavigate}
-											/>
-										)
-								)}
-							</ol>
+							<div class="discovery-score__steps">
+								{model.sections.map((section) => (
+									<SetupSection
+										key={section.id}
+										section={section}
+										openGroup={props.openGroup ?? null}
+										onNavigate={onNavigate}
+									/>
+								))}
+							</div>
 						)
 						: (
 							<div class="discovery-score__insights">
@@ -163,12 +157,7 @@ export function DiscoveryScoreCard(props: DiscoveryScoreCardProps): JSX.Element 
 									: (
 										<ol class="ui-checklist" aria-label="Top growth actions">
 											{model.rows.map((row) => (
-												<DiscoveryChecklistRow
-													key={row.id}
-													row={row}
-													emphasis={emphasis}
-													onNavigate={onNavigate}
-												/>
+												<DiscoveryChecklistRow key={row.id} row={row} onNavigate={onNavigate} />
 											))}
 										</ol>
 									)}
@@ -188,5 +177,54 @@ export function DiscoveryScoreCard(props: DiscoveryScoreCardProps): JSX.Element 
 				</>
 			)}
 		</section>
+	);
+}
+
+/** A step as its row: an open composite step is the accordion; anything else the plain row. */
+function StepRow(
+	{ row, openGroup, onNavigate }: {
+		row: ScoreRow;
+		openGroup: string | null;
+		onNavigate?: () => void;
+	},
+): JSX.Element {
+	return !row.done && row.parts.length > 0
+		? (
+			<DiscoveryStepGroup
+				row={row}
+				defaultOpen={openGroup === row.id}
+				onNavigate={onNavigate}
+			/>
+		)
+		: <DiscoveryChecklistRow row={row} onNavigate={onNavigate} />;
+}
+
+/**
+ * One run of the setup list (Decision #689): its muted divider — a hairline either side of the label
+ * in the meta register, never a box (§B.4) — then its rows. The `Completed` run is greyed and static.
+ */
+function SetupSection(
+	{ section, openGroup, onNavigate }: {
+		section: ScoreRowSection;
+		openGroup: string | null;
+		onNavigate?: () => void;
+	},
+): JSX.Element {
+	const label = section.label ?? "Setup steps";
+	return (
+		<div class="discovery-score__run" data-run={section.id}>
+			{section.label
+				? (
+					<p class="discovery-score__divider" aria-hidden="true">
+						<span class="discovery-score__divider-label">{section.label}</span>
+					</p>
+				)
+				: null}
+			<ol class="ui-checklist" aria-label={label}>
+				{section.rows.map((row) => (
+					<StepRow key={row.id} row={row} openGroup={openGroup} onNavigate={onNavigate} />
+				))}
+			</ol>
+		</div>
 	);
 }

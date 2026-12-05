@@ -535,14 +535,15 @@ Centralized metadata for files associated with profiles or portfolios.
 
 ### `org.portfolios`
 
-Freelancer work samples — the profile's "Selected work" masonry.
+Freelancer work samples — the profile's "Selected work" grid (Decision #688: a piece is one to five
+`org.portfolio_media` items).
 
 | Column                   | Type    | Notes                                                                                                                               |
 | :----------------------- | :------ | :---------------------------------------------------------------------------------------------------------------------------------- |
 | `id`                     | uuid    | PK.                                                                                                                                 |
 | `user_id`                | uuid    | FK → `org.freelancer_profiles.user_id`, `ON DELETE CASCADE`.                                                                        |
 | `title` / `description`  | text    | `NOT NULL`.                                                                                                                         |
-| `cover_file_id`          | uuid    | FK → `files.items.id`, `ON DELETE SET NULL`. The piece's picture as an asset reference, read with its WebP tiers.                  |
+| `cover_file_id`          | uuid    | FK → `files.items.id`, `ON DELETE SET NULL`. The OPTIONAL still that overrides the piece's tile (item 1 otherwise), read with its WebP tiers. A piece written before items existed has only this, and the read draws it as the piece's one item. |
 | `cover_url`              | text    | Predates the asset layer; kept for older rows. A piece with neither picture is left out of the read, never drawn as an empty tile. |
 | `client_name` / `category` | text  | The two captions a tile carries besides its title; both optional (undisclosed work names no client).                              |
 | `attachment_id`          | uuid    | Legacy proof-of-work link.                                                                                                          |
@@ -552,6 +553,29 @@ Freelancer work samples — the profile's "Selected work" masonry.
 
 RLS is on with **no policy** — every read is `org.get_profile_portfolio` (definer), and every write
 is `org.save_portfolio_piece` · `org.archive_portfolio_piece` (definers).
+
+### `org.portfolio_media`
+
+The media a portfolio piece is made of (Decision #688): one to five items in order, each a public
+rendition the pipeline cut for it — a screened WebP still, a remuxed and screened video, or a glTF
+binary whose embedded textures were each screened as pictures (`model-rendition.ts`). Item 1 is the
+piece's tile unless `org.portfolios.cover_file_id` overrides it with a still.
+
+| Column         | Type        | Notes                                                                                                   |
+| :------------- | :---------- | :------------------------------------------------------------------------------------------------------ |
+| `id`           | uuid        | PK.                                                                                                     |
+| `portfolio_id` | uuid        | FK → `org.portfolios.id`, `ON DELETE CASCADE`.                                                          |
+| `position`     | smallint    | `CHECK (position BETWEEN 1 AND 5)`; `UNIQUE (portfolio_id, position)`, which also serves the ordered read. |
+| `kind`         | text        | `CHECK (kind IN ('image', 'video', 'model'))` — what the server stored it as, never the client's claim. |
+| `file_id`      | uuid        | FK → `files.items.id`, `ON DELETE SET NULL`. Index `idx_portfolio_media_file` (the in-use check).       |
+| `caption`      | text        | Optional line under the item in the inspector; `CHECK (char_length BETWEEN 1 AND 200)` when present.     |
+| `created_at`   | timestamptz | `NOT NULL DEFAULT now()`.                                                                               |
+
+RLS is on with **no policy** and no client grant, like `org.portfolios`: read through
+`org.get_profile_portfolio`, written only by `org.save_portfolio_piece`. An item dropped from a piece
+has its rendition retired (soft-deleted) and its row removed — the rule an emptied showcase slot
+follows; an archived piece keeps its item rows and retires their renditions. The person's data export
+(`org.fn_export_person`) carries each piece's items (`position`, `kind`, `caption`).
 
 ---
 

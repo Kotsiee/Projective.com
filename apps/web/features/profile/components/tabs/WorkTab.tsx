@@ -1,15 +1,15 @@
 import type { ComponentChildren, JSX } from "preact";
 import { ProjectsList } from "@features/explore/components/collections/ProjectsList.tsx";
 import { ClientProofStrip } from "../work/ClientProofStrip.tsx";
-import { WorkMasonry } from "../work/WorkMasonry.tsx";
 import { WorkRoster } from "../work/WorkRoster.tsx";
 import OwnerPortfolio from "../../islands/OwnerPortfolio.island.tsx";
+import WorkGrid from "../../islands/WorkGrid.island.tsx";
 import type { OwnerEdit } from "../../core/owner-edit.ts";
 import type { ProfileTabPayload, ProfileView } from "../../types/profile-types.ts";
 
 /**
  * WorkTab — the profile's index section, as a stack of sections each omitted when its data is
- * empty: the client-proof strip · Selected work (the portfolio masonry, first because it is the
+ * empty: the client-proof strip · Selected work (the live portfolio grid, first because it is the
  * thing a visitor came to look at) · Hiring now (a buyer's open briefs) · Completed projects ·
  * People (the roster of a team / business / enterprise). On a business the completed projects are
  * its client proof and come before Hiring now (Decision #244). The seller's Services are NOT here: the
@@ -33,6 +33,12 @@ export function WorkTab(
 	// A business's completed projects ARE its client proof (BP1, Decision #244): the work it
 	// commissioned and saw through leads, ahead of what it is hiring for now.
 	const proofFirst = profile.kind === "business";
+	const author = {
+		name: profile.name,
+		handle: profile.handle,
+		avatar: profile.avatar,
+		userId: profile.userId,
+	};
 	const hiring = payload.openProjects.length > 0 && (
 		<WorkSection title="Hiring now">
 			<ProjectsList items={payload.openProjects} authed={authed} />
@@ -47,10 +53,17 @@ export function WorkTab(
 		<div class="pf-work">
 			<ClientProofStrip clients={profile.notableClients} />
 			{portfolio
-				? <OwnerPortfolio pieces={payload.pieces} edit={portfolio} />
+				? (
+					<OwnerPortfolio
+						pieces={payload.pieces}
+						edit={portfolio}
+						author={author}
+						authed={authed}
+					/>
+				)
 				: payload.pieces.length > 0 && (
 					<WorkSection title="Selected work">
-						<WorkMasonry pieces={payload.pieces} />
+						<WorkGrid pieces={payload.pieces} author={author} authed={authed} />
 					</WorkSection>
 				)}
 			{proofFirst ? completed : hiring}

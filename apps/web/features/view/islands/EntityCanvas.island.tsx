@@ -1,14 +1,17 @@
 import type { JSX } from "preact";
 import { useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
-import { AudioVisualizer, ProgressiveImage, VideoPlayer } from "@projective/ui/display";
-import { Icon } from "@projective/ui/icons";
+import {
+	AudioVisualizer,
+	CarouselPager,
+	ProgressiveImage,
+	useSnapCarousel,
+	VideoPlayer,
+} from "@projective/ui/display";
 import "../styles/entity-view.css";
 import type { EntityMedia, ProductPreview } from "@projective/types/explore";
 import { MediaLightbox } from "../components/MediaLightbox.tsx";
-import { stepIndex } from "../core/lightbox-model.ts";
 import { type StageFit, stageFitFor } from "../core/media-fit.ts";
-import { attachDragScroll } from "@features/marketing/core/drag-scroll.ts";
 
 /**
  * EntityCanvas — the listing's media showcase (`DESIGN_SYSTEM.md` §D.8.0, Decision #673): a bounded
@@ -30,14 +33,22 @@ import { attachDragScroll } from "@features/marketing/core/drag-scroll.ts";
  * and letterboxes (`contain`) rather than cropping what is being sold; a preview whose source is the
  * stub `#` renders its poster and no controls.
  *
- * # The stage is a track, with three ways through it
+ * # Unified carousel parity
  *
- * Every gallery item sits side by side, one per snap point. A mouse drag or a swipe scrubs it
- * (`attachDragScroll`: past 5px a press is a drag and the click after it is swallowed, so letting go
- * never opens the lightbox); the previous / next steps (revealed on hover and when focus is inside)
- * and ← / → step it; a thumbnail jumps to its picture. A click on a still opens the app's one
- * {@link MediaLightbox} at full resolution — portalled, on the overlay stack, ← / → / Esc. The
- * `n / m` count is always shown when there is more than one picture.
+ * The stage runs on the design system's ONE horizontal media engine — `useSnapCarousel` and
+ * `CarouselPager` from `@projective/ui/display` — the same one the `/[handle]` hero showcase
+ * (`ProfileShowcase`) runs on, so a drag, a snap, an arrow key and the pager behave identically on
+ * both. Every gallery item sits side by side in a native `scroll-snap` track, one snap point each. A
+ * mouse drag or a touch swipe scrubs it, and a press that travelled more than 5px is a drag whose
+ * click is swallowed, so letting go never opens the lightbox; a flick commits to the next item; ← / →
+ * step it while focus is anywhere in the stage (a focused audio or video scrubber keeps its own
+ * arrows); the pager along the stage's bottom edge (`‹ • • • ›`, the active dot a pill) jumps or
+ * steps, wrapping; a thumbnail jumps. Smooth scrolling is dropped under either reduced-motion channel.
+ * The shown item is read from where the track comes to rest. A click on a still opens the app's one
+ * {@link MediaLightbox} at full resolution — portalled, on the overlay stack, ← / → / Esc — and
+ * closing it leaves the stage on the picture the reader ended on. The pager's polite status names the
+ * shown item, in place of the `n / m` count pill the stage used to carry. A code excerpt opts out of
+ * the mouse drag (`data-carousel-nodrag`), so its text can be selected.
  *
  * # The thumbnails are fixed, and the strip scrolls
  *
@@ -46,19 +57,24 @@ import { attachDragScroll } from "@features/marketing/core/drag-scroll.ts";
  * width the strip scrolls, and the active one is kept in view by scrolling the STRIP alone, never the
  * page (`scrollIntoView` would scroll the window too whenever the strip sat below the fold).
  *
- * # The rail is a `group`, not a `tablist`
+ * # The rails are `group`s, not `tablist`s
  *
  * A `role="tab"` carries an implicit `aria-selected="false"`, the display is no `tabpanel`, and the
  * pattern owes a roving-tabindex model. A labelled group of ordinary buttons with `aria-current`
- * owes none of that and announces honestly.
+ * owes none of that and announces honestly — the thumbnail strip and the pager alike.
  */
 
-/** How long the track must be still before the slide it rests on becomes the shown one (ms). */
-const SCROLL_SETTLE_MS = 120;
+/** The track's id, which every pager button names in `aria-controls` (one stage per page). */
+const TRACK_ID = "evp-canvas-track";
 
 function prefersReducedMotion(): boolean {
 	if (document.documentElement.dataset.motion === "reduced") return true;
 	return globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+}
+
+/** The pager's dot names and status line. */
+function imageLabel(index: number, count: number): string {
+	return `Image ${index + 1} of ${count}`;
 }
 
 export interface EntityCanvasProps {
@@ -75,18 +91,20 @@ export interface EntityCanvasProps {
 export default function EntityCanvas(
 	{ gallery, title, preview }: EntityCanvasProps,
 ): JSX.Element | null {
-	const active = useSignal(0);
 	const open = useSignal(false);
+	/** The lightbox's own index; the stage follows it when the lightbox closes. */
+	const lightboxActive = useSignal(0);
 	/** The measured fit of each slide's picture, by slide index. Absent = not measured = `contain`. */
 	const fits = useSignal<Readonly<Record<number, StageFit>>>({});
+	const stageRef = useRef<HTMLDivElement>(null);
 	const trackRef = useRef<HTMLDivElement>(null);
 	const stripRef = useRef<HTMLDivElement>(null);
-	const fromScroll = useRef(false);
-	const settleTimer = useRef<number | null>(null);
 
 	const hasGallery = gallery.length > 0;
 	const slideCount = hasGallery ? gallery.length : preview ? 1 : 0;
-	const draggable = slideCount > 1;
+	const paged = slideCount > 1;
+	const carousel = useSnapCarousel({ count: slideCount, track: trackRef, root: stageRef });
+	const idx = carousel.index;
 
 	// #region Fit measurement
 	/*
@@ -114,34 +132,11 @@ export default function EntityCanvas(
 	}, [gallery.length]);
 	// #endregion
 
-	// #region Track
-	useEffect(() => {
-		const el = trackRef.current;
-		if (!el || !draggable) return;
-		const detach = attachDragScroll(el);
-		return () => {
-			detach();
-			if (settleTimer.current !== null) clearTimeout(settleTimer.current);
-		};
-	}, [draggable]);
-
-	useEffect(() => {
-		const el = trackRef.current;
-		if (!el || slideCount < 2) return;
-		if (fromScroll.current) {
-			fromScroll.current = false;
-			return;
-		}
-		const rtl = getComputedStyle(el).direction === "rtl";
-		const left = (rtl ? -1 : 1) * Math.min(active.value, slideCount - 1) * el.clientWidth;
-		if (Math.abs(el.scrollLeft - left) < 2) return;
-		el.scrollTo({ left, behavior: prefersReducedMotion() ? "auto" : "smooth" });
-	}, [active.value, slideCount]);
-
+	// #region Strip
 	/* Keep the active thumbnail in view by scrolling the strip alone — never the window. */
 	useEffect(() => {
 		const strip = stripRef.current;
-		const thumb = strip?.children[active.value] as HTMLElement | undefined;
+		const thumb = strip?.children[idx] as HTMLElement | undefined;
 		if (!strip || !thumb) return;
 		const s = strip.getBoundingClientRect();
 		const t = thumb.getBoundingClientRect();
@@ -149,54 +144,23 @@ export default function EntityCanvas(
 		if (delta !== 0) {
 			strip.scrollBy({ left: delta, behavior: prefersReducedMotion() ? "auto" : "smooth" });
 		}
-	}, [active.value]);
+	}, [idx]);
 	// #endregion
 
 	if (slideCount === 0) return null;
 
 	const previewFirst = !!preview && preview.kind !== "image";
-	const idx = Math.min(active.value, slideCount - 1);
-
-	function step(delta: number): void {
-		active.value = stepIndex(active.peek(), delta, slideCount);
-	}
 
 	function openLightbox(at: number): void {
 		if (!hasGallery) return;
-		active.value = Math.min(Math.max(0, at), gallery.length - 1);
+		lightboxActive.value = Math.min(Math.max(0, at), gallery.length - 1);
 		open.value = true;
 	}
 
-	/** ← / → step the stage. The keys follow the reading direction, as the steps' glyphs do. */
-	function onTrackKey(e: JSX.TargetedKeyboardEvent<HTMLDivElement>): void {
-		if (slideCount < 2 || e.altKey || e.ctrlKey || e.metaKey) return;
-		if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
-		const rtl = getComputedStyle(e.currentTarget).direction === "rtl";
-		const forward = (e.key === "ArrowRight") !== rtl;
-		e.preventDefault();
-		step(forward ? 1 : -1);
-	}
-
-	/** Settle the shown slide from where the track came to rest, once the scroll stops. */
-	function onTrackScroll(e: JSX.TargetedEvent<HTMLDivElement>): void {
-		settleSoon(e.currentTarget);
-	}
-
-	function settleSoon(el: HTMLDivElement): void {
-		if (settleTimer.current !== null) clearTimeout(settleTimer.current);
-		settleTimer.current = setTimeout(() => {
-			settleTimer.current = null;
-			if (el.classList.contains("is-dragging") || el.classList.contains("is-gliding")) {
-				settleSoon(el);
-				return;
-			}
-			const at = Math.round(Math.abs(el.scrollLeft) / Math.max(1, el.clientWidth));
-			const next = Math.min(Math.max(0, at), slideCount - 1);
-			if (next !== active.value) {
-				fromScroll.current = true;
-				active.value = next;
-			}
-		}, SCROLL_SETTLE_MS) as unknown as number;
+	function closeLightbox(): void {
+		open.value = false;
+		// The reader may have paged inside the lightbox: the stage shows where they ended.
+		carousel.go(lightboxActive.peek(), { instant: true });
 	}
 
 	const fitOf = (i: number): StageFit => fits.value[i] ?? "contain";
@@ -205,12 +169,7 @@ export default function EntityCanvas(
 		? gallery.map((media, i) =>
 			i === 0 && previewFirst
 				? (
-					<div
-						key="preview"
-						class="evp-canvas__slide"
-						data-slide={i}
-						onPointerDown={(e) => e.stopPropagation()}
-					>
+					<div key="preview" class="evp-canvas__slide ui-carousel-snap__slide" data-slide={i}>
 						{renderPreview(preview!, title)}
 					</div>
 				)
@@ -218,7 +177,7 @@ export default function EntityCanvas(
 					<button
 						key={media.src}
 						type="button"
-						class="evp-canvas__slide evp-canvas__slide--open"
+						class="evp-canvas__slide evp-canvas__slide--open ui-carousel-snap__slide"
 						data-slide={i}
 						data-fit={fitOf(i)}
 						aria-label={gallery.length > 1
@@ -240,54 +199,42 @@ export default function EntityCanvas(
 				)
 		)
 		: [
-			<div key="preview" class="evp-canvas__slide" data-slide={0} data-fit={fitOf(0)}>
+			<div
+				key="preview"
+				class="evp-canvas__slide ui-carousel-snap__slide"
+				data-slide={0}
+				data-fit={fitOf(0)}
+			>
 				{renderPreview(preview!, title)}
 			</div>,
 		];
 
 	return (
 		<div class="evp-canvas">
-			<div class="evp-canvas__stage">
+			<div class="evp-canvas__stage" ref={stageRef} data-paged={paged ? "true" : undefined}>
 				<div
-					class="evp-canvas__track"
+					class="evp-canvas__track ui-carousel-snap"
 					ref={trackRef}
+					id={TRACK_ID}
 					role="group"
-					aria-roledescription={draggable ? "carousel" : undefined}
+					aria-roledescription={paged ? "carousel" : undefined}
 					aria-label={`${title} gallery`}
-					data-draggable={draggable ? "true" : undefined}
-					onScroll={draggable ? onTrackScroll : undefined}
-					onKeyDown={draggable ? onTrackKey : undefined}
 				>
 					{slides}
 				</div>
 
-				{slideCount > 1 && (
-					<>
-						<button
-							type="button"
-							class="evp-canvas__step evp-canvas__step--prev"
-							aria-label="Previous image"
-							onClick={() => step(-1)}
-						>
-							<Icon name="chevron-left" size="sm" optical="left" aria-hidden />
-						</button>
-						<button
-							type="button"
-							class="evp-canvas__step evp-canvas__step--next"
-							aria-label="Next image"
-							onClick={() => step(1)}
-						>
-							<Icon name="chevron-right" size="sm" optical="right" aria-hidden />
-						</button>
-						<span class="evp-canvas__count" aria-live="polite" aria-atomic="true">
-							<span class="ui-visually-hidden">Image</span>
-							{idx + 1}
-							<span aria-hidden="true">/</span>
-							<span class="ui-visually-hidden">of</span>
-							{slideCount}
-						</span>
-					</>
-				)}
+				<CarouselPager
+					count={slideCount}
+					active={idx}
+					onSelect={(i) => carousel.go(i)}
+					onPrev={carousel.prev}
+					onNext={carousel.next}
+					label="Images"
+					itemLabel={imageLabel}
+					prevLabel="Previous image"
+					nextLabel="Next image"
+					controls={TRACK_ID}
+				/>
 			</div>
 
 			{gallery.length > 1 && (
@@ -299,7 +246,7 @@ export default function EntityCanvas(
 							key={`${i}:${media.thumb}`}
 							aria-current={idx === i ? "true" : "false"}
 							aria-label={media.alt || `Show image ${i + 1} of ${gallery.length}`}
-							onClick={() => (active.value = i)}
+							onClick={() => carousel.go(i)}
 						>
 							<ProgressiveImage
 								imgClass="evp-canvas__thumbimg"
@@ -316,10 +263,10 @@ export default function EntityCanvas(
 			{hasGallery && (
 				<MediaLightbox
 					open={open}
-					active={active}
+					active={lightboxActive}
 					gallery={gallery}
 					title={title}
-					onClose={() => (open.value = false)}
+					onClose={closeLightbox}
 				/>
 			)}
 		</div>
@@ -359,6 +306,8 @@ function renderPreview(preview: ProductPreview, title: string): JSX.Element {
 				<pre
 					class="evp-canvas__code"
 					aria-label={`Code excerpt from ${title}`}
+					// Text to select, not a surface to drag: a mouse press here never scrubs the stage.
+					data-carousel-nodrag=""
 				><code>{preview.code}</code></pre>
 			);
 		default:

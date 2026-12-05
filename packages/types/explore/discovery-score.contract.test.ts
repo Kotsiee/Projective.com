@@ -6,9 +6,12 @@ import {
 	DISCOVERY_SETUP_POINTS,
 	DISCOVERY_TIER_FLOOR,
 	DiscoveryChecklistItemSchema,
+	discoverySetupComplete,
+	discoveryStepRequired,
 	discoveryTierOf,
 	FREELANCER_PROFILE_PARTS,
 	FREELANCER_SETUP_STEPS,
+	FREELANCER_STEP_GROUPS,
 	growthActions,
 	TEAM_SETUP_STEPS,
 } from "./discovery-score.ts";
@@ -123,6 +126,68 @@ Deno.test("a step from an older cached document parses with no parts", () => {
 		unlocks: null,
 	});
 	assertEquals(item.parts, []);
+	assertEquals(item.group, null, "and in no group of alternatives");
+});
+
+/** Each step call of a function and the group its last argument names, or `null`. */
+function stepGroups(fn: string): Record<string, string | null> {
+	return Object.fromEntries(
+		body(fn).split("search.fn_discovery_step(").slice(1).map((call) => {
+			const id = call.match(/^'([a-z_]+)'/)?.[1] ?? "";
+			// The call ends at the next step or the array's close; its group is the trailing literal.
+			const group = call.match(/'\[\]'::jsonb,\s*'([a-z_]+)'\)/)?.[1] ?? null;
+			return [id, group];
+		}),
+	);
+}
+
+Deno.test("the first offers are alternatives in the SQL as in the types (Decision #689)", () => {
+	const sql = stepGroups("fn_compute_freelancer_discovery_score");
+	const grouped = Object.fromEntries(Object.entries(sql).filter(([, g]) => g !== null));
+	assertEquals(grouped, FREELANCER_STEP_GROUPS);
+	assertEquals(
+		Object.values(stepGroups("fn_compute_team_discovery_score")).filter((g) => g !== null),
+		[],
+		"a team's steps are all required",
+	);
+	assert(body("fn_discovery_step").includes("'group', p_group"), "a step carries its group");
+	assert(
+		body("fn_discovery_doc").includes("GROUP BY COALESCE(c ->> 'group', 'step:' || (c ->> 'id'))"),
+		"setup is complete per group, not per step",
+	);
+});
+
+Deno.test("discoverySetupComplete — every ungrouped step, and any one step of each group", () => {
+	const step = (id: string, completed: boolean, group: string | null = null) => ({
+		id,
+		completed,
+		group,
+	});
+	const base = [step("a", true), step("b", true)];
+	const offers = (service: boolean, product: boolean, proposal: boolean) => [
+		step("service", service, "first_offer"),
+		step("product", product, "first_offer"),
+		step("proposal", proposal, "first_offer"),
+	];
+	assertEquals(discoverySetupComplete([...base, ...offers(false, false, false)]), false);
+	assertEquals(discoverySetupComplete([...base, ...offers(false, true, false)]), true);
+	assertEquals(discoverySetupComplete([...base, ...offers(true, true, true)]), true);
+	assertEquals(discoverySetupComplete([step("a", false), ...offers(true, true, true)]), false);
+	assertEquals(discoverySetupComplete([]), false);
+	const list = [...base, ...offers(true, false, false)];
+	assertEquals(
+		discoveryStepRequired(list[3], list),
+		false,
+		"an alternative of a done set is extra",
+	);
+	assertEquals(discoveryStepRequired(step("c", false), list), true);
+	assertEquals(discoveryStepRequired(list[2], list), false, "a done step is not required");
+	const open = [...base, ...offers(false, false, false)];
+	assertEquals(
+		discoveryStepRequired(open[2], open),
+		true,
+		"an open set still needs one of its steps",
+	);
 });
 
 Deno.test("the tier cut-offs are fn_discovery_tier's", () => {
@@ -161,6 +226,15 @@ Deno.test("the rail bar's default is the seeded platform param and the Emerging 
 		DISCOVERY_RAIL_MIN_SCORE_DEFAULT > DISCOVERY_SETUP_POINTS,
 		"setup alone does not reach the rails: the bar asks for growth points too",
 	);
+	// A freelancer finishing setup on the smallest first offer holds the least setup a growth-phase
+	// seller can (Decision #689); the bar still asks the same 50 of them.
+	const smallest = FREELANCER_SETUP_STEPS.filter((s) => !FREELANCER_STEP_GROUPS[s.id])
+		.reduce((sum, s) => sum + s.points, 0) +
+		Math.min(
+			...FREELANCER_SETUP_STEPS.filter((s) => FREELANCER_STEP_GROUPS[s.id]).map((s) => s.points),
+		);
+	assertEquals(smallest, 31);
+	assert(smallest < DISCOVERY_RAIL_MIN_SCORE_DEFAULT);
 });
 // #endregion
 

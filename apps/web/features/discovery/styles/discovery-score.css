@@ -142,6 +142,59 @@
 .discovery-row__meta {
 	white-space: nowrap;
 }
+
+/*
+ * The setup list's runs (Decision #689): open steps first, then a set of alternatives, extra points,
+ * and the completed steps last. Spacing separates the runs (§B.4.1); a run after the first opens on
+ * a muted divider — the label in the meta register between two hairlines, never a box.
+ */
+.discovery-score {
+	/* How far a completed step steps back: still legible, plainly not the next thing to do. */
+	--ds-done-opacity: 0.58;
+}
+
+.discovery-score__steps {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-4);
+}
+
+.discovery-score__run {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+}
+
+.discovery-score__divider {
+	display: flex;
+	align-items: center;
+	gap: var(--space-3);
+	margin: 0;
+	font-size: var(--text-xs);
+	line-height: var(--leading-snug);
+	color: var(--text-secondary);
+}
+
+.discovery-score__divider::before,
+.discovery-score__divider::after {
+	content: "";
+	flex: 1 1 auto;
+	border-block-start: var(--hairline);
+}
+
+.discovery-score__divider::before {
+	flex: 0 0 var(--space-3);
+}
+
+.discovery-score__divider-label {
+	flex: none;
+}
+
+/* Done: greyed and inert — the static row already drops the border, lift and chevron. */
+.discovery-score__run[data-run="done"] .ui-checklist-row {
+	opacity: var(--ds-done-opacity);
+	cursor: default;
+}
 /* #endregion */
 
 /* #region Growth — momentum & insights */
@@ -382,9 +435,17 @@
 }
 /* #endregion */
 
-/* #region The modal — the card on the dialog's own surface, its body the only scroller */
+/*
+ * #region The modal — the card on the dialog's own surface, its body the only scroller. 720px wide
+ * (Decision #689) — between the overlay scale's md (34rem) and lg (48rem), so it is this surface's
+ * own width — and never wider than the viewport less `--space-6`.
+ */
+.discovery-modal {
+	--discovery-modal-w: min(45rem, calc(100vw - var(--space-6)));
+}
+
 .discovery-modal .ui-dialog__body {
-	padding: var(--space-5);
+	padding: var(--space-6);
 }
 
 .discovery-modal__card {

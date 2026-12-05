@@ -1,0 +1,239 @@
+/*
+ * Snap carousel — the look of the ONE horizontal media carousel engine (`useSnapCarousel` +
+ * `CarouselPager`, DESIGN_SYSTEM.md §C.1 / §D.8.0). Two blocks:
+ *
+ *  - `.ui-carousel-snap` — the TRACK. A native scroll container with one `scroll-snap-align: start`
+ *    point per `__slide`; `scroll-snap-stop: always` so a touch flick commits to the NEXT slide and
+ *    never skips past one. Scrolling itself is the browser's (touch momentum, a trackpad, the
+ *    keyboard); the engine only adds a mouse drag and reads where the track came to rest. It owns
+ *    two attributes on the track and nothing else writes them: `data-carousel-drag="true"` (more than
+ *    one slide, so a mouse can scrub it) and `data-carousel-state` = `dragging` | `gliding` — snapping
+ *    is off while the pointer pans and while the release glide runs, because a snap container answers
+ *    a programmatic `scrollLeft` write by snapping, which would stop a glide dead on its first frame.
+ *    The glide ends ON a snap position, so turning snapping back on moves nothing.
+ *
+ *  - `.ui-carousel-pager` — the pagination rail `‹ • • • ›`: previous, one dot per slide (the active
+ *    one swells into a pill), next. `--overlay` pins it centred along the bottom edge of the host's
+ *    stage (the host is the containing block — `position: relative`). It sits on arbitrary media, so
+ *    it is glass on a `::before` underlay (§B.4.3 case 3) and every mark is the scrim's ink
+ *    (`--on-scrim`), never a theme role. 58% scrim and a 72% resting dot are measured, not chosen
+ *    (Decision #101): over a blown-out white photograph the ink clears 5.32:1 and the muted dot
+ *    3.65:1 against its own glass — a 55% dot measured 2.82:1, under the 3:1 a graphical control owes.
+ *
+ * Every dot is a ≥ `--fld-hit` (24px) button whose visible mark is its `::after`, so the hit areas
+ * never overlap; the pill is a selection-state change (it transitions `inline-size`), not press
+ * feedback, which is `transform: scale()` alone. The product draws no focus ring: a focused control
+ * takes its hover ink instead. Both reduced-motion channels drop every transition and transform.
+ */
+
+/* #region Track */
+.ui-carousel-snap {
+	display: flex;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	overflow-x: auto;
+	overflow-y: hidden;
+	overscroll-behavior-x: contain;
+	scroll-snap-type: x mandatory;
+	scrollbar-width: none;
+}
+
+.ui-carousel-snap::-webkit-scrollbar {
+	display: none;
+}
+
+.ui-carousel-snap__slide {
+	flex: 0 0 100%;
+	min-inline-size: 0;
+	scroll-snap-align: start;
+	scroll-snap-stop: always;
+}
+
+/* Same specificity, declared in this order, so a drag in progress outranks the resting grab. */
+.ui-carousel-snap[data-carousel-drag="true"] {
+	cursor: grab;
+}
+
+.ui-carousel-snap[data-carousel-state] {
+	scroll-snap-type: none;
+	scroll-behavior: auto;
+}
+
+.ui-carousel-snap[data-carousel-state="dragging"] {
+	cursor: grabbing;
+	user-select: none;
+	-webkit-user-select: none;
+}
+
+/* #endregion */
+
+/* #region Pager */
+.ui-carousel-pager {
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: var(--space-1);
+	inline-size: fit-content;
+	padding: var(--space-1);
+	border-radius: var(--radius-full);
+	color: var(--on-scrim);
+	isolation: isolate;
+}
+
+/* Centred by its two insets and auto margins rather than a translate, so it is centred in either
+   writing direction and the pill itself is never transformed. */
+.ui-carousel-pager--overlay {
+	position: absolute;
+	inset-inline: 0;
+	inset-block-end: var(--space-3);
+	margin-inline: auto;
+}
+
+.ui-carousel-pager::before {
+	content: "";
+	position: absolute;
+	inset: 0;
+	z-index: -1;
+	border-radius: inherit;
+	background: color-mix(in srgb, var(--scrim) 58%, transparent);
+	backdrop-filter: blur(var(--scrim-blur));
+	-webkit-backdrop-filter: blur(var(--scrim-blur));
+}
+
+.ui-carousel-pager__nav {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	inline-size: var(--fld-hit);
+	block-size: var(--fld-hit);
+	padding: 0;
+	border: 0;
+	border-radius: var(--radius-full);
+	background: transparent;
+	color: inherit;
+	cursor: pointer;
+	transform: scale(1);
+	transition: background-color var(--dur-fast) var(--ease-standard),
+		transform var(--dur-fast) var(--ease-standard);
+}
+
+/* "Previous" sits on the right under `dir="rtl"` (the row flips), so its glyph points there. */
+[dir="rtl"] .ui-carousel-pager__nav .ui-icon {
+	scale: -1 1;
+}
+
+.ui-carousel-pager__nav:hover:not(:disabled),
+.ui-carousel-pager__nav:focus-visible {
+	background: color-mix(in srgb, var(--on-scrim) 18%, transparent);
+}
+
+.ui-carousel-pager__nav:active:not(:disabled) {
+	transform: scale(var(--btn-press-scale-icon));
+	transition-duration: var(--dur-press);
+}
+
+.ui-carousel-pager__nav:focus-visible {
+	outline: none;
+	box-shadow: none;
+}
+
+.ui-carousel-pager__nav:disabled {
+	color: color-mix(in srgb, var(--on-scrim) var(--fld-disabled-mix), transparent);
+	cursor: default;
+}
+
+.ui-carousel-pager__dots {
+	display: flex;
+	align-items: center;
+}
+
+.ui-carousel-pager__dot {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	inline-size: var(--fld-hit);
+	block-size: var(--fld-hit);
+	padding: 0;
+	border: 0;
+	border-radius: var(--radius-full);
+	background: transparent;
+	color: inherit;
+	cursor: pointer;
+	transform: scale(1);
+	transition: inline-size var(--dur-medium) var(--ease-standard),
+		transform var(--dur-fast) var(--ease-standard);
+}
+
+/* The visible mark: a muted dot; the active one swells into a pill in the full ink. */
+.ui-carousel-pager__dot::after {
+	content: "";
+	inline-size: var(--space-2);
+	block-size: var(--space-2);
+	border-radius: inherit;
+	background: color-mix(in srgb, var(--on-scrim) 72%, transparent);
+	transition: inline-size var(--dur-medium) var(--ease-standard),
+		background-color var(--dur-fast) var(--ease-standard);
+}
+
+.ui-carousel-pager__dot:hover::after,
+.ui-carousel-pager__dot:focus-visible::after {
+	background: color-mix(in srgb, var(--on-scrim) 90%, transparent);
+}
+
+.ui-carousel-pager__dot[aria-current="true"] {
+	inline-size: calc(var(--fld-hit) + var(--space-4));
+}
+
+.ui-carousel-pager__dot[aria-current="true"]::after {
+	inline-size: calc(var(--space-2) * 3);
+	background: var(--on-scrim);
+}
+
+.ui-carousel-pager__dot:active {
+	transform: scale(var(--btn-press-scale-icon));
+	transition-duration: var(--dur-press);
+}
+
+.ui-carousel-pager__dot:focus-visible {
+	outline: none;
+	box-shadow: none;
+}
+
+/* #endregion */
+
+/* #region Motion */
+@media (prefers-reduced-motion: reduce) {
+	.ui-carousel-snap {
+		scroll-behavior: auto;
+	}
+
+	.ui-carousel-pager__nav,
+	.ui-carousel-pager__dot,
+	.ui-carousel-pager__dot::after {
+		transition: none;
+	}
+
+	.ui-carousel-pager__nav:active:not(:disabled),
+	.ui-carousel-pager__dot:active {
+		transform: none;
+	}
+}
+
+:root[data-motion="reduced"] .ui-carousel-snap {
+	scroll-behavior: auto;
+}
+
+:root[data-motion="reduced"] .ui-carousel-pager__nav,
+:root[data-motion="reduced"] .ui-carousel-pager__dot,
+:root[data-motion="reduced"] .ui-carousel-pager__dot::after {
+	transition: none;
+}
+
+:root[data-motion="reduced"] .ui-carousel-pager__nav:active:not(:disabled),
+:root[data-motion="reduced"] .ui-carousel-pager__dot:active {
+	transform: none;
+}
+
+/* #endregion */

@@ -18,7 +18,7 @@ import "../styles/profile.css";
 import "../styles/profile-hire.css";
 import { AvatarLightbox } from "../components/AvatarLightbox.tsx";
 import { OwnerAvatarEdit } from "../components/OwnerAvatarEdit.tsx";
-import { InlineEditBlock, OwnerEditButton } from "../components/edit/OwnerBlock.tsx";
+import { InlineEditBlock } from "../components/edit/OwnerBlock.tsx";
 import { NameEditor } from "../components/edit/NameEditor.tsx";
 import { ShowcaseEditor } from "../components/edit/ShowcaseEditor.tsx";
 import { canEditBlock, type OwnerEdit } from "../core/owner-edit.ts";
@@ -46,6 +46,7 @@ import {
 	consultOpen,
 	followerCount,
 	hireMenuOpen,
+	isOwnerEditing,
 	pickedProject,
 	pickedService,
 	wizardOpen,
@@ -91,14 +92,20 @@ import { personFallbackImage } from "@web/components/UserAvatar.tsx";
  * one a guest never learns exists), but its press opens the prompt in place of the listings
  * popover; the modals a member reaches through that popover gate their own primaries the same way.
  *
- * # The owner edits the visitor's page in place
+ * # The owner has two modes (Decision #689)
  *
- * The owner's page renders as a visitor's, rig and all, and a press on a visitor's control explains
- * what it does rather than acting on their own account (`preview`, `core/rig-actions.ts`). What they
- * own is edited where it stands (Decision #439): the photo is {@link OwnerAvatarEdit}, whose hover
- * overlay opens the File Picker in avatar mode; the name's pencil swaps it for the
- * {@link NameEditor}; the showcase's pencil (or, with none, its one-line stub) opens the
- * {@link ShowcaseEditor} in the showcase column itself.
+ * **Edit mode** (the owner's default) is the page with its blocks editable where they stand
+ * (Decision #439) and WITHOUT the visitor's rig — Hire, Add to project, Message and Follow are a
+ * visitor's controls, and an owner editing their page has no use for them: the photo is
+ * {@link OwnerAvatarEdit}, whose hover overlay opens the File Picker in avatar mode; the name's pencil
+ * swaps it for the {@link NameEditor}; the showcase column IS the {@link ShowcaseEditor}'s six-slot
+ * grid, standing ready with no pencil to press first (Decision #688). **Visitor preview** (the owner bar's eye
+ * toggle, `?preview=1`) is the page exactly as a visitor reads it: no pencils, no stubs, and the rig
+ * back, its presses explaining what they do rather than acting on the owner's own account
+ * (`preview`, `core/rig-actions.ts`). The mode is `isOwnerEditing` (`core/profile-state.ts`).
+ *
+ * The owner's way back is the owner bar's, above the page, so this column carries no Back of its own
+ * for them.
  *
  * # The full-size photo is the owner's to offer
  *
@@ -176,18 +183,14 @@ export default function ProfileHero(props: ProfileHeroProps): JSX.Element {
 	const rigHost = useRef<HTMLDivElement>(null);
 	const model = useOwnerModel(props.ownerModel ?? null);
 	const editHandle = props.ownerEdit?.handle ?? profile.handle;
-	const canName = !!model && canEditBlock(props.ownerEdit, "basics");
-	const canShowcase = !!model && canEditBlock(props.ownerEdit, "showcase");
+	/** Edit mode (Decision #689): the owner's controls show; Visitor preview hides every one. */
+	const editMode = isOwnerEditing(props.ownerEdit);
+	const canName = editMode && !!model && canEditBlock(props.ownerEdit, "basics");
+	const canShowcase = editMode && !!model && canEditBlock(props.ownerEdit, "showcase");
 	const nameEditing = useSignal(false);
-	const showcaseEditing = useSignal(false);
-	const showcasePencil = useRef<HTMLButtonElement>(null);
 	useOwnerAnchor("basics", () => (nameEditing.value = true), canName);
-	useOwnerAnchor("showcase", () => (showcaseEditing.value = true), canShowcase);
-
-	function closeShowcase(): void {
-		showcaseEditing.value = false;
-		setTimeout(() => showcasePencil.current?.focus(), 0);
-	}
+	// The showcase editor already stands in Edit mode; the anchor only brings it into view.
+	useOwnerAnchor("showcase", () => undefined, canShowcase);
 
 	/** A showcase write landed: keep the stored model current and re-read the hero's showcase. */
 	function onShowcaseChanged(slots: ShowcaseSlot[]): void {
@@ -294,7 +297,7 @@ export default function ProfileHero(props: ProfileHeroProps): JSX.Element {
 			<VerificationStampBadge stamp={stamp} size="md" class="pf-hero__crest" />
 		</h1>
 	);
-	const showcaseColumn = showcaseEditing.value || !!showcase;
+	const showcaseColumn = canShowcase || !!showcase;
 
 	return (
 		<>
@@ -305,15 +308,17 @@ export default function ProfileHero(props: ProfileHeroProps): JSX.Element {
 					    identity. A real anchor to `/explore` until hydration, then to the exact page
 					    the visitor came from (their search, filters intact). */
 					}
-					<MigratingBack
-						placement="page"
-						fallback={EXPLORE_FALLBACK}
-						fallbackLabel="Back to Explore"
-						class="pf-hero__back"
-					/>
+					{!owner && (
+						<MigratingBack
+							placement="page"
+							fallback={EXPLORE_FALLBACK}
+							fallbackLabel="Back to Explore"
+							class="pf-hero__back"
+						/>
+					)}
 
 					<div class="pf-hero__avatarwrap">
-						{owner
+						{owner && editMode
 							? (
 								<OwnerAvatarEdit
 									handle={bareHandle}
@@ -409,63 +414,42 @@ export default function ProfileHero(props: ProfileHeroProps): JSX.Element {
 					    a ref on a function component never reaches a DOM node. */
 					}
 					<div ref={rigHost} class="pf-hero__rigslot">
-						<ProfileRig
-							profile={profile}
-							canEdit={false}
-							preview={preview}
-							authed={authed}
-							restricted={props.restricted}
-							services={services}
-							consultation={consultation}
-							hireProjects={hireProjects}
-							variant="hero"
-							class="pf-hero__actions"
-						/>
+						{
+							/* The visitor's controls — absent while the owner edits (Decision #689). */
+						}
+						{!editMode && (
+							<ProfileRig
+								profile={profile}
+								canEdit={false}
+								preview={preview}
+								authed={authed}
+								restricted={props.restricted}
+								services={services}
+								consultation={consultation}
+								hireProjects={hireProjects}
+								variant="hero"
+								class="pf-hero__actions"
+							/>
+						)}
 					</div>
 
 					<ProfileMetrics profile={profile} spend={spend} history={reliabilityHistory} />
 
-					{!showcase && canShowcase && !showcaseEditing.value && (
-						<div id="showcase" class="pf-ownerblock pf-hero__showcasestub">
-							<div class="pf-ownerhead">
-								<h2 class="pf-h">Showcase</h2>
-								<OwnerEditButton
-									label="your showcase"
-									buttonRef={showcasePencil}
-									onClick={() => (showcaseEditing.value = true)}
-								/>
-							</div>
-							<p class="pf-ownerstub__note">Visitors see none until you add pictures or videos.</p>
-						</div>
-					)}
 				</div>
 
-				{showcaseEditing.value && model
+				{canShowcase && model
 					? (
 						<div id="showcase" class="pf-hero__showcase pf-hero__showcase--editing">
 							<ShowcaseEditor
 								handle={editHandle}
 								initial={model.showcase}
 								onChanged={onShowcaseChanged}
-								onDone={closeShowcase}
 							/>
 						</div>
 					)
 					: showcase && (
-						<div
-							id={canShowcase ? "showcase" : undefined}
-							class={canShowcase ? "pf-hero__showcase pf-ownerblock" : "pf-hero__showcase"}
-						>
+						<div class="pf-hero__showcase">
 							<ProfileShowcase showcase={showcase} name={profile.name} reduced={reduced} />
-							{canShowcase && (
-								<span class="pf-hero__showcaseedit">
-									<OwnerEditButton
-										label="your showcase"
-										buttonRef={showcasePencil}
-										onClick={() => (showcaseEditing.value = true)}
-									/>
-								</span>
-							)}
 						</div>
 					)}
 			</header>

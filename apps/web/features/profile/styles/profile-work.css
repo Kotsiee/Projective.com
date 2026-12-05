@@ -1,7 +1,8 @@
 /*
- * profile-work — the Work section of `/[handle]`: the client-proof strip, the reused explore
- * collections neutralised to monochrome, the CSS-column portfolio masonry and the roster.
- * Token-only, logical properties, whitespace or one hairline per boundary (§B.4), no accent fills.
+ * profile-work — the Work section of `/[handle]`: the client-proof strip, Selected work (the live
+ * grid, its inspector, the owner's piece editor and drop target), the reused explore collections
+ * neutralised to monochrome, and the roster. Token-only, logical properties, whitespace or one
+ * hairline per boundary (§B.4), no accent fills.
  */
 
 /* #region Section stack */
@@ -115,71 +116,142 @@
 
 /* #endregion */
 
-/* #region Portfolio masonry */
-.pf-masonry {
-    column-count: 4;
-    column-gap: var(--pf-tile-gap);
+/* #region Selected work grid */
+/*
+ * The live grid (Decision #688). Uniform 4:3 frames in three columns — two, then one, as the page's
+ * `pf` container narrows — with the piece's title and its meta line UNDER the frame, so a moving
+ * picture is never covered by text. Each item is its own inline-size container, which is how the
+ * still-mode Play control finds the centre of a frame whose height it cannot otherwise know.
+ *
+ * FOCUS: hovering or focusing one item softens and dims the others (`data-dimmed`, set by the grid)
+ * — a half-strength scrim blur and a lower opacity on the motion tokens — and the grid pauses their
+ * media. Both reduced-motion channels drop the transition, never the state.
+ */
+.pf-wgrid {
+    --pf-wgrid-dim: 0.5;
+    --pf-wtile-ratio: 4 / 3;
+
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: var(--space-6) var(--space-4);
     margin: 0;
     padding: 0;
     list-style: none;
 }
 
-.pf-masonry__item {
-    display: block;
-    break-inside: avoid;
-    margin-block-end: var(--pf-tile-gap);
+.pf-wgrid__item {
+    position: relative;
+    min-inline-size: 0;
+    container-type: inline-size;
+    transition:
+        filter var(--dur-medium) var(--ease-standard),
+        opacity var(--dur-medium) var(--ease-standard);
 }
 
-.pf-tile {
-    position: relative;
-    display: block;
-    overflow: clip;
+.pf-wgrid__item[data-dimmed] {
+    filter: blur(calc(var(--scrim-blur) / 2));
+    opacity: var(--pf-wgrid-dim);
+}
+
+.pf-wtile {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
     border-radius: var(--pf-tile-radius);
-    background: var(--surface-1);
     color: var(--on-surface);
     text-decoration: none;
 }
 
-.pf-tile:focus-visible {
+.pf-wtile:focus-visible {
     outline: none;
+}
+
+.pf-wtile:focus-visible .pf-wtile__frame {
     box-shadow: var(--focus-ring-shadow);
 }
 
-.pf-tile__media {
+.pf-wtile__frame {
+    position: relative;
+    display: block;
+    aspect-ratio: var(--pf-wtile-ratio);
+    /* A clipped box is no scroll container, so without this a tall picture's content height would
+       outrank the ratio and stretch the tile. */
+    min-block-size: 0;
+    overflow: clip;
+    border-radius: var(--pf-tile-radius);
+    background: var(--surface-1);
+    transition: transform var(--dur-press, var(--dur-fast)) var(--spring-standard);
+}
+
+.pf-wtile:active .pf-wtile__frame {
+    transform: scale(var(--btn-press-scale));
+}
+
+.pf-wtile__frame > .ui-pimg {
+    inline-size: 100%;
+    block-size: 100%;
+}
+
+.pf-wtile__media {
     display: block;
     inline-size: 100%;
-    block-size: auto;
+    block-size: 100%;
+    object-fit: cover;
 }
 
-.pf-tile__scrim {
+.pf-wtile__model {
     position: absolute;
     inset: 0;
-    background: linear-gradient(
-        to top,
-        color-mix(in srgb, var(--surface) 95%, transparent),
-        transparent 60%
-    );
-    opacity: 0;
-    transition: opacity var(--dur-medium) var(--ease-standard);
-    pointer-events: none;
+    display: block;
 }
 
-.pf-tile__caption {
+.pf-wtile__canvas {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+}
+
+.pf-wtile__model[data-still] .pf-wtile__canvas {
+    cursor: grab;
+}
+
+.pf-wtile__model[data-still] .pf-wtile__canvas:active {
+    cursor: grabbing;
+}
+
+.pf-wtile__glyph {
     position: absolute;
-    inset-inline: var(--space-3);
-    inset-block-end: var(--space-3);
+    inset: 0;
+    display: grid;
+    place-items: center;
+    color: var(--text-secondary);
+}
+
+/* A count is one of the four things a container may hold (§B.11): how many items the piece has. */
+.pf-wtile__count {
+    position: absolute;
+    inset-block-end: var(--space-2);
+    inset-inline-end: var(--space-2);
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    padding: var(--space-1) var(--space-2);
+    border-radius: var(--radius-full);
+    background: var(--surface);
+    color: var(--on-surface);
+    font-size: var(--text-xs);
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+}
+
+.pf-wtile__text {
     display: flex;
     flex-direction: column;
     gap: var(--space-1);
     min-inline-size: 0;
-    opacity: 0;
-    transform: translateY(var(--space-2));
-    transition:
-        opacity var(--dur-medium) var(--ease-standard),
-        transform var(--dur-medium) var(--ease-standard);
 }
 
-.pf-tile__title {
+.pf-wtile__title {
     font-size: var(--text-sm);
     font-weight: var(--fw-medium);
     line-height: var(--leading-snug, 1.35);
@@ -189,95 +261,734 @@
     white-space: nowrap;
 }
 
-.pf-tile__meta {
-    font-size: var(--text-xs);
-    line-height: var(--leading-snug, 1.35);
-    color: var(--text-secondary);
+.pf-wtile .pf-wtile__meta {
+    display: block;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
 
-.pf-tile:hover .pf-tile__scrim,
-.pf-tile:focus-visible .pf-tile__scrim,
-.pf-tile:focus-within .pf-tile__scrim {
-    opacity: 1;
-}
-
-.pf-tile:hover .pf-tile__caption,
-.pf-tile:focus-visible .pf-tile__caption,
-.pf-tile:focus-within .pf-tile__caption {
-    opacity: 1;
-    transform: translateY(0);
-}
-
-/*
- * A VIDEO tile (WorkVideoTile island). The image tile is an anchor and nothing else; a control
- * inside an anchor is two interactive elements in one, so the video tile is a block holding the
- * shared player, and the piece's link is the player's CHILD — stretched over the picture and under
- * the controls, carrying the same scrim and caption. The box is reserved from the piece's aspect,
- * the fact the image tile derives its width/height attributes from, so the column never reflows.
- */
-.pf-tile--video {
-    aspect-ratio: var(--pf-tile-ratio, 16 / 9);
-}
-
-.pf-tile__player {
+/* Still mode's Play: centred on the frame (its height is 3⁄4 of the item's inline size). */
+.pf-wtile__play {
     position: absolute;
-    inset: 0;
+    inset-block-start: calc(100cqi * 3 / 8);
+    inset-inline-start: 50%;
+    translate: -50% -50%;
+    display: grid;
+    place-items: center;
+    inline-size: var(--space-7);
+    block-size: var(--space-7);
+    padding: 0;
+    border: var(--hairline);
+    border-radius: var(--radius-full);
+    background: var(--surface);
+    color: var(--on-surface);
+    cursor: pointer;
+    transition: transform var(--dur-press, var(--dur-fast)) var(--spring-standard);
 }
 
-.pf-tile__link {
-    position: absolute;
-    inset: 0;
-    display: block;
-    color: inherit;
-    text-decoration: none;
+.pf-wtile__play:hover {
+    background: var(--surface-2);
 }
 
-.pf-tile__link:focus-visible {
+.pf-wtile__play:active {
+    transform: scale(var(--btn-press-scale-icon));
+}
+
+.pf-wtile__play:focus-visible {
     outline: none;
-    box-shadow: none;
-}
-
-/* The ring the image tile draws on itself, drawn on the tile when its inner link takes focus (the
-   link fills a clipped box, so a ring on the link itself would be cut off). */
-.pf-tile:has(.pf-tile__link:focus-visible) {
     box-shadow: var(--focus-ring-shadow);
 }
 
-/* Where hover does not exist the player cannot be revealed by a tap — the tile's surface IS its
-   link and a tap follows it — so the Play ⁄ Mute pair is pinned visible, as the caption already is. */
-@media (hover: none) {
-    .pf-tile--video .ui-video__controls {
-        opacity: 1;
-        pointer-events: auto;
-    }
+/* The owner's Edit ⁄ Remove, beside the tile's link (never inside it). */
+.pf-wtile__owner {
+    position: absolute;
+    inset-block-start: var(--space-2);
+    inset-inline-end: var(--space-2);
+    display: flex;
+    gap: var(--space-1);
 }
 
-@container pf (max-width: 72rem) {
-    .pf-masonry {
-        column-count: 3;
+/* "Only you" is a required disclosure (§B.11): a private piece's visitors never see it. */
+.pf-wtile__private {
+    position: absolute;
+    inset-block-start: var(--space-2);
+    inset-inline-start: var(--space-2);
+    padding: var(--space-1) var(--space-2);
+    border-radius: var(--radius-full);
+    background: var(--surface);
+    color: var(--on-surface);
+    font-size: var(--text-xs);
+    font-weight: var(--fw-medium);
+    line-height: 1;
+    pointer-events: none;
+}
+
+@media (hover: hover) {
+    .pf-wtile__owner {
+        opacity: 0;
+        transition: opacity var(--dur-fast) var(--ease-standard);
+    }
+
+    .pf-wgrid__item:hover .pf-wtile__owner,
+    .pf-wgrid__item:focus-within .pf-wtile__owner {
+        opacity: 1;
     }
 }
 
 @container pf (max-width: 48rem) {
-    .pf-masonry {
-        column-count: 2;
+    .pf-wgrid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 }
 
 @container pf (max-width: 30rem) {
-    .pf-masonry {
-        column-count: 1;
+    .pf-wgrid {
+        grid-template-columns: minmax(0, 1fr);
     }
 }
 
+/* #endregion */
+
+/* #region Owner drop target */
+/*
+ * Files dragged from the desktop over the owner's Selected work (Edit mode): the section lights as
+ * one drop target — a `--primary` dashed contour over a solid `--surface-1` veil, with what a drop
+ * does. The veil never takes the pointer, so the drag's enter ⁄ leave count stays the section's.
+ */
+.pf-wdrop {
+    position: relative;
+}
+
+.pf-wdrop__veil {
+    position: absolute;
+    inset: calc(var(--space-2) * -1);
+    z-index: 1;
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    border: 1px dashed var(--primary);
+    border-radius: var(--radius-md);
+    background: var(--surface-1);
+    color: var(--primary);
+    pointer-events: none;
+}
+
+.pf-wdrop[data-dropping] > .pf-wdrop__veil {
+    display: flex;
+}
+
+.pf-wdrop__text {
+    font-size: var(--text-sm);
+    font-weight: var(--fw-medium);
+    color: var(--on-surface);
+}
+
+/* #endregion */
+
+/* #region Inspector */
+/*
+ * The piece at full size (Decision #688): a widescreen panel, ~68% stage ⁄ ~32% rail. The stage is
+ * the `--surface-1` region the media sits on, letterboxed, with its tools at its foot and the item
+ * strip under it; the rail is the panel's own surface — author, title, meta, about, and the rig's
+ * actions at its foot. Below the tablet cusp the two stack, the stage above.
+ */
+.ui-dialog__panel.pf-insp {
+    max-inline-size: none;
+    max-block-size: calc(100vh - var(--space-7));
+}
+
+.pf-insp .ui-dialog__body {
+    display: flex;
+    padding: 0;
+    overflow: hidden;
+}
+
+.pf-insp__layout {
+    display: grid;
+    grid-template-columns: minmax(0, 68fr) minmax(18rem, 32fr);
+    flex: 1 1 auto;
+    min-block-size: 0;
+    outline: none;
+}
+
+.pf-insp__stage {
+    display: flex;
+    flex-direction: column;
+    min-inline-size: 0;
+    min-block-size: 0;
+    background: var(--surface-1);
+}
+
+.pf-insp__figure {
+    position: relative;
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    min-block-size: 0;
+    margin: 0;
+}
+
+.pf-insp__view {
+    position: relative;
+    flex: 1 1 auto;
+    min-block-size: 0;
+    overflow: hidden;
+}
+
+.pf-insp__scroller {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    overflow: hidden;
+}
+
+.pf-insp__scroller[data-zoomed] {
+    place-items: start;
+    overflow: auto;
+    overscroll-behavior: contain;
+}
+
+.pf-insp__img {
+    display: block;
+    max-inline-size: 100%;
+    max-block-size: 100%;
+    object-fit: contain;
+    cursor: zoom-in;
+}
+
+.pf-insp__scroller[data-zoomed] .pf-insp__img {
+    inline-size: 200%;
+    max-inline-size: none;
+    max-block-size: none;
+    cursor: zoom-out;
+}
+
+.pf-insp__video,
+.pf-insp__canvas {
+    position: absolute;
+    inset: 0;
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+}
+
+.pf-insp__video {
+    object-fit: contain;
+    cursor: pointer;
+}
+
+.pf-insp__canvas {
+    cursor: grab;
+    touch-action: none;
+}
+
+.pf-insp__canvas:active {
+    cursor: grabbing;
+}
+
+.pf-insp__modelnote {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    margin: 0;
+    font-size: var(--text-sm);
+    color: var(--text-secondary);
+}
+
+.pf-insp__tools {
+    position: absolute;
+    inset-block-end: var(--space-3);
+    inset-inline-end: var(--space-3);
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+}
+
+.pf-insp__hint {
+    font-size: var(--text-xs);
+    color: var(--text-secondary);
+}
+
+.pf-insp__arrow {
+    position: absolute;
+    inset-block-start: 50%;
+    translate: 0 -50%;
+    z-index: 1;
+    display: grid;
+    place-items: center;
+    inline-size: var(--space-7);
+    block-size: var(--space-7);
+    padding: 0;
+    border: var(--hairline);
+    border-radius: var(--radius-full);
+    background: var(--surface);
+    color: var(--on-surface);
+    cursor: pointer;
+    transition: transform var(--dur-press, var(--dur-fast)) var(--spring-standard);
+}
+
+.pf-insp__arrow--prev {
+    inset-inline-start: var(--space-3);
+}
+
+.pf-insp__arrow--next {
+    inset-inline-end: var(--space-3);
+}
+
+.pf-insp__arrow:hover {
+    background: var(--surface-2);
+}
+
+.pf-insp__arrow:active {
+    transform: scale(var(--btn-press-scale-icon));
+}
+
+.pf-insp__arrow:focus-visible,
+.pf-insp__thumb:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring-shadow);
+}
+
+.pf-insp__caption {
+    padding: var(--space-2) var(--space-4) 0;
+}
+
+.pf-insp__thumbs {
+    display: flex;
+    gap: var(--space-2);
+    margin: 0;
+    padding: var(--space-3) var(--space-4);
+    list-style: none;
+    overflow-x: auto;
+    scrollbar-width: thin;
+}
+
+.pf-insp__thumb {
+    position: relative;
+    display: block;
+    flex: none;
+    inline-size: 4.5rem;
+    aspect-ratio: var(--pf-wtile-ratio, 4 / 3);
+    padding: 0;
+    overflow: clip;
+    border: var(--hairline-strong);
+    border-radius: var(--radius-xs);
+    background: var(--surface-2);
+    color: var(--text-secondary);
+    cursor: pointer;
+    transition: transform var(--dur-press, var(--dur-fast)) var(--spring-standard);
+}
+
+.pf-insp__thumb[aria-current="true"] {
+    border-color: var(--on-surface);
+}
+
+.pf-insp__thumb:active {
+    transform: scale(var(--btn-press-scale));
+}
+
+.pf-insp__thumbimg {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: cover;
+}
+
+.pf-insp__thumbglyph {
+    display: grid;
+    place-items: center;
+    inline-size: 100%;
+    block-size: 100%;
+}
+
+.pf-insp__thumbkind {
+    position: absolute;
+    inset-block-end: var(--space-1);
+    inset-inline-end: var(--space-1);
+    display: grid;
+    place-items: center;
+    padding: var(--space-1);
+    border-radius: var(--radius-full);
+    background: var(--surface);
+    color: var(--on-surface);
+    line-height: 1;
+}
+
+.pf-insp__rail {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    min-block-size: 0;
+    padding: var(--space-5);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+
+.pf-insp__railhead {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--space-3);
+    margin-block-end: var(--space-2);
+}
+
+.pf-insp__author {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+    min-inline-size: 0;
+}
+
+.pf-insp__who {
+    display: flex;
+    flex-direction: column;
+    min-inline-size: 0;
+}
+
+.pf-insp__name {
+    font-size: var(--text-sm);
+    font-weight: var(--fw-medium);
+    line-height: var(--leading-snug, 1.35);
+    color: var(--on-surface);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.pf-insp__handle {
+    font-size: var(--text-xs);
+    line-height: var(--leading-snug, 1.35);
+    color: var(--text-secondary);
+}
+
+.pf-insp__title {
+    margin: 0;
+    font-size: var(--text-xl);
+    font-weight: var(--fw-medium);
+    line-height: var(--leading-snug, 1.35);
+    color: var(--on-surface);
+}
+
+.pf-insp__desc {
+    margin: var(--space-2) 0 0;
+    max-inline-size: var(--measure);
+    font-size: var(--text-sm);
+    line-height: var(--leading-relaxed);
+    color: var(--on-surface);
+    white-space: pre-line;
+}
+
+.pf-insp__actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin-block-start: auto;
+    padding-block-start: var(--space-4);
+}
+
+.pf-insp__rail > .pf-inline__status {
+    margin: 0;
+}
+
 @media (max-width: 767px) {
-    .pf-tile__scrim,
-    .pf-tile__caption {
-        opacity: 1;
-        transform: none;
+    .pf-insp__layout {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-rows: minmax(0, 3fr) minmax(0, 2fr);
+    }
+
+    .pf-insp__rail {
+        padding: var(--space-4);
+    }
+
+    .pf-insp__hint {
+        display: none;
+    }
+}
+
+/* #endregion */
+
+/* #region Piece editor */
+/*
+ * The owner's Add ⁄ Edit work dialog: the media tray (a row of up to five items, each with its grip,
+ * its position — and "Tile" on the one the grid shows — its remove control and its caption), the
+ * tile-cover control, then the piece's facts. An item is a control (it drags), so it may carry a
+ * full hairline; the tray itself is spacing only, and lights with a dashed `--primary` contour while
+ * files are dragged over it.
+ */
+.pf-piece__media {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+}
+
+.pf-piece__mediahead {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-1) var(--space-3);
+}
+
+.pf-piece__mediahead > p {
+    margin: 0;
+}
+
+.pf-piece__tray {
+    border: 1px dashed transparent;
+    border-radius: var(--radius-md);
+    transition:
+        border-color var(--dur-fast) var(--ease-standard),
+        background-color var(--dur-fast) var(--ease-standard);
+}
+
+.pf-piece__tray[data-dropping] {
+    border-color: var(--primary);
+    background: var(--surface-1);
+}
+
+.pf-piece__items {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+    gap: var(--space-3);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.pf-piece__slot {
+    position: relative;
+    display: flex;
+    gap: var(--space-1);
+    min-inline-size: 0;
+}
+
+.pf-piece__item {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    gap: var(--space-2);
+    min-inline-size: 0;
+    transition: opacity var(--dur-fast) var(--ease-standard);
+}
+
+.pf-piece__item[data-dragging] {
+    opacity: 0.4;
+}
+
+.pf-piece__thumb {
+    position: relative;
+    aspect-ratio: var(--pf-wtile-ratio, 4 / 3);
+    overflow: clip;
+    border: var(--hairline);
+    border-radius: var(--radius-sm);
+    background: var(--surface-1);
+}
+
+.pf-piece__item[data-failed] .pf-piece__thumb {
+    border-color: var(--danger);
+}
+
+.pf-piece__thumbimg {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: cover;
+}
+
+.pf-piece__glyph {
+    display: grid;
+    place-items: center;
+    inline-size: 100%;
+    block-size: 100%;
+    color: var(--text-secondary);
+}
+
+.pf-piece__kind {
+    position: absolute;
+    inset-block-end: var(--space-1);
+    inset-inline-end: var(--space-1);
+    display: grid;
+    place-items: center;
+    padding: var(--space-1);
+    border-radius: var(--radius-full);
+    background: var(--surface);
+    color: var(--on-surface);
+    line-height: 1;
+}
+
+.pf-piece__upload {
+    position: absolute;
+    inset-inline: var(--space-2);
+    inset-block-end: var(--space-2);
+    display: flex;
+    justify-content: center;
+}
+
+.pf-piece__upload[data-error] {
+    inset: 0;
+    align-items: center;
+    background: var(--surface-1);
+    color: var(--danger);
+}
+
+.pf-piece__progress {
+    display: block;
+    inline-size: 100%;
+    block-size: var(--space-1);
+    border-radius: var(--radius-full);
+    background: linear-gradient(
+        to right,
+        var(--primary) var(--pf-progress, 0%),
+        var(--surface-2) var(--pf-progress, 0%)
+    );
+}
+
+.pf-piece__itembar {
+    display: flex;
+    align-items: center;
+    gap: var(--space-1);
+    min-inline-size: 0;
+}
+
+.pf-piece__grip,
+.pf-piece__remove {
+    display: grid;
+    flex: none;
+    place-items: center;
+    inline-size: var(--space-6);
+    block-size: var(--space-6);
+    padding: 0;
+    border: 0;
+    border-radius: var(--radius-xs);
+    background: transparent;
+    color: var(--text-secondary);
+    transition: transform var(--dur-press, var(--dur-fast)) var(--spring-standard);
+}
+
+.pf-piece__grip {
+    cursor: grab;
+    touch-action: none;
+}
+
+.pf-piece__remove {
+    margin-inline-start: auto;
+    cursor: pointer;
+}
+
+.pf-piece__grip:hover,
+.pf-piece__remove:hover {
+    background: var(--surface-2);
+    color: var(--on-surface);
+}
+
+.pf-piece__grip:active,
+.pf-piece__remove:active {
+    transform: scale(var(--btn-press-scale-icon));
+}
+
+.pf-piece__grip:focus-visible,
+.pf-piece__remove:focus-visible {
+    outline: none;
+    box-shadow: var(--focus-ring-shadow);
+}
+
+.pf-piece__pos {
+    font-size: var(--text-xs);
+    font-variant-numeric: tabular-nums;
+    color: var(--text-secondary);
+    white-space: nowrap;
+}
+
+.pf-piece__err {
+    margin: 0;
+}
+
+.pf-piece__slot--add {
+    min-block-size: 100%;
+}
+
+.pf-piece__add {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-2);
+    padding: var(--space-4) var(--space-3);
+    border: 1px dashed var(--hairline-strong-color);
+    border-radius: var(--radius-sm);
+    color: var(--text-secondary);
+    text-align: center;
+}
+
+.pf-piece__addtext {
+    font-size: var(--text-xs);
+}
+
+.pf-piece__addactions {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+}
+
+.pf-piece__cover {
+    display: flex;
+    align-items: center;
+    gap: var(--space-4);
+}
+
+.pf-piece__coverframe {
+    display: grid;
+    flex: none;
+    place-items: center;
+    inline-size: 8rem;
+    aspect-ratio: var(--pf-wtile-ratio, 4 / 3);
+    overflow: clip;
+    border-radius: var(--radius-sm);
+    background: var(--surface-1);
+    color: var(--text-secondary);
+}
+
+.pf-piece__coverimg {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+    object-fit: cover;
+}
+
+.pf-piece__covertext {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    min-inline-size: 0;
+}
+
+.pf-piece__covertext > p {
+    margin: 0;
+}
+
+.pf-piece__coveractions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    margin-block-start: var(--space-1);
+}
+
+@media (max-width: 767px) {
+    .pf-piece__cover {
+        align-items: flex-start;
+    }
+
+    .pf-piece__coverframe {
+        inline-size: 6rem;
     }
 }
 
@@ -391,9 +1102,9 @@
 /*
  * The reused explore cards keep the CARD CONTRACT's radii (`--card-radius-media` on the shell,
  * `--card-radius` on the media tile — `explore.css`). The reduced `--pf-tile-radius` belongs to the
- * Selected-work masonry tile (`.pf-tile`) and to nothing else: a service or product card on this
- * page is the same card the reader met on /explore, and rounding it differently here would make
- * one card two cards.
+ * Selected-work tile (`.pf-wtile`) and to nothing else: a service or product card on this page is
+ * the same card the reader met on /explore, and rounding it differently here would make one card
+ * two cards.
  */
 .pf .ex-card {
     --ex-accent: var(--on-surface);
@@ -438,17 +1149,53 @@
 /* #endregion */
 
 /* #region Motion */
+/*
+ * Both reduced-motion channels: the focus dim and every press settle at once (the state still
+ * changes — a dimmed tile is still dimmed), and no press moves anything.
+ */
 @media (prefers-reduced-motion: reduce) {
-    .pf-tile__scrim,
-    .pf-tile__caption {
+    .pf-wgrid__item,
+    .pf-wtile__frame,
+    .pf-wtile__play,
+    .pf-wtile__owner,
+    .pf-insp__arrow,
+    .pf-insp__thumb,
+    .pf-piece__tray,
+    .pf-piece__item,
+    .pf-piece__grip,
+    .pf-piece__remove {
         transition-duration: 0ms;
+    }
+
+    .pf-wtile:active .pf-wtile__frame,
+    .pf-wtile__play:active,
+    .pf-insp__arrow:active,
+    .pf-insp__thumb:active,
+    .pf-piece__grip:active,
+    .pf-piece__remove:active {
         transform: none;
     }
 }
 
-:root[data-motion="reduced"] .pf-tile__scrim,
-:root[data-motion="reduced"] .pf-tile__caption {
+:root[data-motion="reduced"] .pf-wgrid__item,
+:root[data-motion="reduced"] .pf-wtile__frame,
+:root[data-motion="reduced"] .pf-wtile__play,
+:root[data-motion="reduced"] .pf-wtile__owner,
+:root[data-motion="reduced"] .pf-insp__arrow,
+:root[data-motion="reduced"] .pf-insp__thumb,
+:root[data-motion="reduced"] .pf-piece__tray,
+:root[data-motion="reduced"] .pf-piece__item,
+:root[data-motion="reduced"] .pf-piece__grip,
+:root[data-motion="reduced"] .pf-piece__remove {
     transition-duration: 0ms;
+}
+
+:root[data-motion="reduced"] .pf-wtile:active .pf-wtile__frame,
+:root[data-motion="reduced"] .pf-wtile__play:active,
+:root[data-motion="reduced"] .pf-insp__arrow:active,
+:root[data-motion="reduced"] .pf-insp__thumb:active,
+:root[data-motion="reduced"] .pf-piece__grip:active,
+:root[data-motion="reduced"] .pf-piece__remove:active {
     transform: none;
 }
 

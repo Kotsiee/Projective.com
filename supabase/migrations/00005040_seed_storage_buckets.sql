@@ -226,7 +226,8 @@ VALUES (
     ) ON CONFLICT (id) DO NOTHING;
 
 -- A profile's showcase: the six-slot hero carousel — stills AND full-length videos, which is why it
--- is not `avatars` (images only, 5 MiB). Public read; written ONLY by the media pipeline (service
+-- is not `avatars` (images only, 5 MiB) — and a portfolio piece's items, glTF 3D models included
+-- (Decision #688). Public read; written ONLY by the media pipeline (service
 -- role) after the quarantine scan — see 00002017. Anchored like `avatars`: `{entity_id}/...`.
 -- 50 MiB is the platform's global object ceiling (config.toml [storage] file_size_limit), so a
 -- larger bucket limit would be unenforceable anyway.
@@ -237,7 +238,8 @@ VALUES (
         'showcase',
         true,
         52428800,
-        ARRAY['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'video/mp4', 'video/webm', 'video/quicktime']
+        ARRAY['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'video/mp4', 'video/webm', 'video/quicktime',
+              'model/gltf-binary', 'model/gltf+json']
     ) ON CONFLICT (id) DO NOTHING;
 
 -- #endregion

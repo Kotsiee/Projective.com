@@ -22,6 +22,8 @@ import { ProfileServicesSection } from "@features/profile/components/ProfileServ
 import { ProfileProductsSection } from "@features/profile/components/ProfileProductsSection.tsx";
 import { ProfileCalendarHead } from "@features/profile/components/ProfileCalendarHead.tsx";
 import { ownerOf } from "@features/profile/core/owner-ssr.ts";
+import { MigratingBack } from "@features/shell/components/MigratingBack.tsx";
+import { EXPLORE_FALLBACK } from "@features/explore/core/explore-history.ts";
 import { ProfileMemberNotice } from "@features/profile/components/ProfileMemberNotice.tsx";
 import { firstWeekdayOf } from "@projective/types/org";
 import type { ProductItem, ServiceItem } from "@features/profile/types/profile-types.ts";
@@ -82,12 +84,21 @@ import {
  * session — never the unverified chrome token) and their edit model was read
  * (`ctx.state.profileEdit`), the page is the visitor's page with its blocks editable where they stand
  * (Decision #439): the hero's name and showcase, the {@link OwnerContextBar} in place of the server
- * bar, and the sections' own owner islands. The rig still explains itself rather than acting. One
- * utility row sits above it (Decision #687): a freelancer's Discovery Score as a compact strip — its
- * next atomic step, and the score's modal — and the {@link OwnerBar}'s Settings circle, opening
- * Settings → Profile as the contextual modal, or a workspace's console Settings. Blocks a visitor would
- * not see stand as inviting empty states, the owner's only. `/[handle]/edit` and
- * `/[handle]/edit/availability` are retired to 308s onto this page.
+ * bar, and the sections' own owner islands. Blocks a visitor would not see stand as inviting empty
+ * states, the owner's only. `/[handle]/edit` and `/[handle]/edit/availability` are retired to 308s
+ * onto this page.
+ *
+ * One utility row sits above it (Decision #689, refining #687), three regions on a centred grid: the
+ * way back at the start (the hero carries none for the owner), a freelancer's Discovery Score as a
+ * compact strip in the centre — its next atomic step, and the score's modal — and the
+ * {@link OwnerBar}'s two circles at the end: the Preview toggle and Settings.
+ *
+ * The owner's page has two modes (Decision #689). **Edit mode**, the default, hides the visitor's rig
+ * (Hire, Add to project, Message, Follow) and shows only the sections the owner edits on — Work and
+ * Experience. **Visitor preview** (`?preview=1`, or the address of a visitor-only section) is the
+ * page exactly as a visitor reads it, the rig explaining itself rather than acting. The islands read
+ * the mode from `core/profile-state.ts`; the server-rendered parts follow `data-pf-mode` on
+ * `.pf-scope` (`.pf-owneronly` ⁄ `.pf-visitoronly`).
  *
  * # A business's page (Decision #244)
  *
@@ -270,19 +281,31 @@ export default define.page(async function ProfileLayout(ctx) {
 			services={services}
 			consultation={consultation}
 			hireProjects={hireProjects}
+			ownerEdit={owned?.edit ?? null}
 		/>
 	);
+	// The owner's mode on the first paint (Decision #689); the Preview toggle moves it from there.
+	const mode = owned ? (owned.edit.preview ? "preview" : "edit") : undefined;
+	const showScore = !!ownScore && !!(ownScore.score || ownScore.note);
 	return shell(
-		<div class="pf-scope">
+		<div class="pf-scope" data-pf-mode={mode}>
 			{
-				/* The owner's one utility row (Decision #687): the Discovery Score's compact strip — the
-				   ring, the figure, the next atomic step, and the way to every step — then the Settings
-				   circle. A visitor's page renders none of it. */
+				/* The owner's one utility row (Decision #689): the way back · the Discovery Score's
+				   compact strip — the ring, the figure, the next atomic step, and the way to every
+				   step — · the Preview toggle and Settings. A visitor's page renders none of it. */
 			}
 			{owner && (
-				<div class="pf-ownerbar">
-					{ownScore && (ownScore.score || ownScore.note) && (
-						<div class="pf-ownerbar__start">
+				<div class="pf-ownerbar" data-score={showScore ? "true" : "false"}>
+					<div class="pf-ownerbar__start">
+						<MigratingBack
+							placement="page"
+							fallback={EXPLORE_FALLBACK}
+							fallbackLabel="Back to Explore"
+							class="pf-ownerbar__back"
+						/>
+					</div>
+					{showScore && ownScore && (
+						<div class="pf-ownerbar__centre">
 							<DiscoveryScoreStrip
 								score={ownScore.score}
 								note={ownScore.note}
@@ -296,6 +319,7 @@ export default define.page(async function ProfileLayout(ctx) {
 						note={owned ? null : "Your profile can't be edited right now. Try again in a moment."}
 						personal={profile.owner?.type === "user"}
 						consoleSettingsHref={profile.workspace?.settingsHref ?? null}
+						edit={owned?.edit ?? null}
 					/>
 				</div>
 			)}
@@ -326,7 +350,7 @@ export default define.page(async function ProfileLayout(ctx) {
 							hints={ownerHints}
 						/>
 					)
-					: <ProfileContextBar profile={profile} />}
+					: <ProfileContextBar profile={profile} consult={consultation !== null} />}
 				<ProfileServicesSection
 					services={services}
 					authed={authed}
@@ -336,7 +360,7 @@ export default define.page(async function ProfileLayout(ctx) {
 				/>
 				<ProfileProductsSection products={products} authed={authed} />
 				<section id={TABS_ANCHOR} class="pf-sections" aria-label="Profile sections">
-					<ProfileTabs profile={profile} active={active} />
+					<ProfileTabs profile={profile} active={active} edit={owned?.edit ?? null} />
 					{
 						/* `.ex` establishes the explore-card `--ex-*` token context for the reused
 					    collections (neutralised to a bare token-carrier in profile-work.css). */

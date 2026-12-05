@@ -400,7 +400,10 @@ AS $$
         'portfolio', (
             SELECT COALESCE(jsonb_agg(jsonb_build_object('title', p.title, 'description', p.description,
                        'client_name', p.client_name, 'category', p.category, 'is_public', p.is_public,
-                       'created_at', p.created_at, 'archived_at', p.archived_at)
+                       'created_at', p.created_at, 'archived_at', p.archived_at,
+                       'media', (SELECT COALESCE(jsonb_agg(jsonb_build_object('position', m.position,
+                                     'kind', m.kind, 'caption', m.caption) ORDER BY m.position), '[]'::jsonb)
+                                 FROM org.portfolio_media m WHERE m.portfolio_id = p.id))
                        ORDER BY p.sort_order, p.created_at), '[]'::jsonb)
               FROM org.portfolios p WHERE p.user_id = p_user),
         'handle_changes', (

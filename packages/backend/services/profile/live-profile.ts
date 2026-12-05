@@ -27,6 +27,7 @@ import {
 	SHOWCASE_EXTRA_MAX,
 	type VerificationTier,
 	type WorkPiece,
+	type WorkPieceMedia,
 } from "@projective/types/profile";
 import { IntakeFieldSchema } from "@projective/types/services";
 import { rankAdornments, type VerificationStamp, VerificationStampSchema } from "@projective/types/org";
@@ -736,23 +737,110 @@ export function rosterOf(
 	return { members, departments };
 }
 
-interface RawPiece {
+/** One `org.get_profile_portfolio` item: a stored rendition and the owner's facts about it. */
+export interface RawPieceItem {
+	kind?: string | null;
+	position?: number | null;
+	caption?: string | null;
+	media: unknown;
+	/** The OWNER's read only. */
+	file_id?: string | null;
+}
+
+/** One `org.get_profile_portfolio` piece (Decision #688). */
+export interface RawPiece {
 	id: string;
 	title: string;
 	client: string | null;
 	category: string | null;
 	description?: string | null;
 	is_public?: boolean | null;
-	media: unknown;
+	created_at?: string | null;
+	/** The still that overrides the tile — a public reference, or null. */
+	cover?: unknown;
+	/** The OWNER's read only. */
+	cover_file_id?: string | null;
+	items?: RawPieceItem[] | null;
+}
+
+/** The frame a model is drawn in: it has no intrinsic shape, so it takes the showcase's 16:10. */
+const MODEL_ASPECT = 16 / 10;
+
+/**
+ * One stored item as the grid and inspector draw it, or `null` when its reference is unreadable.
+ * The kind is the database's (`org.portfolio_media.kind`) — a model is never guessed from a mime —
+ * except that a video reference is a video whatever the row says. Pure — exported for tests.
+ */
+export function workMediaOf(
+	raw: { kind?: string | null; caption?: string | null; media: unknown; file_id?: string | null },
+	alt: string,
+): WorkPieceMedia | null {
+	const ref = parseMediaRef(raw.media);
+	if (!ref) return null;
+	const caption = raw.caption?.trim() || undefined;
+	const fileId = raw.file_id ?? undefined;
+	if (raw.kind === "model" && !isVideoMedia(ref)) {
+		const src = mediaUrl(ref, null);
+		if (!src) return null;
+		return { kind: "model", src, aspect: MODEL_ASPECT, alt, caption, fileId };
+	}
+	const video = isVideoMedia(ref);
+	const src = video ? mediaUrl(ref, null) : mediaUrl(ref, "md");
+	if (!src) return null;
+	return {
+		kind: video ? "video" : "image",
+		src,
+		poster: video ? mediaUrl(ref, "md") ?? undefined : undefined,
+		placeholder: mediaPlaceholder(ref),
+		aspect: mediaAspect(ref) ?? 4 / 3,
+		alt,
+		srcset: mediaSrcset(ref),
+		caption,
+		fileId,
+	};
 }
 
 /**
- * The "Selected work" masonry — the owner's own public portfolio pieces (and, read by the owner,
- * their private ones, marked by `isPublic`).
+ * Map one portfolio piece onto the grid's shape, or `null` when nothing in it is drawable. The tile
+ * is the owner's cover when they chose one, else the first item. Pure — exported for tests.
  *
- * A piece has no page of its own, so its tile opens the piece itself at full size: the largest
- * rendition of a still, or the video. That is a real destination with no script behind it, where a
- * link back to the profile the reader is already on would be a control that does nothing.
+ * A piece has no page of its own, so its `href` is the tile at full size — the largest still, the
+ * video, or the model file: a real destination with no script behind it (the grid's inspector
+ * intercepts it), where a link back to the profile the reader is already on would do nothing.
+ */
+export function workPieceOf(p: RawPiece): WorkPiece | null {
+	const items: WorkPieceMedia[] = [];
+	for (const raw of p.items ?? []) {
+		const item = workMediaOf(raw, p.title);
+		if (item) items.push(item);
+		if (items.length === 5) break;
+	}
+	if (!items.length) return null;
+	const coverRef = parseMediaRef(p.cover);
+	const cover = coverRef && !isVideoMedia(coverRef)
+		? workMediaOf({ kind: "image", media: p.cover, file_id: p.cover_file_id }, p.title) ?? undefined
+		: undefined;
+	const media = cover ?? items[0];
+	const tileRef = cover ? coverRef : parseMediaRef(p.items?.find((i) => parseMediaRef(i.media))?.media);
+	const href = media.kind === "image" ? mediaUrl(tileRef, "lg") ?? media.src : media.src;
+	return {
+		id: p.id,
+		title: p.title,
+		client: p.client ?? undefined,
+		category: p.category?.trim() || "Work",
+		media,
+		items,
+		...(cover ? { cover } : {}),
+		...(p.created_at ? { publishedAt: p.created_at } : {}),
+		href,
+		description: p.description ?? "",
+		isPublic: p.is_public ?? true,
+	};
+}
+
+/**
+ * The "Selected work" grid — the owner's own public portfolio pieces (and, read by the owner, their
+ * private ones, marked by `isPublic`), each with its one to five items (Decision #688).
  */
 export async function fetchPortfolio(handle: string, actor: ReadActor): Promise<WorkPiece[] | null | undefined> {
 	const raw = await orgRpc<RawPiece[]>(actor, "get_profile_portfolio", { p_handle: handle });
@@ -760,28 +848,8 @@ export async function fetchPortfolio(handle: string, actor: ReadActor): Promise<
 	if (raw === null) return null;
 	const out: WorkPiece[] = [];
 	for (const p of raw) {
-		const ref = parseMediaRef(p.media);
-		if (!ref) continue;
-		const video = isVideoMedia(ref);
-		const full = video ? mediaUrl(ref, null) : mediaUrl(ref, "lg");
-		if (!full) continue;
-		out.push({
-			id: p.id,
-			title: p.title,
-			client: p.client ?? undefined,
-			category: p.category?.trim() || "Work",
-			media: {
-				kind: video ? "video" : "image",
-				src: video ? full : mediaUrl(ref, "md") ?? full,
-				poster: video ? mediaUrl(ref, "md") ?? undefined : undefined,
-				placeholder: mediaPlaceholder(ref),
-				aspect: mediaAspect(ref) ?? 4 / 3,
-				alt: p.title,
-			},
-			href: full,
-			description: p.description ?? "",
-			isPublic: p.is_public ?? true,
-		});
+		const piece = workPieceOf(p);
+		if (piece) out.push(piece);
 	}
 	return out;
 }

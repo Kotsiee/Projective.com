@@ -158,7 +158,7 @@ objects_path = "./seed-assets/avatars"
 [storage.buckets.showcase]
 public = true
 file_size_limit = "50MiB"
-allowed_mime_types = ["image/png", "image/jpeg", "image/webp", "image/gif", "video/mp4", "video/webm", "video/quicktime"]
+allowed_mime_types = ["image/png", "image/jpeg", "image/webp", "image/gif", "video/mp4", "video/webm", "video/quicktime", "model/gltf-binary", "model/gltf+json"]
 objects_path = "./seed-assets/showcase"
 
 [storage.buckets.catalogue]

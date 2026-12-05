@@ -789,9 +789,15 @@ END;
 $$;
 
 -- The portfolio masonry ("Selected work") — the owner's own pieces, public ones only for a visitor.
--- A piece's picture is its cover rendition; a piece without a public cover is not drawable and is
--- left out rather than drawn as an empty tile. An archived piece is left out for everyone.
--- `is_public` travels so the owner's editor can say which of their pieces visitors cannot see.
+-- A piece is its `items` (Decision #688): one to five org.portfolio_media renditions in order, each
+-- `{kind, position, caption, media}` with `media` the public reference; `cover` is the optional
+-- still that overrides the tile (else item 1 is the tile). A piece written before its items existed
+-- has none and its cover is drawn as its one item (and is then not also a `cover`). An item whose
+-- rendition is gone, or withheld from this viewer (files.fn_public_media_ref), is left out, and a
+-- piece left with no item is not drawable and is left out rather than drawn as an empty tile. An
+-- archived piece is left out for everyone. `is_public` travels so the owner's editor can say which
+-- pieces visitors cannot see; the file ids (each item's and the cover's) travel to the OWNER only,
+-- because their editor keeps an item by naming its file.
 CREATE OR REPLACE FUNCTION org.get_profile_portfolio(p_handle text)
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -815,12 +821,33 @@ BEGIN
     RETURN COALESCE((
         SELECT jsonb_agg(jsonb_build_object(
             'id', pf.id, 'title', pf.title, 'client', pf.client_name, 'category', pf.category,
-            'description', pf.description, 'is_public', pf.is_public,
-            'media', files.fn_public_media_ref (pf.cover_file_id)
+            'description', pf.description, 'is_public', pf.is_public, 'created_at', pf.created_at,
+            'cover', CASE WHEN lg.legacy THEN NULL ELSE files.fn_public_media_ref (pf.cover_file_id) END,
+            'cover_file_id', CASE WHEN v_owner AND NOT lg.legacy THEN pf.cover_file_id END,
+            'items', it.items
         ) ORDER BY pf.sort_order, pf.created_at DESC)
         FROM org.portfolios pf
-        WHERE pf.user_id = v_id AND (pf.is_public OR v_owner) AND pf.cover_file_id IS NOT NULL
-          AND pf.archived_at IS NULL
+        CROSS JOIN LATERAL (
+            SELECT NOT EXISTS (SELECT 1 FROM org.portfolio_media m WHERE m.portfolio_id = pf.id) AS legacy
+        ) lg
+        CROSS JOIN LATERAL (
+            SELECT COALESCE(jsonb_agg(jsonb_build_object(
+                       'kind', s.kind, 'position', s.position, 'caption', s.caption, 'media', s.ref,
+                       'file_id', CASE WHEN v_owner THEN s.file_id END
+                   ) ORDER BY s.position), '[]'::jsonb) AS items
+            FROM (
+                SELECT m.kind, m.position, m.caption, m.file_id, files.fn_public_media_ref (m.file_id) AS ref
+                FROM org.portfolio_media m
+                WHERE m.portfolio_id = pf.id
+                UNION ALL
+                SELECT 'image', 1::smallint, NULL::text, pf.cover_file_id,
+                       files.fn_public_media_ref (pf.cover_file_id)
+                WHERE lg.legacy AND pf.cover_file_id IS NOT NULL
+            ) s
+            WHERE s.ref IS NOT NULL
+        ) it
+        WHERE pf.user_id = v_id AND (pf.is_public OR v_owner) AND pf.archived_at IS NULL
+          AND jsonb_array_length(it.items) > 0
     ), '[]'::jsonb);
 END;
 $$;
@@ -1696,15 +1723,26 @@ BEGIN
 END;
 $$;
 
--- Create or edit ONE portfolio piece ("Selected work"). `p_piece` is
--- `{id?, title, client?, category?, description?, is_public, cover_file_id?}`: no `id` is a new
--- piece, which needs a cover and goes first in the order; an `id` must be one of the caller's live
--- pieces, and every field is replaced (an edit without `cover_file_id` keeps the cover). A cover
--- must be a live, public SHOWCASE still of this person that no showcase slot, listing or other piece
--- holds — the pipeline cut it for this write — so retiring it later can never take a picture off
--- another surface. A replaced cover is retired (soft-deleted), as a replaced avatar is. Only a
--- freelancer has a portfolio (`org.portfolios.user_id` references `org.freelancer_profiles`); the
--- freelancer row is locked so the 60-piece cap and the order hold under concurrent saves.
+-- Create or edit ONE portfolio piece ("Selected work", Decisions #439 / #688). `p_piece` is
+-- `{id?, title, client?, category?, description?, is_public, cover_file_id?, media?}`.
+--
+-- `media` is the piece's items in order, one to five `{file_id, kind?, caption?}`: a `file_id` that is
+-- already one of this piece's items (or, on a piece written before items existed, its cover) is KEPT
+-- with the kind it was stored as; any other must be a live, public SHOWCASE rendition of this person,
+-- of the stated kind (`image/*` · `video/*` · `model/gltf-binary` / `model/gltf+json`), that no
+-- showcase slot, listing, other piece or other item holds — the pipeline cut it for this write — so
+-- retiring it later can never take media off another surface. A new piece needs `media`; an edit
+-- without it keeps the items, and an edit with it replaces the list.
+--
+-- `cover_file_id` is the OPTIONAL still that overrides the tile: absent keeps the cover, `null`
+-- clears it, an id sets it (held to the same rules, and a still). A cover that is also one of the
+-- items is dropped as a cover — the item already is the tile — which is how a piece written before
+-- items existed moves its cover into its first item.
+--
+-- Whatever this write stops holding (a dropped item, a replaced or cleared cover) is retired
+-- (soft-deleted), as a replaced avatar is. Only a freelancer has a portfolio; the freelancer row is
+-- locked so the 60-piece cap and the order hold under concurrent saves, and the piece's own row is
+-- locked so two saves of one piece cannot interleave their item lists.
 CREATE OR REPLACE FUNCTION org.save_portfolio_piece(p_owner_type text, p_owner_id uuid, p_piece jsonb)
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -1722,8 +1760,20 @@ DECLARE
     v_description text;
     v_public boolean;
     v_cover uuid;
-    v_prev uuid;
+    v_cover_given boolean;
+    v_prev_cover uuid;
+    v_prev_files uuid[] := '{}';
+    v_kept jsonb := '{}'::jsonb;
+    v_media jsonb;
+    v_entry jsonb;
+    v_file uuid;
+    v_kind text;
+    v_caption text;
     v_mime text;
+    v_files uuid[] := '{}';
+    v_kinds text[] := '{}';
+    v_captions text[] := '{}';
+    v_final uuid[];
     v_first integer;
 BEGIN
     IF v_uid IS NULL OR NOT org.fn_profile_manages (p_owner_type, p_owner_id) THEN
@@ -1746,7 +1796,12 @@ BEGIN
     v_category := NULLIF(btrim(COALESCE(v_piece ->> 'category', '')), '');
     v_description := COALESCE(v_piece ->> 'description', '');
     v_public := COALESCE((v_piece ->> 'is_public')::boolean, true);
+    v_cover_given := v_piece ? 'cover_file_id';
     v_cover := NULLIF(v_piece ->> 'cover_file_id', '')::uuid;
+    v_media := v_piece -> 'media';
+    IF v_media IS NOT NULL AND jsonb_typeof(v_media) = 'null' THEN
+        v_media := NULL;
+    END IF;
 
     IF char_length(v_title) NOT BETWEEN 1 AND 120 THEN
         RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'title: give the piece a title (120 characters or fewer)';
@@ -1760,25 +1815,108 @@ BEGIN
     IF char_length(v_description) > 2000 THEN
         RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'description: must be 2,000 characters or fewer';
     END IF;
+    IF v_media IS NOT NULL AND jsonb_typeof(v_media) <> 'array' THEN
+        RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'media: expected a list';
+    END IF;
+    IF v_media IS NOT NULL AND jsonb_array_length(v_media) NOT BETWEEN 1 AND 5 THEN
+        RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'media: add between one and five pictures, videos or 3D models';
+    END IF;
 
     IF v_id IS NOT NULL THEN
-        SELECT pf.cover_file_id INTO v_prev
+        SELECT pf.cover_file_id INTO v_prev_cover
         FROM org.portfolios pf
         WHERE pf.id = v_id AND pf.user_id = p_owner_id AND pf.archived_at IS NULL
         FOR UPDATE;
         IF NOT FOUND THEN
             RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'piece: not one of your portfolio pieces';
         END IF;
+        SELECT COALESCE(array_agg(m.file_id ORDER BY m.position), '{}'),
+               COALESCE(jsonb_object_agg(m.file_id::text, m.kind), '{}'::jsonb)
+        INTO v_prev_files, v_kept
+        FROM org.portfolio_media m
+        WHERE m.portfolio_id = v_id AND m.file_id IS NOT NULL;
+        -- A piece written before its items existed: its cover is its one item, and may be kept as one.
+        IF NOT EXISTS (SELECT 1 FROM org.portfolio_media m WHERE m.portfolio_id = v_id)
+           AND v_prev_cover IS NOT NULL THEN
+            v_kept := jsonb_build_object(v_prev_cover::text, 'image');
+        END IF;
+        IF NOT v_cover_given THEN
+            v_cover := v_prev_cover;
+        END IF;
     ELSE
-        IF v_cover IS NULL THEN
-            RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'cover: choose a cover picture';
+        IF v_media IS NULL THEN
+            RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'media: add a picture, a video or a 3D model';
         END IF;
         IF (SELECT count(*) FROM org.portfolios pf WHERE pf.user_id = p_owner_id AND pf.archived_at IS NULL) >= 60 THEN
             RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'piece: up to 60 portfolio pieces';
         END IF;
     END IF;
 
-    IF v_cover IS NOT NULL AND v_cover IS DISTINCT FROM v_prev THEN
+    IF v_media IS NOT NULL THEN
+        FOR v_entry IN SELECT e FROM jsonb_array_elements(v_media) e LOOP
+            IF jsonb_typeof(v_entry) <> 'object' THEN
+                RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'media: expected an object';
+            END IF;
+            v_file := NULLIF(v_entry ->> 'file_id', '')::uuid;
+            IF v_file IS NULL THEN
+                RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'media: every item needs its file';
+            END IF;
+            IF v_file = ANY (v_files) THEN
+                RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'media: the same file is in the piece twice';
+            END IF;
+            v_caption := NULLIF(btrim(COALESCE(v_entry ->> 'caption', '')), '');
+            IF char_length(COALESCE(v_caption, '')) > 200 THEN
+                RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'caption: must be 200 characters or fewer';
+            END IF;
+            IF v_kept ? v_file::text THEN
+                v_kind := v_kept ->> v_file::text;
+            ELSE
+                v_kind := v_entry ->> 'kind';
+                IF v_kind IS NULL OR v_kind NOT IN ('image', 'video', 'model') THEN
+                    RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'media: an item is a picture, a video or a 3D model';
+                END IF;
+                SELECT i.mime_type INTO v_mime
+                FROM files.items i
+                WHERE i.id = v_file
+                  AND i.purpose = 'showcase'::files.asset_purpose
+                  AND i.bucket_id = 'showcase'
+                  AND i.visibility = 'public'::files.file_visibility
+                  AND i.status = 'uploaded'::files.file_status
+                  AND i.deleted_at IS NULL
+                  AND i.owner_type = 'user'::files.owner_kind
+                  AND i.owner_user_id = p_owner_id;
+                IF v_mime IS NULL THEN
+                    RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'media: not processed media for this profile';
+                END IF;
+                IF NOT ((v_kind = 'image' AND v_mime LIKE 'image/%')
+                        OR (v_kind = 'video' AND v_mime LIKE 'video/%')
+                        OR (v_kind = 'model' AND v_mime IN ('model/gltf-binary', 'model/gltf+json'))) THEN
+                    RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'media: that file is not the kind it was added as';
+                END IF;
+                IF EXISTS (SELECT 1 FROM org.profile_showcase_items s WHERE s.file_id = v_file)
+                   OR EXISTS (
+                       SELECT 1 FROM catalogue.listing_media m
+                       WHERE v_file IN (m.file_id, m.rendition_file_id, m.poster_file_id)
+                   )
+                   OR EXISTS (SELECT 1 FROM org.portfolios pf WHERE pf.cover_file_id = v_file)
+                   OR EXISTS (SELECT 1 FROM org.portfolio_media m WHERE m.file_id = v_file) THEN
+                    RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'media: that file is already in use';
+                END IF;
+            END IF;
+            v_files := v_files || v_file;
+            v_kinds := v_kinds || v_kind;
+            v_captions := v_captions || v_caption;
+        END LOOP;
+        v_final := v_files;
+    ELSE
+        v_final := v_prev_files;
+    END IF;
+
+    -- The item already is the tile; a cover naming it is no override.
+    IF v_cover IS NOT NULL AND v_cover = ANY (v_final) THEN
+        v_cover := NULL;
+    END IF;
+    IF v_cover IS NOT NULL AND v_cover IS DISTINCT FROM v_prev_cover THEN
         SELECT i.mime_type INTO v_mime
         FROM files.items i
         WHERE i.id = v_cover
@@ -1803,7 +1941,8 @@ BEGIN
            OR EXISTS (
                SELECT 1 FROM org.portfolios pf
                WHERE pf.cover_file_id = v_cover AND pf.id IS DISTINCT FROM v_id
-           ) THEN
+           )
+           OR EXISTS (SELECT 1 FROM org.portfolio_media m WHERE m.file_id = v_cover) THEN
             RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'cover: that picture is already in use';
         END IF;
     END IF;
@@ -1821,20 +1960,31 @@ BEGIN
             client_name = v_client,
             category = v_category,
             is_public = v_public,
-            cover_file_id = COALESCE(v_cover, pf.cover_file_id)
+            cover_file_id = v_cover
         WHERE pf.id = v_id;
-        IF v_cover IS NOT NULL AND v_prev IS NOT NULL AND v_prev <> v_cover THEN
-            UPDATE files.items SET deleted_at = now()
-            WHERE id = v_prev AND purpose = 'showcase'::files.asset_purpose AND deleted_at IS NULL;
-        END IF;
     END IF;
+
+    IF v_media IS NOT NULL THEN
+        DELETE FROM org.portfolio_media m WHERE m.portfolio_id = v_id;
+        INSERT INTO org.portfolio_media (portfolio_id, position, kind, file_id, caption)
+        SELECT v_id, x.ord::smallint, v_kinds[x.ord], x.file, v_captions[x.ord]
+        FROM unnest(v_files) WITH ORDINALITY AS x (file, ord);
+    END IF;
+
+    -- Retire what this write stopped holding: a dropped item, a replaced or cleared cover.
+    UPDATE files.items i SET deleted_at = now()
+    WHERE i.id = ANY (array_remove(v_prev_files || v_prev_cover, NULL))
+      AND NOT (i.id = ANY (array_remove(v_final || v_cover, NULL)))
+      AND i.purpose = 'showcase'::files.asset_purpose
+      AND i.deleted_at IS NULL;
 
     RETURN jsonb_build_object('ok', true, 'id', v_id);
 END;
 $$;
 
 -- Take ONE piece off the profile. Nothing is hard-deleted: the row is stamped `archived_at`, which
--- every read leaves out, and its cover rendition is retired (soft-deleted) so it leaves every listing.
+-- every read leaves out, and its renditions — the cover and every item (Decision #688) — are retired
+-- (soft-deleted) so they leave every listing. The item rows stay with the archived piece.
 CREATE OR REPLACE FUNCTION org.archive_portfolio_piece(p_owner_type text, p_owner_id uuid, p_piece_id uuid)
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -1854,10 +2004,11 @@ BEGIN
     IF NOT FOUND THEN
         RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'piece: not one of your portfolio pieces';
     END IF;
-    IF v_cover IS NOT NULL THEN
-        UPDATE files.items SET deleted_at = now()
-        WHERE id = v_cover AND purpose = 'showcase'::files.asset_purpose AND deleted_at IS NULL;
-    END IF;
+    UPDATE files.items i SET deleted_at = now()
+    WHERE (i.id = v_cover
+           OR i.id IN (SELECT m.file_id FROM org.portfolio_media m WHERE m.portfolio_id = p_piece_id))
+      AND i.purpose = 'showcase'::files.asset_purpose
+      AND i.deleted_at IS NULL;
     RETURN jsonb_build_object('ok', true);
 END;
 $$;
