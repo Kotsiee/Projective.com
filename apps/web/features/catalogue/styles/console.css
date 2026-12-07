@@ -16,10 +16,25 @@
 	min-block-size: 18rem;
 }
 
-.cat-console__listings--stale .cat-grid,
-.cat-console__listings--stale .cat-table {
+/*
+ * #region The listings on screen while a read is in flight
+ *
+ * A failed read leaves the last good list dimmed under its notice (`--stale`). A first page read
+ * over listings already drawn (a filter, a sort, a search, or a cached page being revalidated) keeps
+ * them, receded one step, under the canvas's `aria-busy` until the answer lands — the same static
+ * opacity on the loading token the app's other busy regions use, so a frozen or reduced-motion clock
+ * still draws it; only its arrival is animated, on a duration token reduced motion zeroes. The
+ * placeholders themselves never recede: they are already the loading state.
+ */
+.cat-console__listings--stale > :is(.cat-grid, .cat-table):not(.cat-grid--skeleton, .cat-table--skeleton) {
 	opacity: 0.5;
 }
+
+.cat-console__listings[aria-busy="true"]:not(.cat-console__listings--stale) > :is(.cat-grid, .cat-table):not(.cat-grid--skeleton, .cat-table--skeleton) {
+	opacity: var(--fld-loading-alpha);
+	transition: opacity var(--dur-fast) var(--ease-standard);
+}
+/* #endregion */
 
 .cat-state {
 	--cat-press-scale: var(--btn-press-scale);
@@ -102,53 +117,38 @@
 	background: var(--primary);
 }
 
+/*
+ * #region Placeholder cards (`ConsoleSkeleton`)
+ *
+ * The real card's elements on the virtual grid's tracks; the grid ends on one gap, as the virtual
+ * grid's last row does (its row pitch carries the gap). A placeholder takes no pointer, so it never
+ * lifts on hover. The card's ground is `--surface-1`, so its shimmer steps one tone up through the
+ * Skeleton's ground and band hooks (Decision #697); the cover's shimmer fills it edge to edge.
+ */
 .cat-skel {
-	display: grid;
-	gap: var(--space-4);
+	padding-block-end: var(--cat-grid-gap);
 }
 
-.cat-skel--grid {
-	grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+.cat-card.cat-card--skeleton {
+	--skeleton-ground: var(--surface-2);
+	--skeleton-band: var(--surface-3);
+	pointer-events: none;
 }
 
-.cat-skel--list {
-	gap: var(--space-1);
+.cat-card--skeleton .cat-card__media > .ui-skeleton {
+	border-radius: inherit;
 }
 
-.cat-skel__cell {
-	background-color: var(--surface-1);
-	background-image: linear-gradient(
-		var(--cat-skel-angle, 100deg),
-		transparent 30%,
-		color-mix(in oklch, var(--on-surface) var(--tint-subtle), transparent) 50%,
-		transparent 70%
-	);
-	background-size: 220% 100%;
-	animation: cat-skel-sweep calc(var(--dur-slow) * 4) var(--ease-standard) infinite;
+/*
+ * A placeholder line sits in the real line box: inline, on the line's middle, `1em` tall — so the
+ * title, price and meta keep the heights their text gives them. Two classes, so the Skeleton's own
+ * `display: block` never wins on bundle order.
+ */
+.cat-card--skeleton .cat-skel__line {
+	display: inline-block;
+	vertical-align: middle;
 }
-
-.cat-skel--grid .cat-skel__cell {
-	aspect-ratio: 4 / 5;
-	border-radius: var(--card-radius-media);
-}
-
-.cat-skel--list .cat-skel__cell {
-	block-size: 3.5rem;
-	border-radius: var(--radius-base);
-}
-
-[dir="rtl"] .cat-skel__cell {
-	--cat-skel-angle: 260deg;
-}
-
-@keyframes cat-skel-sweep {
-	from {
-		background-position: 120% 0;
-	}
-	to {
-		background-position: -20% 0;
-	}
-}
+/* #endregion */
 
 .cat-toolbar__type {
 	flex: none;
@@ -430,18 +430,8 @@
 	.cat-state__cta:active {
 		transform: none;
 	}
-
-	.cat-skel__cell {
-		animation: none;
-		background-image: none;
-	}
 }
 
 :root[data-motion="reduced"] .cat-state__cta:active {
 	transform: none;
-}
-
-:root[data-motion="reduced"] .cat-skel__cell {
-	animation: none;
-	background-image: none;
 }

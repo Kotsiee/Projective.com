@@ -7,6 +7,13 @@
 	--numstep-btn: var(--fld-hit);
 	display: inline-flex;
 	align-items: center;
+}
+
+/* The field's own `gap` and `padding-inline`, and the field input's `flex`, are overridden on
+   two-class selectors so they win on specificity: a production build loads the shared `field.css`
+   AFTER this sheet, and at one class apiece the stepper would take the wider field spacing (as in
+   `textarea.css`). */
+.ui-field.ui-numstep {
 	gap: var(--space-1);
 	padding-inline: var(--space-1);
 }
@@ -16,10 +23,12 @@
 }
 
 .ui-numstep__input {
-	flex: 1 1 4ch;
-	min-inline-size: 4ch;
 	text-align: center;
 	font-variant-numeric: tabular-nums;
+}
+.ui-field__input.ui-numstep__input {
+	flex: 1 1 4ch;
+	min-inline-size: 4ch;
 }
 
 .ui-numstep__unit {

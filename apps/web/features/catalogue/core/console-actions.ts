@@ -1,8 +1,14 @@
 import { batch, signal } from "@preact/signals";
 import { workspaceHref } from "../types/catalogue-types.ts";
 import { publicListingHref } from "./catalogue-model.ts";
-import type { BatchAction, ListingStatus, ListingSummary } from "../types/catalogue-types.ts";
+import type {
+	BatchAction,
+	CataloguePage,
+	ListingStatus,
+	ListingSummary,
+} from "../types/catalogue-types.ts";
 import { CatalogueService } from "./CatalogueService.ts";
+import { cachedListings, rememberListings } from "./console-cache.ts";
 import {
 	batchState,
 	type BatchVerb,
@@ -30,14 +36,34 @@ export const listingsLoadingMore = signal(false);
 /** How a next-page request ended. */
 export type PageLoad = "loaded" | "failed" | "superseded" | "idle";
 
+/** Draw a first page as the listings' answer, keeping only the selection it still shows. */
+function showListings(page: CataloguePage): void {
+	listingsError.value = null;
+	listingsPage.value = page;
+	keepSelection(page.items.map((l) => l.id));
+}
+
 /**
  * Read the first page for the current console state. A newer read supersedes an older one, and a
  * failure is reported as a failure — the list on screen stays, marked stale, never shown as empty.
+ *
+ * A first page this tab already holds (`console-cache`) is drawn at once: a fresh one is not read
+ * again; a stale one is read behind itself, receded under the canvas's `aria-busy`, and a read that
+ * fails over it marks it stale like any other list on screen. Only an answer is cached.
  */
 export async function reloadListings(): Promise<void> {
 	const seq = ++readSeq;
+	const state = consoleUrl.peek();
+	const hit = cachedListings(state);
+	if (hit) {
+		batch(() => {
+			showListings(hit.page);
+			if (!hit.stale) listingsBusy.value = false;
+		});
+		if (!hit.stale) return;
+	}
 	listingsBusy.value = true;
-	const res = await CatalogueService.list(listParamsOf(consoleUrl.peek()));
+	const res = await CatalogueService.list(listParamsOf(state));
 	if (seq !== readSeq) return;
 	batch(() => {
 		listingsBusy.value = false;
@@ -45,10 +71,9 @@ export async function reloadListings(): Promise<void> {
 			listingsError.value = res.message ?? "Couldn't load your catalogue.";
 			return;
 		}
-		listingsError.value = null;
-		listingsPage.value = res.data.page;
-		keepSelection(res.data.page.items.map((l) => l.id));
+		showListings(res.data.page);
 	});
+	if (res.ok && res.data) rememberListings(state, res.data.page);
 }
 
 /** Append the next page, when there is one and nothing else is reading. */

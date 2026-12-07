@@ -6,7 +6,10 @@ import {
 	inspectExploreQuery,
 	parseExploreParams,
 	serializeExploreParams,
+	sortDirOf,
 	withQuery,
+	withSort,
+	withSortDir,
 } from "./explore-state.ts";
 import { FILTER_CONFIG } from "./filter-config.ts";
 
@@ -55,6 +58,64 @@ Deno.test("a new query moves a default order to the new default and keeps a pick
 	assertEquals(withQuery(pickedRecommended, "brand").sort, "recommended");
 	assertEquals(withQuery(searching, "  brand ").q, "brand");
 });
+
+// #region The ?dir= contract
+/*
+ * A field order (Rating, Price, Date listed) runs in its natural direction unless `?dir=` reverses it;
+ * a ranked order (Best match, Recommended) has no direction at all. Only a reversal is ever written.
+ */
+Deno.test("a field order runs naturally with no ?dir=, and ?dir= reverses it", () => {
+	assertEquals(sortDirOf(parseExploreParams("?category=services&sort=price_asc")), "asc");
+	assertEquals(sortDirOf(parseExploreParams("?category=services&sort=rating")), "desc");
+	assertEquals(sortDirOf(parseExploreParams("?category=services&sort=newest")), "desc");
+	assertEquals(
+		sortDirOf(parseExploreParams("?category=services&sort=price_asc&dir=desc")),
+		"desc",
+	);
+	assertEquals(sortDirOf(parseExploreParams("?category=services&sort=rating&dir=asc")), "asc");
+});
+
+Deno.test("a ranked order has no direction, and ?dir= on it reads as nothing", () => {
+	assertEquals(sortDirOf(parseExploreParams("?q=logo")), null);
+	assertEquals(sortDirOf(parseExploreParams("?category=services")), null);
+	const ranked = inspectExploreQuery("?q=logo&dir=asc");
+	assertEquals(ranked.params.dir, undefined);
+	assertEquals(ranked.problems, {});
+	assertEquals(serializeExploreParams(ranked.params), "/explore?q=logo");
+});
+
+Deno.test("only a reversal is written; a natural ?dir= is dropped and a bad one is a problem", () => {
+	const natural = inspectExploreQuery("?category=services&sort=price_asc&dir=asc");
+	assertEquals(natural.params.dir, undefined);
+	assertEquals(natural.problems, {});
+	assertEquals(serializeExploreParams(natural.params), "/explore?category=services&sort=price_asc");
+	assertEquals(
+		serializeExploreParams(parseExploreParams("?category=services&sort=price_asc&dir=desc")),
+		"/explore?category=services&sort=price_asc&dir=desc",
+	);
+	const bad = inspectExploreQuery("?category=services&sort=rating&dir=sideways");
+	assertEquals(bad.problems.dir, "Not a direction.");
+	assertEquals(bad.params.dir, undefined);
+});
+
+Deno.test("withSortDir toggles a field order, and a ranked order keeps none", () => {
+	const price = parseExploreParams("?category=services&sort=price_asc");
+	const reversed = withSortDir(price, "desc");
+	assertEquals(sortDirOf(reversed), "desc");
+	assertEquals(withSortDir(reversed, "asc").dir, undefined);
+	assertEquals(withSortDir(parseExploreParams("?q=logo"), "asc").dir, undefined);
+});
+
+Deno.test("a new order opens in its natural direction; the same order and a new query keep it", () => {
+	const reversed = parseExploreParams("?q=logo&sort=price_asc&dir=desc");
+	assertEquals(withSort(reversed, "price_asc").dir, "desc");
+	assertEquals(sortDirOf(withSort(reversed, "rating")), "desc");
+	assertEquals(withSort(reversed, "rating").dir, undefined);
+	assertEquals(withQuery(reversed, "brand").dir, "desc");
+	const browsing = parseExploreParams("?category=services&sort=rating&dir=asc");
+	assertEquals(withSort(browsing, "recommended").dir, undefined);
+});
+// #endregion
 
 // #region The doors (COMMS SR2, CAS S37)
 Deno.test("a q of 513 characters is a problem, cut to 512; 512 is not", () => {

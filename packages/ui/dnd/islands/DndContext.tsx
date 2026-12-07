@@ -173,6 +173,9 @@ export default function DndContext(props: DndContextProps): JSX.Element {
 
 		const onPointerKey = (e: KeyboardEvent) => {
 			if (e.key === "Escape" && pointerPending.current?.activated) {
+				// Spent on the drag: a dialog the drag sits in must not close on the same press.
+				e.preventDefault();
+				e.stopPropagation();
 				const active = store.active.value;
 				if (active) {
 					store.emitEnd({

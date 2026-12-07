@@ -3,7 +3,9 @@
  * anchor for IconField / InputIcon and for InputText `start`/`end` slots.
  */
 
-.ui-input--block {
+/* Two classes, so the block box wins over the field's `inline-flex` on specificity: a production
+   build loads the shared `field.css` AFTER this sheet (as in `textarea.css`). */
+.ui-field.ui-input--block {
 	display: flex;
 	inline-size: 100%;
 }

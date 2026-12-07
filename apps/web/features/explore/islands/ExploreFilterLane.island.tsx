@@ -1,4 +1,6 @@
 import { useEffect } from "preact/hooks";
+import { hydrateFromDom, useCurrencyView } from "@projective/ui/display/money";
+import { PLATFORM_BASE_CURRENCY } from "@projective/types/finance";
 import { FilterPanel } from "../components/FilterPanel.tsx";
 import { activeFilterConfigs } from "../core/filter-config.ts";
 import { activeFilterCount, type ExploreParams, withFilter } from "../core/explore-state.ts";
@@ -12,6 +14,11 @@ export interface ExploreFilterLaneProps {
 
 /** The locale the numeric boxes format in — fixed so SSR and the client print the same figure. */
 const FIGURE_LOCALE = "en-US";
+
+// The money ranges are drawn in the display currency from the first client render: seed the shared
+// store from the document's pre-paint contract now, rather than whenever the shell's bootstrap island
+// happens to hydrate, so a range never flashes in the platform base first. A no-op on the server.
+hydrateFromDom();
 
 /**
  * ExploreFilterLane — the Search filters for a SIGNED-IN viewer, RELOCATED out of the results body
@@ -31,7 +38,14 @@ const FIGURE_LOCALE = "en-US";
  */
 export default function ExploreFilterLane({ initialParams }: ExploreFilterLaneProps) {
 	const params = bridgeParams.value ?? initialParams;
-	const facets = activeFilterConfigs(params.category, bridgeFacets.value ?? undefined);
+	// The same display-currency view the dashboard scales its facets by, so the lane's money ranges
+	// and the dashboard's active count are decided against one track.
+	const currency = useCurrencyView({}, PLATFORM_BASE_CURRENCY);
+	const facets = activeFilterConfigs(params.category, bridgeFacets.value ?? undefined, {
+		currency: currency.displayCurrency,
+		table: currency.table,
+		locale: FIGURE_LOCALE,
+	});
 	const activeCount = activeFilterCount(params, facets);
 
 	// Reconcile the pre-painted hidden/shown attribute with the cached preference (guest shell only;

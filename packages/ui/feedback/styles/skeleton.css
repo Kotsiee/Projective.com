@@ -22,6 +22,11 @@
 	border-radius: var(--skeleton-radius, 999px);
 }
 
+/* SkeletonRegion: the body lays out as the region, so the surface's layout class places placeholders. */
+.ui-skeleton-region__body {
+	display: contents;
+}
+
 .ui-skeleton-group {
 	display: flex;
 	flex-direction: column;
@@ -78,16 +83,22 @@
 	}
 }
 
+/*
+ * Shimmer's ground and band default to --surface-1 ⁄ --surface-2 (Decision #174). A host whose own
+ * ground IS --surface-1 (the middle-nav lane, a Kanban column) steps both one tone up through
+ * --skeleton-ground ⁄ --skeleton-band, or the block would vanish into it (Decision #697).
+ */
 .ui-skeleton--shimmer {
 	position: relative;
 	overflow: hidden;
-	background: var(--surface-1);
+	background: var(--skeleton-ground, var(--surface-1));
 }
 .ui-skeleton--shimmer::after {
 	content: "";
 	position: absolute;
 	inset: 0;
-	background: linear-gradient(90deg, transparent, var(--surface-2), transparent);
+	background: linear-gradient(90deg, transparent, var(--skeleton-band, var(--surface-2)),
+		transparent);
 	transform: translateX(-100%);
 	animation: ui-skeleton-wave var(--dur-highlight) var(--ease-standard) infinite;
 }
@@ -97,7 +108,7 @@
 
 @media (prefers-reduced-motion: reduce) {
 	.ui-skeleton--shimmer {
-		background: var(--surface-2);
+		background: var(--skeleton-band, var(--surface-2));
 	}
 }
 
@@ -111,6 +122,6 @@
 	display: none;
 }
 :root[data-motion="reduced"] .ui-skeleton--shimmer {
-	background: var(--surface-2);
+	background: var(--skeleton-band, var(--surface-2));
 }
 /* #endregion */

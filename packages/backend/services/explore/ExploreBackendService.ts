@@ -24,6 +24,7 @@ import {
 	getResults,
 	groupResults,
 	isExplicitSort,
+	type QueryMoney,
 	rankRecommended,
 	relatedSearches,
 } from "./query.ts";
@@ -286,10 +287,19 @@ function rankedResults(
 	catalog: Catalog,
 	params: ExploreParams,
 	similarity?: SemanticSimilarity,
+	money?: QueryMoney,
 ): ExploreItem[] {
 	return similarity
-		? semanticResults(catalog.items, params, catalog.scoreById, similarity, catalog.weights)
-		: getResults(catalog.items, params, catalog.scoreById, catalog.weights);
+		? semanticResults(
+			catalog.items,
+			params,
+			catalog.scoreById,
+			similarity,
+			catalog.weights,
+			undefined,
+			money,
+		)
+		: getResults(catalog.items, params, catalog.scoreById, catalog.weights, money);
 }
 
 /**
@@ -372,6 +382,10 @@ export class ExploreBackendService {
 	 * Pages 2 and later of an isolated feed are slices of the order page 1 was served in, for as long
 	 * as the same catalogue load serves (CAS S24, `./similarity-cache.ts`): a page that would rank
 	 * differently on its own can no longer duplicate or skip a result.
+	 *
+	 * `money` is the request's display currency and FX table (`ctx.state.currency`): the money facets
+	 * (`price`, `budget`) carry figures in that currency, so each listing is projected into it before
+	 * it is compared or price-ordered. Without it the comparison is currency-blind, as before.
 	 */
 	static async search(
 		input: {
@@ -383,6 +397,7 @@ export class ExploreBackendService {
 			semantic?: boolean;
 			context?: boolean;
 			showPromoted?: boolean;
+			money?: QueryMoney;
 		},
 	): Promise<RankedResult<SearchPayload>> {
 		const offset = Math.max(0, input.offset ?? 0);
@@ -402,6 +417,7 @@ export class ExploreBackendService {
 				loadedAt: catalog.loadedAt,
 				semantic: input.semantic === true,
 				context: contextual,
+				currency: input.money?.currency,
 			});
 			const served = isolated && offset > 0 ? resultOrderCache.get(orderKey) : undefined;
 			if (served) {
@@ -415,7 +431,7 @@ export class ExploreBackendService {
 			const reason = found && "reason" in found ? found.reason : undefined;
 			const semantic = found && "similarity" in found ? found : null;
 			const ranking = semantic ? "semantic" : "heuristic";
-			let results = rankedResults(catalog, params, semantic?.similarity);
+			let results = rankedResults(catalog, params, semantic?.similarity, input.money);
 			if (contextual) {
 				const context = await viewerContext(actor, nearestKindsFor(params.category), catalog);
 				results = blendContext(results, context, catalog.weights.context_affinity);

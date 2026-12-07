@@ -1185,8 +1185,15 @@ editor, preview or availability page: `/[handle]/edit` and `/[handle]/edit/avail
 redirect here.
 
 - **One row above the page is the owner's (Decision #689).** On the left, the way back. In the
-  centre, their Discovery Score's one-line strip, which opens the full breakdown in place. On the
-  right, two round controls: **Preview** and **Settings**.
+  centre, their Discovery Score's two-part strip: the score opens the current phase's steps in
+  place, and the next step names the profile part still to fill (§Reputation & Discovery 2,
+  "Discovery Score", Decision #690). On the right, two round controls: **Preview** and
+  **Settings**. The row lines up with the page's own edges: the way back sits flush with the page's
+  left edge and the two controls with its right edge, with no extra inset of its own (Decision #690).
+- **The showcase explains itself on request (Decision #690).** The showcase's editor heads its
+  pieces with a "Showcase" label and a `?`. The `?` explains the six slots and why the first is
+  always a picture (it is the thumbnail on cards and in search). It opens on hover, on keyboard
+  focus or on a press, and replaces the standing two-line hint.
 - **Two modes, one page (Decision #689).** **Edit mode** is the owner's default. Every block is
   editable where it stands. The visitor's conversion controls (Hire, Add to project, Message,
   Follow) are not drawn. Only the two sections the owner fills on the page, **Work** and
@@ -1228,7 +1235,9 @@ redirect here.
   and the new entry stands on the page the moment the dialog saves. An existing ledger row is edited
   in place; an existing portfolio piece is edited in the same dialog it was added in, because a tile
   is a picture in a grid and a form inside it would reflow the grid around it. The dialog holds the
-  piece's items as a tray to reorder, caption and remove, its optional cover still, and its facts.
+  piece's items in five slots, filled from the owner's library as the showcase is (or from files
+  dropped on it), to reorder, caption and remove, the first slot always the piece's cover (Decision
+  #693), and its facts.
   Files dragged from the desktop onto Selected work light it as a drop target ("Drop to add new
   work"); dropping opens Add work with them already uploading into the owner's library (Decision
   #688). A 3D model is a glTF file (.glb or .gltf, at most 25 MB) whose textures are screened like
@@ -1236,6 +1245,34 @@ redirect here.
   certification the platform has verified loses that verification the moment its name or issuer is
   edited, because the check described the credential that was checked. A removed portfolio piece is
   archived, never deleted; a private piece shows on the owner's page marked as theirs alone.
+- **The Experience dialogs suggest as the owner types (Decision #694).** The school, the company or
+  client, the role, the qualification, the field of study, the certificate's issuer and the
+  certification itself each search a directory Projective keeps: about ten thousand universities
+  (with their country), well-known employers and every public, active Projective business, the
+  bodies that award certifications (Coursera, Udemy, edX, AWS, Google, Microsoft, Figma, MongoDB,
+  CompTIA, Cisco, …) with the certifications each awards, and lists of common qualifications, fields
+  and role titles. A suggestion shows the institution's logo and one line of plain detail. Picking
+  one gives the row that institution's **logo, and nothing else**: it is never a verification,
+  because choosing "Google" from a list proves nothing about having worked there — the verified
+  crest stays the platform's own check of the credential. Anything not listed is kept exactly as
+  typed and saves as an ordinary row without a logo; the directories are never added to from a
+  profile, so nobody can mint a "known" institution. Editing a matched name afterwards drops the
+  match and its logo. Every Experience row shows a small square logo, or the ledger's own mark when
+  there is none (a building, a mortarboard, a rosette).
+- **Every Experience date may carry its month (Decisions #692, #695).** A role ("Mar 2019 –
+  Present"), a qualification ("Sep 2018 – Jun 2021") and a certification ("Mar 2022 – Mar 2025")
+  are each picked with the same month-and-year control; the month is optional on every side, so a
+  row stated by years alone ("2014 – 2018") stays valid and reads as it always has. Rows in the same
+  year order newest month first. An end (or expiry) can't fall before its start (or issue), and a
+  month can't be given for an end that has no year. A role and a certificate's issue can't be dated
+  after this month. Someone still studying ticks **I'm still studying** (the qualification then
+  reads "Sep 2024 – Present", as a current role does), or gives the month they expect to finish: a
+  qualification's dates may run up to seven years ahead.
+- **A certification may carry its credential ID and the certificate itself (Decision #694 (D)).** The
+  credential ID shows beside the issuer on the public row. The certificate file — a PDF, PNG or JPG
+  up to 10 MB — is uploaded into the owner's own **private** files as their proof and is seen by the
+  owner alone: a certificate often carries a legal name, a date of birth and a candidate number, so
+  a visitor never learns that one is attached.
 - **Account-level settings are not on the page.** Who can see the profile (public · unlisted ·
   private), whether visitors may open the photo full size, and whether the location line and the
   local clock show are **Settings → Profile**, which the owner row's Settings circle opens as the contextual Settings
@@ -4168,24 +4205,37 @@ buyer-only account has no score and keeps its setup checklist (Decision #155).
 **Four tiers.** 0–49 _Foundation_ · 50–74 _Emerging_ · 75–89 _Established_ · 90–100 _Top Tier_.
 Points are whole numbers.
 
-**Phase 1 — setup (0–40).**
+**Four phases, met in order (Decision #690).** The score has two halves: setup (0–40) and growth
+(40–100). The owner meets them as four phases in sequence: 1 _Account_, 2 _Profile & trust_ and
+3 _Go live_ make up setup, and 4 _Optimization_ is growth. A phase orders and reveals the steps; it
+never changes what a step earns.
 
-- A freelancer's six steps: verify the email and account details (+5); verify their identity and
-  add a verified payout account (+12); add a photo, headline, bio, catalogue skills and published
-  working hours (+10, two points for each of the five, so the step is shown and earned as five
-  parts, Decision #687); and the **first offers**, three rows of their own (Decision #689): publish
-  a first service (+5), publish a first digital product (+4), send a first proposal (+4). **Any one
-  of the first offers completes setup.** Each earns its own points whenever it is done, so the ones
-  a seller skips stay open as extra points, and setup's 40 is reached by doing all three. The photo
-  part counts the picture the person is shown with: an uploaded photo, or their sign-in provider's
-  picture (Google) wherever the profile draws it (Decision #687 (h)). The account ring's photo step
-  reads the same rule, so the two never disagree.
-- A team's four steps: introduce the team and make it public (+5); seat two members who passed the
-  earning gate, in different roles (+12); add a cover image, two showcase pieces and a stage-payout
-  split (+10); publish a team service or product, or send a team proposal (+13). The team's first
-  offer stays one step (Decision #689 (b)).
+- **Phase 1 — Account (+5).** Verify the email and the account details (full name and date of
+  birth). Sign-up normally completes it, so the full breakdown shows it as done, below the open
+  phases.
+- **Phase 2 — Profile & trust (+22), a freelancer's first open phase.**
+  - Complete the profile (+10): a photo, headline, story, catalogue skills and published working
+    hours, two points each. The step is earned and shown as five parts in one expandable row
+    (Decision #687). The photo part counts the picture the person is shown with: an uploaded photo,
+    or their sign-in provider's picture (Google) wherever the profile draws it (Decision #687 (h)).
+    The account ring's photo step reads the same rule, so the two never disagree.
+  - Verify their identity (+6): the ID check in Settings › Verification.
+  - Add a payout account (+6): the account escrow pays their earnings into. The identity check and
+    the payout account together open the marketplace gate below. Each has its own row and its own
+    link, where one combined 12-point step used to be.
+- **Phase 3 — Go live (+13): the first offers** (Decision #689), three rows of their own: publish a
+  service (+5), publish a digital product (+4), send a proposal (+4).
+  - **Any one of them completes setup.** Each earns its own points whenever it is done, so the ones
+    a seller skips stay open as extra points, and setup's 40 is reached only by doing all three.
+  - **Phase 3 stays out of sight until every Phase 2 step is done**, so a new seller meets one short
+    list at a time. An offer published before then still earns its points: the phase hides the
+    row, not the points.
+- **A team starts at Phase 2.** Introduce the team and make it public (+5); seat two members who
+  passed the earning gate, in different roles (+12); add a cover image, two showcase pieces and a
+  stage-payout split (+10). Its Phase 3 is one step: publish a team service or product, or send a
+  team proposal (+13) (Decision #689 (b)).
 
-**Phase 2 — growth (40–100): four factors.**
+**Phase 4 — Optimization (40–100): four factors.**
 
 - Catalogue and offerings (up to +20): up to four live listings, shown work, cover images and
   rated services.
@@ -4195,7 +4245,7 @@ Points are whole numbers.
   Standing has enough history, and completed stages.
 - Search and responsiveness (up to +8): catalogue skills, availability and replying within a day.
 
-**Phase 2 counts only once setup is complete**: every required step done, and any one of the first
+**Phase 4 counts only once setup is complete**: every required step done, and any one of the first
 offers. A seller who undoes a step (or their only first offer) drops back into setup. A finished
 setup scores from 31 (one first proposal or product) to 40 (all three first offers), still
 _Foundation_: growth points carry a seller into _Emerging_, and a first offer they had skipped still
@@ -4226,27 +4276,69 @@ three actions that would add the most points, with what each factor earns behind
 team console's Overview carries the same card for the members who edit the team's profile. No public
 card, profile or Explore surface ever shows a score.
 
-**One breakdown, opened in place (Decision #687).** The full breakdown is a centred modal that any
-page can open without leaving it. The account popover's row ("Discovery Score · 17 / 100") opens it
-wherever the seller is: on Explore, in the wallet or on a profile. Home's one-line strip opens the
-same modal, and so does the strip on the seller's own profile. The modal names what the next
-threshold unlocks: setup's 40 starts growth points, and the rails' 50 puts the seller on Explore. A
-composite step opens into its parts, each linking straight to the editor that completes it. The
-strip's "Next" is always the single next part, never the whole step.
+**The strip has two parts (Decision #690).** Wherever the score is drawn on one line (Home, the
+seller's own profile and the Settings header), it is two controls side by side behind one hairline:
 
-**Open steps first, done steps last (Decision #689).** The modal (up to 720px wide) lists what is
-still to do at the top: the required steps, then the first offers under "Any one of these finishes
-setup" (or "Extra points" once setup is complete). The steps already done sit at the bottom under a
-muted "Completed" divider, dimmed and inert: they show what was earned and open nothing. Every open
-row is one control, pressed anywhere along its width; no row carries a second button inside it.
+- **The score**: its ring, "Discovery Score · 17 / 100" and the phase the seller is in ("Phase 2").
+  Pressing it opens a small panel beside it, without dimming the page, that lists the current
+  phase's open steps. A composite step opens into its parts. An expand control in the panel's corner
+  opens the full breakdown.
+- **The next step**: the one thing to do next on the page the strip sits on. On the seller's own
+  profile it is the next profile part to fill; in Settings, the identity check or the payout account;
+  anywhere else, the current phase's first open step. It is always one part with its points ("Next:
+  Add skills · +2 pts"), never a five-part step.
+
+**One breakdown, opened in place (Decisions #687, #690).** The full breakdown is a centred modal,
+680px wide, that any page can open without leaving it.
+
+- The account popover's row ("Discovery Score · 17 / 100") opens it wherever the seller is: on
+  Explore, in the wallet or on a profile. So does the strip panel's expand control.
+- It shows the four phases in order, each marked done, current or locked with a one-line note ("2 of
+  3 done", "Opens after Phase 2"), then the steps.
+- It names what the next threshold unlocks: setup's 40 starts growth points, and the rails' 50 puts
+  the seller on Explore.
+- It ends with "How scoring works", behind a disclosure: what each phase and growth are worth, when
+  growth counts, the rails' bar, the earned-only rule and what each growth factor earns.
+- A composite step opens into its parts, each linking straight to the editor that completes it.
+
+**Every step lands on its field (Decision #690).** Pressing a step, a part or the strip's next step
+goes to the place that completes it, on this page or another. The field it names briefly lights up
+in the brand colour (about 1.4 seconds, a ring and a faint wash) and takes the keyboard focus, so
+the seller types straight into it. A reader who has asked for reduced motion gets the focus without
+the light.
+
+**Open steps first, done steps last (Decision #689).** The modal lists what is still to do at the
+top: the required steps, then the first offers under "Any one of these finishes setup" (or "Extra
+points" once setup is complete). The steps already done sit at the bottom under a muted "Completed"
+divider, dimmed and inert: they show what was earned and open nothing. Phase 1, normally complete
+from sign-up, is there. Every open row is one control, pressed anywhere along its width; no row
+carries a second button inside it.
 
 **A gain is acknowledged once.** When a saved edit raises the score, the seller sees one toast with
 the points and what earned them ("+2 pts · Skills added"). Two moments take their own words:
 finishing setup ("Setup complete") and reaching the rails ("You're on Explore"). A drop, or a score
 that did not move, says nothing.
 
-**The owner's own profile.** Above the page sits one compact row: the score's next step on the left
-and a Settings button on the right. An empty Story, Skills, Working hours, Portfolio or Services
+**Finishing Phase 2 is a moment of its own (Decision #690).**
+
+- When a freelancer completes their last Profile & trust step, a small centred dialog opens in
+  place of the toast: a brief burst of brand-colour sparks, "Phase 2 complete · Phase 3 unlocked",
+  and one choice, **Profile visibility**.
+- The choice is a three-way switch, Public · Unlisted · Private, with a `?` that defines each:
+  - **Public**: listed in Explore and search; anyone can open it.
+  - **Unlisted**: hidden from Explore and search; anyone with the link can open it.
+  - **Private**: only the owner can see it.
+- It starts on **Public**, the setting the marketplace gate needs. An account under 18 cannot be
+  Public (Decision #208), so for them it starts on Unlisted and Public is not offered.
+- "Save and continue" saves the choice and refreshes the score. "Not now" leaves the profile as it
+  is.
+- The dialog appears once, on the moment Phase 2 completes, never again after. A team has no such
+  moment.
+- The same `?` and the same three definitions sit beside the visibility setting in the Profile
+  settings, so the words never differ.
+
+**The owner's own profile.** Above the page sits the owner's row (§The Public Profile): the way back, the
+score's strip, Preview and Settings. An empty Story, Skills, Working hours, Portfolio or Services
 block becomes an invitation to fill it, naming the exact points it is worth when a step pays for it.
 Visitors never see an empty block or an invitation.
 

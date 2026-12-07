@@ -46,49 +46,15 @@
 	gap: var(--space-2);
 }
 
+/* The rule's name: a transparent `InputText` that reads as the rule's title until it is edited. */
 .msg-ar__name {
 	flex: 1;
 	min-inline-size: 0;
-	padding: var(--space-1) var(--space-2);
-	font-family: var(--font-sans);
+}
+
+.msg-ar__name .ui-input__input {
 	font-size: var(--text-md);
 	font-weight: var(--fw-semibold);
-	color: var(--on-surface);
-	background: transparent;
-	border: 1px solid transparent;
-	border-radius: var(--radius-base);
-}
-
-.msg-ar__name:hover,
-.msg-ar__name:focus-visible {
-	outline: none;
-	border-color: var(--border-subtle);
-	background: var(--surface-1);
-}
-
-.msg-ar__remove {
-	display: inline-flex;
-	padding: var(--space-1);
-	border: none;
-	border-radius: var(--radius-base);
-	background: transparent;
-	color: var(--text-secondary);
-	cursor: pointer;
-}
-
-.msg-ar__remove:hover {
-	color: var(--danger);
-	background: color-mix(in srgb, var(--danger) var(--tint-soft), transparent);
-}
-
-.msg-ar__remove:focus-visible {
-	outline: none;
-	box-shadow: none;
-}
-
-.msg-ar__remove svg {
-	inline-size: var(--icon-sm);
-	block-size: var(--icon-sm);
 }
 
 .msg-ar__when {
@@ -127,27 +93,15 @@
 	color: var(--fld-hint-fg);
 }
 
-.msg-ar__cond,
+.msg-ar__instant {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+	min-inline-size: 0;
+}
+
 .msg-ar__message {
 	inline-size: 100%;
-	padding: var(--space-2);
-	font-family: var(--font-sans);
-	font-size: var(--text-sm);
-	color: var(--on-surface);
-	background: var(--surface-2);
-	border: 1px solid var(--border-subtle);
-	border-radius: var(--radius-base);
-}
-
-.msg-ar__message {
-	resize: vertical;
-	min-block-size: 3.5rem;
-}
-
-.msg-ar__cond:focus-visible,
-.msg-ar__message:focus-visible {
-	outline: none;
-	border-color: var(--primary);
 }
 
 .msg-ar__ai {
@@ -170,39 +124,13 @@
 	block-size: var(--icon-sm);
 }
 
-.msg-ar__ai-soon {
-	padding: 1px var(--space-1);
-	font-size: var(--text-2xs);
-	font-weight: var(--fw-semibold);
-	text-transform: uppercase;
-	color: var(--secondary, var(--primary));
-	background: color-mix(in srgb, var(--secondary, var(--primary)) 14%, transparent);
-	border-radius: var(--radius-full);
+.msg-ar__ai-note {
+	color: var(--text-secondary);
+	font-size: var(--text-xs);
 }
 
 .msg-ar__add {
-	display: inline-flex;
-	align-items: center;
-	gap: var(--space-2);
 	align-self: flex-start;
-	padding: var(--space-2) var(--space-3);
-	font-family: var(--font-sans);
-	font-size: var(--text-md);
-	color: var(--primary-ink);
-	background: transparent;
-	border: 1px dashed color-mix(in srgb, var(--primary) var(--tint-heavy), transparent);
-	border-radius: var(--radius-lg);
-	cursor: pointer;
-}
-
-.msg-ar__add:focus-visible {
-	outline: none;
-	box-shadow: none;
-}
-
-.msg-ar__add svg {
-	inline-size: var(--icon-sm);
-	block-size: var(--icon-sm);
 }
 
 /* #endregion */

@@ -572,6 +572,57 @@ Deno.test("a rule the tables cannot hold is refused with a field error, not stor
 	]);
 });
 
+Deno.test("#691: a reply's marks are stored with it, read back, and never outlive their words", () => {
+	const bold = {
+		ops: [{ insert: "Thanks", attributes: { bold: true as const } }, { insert: " — back Monday." }],
+	};
+	const unmarked = { ops: [{ insert: "Back Monday." }] };
+	const plan = planOrFail(
+		EMPTY,
+		settingsOf({
+			autoResponses: [
+				rule({ id: "ar-custom-1", message: "Thanks — back Monday.", messageDelta: bold }),
+				rule({ id: "ar-custom-2", message: "Back Monday.", messageDelta: unmarked }),
+			],
+		}),
+	);
+	// A Delta with no mark renders exactly as its body, so it is stored as plain text.
+	assertEquals(plan.rules.insert.map((c) => c.message_delta), [bold, null]);
+
+	const stored = apply(EMPTY, plan, NOW);
+	const back = readBack(stored, NOW).autoResponses;
+	assertEquals(back.map((r) => r.messageDelta), [bold, null]);
+
+	// Saving what was read rewrites nothing.
+	const again = planOrFail(stored, settingsOf({ autoResponses: back }));
+	assertEquals(again.rules.update, []);
+	assertEquals(again.rules.insert, []);
+
+	// A body changed past its Delta (outside the app) reads back plain, never mis-spelled.
+	const drifted: World = {
+		...stored,
+		rules: stored.rules.map((row) => ({ ...row, message: "Back Tuesday." })),
+	};
+	assertEquals(readBack(drifted, NOW).autoResponses.map((r) => r.messageDelta), [null, null]);
+});
+
+Deno.test("#691: a reply whose marks spell other words is refused, not stored plain", () => {
+	const result = planSettingsWrite(
+		settingsOf({
+			autoResponses: [
+				rule({
+					message: "Hello",
+					messageDelta: { ops: [{ insert: "Goodbye", attributes: { italic: true } }] },
+				}),
+			],
+		}),
+		storedOf(EMPTY),
+		NOW,
+	);
+	assert("errors" in result);
+	assertEquals(Object.keys(result.errors), ["autoResponses.0.message"]);
+});
+
 Deno.test("a service or product rule with no id answers every inquiry of its kind", () => {
 	const result = planSettingsWrite(
 		settingsOf({

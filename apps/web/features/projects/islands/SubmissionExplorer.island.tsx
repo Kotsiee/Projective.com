@@ -52,6 +52,7 @@ import {
 import {
 	ancestorKeys,
 	childNodesAt,
+	NODE_ROW_HEIGHT,
 	nodeAt,
 	nodeShowsChildCards,
 	submissionHref,
@@ -220,7 +221,12 @@ function workspaceSkeleton(p: WorkspaceViewProps): JSX.Element {
 	}
 	if (p.showNodes) {
 		return (
-			<ProjectSkeleton shape="node-list" label="Loading submissions…" count={p.skeletonCount} />
+			<ProjectSkeleton
+				shape="node-list"
+				label="Loading submissions…"
+				count={p.skeletonCount}
+				rowHeight={NODE_ROW_HEIGHT}
+			/>
 		);
 	}
 	return (

@@ -41,11 +41,18 @@
 	border-block-start: var(--hairline);
 }
 
+/* A 28px rounded square: the organisation's logo, or the ledger's own mark when it has none
+   (Decision #694). Grayscale like every client mark on the profile (Decision #96 (E)). */
 .pf-tl .pf-tl__logo {
 	grid-column: 1;
 	grid-row: 1 / span 2;
-	border-radius: var(--radius-xs);
+	border-radius: var(--radius-sm);
 	filter: grayscale(100%);
+}
+
+.pf-tl .pf-tl__logo.ui-avatar--fallback {
+	color: var(--text-secondary);
+	background: var(--surface-2);
 }
 
 .pf-tl__body {
@@ -65,7 +72,8 @@
 	color: var(--on-surface);
 }
 
-.pf-tl__org {
+/* A MetaLine (issuer · credential ID): the row's own placement wins its tie on specificity. */
+.pf-tl .pf-tl__org {
 	grid-column: 2;
 	grid-row: 2;
 	font-size: var(--text-sm);

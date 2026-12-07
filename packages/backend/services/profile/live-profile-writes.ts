@@ -144,9 +144,16 @@ export function savePayload(patch: ProfileSavePatch): Record<string, unknown> {
 		out.experience = patch.experience.map((e) => ({
 			id: e.id ?? null,
 			org_name: e.orgName,
+			// A directory or business match travels as picked; the database keeps it only while
+			// `org_name` is still its name, and never both (Decision #694). The logo never travels.
+			organization_id: e.organizationId ?? null,
+			business_id: e.organizationId ? null : e.businessId ?? null,
 			role: e.role,
 			start_year: e.startYear,
+			start_month: e.startMonth ?? null,
 			end_year: e.isCurrent ? null : e.endYear ?? null,
+			// An end month travels only beside an end year; a current role has neither.
+			end_month: e.isCurrent || !e.endYear ? null : e.endMonth ?? null,
 			is_current: e.isCurrent,
 			summary: e.summary,
 		}));
@@ -155,21 +162,33 @@ export function savePayload(patch: ProfileSavePatch): Record<string, unknown> {
 		out.education = patch.education.map((d) => ({
 			id: d.id ?? null,
 			school: d.school,
+			university_id: d.universityId ?? null,
 			credential: d.credential,
 			field: d.field,
 			start_year: d.startYear,
+			start_month: d.startMonth ?? null,
 			end_year: d.endYear ?? null,
+			// An end month travels only beside an end year (Decision #695).
+			end_month: d.endYear ? d.endMonth ?? null : null,
 		}));
 	}
 	if (patch.certifications) {
-		// `verified` never travels: it is the platform's claim, not the owner's.
+		// `verified` never travels: it is the platform's claim, not the owner's. Nor do `logo` and
+		// `proof`, which the read derives; the proof file travels as its id, re-checked as the owner's own.
 		out.certifications = patch.certifications.map((c) => ({
 			id: c.id ?? null,
 			name: c.name,
 			issuer: c.issuer,
+			issuer_id: c.issuerId ?? null,
+			catalog_id: c.catalogId ?? null,
 			issued_year: c.issuedYear,
+			issued_month: c.issuedMonth ?? null,
 			expires_year: c.expiresYear ?? null,
+			// An expiry month travels only beside an expiry year (Decision #695).
+			expires_month: c.expiresYear ? c.expiresMonth ?? null : null,
 			credential_url: c.credentialUrl ?? null,
+			credential_id: c.credentialId?.trim() || null,
+			proof_file_id: c.proofFileId ?? null,
 		}));
 	}
 	if (patch.settings) {

@@ -236,6 +236,7 @@ export function LanguagesEditor(
 									id={id}
 									options={LEVELS as unknown as Array<{ label: string; value: string }>}
 									value={row.level}
+									placeholder="Choose a level"
 									fluid
 									size="sm"
 									onValueChange={(v) => update({ level: v as LanguageLevel })}

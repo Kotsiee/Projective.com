@@ -1,8 +1,9 @@
 import type { JSX } from "preact";
 import { useSignal, useSignalEffect } from "@preact/signals";
-import { useEffect } from "preact/hooks";
+import { useEffect, useRef } from "preact/hooks";
 import "../styles/discovery-score.css";
 import type { DiscoveryScore, DiscoverySubjectType } from "@projective/types/explore";
+import { Popover } from "@projective/ui/feedback";
 import { ProgressStrip } from "@projective/ui/navigation";
 import { type DevDiscoveryScore, readDevSeam, subscribeDevSeam } from "@web/utils/dev-seam.ts";
 import {
@@ -11,30 +12,33 @@ import {
 	scoreCardModel,
 	simulatedScore,
 } from "../core/score-model.ts";
-import { scoreStrip } from "../core/score-strip.ts";
+import { scoreStrip, type StripContext } from "../core/score-strip.ts";
 import {
 	discoveryModalOpen,
 	liveScore,
 	openDiscoveryScore,
 	publishScore,
 } from "../core/score-live.ts";
+import { armTargetFlash } from "../core/target-flash.ts";
+import { DiscoveryPhasePopover } from "../components/DiscoveryPhasePopover.tsx";
 
 /**
- * DiscoveryScoreStrip — the Discovery Score as one line (Decision #677, refining #675's placement):
- * a `ProgressStrip` with the ring, `Discovery Score 38 / 100`, the tier and the single highest-impact
- * next action — the first open ATOMIC step (`Add a profile photo · +2 pts`, Decision #687).
- * Pressing the row opens the score's centred modal (Decision #687, replacing #677's drawer), owned by
- * the account popover's {@link DiscoveryScoreHost} so every surface opens the same one; the next
- * action goes straight to its step.
+ * DiscoveryScoreStrip — the Discovery Score as one split strip (Decision #690, refining #677/#687).
+ * Segment A is the measure — the ring, `Discovery Score · 13 / 100 · Phase 2` — and ONE button that
+ * opens a light popover over the page (no scrim, no dimming) listing the active phase's steps, with
+ * an icon-only expand control into the full modal. Segment B, behind a hairline, is the single next
+ * step for THIS page: on `/[handle]` the next profile part, on `/settings/*` the next identity or
+ * payout step, elsewhere the active phase's first open step. Every step goes straight to where it is
+ * done and flashes the field there.
  *
- * `compact` is the `/[handle]` owner bar's form: the strip sized to its content, with an expand glyph
- * saying the row opens every step. Full width is `/home`'s.
+ * `compact` sizes the strip to its content for a toolbar (the `/[handle]` owner bar, the settings
+ * header); full width is `/home`'s, where the tier and the week join the measure.
  *
  * On hydration it hands the server's reading to the live store, which records the baseline (or
  * celebrates a rise since this device last saw it) and from then on draws the live reading, so a save
  * elsewhere on the page moves the ring at once. `#discovery-score` (`DISCOVERY_SCORE_HREF`) opens the
- * modal on arrival; closing it drops the hash. Under a Dev Context Switcher position it draws the
- * simulated score and publishes nothing; in production the seam is inert.
+ * full modal on arrival; closing it drops the hash. Under a Dev Context Switcher position it draws
+ * the simulated score and publishes nothing; in production the seam is inert.
  */
 export interface DiscoveryScoreStripProps {
 	/** The owner's score as the server read it, or `null` (the read failed; `note` says so). */
@@ -45,13 +49,20 @@ export interface DiscoveryScoreStripProps {
 	subjectType: DiscoverySubjectType;
 	/** The person's username or the team's slug, for a simulation's routes. */
 	handle: string;
-	/** The `/[handle]` owner bar's content-sized form. */
+	/** A toolbar's content-sized form (the `/[handle]` owner bar, the settings header). */
 	compact?: boolean;
+	/**
+	 * The page the strip stands on, so segment B offers the step done HERE: `profile` (`/[handle]`)
+	 * or `settings` (`/settings/*`). Omitted: the active phase's first open step.
+	 */
+	context?: Exclude<StripContext, "default">;
 	class?: string;
 }
 
 export default function DiscoveryScoreStrip(props: DiscoveryScoreStripProps): JSX.Element | null {
 	const position = useSignal<DevDiscoveryScore>("auto");
+	const popOpen = useSignal(false);
+	const openRef = useRef<HTMLButtonElement>(null);
 
 	// The seam is a DOM attribute the switcher writes; the hash is the address the full view lives at.
 	useEffect(() => {
@@ -110,22 +121,45 @@ export default function DiscoveryScoreStrip(props: DiscoveryScoreStripProps): JS
 			: null;
 	}
 
-	const strip = scoreStrip(scoreCardModel(shown));
+	const model = scoreCardModel(shown);
+	const strip = scoreStrip(model, props.context ?? "default");
+	const expand = () => {
+		popOpen.value = false;
+		openDiscoveryScore();
+	};
 	return (
-		<ProgressStrip
-			id={DISCOVERY_SCORE_ANCHOR}
-			class={className}
-			density={props.compact ? "compact" : "default"}
-			value={strip.percent}
-			title={DISCOVERY_SCORE_TITLE}
-			figure={strip.figure}
-			meta={props.compact ? [] : strip.meta}
-			next={strip.next}
-			end={strip.next ? null : "Every signal is earning in full"}
-			onOpen={openDiscoveryScore}
-			openLabel="View all steps"
-			openIcon={props.compact ? "expand" : undefined}
-			expanded={discoveryModalOpen.value}
-		/>
+		<>
+			<ProgressStrip
+				id={DISCOVERY_SCORE_ANCHOR}
+				class={className}
+				layout="split"
+				density={props.compact ? "compact" : "default"}
+				value={strip.percent}
+				title={DISCOVERY_SCORE_TITLE}
+				figure={strip.figure}
+				meta={[strip.phase, ...(props.compact ? [] : strip.meta)]}
+				next={strip.next}
+				onNext={() => {
+					if (strip.next) armTargetFlash(strip.next.href);
+				}}
+				end={strip.next ? null : "Every signal is earning in full"}
+				openRef={openRef}
+				openLabel={`${model.current.phase} steps`}
+				expanded={popOpen.value}
+			/>
+			<Popover
+				targetRef={openRef}
+				open={popOpen}
+				label={`${DISCOVERY_SCORE_TITLE}: ${model.current.phase}, ${model.current.label}`}
+				placement="bottom-start"
+				class="discovery-pop"
+			>
+				<DiscoveryPhasePopover
+					model={model}
+					onExpand={expand}
+					onNavigate={() => (popOpen.value = false)}
+				/>
+			</Popover>
+		</>
 	);
 }

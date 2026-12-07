@@ -2,6 +2,7 @@ import type { JSX } from "preact";
 import { MetaLine } from "@projective/ui/display";
 import { ChecklistRow } from "@projective/ui/navigation";
 import type { ScoreRow } from "../core/score-model.ts";
+import { armTargetFlash } from "../core/target-flash.ts";
 
 /**
  * DiscoveryChecklistRow — one Discovery Score step or growth action (Decision #675), as the house
@@ -30,7 +31,10 @@ export function DiscoveryChecklistRow(
 			title={row.title}
 			subtitle={row.done ? null : row.subtitle}
 			done={row.done}
-			onNavigate={onNavigate}
+			onNavigate={() => {
+				armTargetFlash(row.href);
+				onNavigate?.();
+			}}
 			meta={
 				<MetaLine
 					as="span"

@@ -42,6 +42,8 @@ const at = z.string();
 const text = z.string().nullable();
 const when = at.nullable();
 const count = z.number().nullable();
+/** A calendar month, 1–12, or null where only the year was given. */
+const month = z.number().int().min(1).max(12).nullable();
 const flag = z.boolean().nullable();
 const words = z.array(z.string()).nullable();
 const json = z.json().nullable();
@@ -90,14 +92,18 @@ export const DataExportProfileSchema = z.object({
 		credential: text,
 		field: text,
 		start_year: text,
+		start_month: month,
 		end_year: text,
+		end_month: month,
 		created_at: when,
 	})),
 	experience: z.array(z.object({
 		org_name: text,
 		role: text,
 		start_year: text,
+		start_month: month,
 		end_year: text,
+		end_month: month,
 		is_current: flag,
 		summary: text,
 		created_at: when,
@@ -106,8 +112,13 @@ export const DataExportProfileSchema = z.object({
 		name: text,
 		issuer: text,
 		issued_year: text,
+		issued_month: month,
 		expires_year: text,
+		expires_month: month,
 		credential_url: text,
+		credential_id: text,
+		/** The certificate attached as proof (Decision #694 (D)): the `id` of its entry in `files`. */
+		certificate_file_id: text,
 		verified: flag,
 		created_at: when,
 	})),

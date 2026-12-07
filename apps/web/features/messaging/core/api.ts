@@ -1,6 +1,7 @@
 import type { MessagingResult } from "../types/results.ts";
 import { apiFetch } from "@web/utils/api-client.ts";
 import { BACKGROUND_HEADER } from "@web/utils/offline.ts";
+import { invalidateMessagesCache } from "./messages-cache.ts";
 
 /**
  * Messaging transport primitives — the `fetch` helpers the thin {@link MessagingService} composes over.
@@ -11,6 +12,11 @@ import { BACKGROUND_HEADER } from "@web/utils/offline.ts";
  * Requests go through {@link apiFetch}, so an expired access token on a live `/api/messaging/*` read is
  * silently refreshed and retried (or routed to `/login` with the current path preserved) instead of
  * surfacing as a bare failure or a surprise logout.
+ *
+ * The two write helpers are the slice's one invalidation point: every messaging write, settled either
+ * way, drops the cached conversation lists (`messages-cache`) before its caller sees the answer — a
+ * send, a folder move, a mute, a delete or a read mark changes which rows a list holds or what they
+ * say, and a write whose answer was lost may still have landed.
  */
 
 /** GET a messaging endpoint, folding the response into a soft {@link MessagingResult}. */
@@ -41,6 +47,8 @@ export async function postMessaging<T>(
 		return { ok: false, message: "Unexpected response from the messaging service." };
 	} catch {
 		return { ok: false, message: "Network error — please try again." };
+	} finally {
+		invalidateMessagesCache();
 	}
 }
 
@@ -120,5 +128,7 @@ export async function signalMessaging(path: string): Promise<MessagingResult<nul
 		};
 	} catch {
 		return { ok: false, message: "Network error — please try again." };
+	} finally {
+		invalidateMessagesCache();
 	}
 }

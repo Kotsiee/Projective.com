@@ -12,6 +12,10 @@ import {
 	type OAuthAvatarSource,
 	oauthProviderLabel,
 	resolveAccountRole,
+	type ShellAccount,
+	shellContextKey,
+	type ShellIdentity,
+	shellIdentityOf,
 	type StarterSkillOption,
 	StarterSkillOptionSchema,
 } from "@projective/types/user";
@@ -33,6 +37,7 @@ import { fetchSetupProgress, SetupProgressReadError } from "./setup-progress.ts"
 import { DiscoveryScoreBackendService } from "../explore/DiscoveryScoreBackendService.ts";
 import { ProjectWorkloadService } from "../projects/ProjectWorkloadService.ts";
 import { type DiscoveryScoreSummary, discoveryScoreSummaryOf } from "@projective/types/explore";
+import { ShellIdentityMemo } from "./shell-identity-memo.ts";
 
 /**
  * UserBackendService — the FAT server-side service for the **acting user's own account**.
@@ -164,14 +169,92 @@ async function heldWorkload(actor: ReadActor): Promise<{ current: number; cap: n
 }
 // #endregion
 
+// #region Shell identity memo
+/**
+ * The process-wide memo behind {@link UserBackendService.shellIdentity}. Filled from verified reads
+ * only: by `shellIdentity` itself and, write-through, by `me` / `setup` when their caller vouches
+ * for the session — which is how a client revalidation refreshes what the next page paints.
+ */
+const shellMemo = new ShellIdentityMemo();
+
+/** The memo key for a context, or `null` for a guest. */
+function shellMemoKey(context: UserContext): string | null {
+	return context.userId ? ShellIdentityMemo.key(context.userId, shellContextKey(context)) : null;
+}
+
+/** The account half the header draws, picked from the full projection. */
+function shellAccountOf(user: CurrentUser): ShellAccount {
+	return {
+		userId: user.userId,
+		handle: user.handle,
+		name: user.name,
+		avatar: user.avatar,
+		role: user.role,
+		workspace: user.workspace,
+	};
+}
+// #endregion
+
 export class UserBackendService {
+	/**
+	 * The acting reader's shell identity snapshot — the header's photo, name, handle, stamp, ring and
+	 * pip — for the FIRST BYTE of a signed-in page (`ShellIdentitySchema`).
+	 *
+	 * Composed from {@link me} and {@link setup}, the same reads the popover revalidates with, and
+	 * remembered for a minute per user and acting context, so the read is paid about once a minute
+	 * rather than on every navigation. `verified` MUST be true only for a session whose JWT the
+	 * middleware verified: an unverified context answers `identity: null` and never touches the memo.
+	 * Chrome-safe like its parts: a read that cannot be made degrades to `null` with a 200.
+	 */
+	static async shellIdentity(
+		input: { context: UserContext; accessToken?: string; verified: boolean },
+	): Promise<ServiceResult<{ identity: ShellIdentity | null }>> {
+		const { context } = input;
+		if (!context.userId) {
+			return fail(401, { message: "You need to be signed in to view your account." });
+		}
+		const key = shellMemoKey(context);
+		if (!input.verified || !key) return ok({ identity: null });
+
+		const remembered = shellMemo.read(key);
+		const [account, setup] = await Promise.all([
+			remembered.account ??
+				UserBackendService.me({ ...input, verified: true }).then((res) =>
+					res.ok && res.data ? { value: shellAccountOf(res.data.user), at: shellMemo.now() } : null
+				),
+			remembered.setup ??
+				UserBackendService.setup({ ...input, verified: true }).then((res) =>
+					res.ok && res.data?.setup ? { value: res.data.setup, at: shellMemo.now() } : null
+				),
+		]);
+		if (!account) return ok({ identity: null });
+		return ok({
+			identity: shellIdentityOf({
+				account: account.value,
+				setup: setup?.value ?? null,
+				contextType: context.contextType,
+				contextId: context.contextId,
+				isFreelancer: context.isFreelancer,
+				readAt: Math.min(account.at, setup?.at ?? account.at),
+			}),
+		});
+	}
+
+	/**
+	 * Forget a user's remembered shell identity in every context — on sign-out, and after a write the
+	 * next page must not paint stale. Process-local, like the memo.
+	 */
+	static forgetShellIdentity(userId: string): void {
+		shellMemo.forget(userId);
+	}
+
 	/**
 	 * Resolve the acting user's {@link CurrentUser} projection. Composes the chrome {@link UserContext}
 	 * (role badge + workspace) with the live identity (name/email/avatar) when available. A guest (no
 	 * resolved `userId`) is rejected 401; everything else resolves to a truthful projection.
 	 */
 	static async me(
-		input: { context: UserContext; accessToken?: string },
+		input: { context: UserContext; accessToken?: string; verified?: boolean },
 	): Promise<ServiceResult<{ user: CurrentUser }>> {
 		const { context } = input;
 		if (!context.userId) {
@@ -211,6 +294,14 @@ export class UserBackendService {
 			preferences,
 		};
 
+		// Write-through for the shell snapshot — but only a verified session's, and only a projection
+		// that came from a real read: the chrome-only fallback (no card, no identity) is no face to
+		// paint on the next page for a minute.
+		const key = input.verified ? shellMemoKey(context) : null;
+		if (key && (card || live.name || live.avatar)) {
+			shellMemo.primeAccount(key, shellAccountOf(user));
+		}
+
 		return ok({ user });
 	}
 
@@ -231,7 +322,7 @@ export class UserBackendService {
 	 * 0%. Only a genuine guest is refused (401).
 	 */
 	static async setup(
-		input: { context: UserContext; accessToken?: string },
+		input: { context: UserContext; accessToken?: string; verified?: boolean },
 	): Promise<ServiceResult<{ setup: AccountSetup | null }>> {
 		const { context } = input;
 		if (!context.userId) {
@@ -269,6 +360,9 @@ export class UserBackendService {
 				// Only a seller holds tickets; a buyer's presence reads from the hours alone.
 				workload: profile.kind === "freelancer" ? workload : null,
 			};
+			// Write-through for the shell snapshot (a verified session's successful read only).
+			const key = input.verified ? shellMemoKey(context) : null;
+			if (key) shellMemo.primeSetup(key, setup);
 			return ok({ setup });
 		} catch {
 			return ok({ setup: null });

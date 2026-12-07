@@ -1,7 +1,6 @@
 import type { CropState } from "@projective/types/files";
 import {
 	PORTFOLIO_LIMITS,
-	type PortfolioCover,
 	type PortfolioMediaInput,
 	type SavePortfolioPiece,
 	type WorkPiece,
@@ -9,9 +8,10 @@ import {
 } from "@projective/types/profile";
 
 /**
- * owner-portfolio — the pure half of the owner's piece editor (Decisions #439, #688): the draft a
- * piece opens on, the edits its media tray makes, and the request a save sends to
- * `org.save_portfolio_piece`.
+ * owner-portfolio — the pure half of the owner's piece editor (Decisions #439, #688, #693): the draft
+ * a piece opens on, the edits its media grid makes, and the request a save sends to
+ * `org.save_portfolio_piece`. Slot 1 is always the tile (#693): the editor offers no separate cover
+ * still, and a piece that still carries one from before opens set to retire it.
  */
 
 // #region Draft
@@ -43,12 +43,6 @@ export interface DraftItem {
 	upload?: { progress: number; error?: string };
 }
 
-/** What a save does with the tile's cover: keep the stored one, clear it, or set a new still. */
-export type CoverChoice =
-	| { mode: "keep" }
-	| { mode: "clear" }
-	| { mode: "set"; value: PortfolioCover };
-
 /** A piece as the editor edits it. */
 export interface PieceDraft {
 	title: string;
@@ -57,9 +51,11 @@ export interface PieceDraft {
 	description: string;
 	isPublic: boolean;
 	items: DraftItem[];
-	cover: CoverChoice;
-	/** What the cover control shows: the chosen still, else the stored cover, else none. */
-	coverPreview: string | null;
+	/**
+	 * The stored piece has a cover still overriding its tile (`org.portfolios.cover_file_id`). Slot 1
+	 * is the tile now, so a save sends `cover: null` and the still is retired.
+	 */
+	clearCover: boolean;
 }
 
 let keySeq = 0;
@@ -79,8 +75,7 @@ export function pieceDraftOf(piece: WorkPiece | null): PieceDraft {
 			description: "",
 			isPublic: true,
 			items: [],
-			cover: { mode: "keep" },
-			coverPreview: null,
+			clearCover: false,
 		};
 	}
 	return {
@@ -101,8 +96,7 @@ export function pieceDraftOf(piece: WorkPiece | null): PieceDraft {
 			label: item.caption || `${piece.title} — ${i + 1}`,
 			caption: item.caption ?? "",
 		})),
-		cover: { mode: "keep" },
-		coverPreview: piece.cover?.src ?? null,
+		clearCover: piece.cover !== undefined,
 	};
 }
 
@@ -159,7 +153,7 @@ export function itemsChanged(initial: PieceDraft, draft: PieceDraft): boolean {
 
 /** Whether the draft holds anything a save would change. */
 export function pieceDirty(initial: PieceDraft, draft: PieceDraft): boolean {
-	return draft.cover.mode !== "keep" ||
+	return draft.clearCover ||
 		itemsChanged(initial, draft) ||
 		draft.title !== initial.title ||
 		draft.client !== initial.client ||
@@ -186,7 +180,7 @@ function mediaInput(item: DraftItem): PortfolioMediaInput | null {
 /**
  * The request a save sends: trimmed, an empty caption sent as none. The item list travels for a new
  * piece and whenever the tray changed (it then REPLACES the stored list); an untouched tray sends
- * none, which keeps it. The cover travels only when chosen or cleared.
+ * none, which keeps it. A stored cover still travels as `null`, which retires it: slot 1 is the tile.
  */
 export function pieceInput(
 	draft: PieceDraft,
@@ -207,11 +201,7 @@ export function pieceInput(
 		description: draft.description.trim(),
 		isPublic: draft.isPublic,
 		...(media ? { media } : {}),
-		...(draft.cover.mode === "set"
-			? { cover: draft.cover.value }
-			: draft.cover.mode === "clear"
-			? { cover: null }
-			: {}),
+		...(draft.clearCover ? { cover: null } : {}),
 	};
 }
 

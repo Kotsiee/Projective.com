@@ -52,6 +52,11 @@ export interface WorkspaceTableProps {
 	busy?: boolean;
 	/** Accessible name for the grid. */
 	label: string;
+	/**
+	 * A roster read is in flight with no rows on hand: the table draws its placeholder rows at the
+	 * kind's real columns and row height, never its empty state (`RosterSkeleton`).
+	 */
+	loading?: boolean;
 	/** Dispatches a menu action upward; the island owns every side effect. */
 	onAction: (action: WorkspaceCardAction, summary: WorkspaceSummary) => void;
 }
@@ -173,6 +178,7 @@ export function WorkspaceTable(props: WorkspaceTableProps): JSX.Element {
 			rowHeight={60}
 			virtualize={false}
 			columnChooser={false}
+			loading={props.loading}
 		/>
 	);
 }

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MessageDeltaSchema } from "../projects/message-rich.ts";
 
 /**
  * messaging.settings — the Zod SSOT for the Message Settings modal (task §2D), reached from the
@@ -64,6 +65,13 @@ export const AutoResponseRuleSchema = z.object({
 	endsAt: z.string().max(40).nullable(),
 	/** The message body sent automatically. */
 	message: z.string().min(1).max(2000),
+	/**
+	 * The reply's inline formatting (Decision #691): a normalised message Delta of the four marks that
+	 * spells {@link message} exactly (`comms.auto_responses.message_delta`), copied onto the sent DM's
+	 * `body_delta`. Absent or null = plain text; a Delta that does not spell the body is dropped on
+	 * read and refused on write.
+	 */
+	messageDelta: MessageDeltaSchema.nullable().optional(),
 	/**
 	 * Whether this rule is handled by the (future) AI assistant rather than sending the static `message`
 	 * verbatim. A forward-looking flag — the plug-in point for AI-drafted replies; inert today.

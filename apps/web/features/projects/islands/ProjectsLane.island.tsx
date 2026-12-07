@@ -35,6 +35,14 @@ import { ProjectSidebarService } from "../core/ProjectSidebarService.ts";
 import { defaultProjectSortDir } from "../types/projects-types.ts";
 import { readCachedParams, writeCachedParams } from "../core/filter-cache.ts";
 import {
+	FEED_CACHE_TTL_MS,
+	feedCacheKey,
+	laneListMode,
+	PROJECTS_CACHE_PREFIX,
+} from "../core/feed-cache.ts";
+import { ProjectCardPlaceholders } from "../components/ProjectCardPlaceholders.tsx";
+import { invalidateCache, readCache, writeCache } from "@web/utils/query-cache.ts";
+import {
 	DEFAULT_PROJECT_PARAMS,
 	popoverActiveCount,
 	serializeProjectParams,
@@ -80,6 +88,12 @@ import {
  * · Pending review). A **sticky sidebar footer** carries the incoming-request toggles, the Create
  * action, and a lane collapse/expand toggle (dispatched to the shell splitter via
  * {@link MIDDLE_LANE_TOGGLE_EVENT}). Applied filters are cached per context id (the Continuity rule).
+ *
+ * Every feed read is stale-while-revalidate through `feed-cache` (the client query cache): the SSR
+ * first page is written through under its params, and a param set read before in this tab paints at
+ * once and is re-read behind the rows without a dim. A param set with no entry keeps the outgoing rows
+ * up, dimmed and `aria-busy`, or, with no card on screen, draws {@link ProjectCardPlaceholders} at the
+ * real card geometry, never "Nothing here yet" for an answer that has not arrived.
  */
 
 const SEARCH_DEBOUNCE_MS = 220;
@@ -218,21 +232,36 @@ export default function ProjectsLane(props: ProjectsLaneProps): JSX.Element {
 	const devKey = useRef<string | null>(null);
 
 	/**
-	 * Fetch a param set, guarding against out-of-order responses, and (by default) cache it by context.
-	 * `cache: false` is used for DEV persona-driven scopes so a simulated context never pollutes the
-	 * real per-context filter cache (which would leak into a later real-session reload).
+	 * Read a param set, guarding against out-of-order responses, and (by default) remember it as the
+	 * context's filters. `cache: false` is used for DEV persona-driven scopes so a simulated context
+	 * never pollutes the real per-context filter cache (which would leak into a later real-session
+	 * reload).
+	 *
+	 * Stale-while-revalidate through `feed-cache`: a cached answer for the param set is painted at once
+	 * with no dim; a fresh one is not re-read unless `revalidate` asks (a read the page makes as it
+	 * loads, when the reader expects the server's current answer), and a stale one is re-read behind
+	 * it. With no entry, `loading` holds the outgoing rows dimmed — or, with none on screen, the
+	 * placeholder cards — until the answer lands. Only a successful read is written to the cache.
 	 */
-	async function run(next: ProjectFeedParams, cache = true): Promise<void> {
+	async function run(next: ProjectFeedParams, cache = true, revalidate = false): Promise<void> {
 		params.value = next;
 		if (cache) writeCachedParams(props.activeContextId, next);
 		const token = ++reqId.current;
-		loading.value = true;
+		const key = feedCacheKey(next);
+		const hit = readCache<ProjectFeedPayload>(key);
+		if (hit) {
+			payload.value = hit.data;
+			loadError.value = null;
+		}
+		loading.value = hit === null;
+		if (hit && !hit.stale && !revalidate) return;
 		const res = await ProjectSidebarService.list(next);
 		if (token !== reqId.current) return; // a newer request superseded this one
 		loading.value = false;
 		if (res.ok && res.data) {
 			payload.value = res.data;
 			loadError.value = null;
+			writeCache(key, res.data, FEED_CACHE_TTL_MS);
 			return;
 		}
 		logger.error("Projects feed refine failed", { params: next, message: res.message });
@@ -257,15 +286,24 @@ export default function ProjectsLane(props: ProjectsLaneProps): JSX.Element {
 		notify(ok ? "success" : "danger", ok ? "Link copied" : "Couldn't copy the link");
 	}
 
-	/** Apply a param change: sync the URL (shareable) then fetch. */
-	function apply(next: ProjectFeedParams, cache = true): void {
+	/** Apply a param change: sync the URL (shareable) then read it (see {@link run}). */
+	function apply(next: ProjectFeedParams, cache = true, revalidate = false): void {
 		const path = serializeProjectParams(next);
 		try {
 			globalThis.history?.replaceState(null, "", path);
 			currentPath.value = globalThis.location?.pathname ?? currentPath.value;
 		} catch { /* SSR / history unavailable — non-fatal */ }
-		void run(next, cache);
+		void run(next, cache, revalidate);
 	}
+
+	// The SSR first page is the freshest answer this tab can hold for its params: write it through, so
+	// flipping a filter away and back paints it at once. Declared before the effects below, which may
+	// re-scope the feed on mount. A refused first read has no answer to remember.
+	useEffect(() => {
+		if (props.initialError) return;
+		writeCache(feedCacheKey(props.initialParams), props.initial, FEED_CACHE_TTL_MS);
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, []);
 
 	// DEV-ONLY. Consume the Dev Tools Context Switcher persona: reflect the persona's capability into the
 	// chrome (tabs / role toggle) and re-scope the feed to the persona's default view when the simulated
@@ -295,13 +333,15 @@ export default function ProjectsLane(props: ProjectsLaneProps): JSX.Element {
 			devPersona.value = initial.persona;
 			const next = personaDefaultParams(initial.persona, payload.value.scopes, initial.entity);
 			queryText.value = next.q;
-			apply(next, false);
+			apply(next, false, true);
 		}
 		return subscribeDevSeam(applySeam);
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, []);
 
-	// Continuity: on a bare `/projects` (no query), restore this context's last-applied filters.
+	// Continuity: on a bare `/projects` (no query), restore this context's last-applied filters. Their
+	// cached answer, when this tab holds one, paints at once; the page has just loaded, so it is always
+	// re-read behind the rows.
 	useEffect(() => {
 		// A live DEV persona owns the initial scope instead (see the seam effect above), so don't also
 		// restore the real context's cached filters on top of it.
@@ -311,7 +351,7 @@ export default function ProjectsLane(props: ProjectsLaneProps): JSX.Element {
 		const cached = readCachedParams(props.activeContextId);
 		if (cached && toSearchParams(cached).toString() !== "") {
 			queryText.value = cached.q;
-			apply(cached);
+			apply(cached, true, true);
 		}
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, []);
@@ -394,7 +434,11 @@ export default function ProjectsLane(props: ProjectsLaneProps): JSX.Element {
 		apply({ ...params.value, serviceId });
 	}
 
-	/** Star or unstar a project through the saved system (Decision #180), optimistic with rollback. */
+	/**
+	 * Star or unstar a project through the saved system (Decision #180), optimistic with rollback. The
+	 * save is a `/api/saved` write, which the projects transport never sees, so a landed one drops the
+	 * lane's cache here: every cached answer, the Starred filter's included, predates it.
+	 */
 	async function onToggleStar(id: string): Promise<void> {
 		const row = payload.value.items.find((r) => r.id === id);
 		if (!row) return;
@@ -403,6 +447,7 @@ export default function ProjectsLane(props: ProjectsLaneProps): JSX.Element {
 			payload.value = { ...payload.value, items: rows(payload.value.items) };
 		};
 		const out = await toggleSaved("project", row.slug, !row.starred, set);
+		if (out.ok) invalidateCache(PROJECTS_CACHE_PREFIX);
 		if (out.message) notify(out.ok ? "success" : "danger", out.message);
 	}
 
@@ -523,9 +568,17 @@ export default function ProjectsLane(props: ProjectsLaneProps): JSX.Element {
 	const isServices = canProvide && active.view === "engagements";
 	const filterCount = popoverActiveCount(active);
 	const isActiveCard = (slug: string) => currentPath.value === `/projects/${slug}`;
+	const listMode = laneListMode({
+		count: feed.count,
+		loading: loading.value,
+		loadError: loadError.value,
+	});
+	// The dim and `aria-busy` belong to content left on screen while a read is in flight. The
+	// placeholder region carries its own `aria-busy` and must not be dimmed.
+	const busy = loading.value && listMode !== "placeholder";
 
 	return (
-		<div class="proj-lane" data-loading={loading.value ? "true" : undefined}>
+		<div class="proj-lane" data-loading={busy ? "true" : undefined}>
 			<LaneHead>
 				{canProvide && <LaneTabs view={active.view} onSelect={onSelectView} />}
 
@@ -582,8 +635,8 @@ export default function ProjectsLane(props: ProjectsLaneProps): JSX.Element {
 				</div>
 			</LaneHead>
 
-			<LaneList label="Projects" busy={loading.value}>
-				{feed.count === 0 && loadError.value
+			<LaneList label="Projects" busy={busy}>
+				{listMode === "failure"
 					? (
 						<div class="proj-lane__failure">
 							<Message severity="danger" variant="subtle" size="sm">{loadError.value}</Message>
@@ -597,7 +650,9 @@ export default function ProjectsLane(props: ProjectsLaneProps): JSX.Element {
 							/>
 						</div>
 					)
-					: feed.count === 0
+					: listMode === "placeholder"
+					? <ProjectCardPlaceholders />
+					: listMode === "empty"
 					? (
 						<LaneEmpty
 							title="Nothing here yet"

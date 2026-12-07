@@ -50,6 +50,7 @@ import {
 	mediaUrl,
 	parseMediaRef,
 } from "../files/public-media.ts";
+import { directoryLogoUrl } from "./directory.ts";
 
 /**
  * live-profile — the LIVE read of a public profile: the `org.get_profile_*` definer RPCs, mapped
@@ -542,10 +543,20 @@ interface RawExperience {
 		org_name: string;
 		role: string;
 		start_year: string;
+		/** 1–12; null (or absent, from a read older than the column) for a year-only start. */
+		start_month?: number | null;
 		end_year: string | null;
+		end_month?: number | null;
 		is_current: boolean;
 		summary: string;
 		logo: unknown;
+		/** The directory match (Decision #694) and its logo source; absent from a read older than it. */
+		organization_id?: string | null;
+		business_id?: string | null;
+		logo_domain?: string | null;
+		logo_path?: string | null;
+		business_logo?: unknown;
+		business_slug?: string | null;
 	}>;
 	education: Array<{
 		id: string;
@@ -553,19 +564,52 @@ interface RawExperience {
 		credential: string;
 		field: string;
 		start_year: string;
+		/** 1–12; null (or absent, from a read older than the column) for a year-only date (#695). */
+		start_month?: number | null;
 		end_year: string | null;
+		end_month?: number | null;
 		logo: unknown;
+		university_id?: string | null;
+		logo_domain?: string | null;
+		logo_path?: string | null;
 	}>;
 	certifications: Array<{
 		id: string;
 		name: string;
 		issuer: string;
 		issued_year: string;
+		/** 1–12; null (or absent, from a read older than the column) for a year-only date (#695). */
+		issued_month?: number | null;
 		expires_year: string | null;
+		expires_month?: number | null;
 		credential_url: string | null;
 		verified: boolean;
 		logo: unknown;
+		credential_id?: string | null;
+		issuer_id?: string | null;
+		catalog_id?: string | null;
+		logo_domain?: string | null;
+		logo_path?: string | null;
+		/** The attached certificate — present only on the owner's own read. */
+		proof?: { id: string; name: string; mime_type: string } | null;
 	}>;
+}
+
+/**
+ * A ledger row's logo, best first: the picture uploaded for the row, then the matched Projective
+ * business's own logo, then the matched directory institution's (`directoryLogoUrl`).
+ */
+function ledgerLogo(
+	row: {
+		logo: unknown;
+		business_logo?: unknown;
+		logo_path?: string | null;
+		logo_domain?: string | null;
+	},
+): string | undefined {
+	return mediaUrl(parseMediaRef(row.logo), "sm") ??
+		mediaUrl(parseMediaRef(row.business_logo), "sm") ??
+		directoryLogoUrl(row.logo_path, row.logo_domain);
 }
 
 /** The Experience section — roles, education and certifications as the owner ordered them. */
@@ -578,7 +622,7 @@ export async function fetchExperience(
 	const raw = await orgRpc<RawExperience>(actor, "get_profile_experience", { p_handle: handle });
 	if (raw === undefined) return undefined;
 	if (raw === null) return null;
-	const logo = (v: unknown) => mediaUrl(parseMediaRef(v), "sm") ?? undefined;
+	const logo = ledgerLogo;
 	return {
 		raw,
 		experience: (raw.experience ?? []).map((e) => ({
@@ -586,10 +630,12 @@ export async function fetchExperience(
 			org: e.org_name,
 			role: e.role,
 			start: e.start_year,
+			startMonth: e.start_month ?? undefined,
 			end: e.end_year ?? undefined,
+			endMonth: e.end_month ?? undefined,
 			current: e.is_current,
 			summary: e.summary ?? "",
-			logo: logo(e.logo),
+			logo: logo(e),
 		})),
 		education: (raw.education ?? []).map((d) => ({
 			id: d.id,
@@ -597,18 +643,23 @@ export async function fetchExperience(
 			credential: d.credential,
 			field: d.field ?? "",
 			start: d.start_year,
+			startMonth: d.start_month ?? undefined,
 			end: d.end_year ?? undefined,
-			logo: logo(d.logo),
+			endMonth: d.end_year ? d.end_month ?? undefined : undefined,
+			logo: logo(d),
 		})),
 		certifications: (raw.certifications ?? []).map((c) => ({
 			id: c.id,
 			name: c.name,
 			issuer: c.issuer,
 			issued: c.issued_year,
+			issuedMonth: c.issued_month ?? undefined,
 			expires: c.expires_year ?? undefined,
+			expiresMonth: c.expires_year ? c.expires_month ?? undefined : undefined,
 			verified: !!c.verified,
-			logo: logo(c.logo),
+			logo: logo(c),
 			credentialUrl: c.credential_url ?? undefined,
+			credentialId: c.credential_id ?? undefined,
 		})),
 	};
 }
@@ -951,27 +1002,46 @@ export async function fetchEditModel(
 		experience: (exp?.raw.experience ?? []).map((e) => ({
 			id: e.id,
 			orgName: e.org_name,
+			organizationId: e.organization_id ?? null,
+			businessId: e.business_id ?? null,
+			logo: ledgerLogo(e),
 			role: e.role,
 			startYear: e.start_year,
+			startMonth: e.start_month ?? null,
 			endYear: e.end_year,
+			endMonth: e.end_month ?? null,
 			isCurrent: e.is_current,
 			summary: e.summary ?? "",
 		})),
 		education: (exp?.raw.education ?? []).map((d) => ({
 			id: d.id,
 			school: d.school,
+			universityId: d.university_id ?? null,
+			logo: ledgerLogo(d),
 			credential: d.credential,
 			field: d.field ?? "",
 			startYear: d.start_year,
+			startMonth: d.start_month ?? null,
 			endYear: d.end_year,
+			endMonth: d.end_month ?? null,
 		})),
 		certifications: (exp?.raw.certifications ?? []).map((c) => ({
 			id: c.id,
 			name: c.name,
 			issuer: c.issuer,
+			issuerId: c.issuer_id ?? null,
+			catalogId: c.catalog_id ?? null,
+			logo: ledgerLogo(c),
 			issuedYear: c.issued_year,
+			issuedMonth: c.issued_month ?? null,
 			expiresYear: c.expires_year,
+			expiresMonth: c.expires_month ?? null,
 			credentialUrl: c.credential_url,
+			credentialId: c.credential_id ?? null,
+			proofFileId: c.proof?.id ?? null,
+			...(c.proof
+				? { proof: { id: c.proof.id, name: c.proof.name, mimeType: c.proof.mime_type } }
+				: {}),
 			verified: c.verified,
 		})),
 		settings: settingsOf(raw.settings),

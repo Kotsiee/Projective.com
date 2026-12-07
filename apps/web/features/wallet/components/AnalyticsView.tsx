@@ -1,6 +1,6 @@
 import type { ComponentChildren, JSX } from "preact";
 import { useSignal } from "@preact/signals";
-import { Dialog, InlineNotice, Tooltip } from "@projective/ui/feedback";
+import { Dialog, InlineNotice, Skeleton, SkeletonRegion, Tooltip } from "@projective/ui/feedback";
 import { Select, SelectButton } from "@projective/ui/fields";
 import { Icon } from "@projective/ui/icons";
 import { MoneyView } from "@projective/ui/display/money";
@@ -24,6 +24,7 @@ import {
 import { FlowAreaChart } from "./FlowAreaChart.tsx";
 import { WalletCashFlow } from "./CashFlow.tsx";
 import { DownloadButton } from "./WalletTools.tsx";
+import { PhLine, PhMoney } from "./WalletSkeletons.tsx";
 
 /** Props for {@link AnalyticsView}. */
 export interface AnalyticsViewProps {
@@ -387,6 +388,110 @@ function TopProjects({ projects }: { projects: readonly ProjectAllocation[] }): 
 }
 // #endregion
 
+// #region Placeholders
+/** The strip's cells — the five {@link kpisOf} draws. */
+const KPI_COUNT = 5;
+/** Placeholder rows per ranked-bars tile and for the release schedule. */
+const BAR_ROWS = 4;
+const RELEASE_ROWS = 3;
+
+/** Said in a tile whose window could not be read; the retry is the cash flow's own. */
+const UNREAD = "Couldn't be loaded. Try again from the cash flow.";
+
+/**
+ * The KPI strip with no window on hand: the tile and its five cells, each a label line over a
+ * `key`-size figure in `MoneyView`'s own amount element.
+ */
+function KpiStripSkeleton(): JSX.Element {
+	return (
+		<SkeletonRegion class="wlt-tile wlt-tile--kpis" label="Loading the summary">
+			<div class="wlt-kpis">
+				{Array.from({ length: KPI_COUNT }, (_, i) => (
+					<div key={i} class="wlt-kpi">
+						<span class="wlt-kpi__label">
+							<PhLine width={i % 2 ? "48%" : "62%"} />
+						</span>
+						<span class="wlt-kpi__value">
+							<PhMoney size="key" width="4.5em" />
+						</span>
+					</div>
+				))}
+			</div>
+		</SkeletonRegion>
+	);
+}
+
+/** Ranked bars with no window on hand: each row's label, figure, track and meta where a row puts them. */
+function BarsSkeleton({ label }: { label: string }): JSX.Element {
+	return (
+		<SkeletonRegion label={label}>
+			<ul class="wlt-bars">
+				{Array.from({ length: BAR_ROWS }, (_, i) => (
+					<li key={i} class="wlt-bars__row">
+						<span class="wlt-bars__label">
+							<PhLine width={i % 2 ? "46%" : "64%"} />
+						</span>
+						<PhMoney size="body" width="4em" class="wlt-bars__value" />
+						<span class="wlt-bars__track">
+							<Skeleton
+								animation="shimmer"
+								height="100%"
+								radius="var(--radius-full)"
+							/>
+						</span>
+						<span class="wlt-bars__meta">
+							<PhLine width="9em" />
+						</span>
+					</li>
+				))}
+			</ul>
+		</SkeletonRegion>
+	);
+}
+
+/**
+ * The release schedule with no window on hand: the axis's rule, then rows of the state pip, the
+ * name and its basis, and the figure over its date.
+ */
+function ReleaseSkeleton(): JSX.Element {
+	return (
+		<SkeletonRegion label="Loading the release schedule">
+			<div class="wlt-rel">
+				<div class="wlt-rel__axis">
+					<span class="wlt-rel__rule" />
+				</div>
+				<ol class="wlt-rel__list">
+					{Array.from({ length: RELEASE_ROWS }, (_, i) => (
+						<li key={i} class="wlt-rel__row">
+							<Skeleton
+								shape="circle"
+								animation="shimmer"
+								width="var(--pip-dot)"
+								height="var(--pip-dot)"
+							/>
+							<span class="wlt-rel__body">
+								<span class="wlt-rel__name">
+									<PhLine width={i % 2 ? "52%" : "68%"} />
+								</span>
+								<span class="wlt-rel__meta">
+									<PhLine width="72%" />
+								</span>
+							</span>
+							<span class="wlt-rel__trail">
+								<PhMoney size="body" width="4em" />
+								<span class="wlt-rel__when">
+									<PhLine width="6em" />
+								</span>
+							</span>
+						</li>
+					))}
+				</ol>
+			</div>
+		</SkeletonRegion>
+	);
+}
+// #endregion
+
 // #region Inspector
 const SERIES_OPTIONS = [
 	{ label: "Money in", value: "in" },
@@ -597,12 +702,14 @@ export function AnalyticsView(props: AnalyticsViewProps): JSX.Element {
 			aria-busy={props.loading ? "true" : "false"}
 			data-loading={props.loading ? "true" : undefined}
 		>
-			{kpis && (
-				<section class="wlt-tile wlt-tile--kpis" aria-labelledby="wlt-an-kpis">
-					<h2 id="wlt-an-kpis" class="ui-visually-hidden">Summary, {capitalise(phrase)}</h2>
-					<KpiStrip kpis={kpis} />
-				</section>
-			)}
+			{kpis
+				? (
+					<section class="wlt-tile wlt-tile--kpis" aria-labelledby="wlt-an-kpis">
+						<h2 id="wlt-an-kpis" class="ui-visually-hidden">Summary, {capitalise(phrase)}</h2>
+						<KpiStrip kpis={kpis} />
+					</section>
+				)
+				: props.loading && <KpiStripSkeleton />}
 
 			<div class="wlt-board__row wlt-board__row--wide">
 				<div class="wlt-tile wlt-tile--chart">
@@ -650,7 +757,9 @@ export function AnalyticsView(props: AnalyticsViewProps): JSX.Element {
 				<Tile id="wlt-an-kinds" title={CHART_TITLE.kinds} onInspect={inspect("kinds")}>
 					{a
 						? <KindBreakdown slices={a.byKind} phrase={phrase} />
-						: <p class="wlt-empty" role="status">Loading…</p>}
+						: props.loading
+						? <BarsSkeleton label="Loading the category volume" />
+						: <p class="wlt-empty">{UNREAD}</p>}
 				</Tile>
 			</div>
 
@@ -662,12 +771,16 @@ export function AnalyticsView(props: AnalyticsViewProps): JSX.Element {
 				>
 					{a
 						? <ReleaseTimeline items={a.releases} mounted={props.mounted} timeZone={a.timezone} />
-						: <p class="wlt-empty" role="status">Loading…</p>}
+						: props.loading
+						? <ReleaseSkeleton />
+						: <p class="wlt-empty">{UNREAD}</p>}
 				</Tile>
 				<Tile id="wlt-an-projects" title={CHART_TITLE.projects} onInspect={inspect("projects")}>
 					{a
 						? <TopProjects projects={a.topProjects} />
-						: <p class="wlt-empty" role="status">Loading…</p>}
+						: props.loading
+						? <BarsSkeleton label="Loading the top projects" />
+						: <p class="wlt-empty">{UNREAD}</p>}
 				</Tile>
 			</div>
 

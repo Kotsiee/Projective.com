@@ -144,10 +144,12 @@ export type DevProfileSetup = "auto" | "new" | "live" | "complete";
  * The simulated Discovery Score of the viewer's own seller profile or team (Decisions #670, #675) —
  * the score card on Home, the owner's profile and the team console's Overview, and the account
  * popover's score row. `auto` shows the real `search.get_discovery_readiness` answer. The rest
- * substitute its RESULT (the rule lives in SQL):
- *  - `gated` — Foundation, the eligibility gate shut (a freelancer's identity and payout, a team's
- *    members).
- *  - `setup` — Foundation, the gate open and one setup step left.
+ * substitute its RESULT (the rule lives in SQL), each at a journey phase (Decision #690):
+ *  - `account` — Phase 1: a freelancer's account details still open (a team, which has no Account
+ *    step, reads its `gated` position).
+ *  - `gated` — Phase 2, Foundation, the eligibility gate shut (a freelancer's identity and payout, a
+ *    team's members).
+ *  - `setup` — Phase 3, Foundation, the gate open and only a first offer left.
  *  - `emerging` — setup complete, early growth (50–74), on the curated rails.
  *  - `established` — growth under way (75–89).
  *  - `top_tier` — 90 and up.
@@ -157,6 +159,7 @@ export type DevProfileSetup = "auto" | "new" | "live" | "complete";
  */
 export type DevDiscoveryScore =
 	| "auto"
+	| "account"
 	| "gated"
 	| "setup"
 	| "emerging"
@@ -1180,6 +1183,7 @@ const LAYOUT_DIRECTIONS: readonly DevLayoutDirection[] = ["ltr", "rtl", "auto"];
 const PROFILE_SETUPS: readonly DevProfileSetup[] = ["auto", "new", "live", "complete"];
 const DISCOVERY_SCORES: readonly DevDiscoveryScore[] = [
 	"auto",
+	"account",
 	"gated",
 	"setup",
 	"emerging",

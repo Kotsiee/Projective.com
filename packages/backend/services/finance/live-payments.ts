@@ -418,6 +418,49 @@ export function attachIdentitySession(
 	}, verificationCaseOf);
 }
 
+/** The caller's newest identity case that is bound to a session and still open to a decision. */
+export interface OpenIdentityCase {
+	caseId: string;
+	/** The Stripe verification session (`vs_…`) the case is bound to. */
+	sessionRef: string;
+	status: KycStatus;
+}
+
+/**
+ * The caller's newest bound Level-2 case, when it can still change (`pending`, or `rejected`, which
+ * Stripe lets the person resubmit). Read straight off `finance.verification_cases` as the caller —
+ * the "View own verification cases" policy is the authorisation — so a decision can be PULLED from
+ * Stripe without the webhook. `null` when the newest case is decided for good or never bound.
+ */
+export async function openIdentityCase(
+	accessToken: string,
+	userId: string,
+): Promise<DbResult<OpenIdentityCase | null>> {
+	if (!moneyWritesLive()) return { ok: false, refusal: moneyWritesOffRefusal() };
+	const { data, error } = await getUserClient(accessToken).schema("finance")
+		.from("verification_cases")
+		.select("id, provider_ref, status")
+		.eq("subject_type", "freelancer")
+		.eq("subject_id", userId)
+		.eq("kind", "kyc")
+		.eq("provider", "stripe_identity")
+		.not("provider_ref", "is", null)
+		.order("created_at", { ascending: false })
+		.limit(1)
+		.maybeSingle();
+	if (error) return { ok: false, refusal: refusalOf(error, "verification_cases") };
+	const row = data as Row | null;
+	const status = KycStatus.safeParse(row?.status);
+	if (!row || !status.success || typeof row.provider_ref !== "string") {
+		return { ok: true, value: null };
+	}
+	if (status.data !== "pending" && status.data !== "rejected") return { ok: true, value: null };
+	return {
+		ok: true,
+		value: { caseId: String(row.id), sessionRef: row.provider_ref, status: status.data },
+	};
+}
+
 /** Close a case the processor refused to open a session for (`finance.abandon_identity_verification`). */
 export function abandonIdentityVerification(
 	accessToken: string,

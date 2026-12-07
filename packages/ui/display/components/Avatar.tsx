@@ -37,6 +37,17 @@ export interface AvatarProps {
 	placeholder?: ImagePlaceholder | null;
 	/** `loading` for the `<img>`. Unset by default: an avatar is small and usually beside its name. */
 	loading?: "lazy" | "eager";
+	/**
+	 * `decoding` for the `<img>`. `sync` for a picture that is part of the first paint's chrome (the
+	 * signed-in header), so it is never presented a frame after the box it fills.
+	 */
+	decoding?: "async" | "sync" | "auto";
+	/**
+	 * The picture's intrinsic size in CSS px, written as the `<img>`'s `width`/`height`. The box is
+	 * sized by `--avatar-size` either way; the attributes give the browser the aspect ratio and the
+	 * decode size before a byte arrives. Defaults to the numeric `size` when one is given.
+	 */
+	intrinsicSize?: number;
 	/** Source string for initials (first letters of up to two words) when no `image` is given. */
 	label?: string;
 	/** Icon shown when neither `image` nor `label` is given. */
@@ -79,6 +90,8 @@ export function Avatar(props: AvatarProps): JSX.Element {
 		alt = "",
 		placeholder,
 		loading,
+		decoding,
+		intrinsicSize,
 		label,
 		icon,
 		shape = "circle",
@@ -136,6 +149,9 @@ export function Avatar(props: AvatarProps): JSX.Element {
 				alt={alt}
 				placeholder={placeholder}
 				loading={loading}
+				decoding={decoding}
+				width={intrinsicSize ?? (typeof size === "number" ? size : undefined)}
+				height={intrinsicSize ?? (typeof size === "number" ? size : undefined)}
 				fallback={fallback}
 			/>
 		)

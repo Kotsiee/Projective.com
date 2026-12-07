@@ -317,144 +317,63 @@
 }
 /* #endregion */
 
-/* #region Loading skeleton */
+/* #region Loading placeholder */
 /*
- * Geometry only. The blocks themselves are the shared `Skeleton` primitive
- * (`@projective/ui/feedback`), which owns the tone, the shimmer and the reduced-motion collapse;
- * these rules set that primitive's own `--skeleton-*` custom properties rather than re-declaring
- * `inline-size`/`background`/`border-radius` on top of it. Two sheets declaring the same paint at
- * equal specificity would be settled by bundle order, which is not a decision this file can make.
- *
- * Every measurement mirrors `.inbox-row`: the row's block padding, its `--space-4` column gap, the
- * 2.5rem avatar that sets the comfortable row's height, and the `--space-1` step between rows. The
- * list therefore holds its height when the real conversations replace the placeholders.
+ * The body's loading rows ARE the row (`InboxListSkeleton`): `.inbox-row` → `.inbox-row__mark` +
+ * `.inbox-row__link` with its four tracks and its avatar, identity, preview and meta parts, inside a
+ * `SkeletonRegion` that carries `.inbox__list`. The gutter, padding, tracks, line boxes, the step
+ * between rows, density and every container-query reflow below are therefore the row's own, and the
+ * swap to real conversations moves nothing. The blocks are the shared `Skeleton` primitive, which
+ * owns the tone, the shimmer and the reduced-motion collapse; these rules only make the stand-ins
+ * inert and seat each bar in the line box of the text it stands in for.
  */
-.inbox__skeleton {
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-1);
-}
-.inbox__skel-row {
-	display: flex;
-	align-items: center;
-	gap: var(--space-4);
-	padding: var(--space-3);
-}
-.inbox__skel-avatar {
-	--skeleton-width: 2.5rem;
-	--skeleton-height: 2.5rem;
-	--skeleton-radius: var(--radius-full);
-	flex: none;
-}
-.inbox__skel-lines {
-	flex: 1;
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-2);
-}
-.inbox__skel-line {
-	--skeleton-height: 0.625rem;
-	--skeleton-radius: var(--radius-full);
-}
-.inbox__skel-line--name {
-	--skeleton-width: 22%;
-}
-.inbox__skel-line--preview {
-	--skeleton-width: 58%;
-}
-.inbox__skel-row:nth-child(even) .inbox__skel-line--preview {
-	--skeleton-width: 44%;
+.inbox-row.inbox-row--placeholder {
+	pointer-events: none;
 }
 /*
- * The shimmer decorates; it never encodes. Every bar holds its width and its tone with the animation
- * removed, so a frozen or reduced-motion clock still renders the same placeholder shape. The stagger
- * is a delay on an animation the primitive already drops under reduced motion, and the duration
- * tokens collapse to `0ms` there anyway.
+ * A bar is `1em` of its line's own type, centred in the real line box rather than replacing it, so
+ * the line keeps its `font-size × line-height` height (and moves with a leading overlay). Two
+ * classes, deliberately: the primitive's `display: block` is one, and a tie would be settled by
+ * bundle order.
  */
-.inbox__skel-row:nth-child(2n) .inbox__skel-line {
-	animation-delay: var(--dur-fast);
+.inbox-row__bar.ui-skeleton {
+	display: inline-block;
+	vertical-align: middle;
 }
-.inbox__skel-row:nth-child(3n) .inbox__skel-line {
-	animation-delay: var(--dur-medium);
-}
-
-/* Compact density: the real row drops to a 2rem avatar, a tighter box, and no step between rows. */
-.inbox[data-density="compact"] .inbox__skeleton {
-	gap: 0;
-}
-.inbox[data-density="compact"] .inbox__skel-row {
-	gap: var(--space-3);
-	padding: var(--space-2) var(--space-3);
-}
-.inbox[data-density="compact"] .inbox__skel-avatar {
-	--skeleton-width: 2rem;
-	--skeleton-height: 2rem;
+/* The name and snippet fill their track, so a bar's percentage resolves against the real column. */
+.inbox-row--placeholder .inbox-row__name,
+.inbox-row--placeholder .inbox-row__snippet {
+	inline-size: 100%;
 }
 /* #endregion */
 
-/* #region Lane loading skeleton */
+/* #region Lane loading placeholder */
 /*
- * The placeholder for the inbox LANE (`MessagesSidebar`). It is declared here beside the body's so
- * the two `/messages` placeholders stay in step; the lane island imports this sheet for it.
- *
- * The lane row is text-led, not avatar-led: its stacked name and preview run taller than the 2.5rem
- * avatar beside them, so the row's height comes from the line boxes. Each placeholder line therefore
- * reserves the real line box — `font-size × line-height`, from the very tokens `.msg-conv__name` and
- * `.msg-conv__preview` resolve, so an accessibility overlay that widens leading moves both together
- * — and centres a thinner bar inside it. Sizing the bars alone left every row ~22px short.
+ * The placeholder for the inbox LANE (`MessagesSidebar`), declared beside the body's so the two
+ * `/messages` placeholders stay in step; the lane island imports this sheet for it. Its rows are the
+ * lane's own `.msg-conv` parts (`messages.css`), so the same rule holds: these rules only lay out the
+ * region, make the stand-ins inert and seat the blocks.
  */
-.inbox-skel {
+/* The region lays its rows out as `.ui-lane-list` lays out real ones: a column, `--space-1` apart. */
+.msg-conv-list {
 	display: flex;
 	flex-direction: column;
 	gap: var(--space-1);
 }
-.inbox-skel__row {
-	display: flex;
-	align-items: center;
-	gap: var(--space-3);
-	padding: var(--space-2);
+.msg-conv.msg-conv--placeholder {
+	pointer-events: none;
 }
-.inbox-skel__avatar {
-	--skeleton-width: 2.5rem;
-	--skeleton-height: 2.5rem;
-	--skeleton-radius: var(--radius-full);
-	flex: none;
+/*
+ * The real avatar is an inline box on its span's baseline, so the descender space beneath it is part
+ * of the lane row's height (the avatar's line box, not the 40px disc, is the row's tallest part). The
+ * disc sits on that same baseline for the same line box.
+ */
+.msg-conv__disc.ui-skeleton {
+	display: inline-block;
 }
-.inbox-skel__body {
-	flex: 1;
-	min-inline-size: 0;
-	display: flex;
-	flex-direction: column;
-	gap: 2px;
-}
-.inbox-skel__line {
-	display: flex;
-	align-items: center;
-}
-.inbox-skel__line--name {
-	block-size: calc(var(--text-md) * var(--leading-normal));
-}
-.inbox-skel__line--preview {
-	block-size: calc(var(--text-sm) * var(--leading-normal));
-}
-.inbox-skel__bar {
-	--skeleton-height: 0.625rem;
-	--skeleton-radius: var(--radius-full);
-}
-.inbox-skel__bar--name {
-	--skeleton-width: 52%;
-}
-.inbox-skel__bar--preview {
-	--skeleton-width: 76%;
-}
-.inbox-skel__row:nth-child(even) .inbox-skel__bar--preview {
-	--skeleton-width: 58%;
-}
-.inbox-skel__row:nth-child(2n) .inbox-skel__bar {
-	animation-delay: var(--dur-fast);
-}
-.inbox-skel__row:nth-child(3n) .inbox-skel__bar {
-	animation-delay: var(--dur-medium);
+.msg-conv__bar.ui-skeleton {
+	display: inline-block;
+	vertical-align: middle;
 }
 /* #endregion */
 

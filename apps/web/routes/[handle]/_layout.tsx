@@ -3,6 +3,7 @@ import { define } from "@web/utils/state.ts";
 import { asAuthenticatedContext } from "@projective/types/auth";
 import { GuestShell } from "@web/features/shell/components/GuestShell.tsx";
 import { UserShell } from "@web/features/shell/components/UserShell.tsx";
+import { resolveShellIdentity } from "@web/features/shell/core/shell-identity-ssr.ts";
 import TicketDeepLinkHost from "@web/features/projects/islands/TicketDeepLinkHost.island.tsx";
 import ChatPopoutHost from "@web/features/messaging/islands/ChatPopoutHost.island.tsx";
 import FeedbackHost from "@web/features/feedback/islands/FeedbackHost.island.tsx";
@@ -123,6 +124,9 @@ export default define.page(async function ProfileLayout(ctx) {
 	const authed = !!ctx.state.isAuthenticated;
 	const context = ctx.state.userContext;
 	const handleParam = ctx.params.handle ?? path.split("/").filter(Boolean)[0] ?? "";
+	// The header's photo, ring and pip for the first byte — started now so it runs beside every read
+	// below, awaited only when the shell renders (time-boxed; never holds the page up).
+	const identityRead = authed ? resolveShellIdentity(ctx) : Promise.resolve(null);
 
 	/**
 	 * Wrap body content in the auth-appropriate shell. `lane` is only ever set by the item viewer
@@ -134,18 +138,21 @@ export default define.page(async function ProfileLayout(ctx) {
 	 * `(public)` layout uses), NARROWING only — the flag can withhold a footer the resolver agreed to,
 	 * never add one it refused.
 	 */
-	const shell = (
+	const shell = async (
 		children: ComponentChildren,
 		options: { lane?: ComponentChildren; header?: ComponentChildren; footer?: boolean } = {},
-	): ComponentChildren => {
+	): Promise<ComponentChildren> => {
 		const footer = options.footer ?? true;
 		if (authed) {
+			const identity = await identityRead;
 			return (
 				<UserShell
 					path={path}
 					context={asAuthenticatedContext(context)}
 					lane={options.lane}
 					laneOptions={options.lane ? viewLaneOptionsFor(ctx.url) : undefined}
+					laneWidth={ctx.state.laneWidth}
+					identity={identity}
 					middleNavHeader={options.header}
 					pageFooter={footer ? publicFooterFor(ctx.url) : null}
 				>
@@ -183,7 +190,7 @@ export default define.page(async function ProfileLayout(ctx) {
 	// profile that could not be READ is a different fact and says so.
 	if (!profile) {
 		const down = ctx.state.profileStatus === 503;
-		return shell(
+		return await shell(
 			<div class="pf pf-notfound">
 				{/* No profile island mounts on this branch, so the sheet needs its own carrier. */}
 				<ProfileStyleAnchor />
@@ -218,13 +225,13 @@ export default define.page(async function ProfileLayout(ctx) {
 		// The Projects view mirrors its own scroll-migrated sticky header in the middle-nav band (null
 		// for articles / the generic view — no band).
 		const header = viewHeaderFor(ctx.url, authed, ctx.state.userContext);
-		return shell(<ctx.Component />, { lane: lane ?? undefined, header });
+		return await shell(<ctx.Component />, { lane: lane ?? undefined, header });
 	}
 
 	// The Availability calendar fills the content region; it gets a one-line identity strip so the
 	// page still says whose calendar it is and carries a way back to the profile.
 	if (segments[1] === "availability") {
-		return shell(
+		return await shell(
 			<div class="pf-scope pf-scope--calendar">
 				{
 					/* The calendar and its identity strip are server-rendered here, so the profile sheet
@@ -287,12 +294,13 @@ export default define.page(async function ProfileLayout(ctx) {
 	// The owner's mode on the first paint (Decision #689); the Preview toggle moves it from there.
 	const mode = owned ? (owned.edit.preview ? "preview" : "edit") : undefined;
 	const showScore = !!ownScore && !!(ownScore.score || ownScore.note);
-	return shell(
+	return await shell(
 		<div class="pf-scope" data-pf-mode={mode}>
 			{
-				/* The owner's one utility row (Decision #689): the way back · the Discovery Score's
-				   compact strip — the ring, the figure, the next atomic step, and the way to every
-				   step — · the Preview toggle and Settings. A visitor's page renders none of it. */
+				/* The owner's one utility row (Decisions #689, #690): the way back, flush with the
+				   page's start · the Discovery Score's split strip, centred — the measure that opens the
+				   active phase's steps, and this page's next profile step · the Preview toggle and
+				   Settings, flush with the page's end. A visitor's page renders none of it. */
 			}
 			{owner && (
 				<div class="pf-ownerbar" data-score={showScore ? "true" : "false"}>
@@ -312,6 +320,7 @@ export default define.page(async function ProfileLayout(ctx) {
 								subjectType="freelancer"
 								handle={profile.handle.replace(/^@+/, "")}
 								compact
+								context="profile"
 							/>
 						</div>
 					)}

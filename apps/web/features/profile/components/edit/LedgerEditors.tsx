@@ -77,6 +77,7 @@ export function LedgerRowEditor(props: LedgerRowEditorProps): JSX.Element {
 				draft={draft.value}
 				errors={save.errors.value}
 				onChange={(next) => (draft.value = next)}
+				ownerId={props.profile.userId}
 			/>
 		</BlockForm>
 	);
@@ -152,6 +153,7 @@ export function LedgerAddDialog(props: LedgerAddDialogProps): JSX.Element {
 					draft={draft.value}
 					errors={save.errors.value}
 					onChange={(next) => (draft.value = next)}
+					ownerId={props.profile.userId}
 				/>
 			</div>
 		</Dialog>

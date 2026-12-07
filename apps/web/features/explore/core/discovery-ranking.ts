@@ -12,6 +12,7 @@ import {
 	type DiscoveryRankingReason,
 	type EmbeddingsStatus,
 } from "@projective/types/explore";
+import type { FxRateTable } from "@projective/types/finance";
 
 /**
  * discovery-ranking — the request-scoped embeddings switch for the discovery routes (Decision #179).
@@ -51,6 +52,18 @@ export function discoveryClientFor(
 	userId: string | null | undefined,
 ): string {
 	return userId ? `user:${userId}` : `ip:${clientKey(remote, req.headers)}`;
+}
+
+/**
+ * The money context a discovery search reads its money facets in: the request's resolved display
+ * currency and platform FX table (`ctx.state.currency`, set site-wide by the middleware). The
+ * sidebar printed the `price` / `budget` figures in that currency, so the query projects every
+ * listing into it before comparing. `undefined` when the request resolved none.
+ */
+export function discoveryMoneyFor(
+	currency: { displayCurrency: string; table: FxRateTable } | undefined,
+): { currency: string; table: FxRateTable } | undefined {
+	return currency ? { currency: currency.displayCurrency, table: currency.table } : undefined;
 }
 
 /**

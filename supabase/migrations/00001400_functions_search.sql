@@ -1126,6 +1126,10 @@ $$;
 -- `group` names a set of ALTERNATIVE steps (a freelancer's first service, first product and first
 -- proposal are `first_offer`, Decision #689): each earns its own points, and setup needs any one of
 -- the set complete, not all of them (search.fn_discovery_doc). NULL for a step setup always needs.
+-- `stage` is the journey phase the owner meets the step in (Decision #690): `account` (Phase 1),
+-- `trust` (Phase 2, Profile & trust) or `go_live` (Phase 3); growth is Phase 4. It orders and hides
+-- steps on the owner's surfaces (Go live waits for every `trust` step) and never changes what a step
+-- earns or when setup completes.
 CREATE OR REPLACE FUNCTION search.fn_discovery_step(
     p_id text,
     p_title text,
@@ -1135,7 +1139,8 @@ CREATE OR REPLACE FUNCTION search.fn_discovery_step(
     p_href text,
     p_unlocks text DEFAULT NULL,
     p_parts jsonb DEFAULT '[]'::jsonb,
-    p_group text DEFAULT NULL
+    p_group text DEFAULT NULL,
+    p_stage text DEFAULT NULL
 )
 RETURNS jsonb
 LANGUAGE sql
@@ -1152,7 +1157,8 @@ AS $$
         'href', p_href,
         'unlocks', p_unlocks,
         'parts', COALESCE(p_parts, '[]'::jsonb),
-        'group', p_group
+        'group', p_group,
+        'stage', p_stage
     );
 $$;
 
@@ -1570,7 +1576,7 @@ BEGIN
     v_missing := array_remove(ARRAY[
         CASE WHEN NOT v_avatar THEN 'photo' END,
         CASE WHEN NOT v_headline THEN 'headline' END,
-        CASE WHEN NOT v_bio THEN 'bio' END,
+        CASE WHEN NOT v_bio THEN 'story' END,
         CASE WHEN NOT v_skills THEN 'skills' END,
         CASE WHEN NOT v_hours THEN 'working hours' END
     ], NULL);
@@ -1588,6 +1594,8 @@ BEGIN
     FROM projects.project_applications a
     WHERE a.applicant_type = 'freelancer' AND a.applicant_profile_id = p_user_id;
 
+    -- In the journey's order (Decision #690): Phase 1 the account; Phase 2 the profile, the identity
+    -- check and the payout account; Phase 3 the first offers.
     v_checklist := jsonb_build_array(
         search.fn_discovery_step('setup_account', 'Verify email & account details',
             CASE
@@ -1601,24 +1609,11 @@ BEGIN
                 WHEN NOT v_email THEN '/settings/account#emails'
                 WHEN NOT v_details THEN v_profile || '#basics'
                 ELSE '/settings/account'
-            END),
-        search.fn_discovery_step('setup_payouts', 'Verify your identity and add a payout account',
-            CASE
-                WHEN v_kyc AND v_payout THEN 'Identity verified and payouts ready'
-                WHEN NOT v_kyc AND NOT v_payout THEN 'Clients can hire you, and escrow can pay you, once both checks pass'
-                WHEN NOT v_kyc THEN 'Your payout account is ready; verify your identity next'
-                ELSE 'Identity verified; add the account escrow pays into'
             END,
-            12, CASE WHEN v_kyc THEN 6 ELSE 0 END + CASE WHEN v_payout THEN 6 ELSE 0 END,
+            p_stage => 'account'),
+        search.fn_discovery_step('setup_profile', 'Complete your profile',
             CASE
-                WHEN NOT v_kyc THEN '/settings/verification#identity-check'
-                WHEN NOT v_payout THEN '/settings/verification#payouts'
-                ELSE '/settings/verification'
-            END,
-            'explore'),
-        search.fn_discovery_step('setup_profile', 'Add your photo, headline, bio, skills & working hours',
-            CASE
-                WHEN cardinality(v_missing) = 0 THEN 'Photo, headline, bio, skills and hours are all in'
+                WHEN cardinality(v_missing) = 0 THEN 'Photo, headline, story, skills and hours are all in'
                 ELSE 'Still to add: ' || array_to_string(v_missing, ', ')
             END,
             10, 2 * (v_avatar::integer + v_headline::integer + v_bio::integer + v_skills::integer + v_hours::integer),
@@ -1635,21 +1630,40 @@ BEGIN
             -- `#headline` and `#story` their own blocks (Decision #689), `#skills`, `#availability`).
             jsonb_build_array(
                 search.fn_discovery_part('photo', 'Add a profile photo', 2, v_avatar, v_profile || '#photo'),
-                search.fn_discovery_part('headline', 'Write your headline', 2, v_headline, v_profile || '#headline'),
-                search.fn_discovery_part('bio', 'Tell your story', 2, v_bio, v_profile || '#story'),
-                search.fn_discovery_part('skills', 'Choose your skills', 2, v_skills, v_profile || '#skills'),
-                search.fn_discovery_part('hours', 'Publish your working hours', 2, v_hours, v_profile || '#availability')
-            )),
+                search.fn_discovery_part('headline', 'Write a headline', 2, v_headline, v_profile || '#headline'),
+                search.fn_discovery_part('bio', 'Write your story', 2, v_bio, v_profile || '#story'),
+                search.fn_discovery_part('skills', 'Add skills', 2, v_skills, v_profile || '#skills'),
+                search.fn_discovery_part('hours', 'Set working hours', 2, v_hours, v_profile || '#availability')
+            ),
+            p_stage => 'trust'),
+        -- The gate, as two steps in the order the person meets it (finance-model.md §10): identity,
+        -- then payout. Each is half of what opens Explore (Decision #690 split the one 12-point step).
+        search.fn_discovery_step('setup_identity', 'Verify your identity',
+            CASE
+                WHEN v_kyc THEN 'Identity verified'
+                ELSE 'A quick ID check, so clients can hire you'
+            END,
+            6, CASE WHEN v_kyc THEN 6 ELSE 0 END,
+            CASE WHEN v_kyc THEN '/settings/verification' ELSE '/settings/verification#identity-check' END,
+            'explore', p_stage => 'trust'),
+        search.fn_discovery_step('setup_payout', 'Add a payout account',
+            CASE
+                WHEN v_payout THEN 'Payouts ready'
+                ELSE 'The account escrow pays your earnings into'
+            END,
+            6, CASE WHEN v_payout THEN 6 ELSE 0 END,
+            CASE WHEN v_payout THEN '/settings/verification' ELSE '/settings/verification#payouts' END,
+            'explore', p_stage => 'trust'),
         -- The first offers: three alternatives (5 · 4 · 4 = the 13 one combined step carried). Each
         -- earns its own points; any one completes setup (`first_offer`, search.fn_discovery_doc).
-        search.fn_discovery_step('setup_first_service', 'Publish your first service',
+        search.fn_discovery_step('setup_first_service', 'Publish a service',
             CASE
                 WHEN v_services > 0 THEN 'Your first service is live in the catalogue'
                 ELSE 'A live service lets clients hire you straight from your profile'
             END,
             5, CASE WHEN v_services > 0 THEN 5 ELSE 0 END,
             CASE WHEN v_services > 0 THEN '/catalogue?type=service' ELSE '/catalogue?create=service' END,
-            NULL, '[]'::jsonb, 'first_offer'),
+            NULL, '[]'::jsonb, 'first_offer', p_stage => 'go_live'),
         search.fn_discovery_step('setup_first_product', 'Publish a digital product',
             CASE
                 WHEN v_products > 0 THEN 'Your first product is live in the catalogue'
@@ -1657,15 +1671,15 @@ BEGIN
             END,
             4, CASE WHEN v_products > 0 THEN 4 ELSE 0 END,
             CASE WHEN v_products > 0 THEN '/catalogue?type=product' ELSE '/catalogue?create=product' END,
-            NULL, '[]'::jsonb, 'first_offer'),
-        search.fn_discovery_step('setup_first_proposal', 'Send your first proposal',
+            NULL, '[]'::jsonb, 'first_offer', p_stage => 'go_live'),
+        search.fn_discovery_step('setup_first_proposal', 'Send a proposal',
             CASE
                 WHEN v_proposals > 0 THEN 'Your first proposal is out'
                 ELSE 'Pitch an open project that fits your skills'
             END,
             4, CASE WHEN v_proposals > 0 THEN 4 ELSE 0 END,
             '/explore?category=projects',
-            NULL, '[]'::jsonb, 'first_offer')
+            NULL, '[]'::jsonb, 'first_offer', p_stage => 'go_live')
     );
 
     -- Phase 2.
@@ -1778,7 +1792,8 @@ BEGIN
                 ELSE 'Publish the team and make it public'
             END,
             5, CASE WHEN v_intro THEN 3 ELSE 0 END + CASE WHEN v_live THEN 2 ELSE 0 END,
-            CASE WHEN NOT v_intro OR v_live THEN v_console || '/profile' ELSE v_console || '/settings' END),
+            CASE WHEN NOT v_intro OR v_live THEN v_console || '/profile' ELSE v_console || '/settings' END,
+            p_stage => 'trust'),
         search.fn_discovery_step('setup_roster', 'Seat two verified members in different roles',
             CASE
                 WHEN v_ready_members >= 2 AND v_ready_roles >= 2 THEN 'Two verified members in different roles'
@@ -1788,7 +1803,7 @@ BEGIN
             END,
             12, 4 * LEAST(v_ready_members, 2) + CASE WHEN v_ready_roles >= 2 THEN 4 ELSE 0 END,
             v_console || '/members',
-            'explore'),
+            'explore', p_stage => 'trust'),
         -- A cover 3, the showcase 3 (2 for the first piece, 3 for two), a payout split 4.
         search.fn_discovery_step('setup_team_identity', 'Add a cover, two showcase pieces and a payout split',
             CASE
@@ -1805,7 +1820,8 @@ BEGIN
                 WHEN NOT v_cover OR v_showcase < 2 THEN v_console || '/profile'
                 WHEN NOT v_split THEN v_console || '/payouts'
                 ELSE v_console || '/profile'
-            END),
+            END,
+            p_stage => 'trust'),
         -- A Pipeline is a service too: any published team listing counts.
         search.fn_discovery_step('setup_first_offer', 'Publish a team service or product, or send a team proposal',
             CASE
@@ -1814,7 +1830,8 @@ BEGIN
                 ELSE 'A live listing or a proposal puts the team in front of buyers'
             END,
             13, CASE WHEN v_listings > 0 OR v_proposals > 0 THEN 13 ELSE 0 END,
-            CASE WHEN v_listings > 0 THEN v_console || '/catalogue' ELSE v_console || '/catalogue?create=service' END)
+            CASE WHEN v_listings > 0 THEN v_console || '/catalogue' ELSE v_console || '/catalogue?create=service' END,
+            p_stage => 'go_live')
     );
 
     -- Phase 2. The team's searchable skills are its active members' catalogue skills and its published

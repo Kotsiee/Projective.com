@@ -18,15 +18,21 @@
 /* #region Control (composes .ui-field) */
 .ui-autocomplete__control {
 	flex-wrap: wrap;
-	gap: var(--space-1);
 	cursor: text;
+}
+/* The field's own `gap` and the field input's `flex` are overridden on two-class selectors so they
+   win on specificity: a production build loads the shared `field.css` AFTER this sheet (as in
+   `textarea.css`). The bare input carries no `.ui-field__input`, so it keeps the one-class rule. */
+.ui-field.ui-autocomplete__control {
+	gap: var(--space-1);
 }
 .ui-autocomplete--multiple .ui-autocomplete__control {
 	block-size: auto;
 	min-block-size: var(--field-height);
 	padding-block: var(--space-1);
 }
-.ui-autocomplete__input {
+.ui-autocomplete__input,
+.ui-field__input.ui-autocomplete__input {
 	flex: 1 1 6ch;
 }
 

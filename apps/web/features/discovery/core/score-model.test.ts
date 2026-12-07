@@ -14,10 +14,12 @@ import {
 	FACTOR_TITLES,
 	FREELANCER_PROFILE_PART_COPY,
 	FREELANCER_STEP_COPY,
+	journeySteps,
 	pointsLabel,
 	scoreBar,
 	scoreCardModel,
 	scoreGate,
+	scoringRules,
 	setupSections,
 	signalCopy,
 	simulatedScore,
@@ -139,6 +141,7 @@ Deno.test("scoreBar — each phase from its own points; growth only once setup i
 // #region The card's model
 Deno.test("simulatedScore — every position parses and lands in the phase and tier it names", () => {
 	const expected = {
+		account: ["setup", "foundation"],
 		gated: ["setup", "foundation"],
 		setup: ["setup", "foundation"],
 		emerging: ["growth", "emerging"],
@@ -159,43 +162,104 @@ Deno.test("simulatedScore — every position parses and lands in the phase and t
 	}
 });
 
-Deno.test("setup: every step as a row; the gate step unlocks Explore and holds no second control", () => {
+Deno.test("Phase 2: its steps as rows; identity and payout each unlock Explore, no second control", () => {
 	const s = simulatedScore("gated", "freelancer", "ren")!;
 	const model = scoreCardModel(s);
 	assertEquals(model.phase, "setup");
 	assertEquals(model.figure, `${s.score} / 100`);
 	assertEquals(model.tierName, "Foundation");
-	assertEquals(model.rows.length, 6);
-	const payouts = model.rows.find((r) => r.id === "setup_payouts")!;
-	assertEquals(payouts.points, "+12 pts");
-	assertEquals(payouts.unlocks, "Unlocks Explore");
-	assertEquals(payouts.href, "/settings/verification#identity-check", "the row is the way forward");
-	assert(!("action" in payouts), "no nested control (Decision #689)");
-	assertEquals(model.gate, null, "identity and payout are the step, not a gate line");
+	assertEquals(
+		model.rows.map((r) => [r.id, r.stage]),
+		[
+			["setup_account", "account"],
+			["setup_profile", "trust"],
+			["setup_identity", "trust"],
+			["setup_payout", "trust"],
+		],
+		"Go live stays out of sight until Profile & trust is complete (Decision #690)",
+	);
+	const identity = model.rows.find((r) => r.id === "setup_identity")!;
+	assertEquals([identity.title, identity.points, identity.unlocks], [
+		"Verify your identity",
+		"+6 pts",
+		"Unlocks Explore",
+	]);
+	assertEquals(
+		identity.href,
+		"/settings/verification#identity-check",
+		"the row is the way forward",
+	);
+	const payout = model.rows.find((r) => r.id === "setup_payout")!;
+	assertEquals([payout.title, payout.href], [
+		"Add a payout account",
+		"/settings/verification#payouts",
+	]);
+	assert(!("action" in identity), "no nested control (Decision #689)");
+	assertEquals(model.gate, null, "identity and payout are steps, not a gate line");
+	assertEquals(model.current, { id: "trust", phase: "Phase 2", label: "Profile & trust" });
+	assertEquals(model.activeRows.map((r) => r.id), [
+		"setup_profile",
+		"setup_identity",
+		"setup_payout",
+	]);
+	assertEquals(model.activeNote, "0 of 3 done");
 });
 
-Deno.test("setup sections — open steps first, the first offers as one choice, completed last", () => {
+Deno.test("setup sections — open steps first, completed last; the offers once Phase 3 opens", () => {
 	const model = scoreCardModel(simulatedScore("gated", "freelancer", "ren")!);
 	assertEquals(
 		model.sections.map((sec) => [sec.id, sec.label, sec.rows.map((r) => r.id)]),
 		[
-			["open", null, ["setup_payouts", "setup_profile"]],
+			["open", null, ["setup_profile", "setup_identity", "setup_payout"]],
+			["done", COMPLETED_LABEL, ["setup_account"]],
+		],
+	);
+	const live = scoreCardModel(simulatedScore("setup", "freelancer", "ren")!);
+	assertEquals(
+		live.sections.map((sec) => [sec.id, sec.label, sec.rows.map((r) => r.id)]),
+		[
 			["choice", CHOICE_LABEL, [
 				"setup_first_service",
 				"setup_first_product",
 				"setup_first_proposal",
 			]],
-			["done", COMPLETED_LABEL, ["setup_account"]],
+			["done", COMPLETED_LABEL, [
+				"setup_account",
+				"setup_profile",
+				"setup_identity",
+				"setup_payout",
+			]],
 		],
 	);
 	assertEquals(
-		model.rows.filter((r) => r.group === "first_offer").map((r) => r.points),
+		live.rows.filter((r) => r.group === "first_offer").map((r) => r.points),
 		["+5 pts", "+4 pts", "+4 pts"],
 		"service · product · proposal each earn their own points",
 	);
-	// A team's checklist has no alternatives: no choice run.
+	assertEquals(live.activeRows.map((r) => r.id), [
+		"setup_first_service",
+		"setup_first_product",
+		"setup_first_proposal",
+	]);
+	// A team's checklist has no alternatives: no choice run, and its offer waits for Phase 2.
 	const team = scoreCardModel(simulatedScore("gated", "team", "studio")!);
 	assert(team.sections.every((sec) => sec.id !== "choice"));
+	assert(team.rows.every((r) => r.id !== "setup_first_offer"));
+});
+
+Deno.test("a Phase 3 step done early stays hidden, but still counts", () => {
+	const s = simulatedScore("gated", "freelancer", "ren")!;
+	const early = {
+		...s,
+		score: s.score + 5,
+		setupPoints: s.setupPoints + 5,
+		checklist: s.checklist.map((i) =>
+			i.id === "setup_first_service" ? { ...i, earned: 5, completed: true } : i
+		),
+	};
+	const model = scoreCardModel(early);
+	assert(model.rows.every((r) => r.id !== "setup_first_service"), "hidden, done or not");
+	assertEquals(model.score, s.score + 5);
 });
 
 Deno.test("setupSections — an alternative left over once its set is done is extra points", () => {
@@ -203,16 +267,65 @@ Deno.test("setupSections — an alternative left over once its set is done is ex
 	const checklist = s.checklist.map((item) =>
 		item.id === "setup_first_service" ? { ...item, earned: 5, completed: true } : item
 	);
-	// Setup is not finished here only because payouts are reopened — the offer set itself is done.
+	// Setup is not finished here only because the payout is reopened — the offer set itself is done.
 	const reopened = checklist.map((item) =>
-		item.id === "setup_payouts" ? { ...item, earned: 0, completed: false } : item
+		item.id === "setup_payout" ? { ...item, earned: 0, completed: false } : item
 	);
 	const sections = setupSections(reopened.map((item) => checklistRow(item, reopened)));
 	assertEquals(sections.map((sec) => [sec.id, sec.label, sec.rows.map((r) => r.id)]), [
-		["open", null, ["setup_payouts"]],
+		["open", null, ["setup_payout"]],
 		["extra", EXTRA_LABEL, ["setup_first_product", "setup_first_proposal"]],
-		["done", COMPLETED_LABEL, ["setup_account", "setup_profile", "setup_first_service"]],
+		["done", COMPLETED_LABEL, [
+			"setup_account",
+			"setup_profile",
+			"setup_identity",
+			"setup_first_service",
+		]],
 	]);
+});
+
+Deno.test("journeySteps — each phase's state and note, in order (Decision #690)", () => {
+	const states = (position: Parameters<typeof simulatedScore>[0], subject: DiscoverySubjectType) =>
+		journeySteps(simulatedScore(position, subject, "ren")!).map((p) => [p.phase, p.state, p.note]);
+	assertEquals(states("account", "freelancer"), [
+		["Phase 1", "current", "0 of 1 done"],
+		["Phase 2", "open", "0 of 3 done"],
+		["Phase 3", "locked", "Opens after Phase 2"],
+		["Phase 4", "locked", "Opens after Phase 3"],
+	]);
+	assertEquals(states("gated", "freelancer"), [
+		["Phase 1", "done", "Complete"],
+		["Phase 2", "current", "0 of 3 done"],
+		["Phase 3", "locked", "Opens after Phase 2"],
+		["Phase 4", "locked", "Opens after Phase 3"],
+	]);
+	assertEquals(states("setup", "freelancer"), [
+		["Phase 1", "done", "Complete"],
+		["Phase 2", "done", "Complete"],
+		["Phase 3", "current", "Any one takes you live"],
+		["Phase 4", "locked", "Opens after Phase 3"],
+	]);
+	const emerging = simulatedScore("emerging", "freelancer", "ren")!;
+	assertEquals(states("emerging", "freelancer").map((p) => p[1]), [
+		"done",
+		"done",
+		"done",
+		"current",
+	]);
+	assertEquals(journeySteps(emerging)[3].note, `${emerging.growthPoints} / 60 pts`);
+	// A team has no Account step: its journey starts at Phase 2.
+	assertEquals(states("gated", "team").map((p) => p[0]), ["Phase 2", "Phase 3", "Phase 4"]);
+});
+
+Deno.test("scoringRules — each setup phase's points from the checklist, then growth and the rails", () => {
+	const rules = scoringRules(simulatedScore("gated", "freelancer", "ren")!);
+	assertEquals(
+		rules[0],
+		"Setup earns up to 40: Phase 1 Account 5 pts · Phase 2 Profile & trust 22 pts · Phase 3 Go live 13 pts. Each step counts the moment it is done.",
+	);
+	assert(rules.some((r) => r.includes("adds up to 60")));
+	assert(rules.some((r) => r.includes("rails open at 50")));
+	assert(rules.at(-1)!.startsWith("Points are earned only"));
 });
 
 Deno.test("checklistRow — a done step unlocks nothing and is no longer required", () => {
@@ -302,7 +415,7 @@ Deno.test("parts: the profile step is a group of five 2-point rows, earned in th
 
 Deno.test("unlockLine — setup names both thresholds, growth the points left, none on the rails", () => {
 	const gated = simulatedScore("gated", "freelancer", "ren")!;
-	assert(unlockLine(gated)!.startsWith("Finish setup to start earning growth points."));
+	assert(unlockLine(gated)!.startsWith("Finish setup to start Phase 4's growth points."));
 	assert(unlockLine(gated)!.includes("open at 50 once your identity and payouts are verified"));
 	const team = simulatedScore("gated", "team", "studio")!;
 	assert(unlockLine(team)!.endsWith("once two verified members are seated."));

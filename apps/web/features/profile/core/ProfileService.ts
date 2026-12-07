@@ -1,4 +1,6 @@
 import { getProfile, sendProfile } from "./api.ts";
+import { invalidateCache } from "@web/utils/query-cache.ts";
+import { SAVED_CACHE_PREFIX } from "@features/saved/core/saved-cache.ts";
 import type {
 	ApplyMedia,
 	ProfileEditModel,
@@ -109,6 +111,15 @@ export const ProfileService = {
 
 	/** Follow or unfollow the profile. */
 	follow(handle: string, follow: boolean): Promise<ProfileResult<{ follows: boolean; followers: number }>> {
-		return sendProfile<{ follows: boolean; followers: number }>(`${base(handle)}/follow`, "POST", { follow });
+		const toggled = sendProfile<{ follows: boolean; followers: number }>(
+			`${base(handle)}/follow`,
+			"POST",
+			{ follow },
+		);
+		// "People you follow" is part of /saved: a follow toggle drops its cached pages.
+		return toggled.then((res) => {
+			if (res.ok) invalidateCache(SAVED_CACHE_PREFIX);
+			return res;
+		});
 	},
 };

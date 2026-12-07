@@ -94,6 +94,28 @@ export const SessionKeys = {
 	 * `/catalogue` or `/catalogue/[id]` page so moving between them keeps the reader's place.
 	 */
 	CATALOGUE_LANE_SCROLL: "pj.session.catalogue.laneScroll",
+	/**
+	 * A Discovery Score step's pending target flash (Decision #690): `{ path, id, at }` JSON written
+	 * when a step's link is followed and taken ONCE by the page it lands on, which scrolls to the
+	 * element `id` names, flashes it and focuses its field. Stale after a few seconds.
+	 */
+	DISCOVERY_TARGET_FLASH: "pj.session.discovery.targetFlash",
+	/**
+	 * The signed-in header's shell identity snapshot (`ShellIdentity` JSON, `@projective/types/user`):
+	 * photo, name, handle, stamp, completion ring and the setup behind the presence pip — ONE entry,
+	 * keyed inside the value by user and acting context, so another account's or another context's
+	 * face is never painted. Read synchronously when `UserActions` initialises, so a page whose server
+	 * render could not include the identity still never flashes initials; cleared on sign-out
+	 * (`features/shell/core/shell-identity-snapshot.ts`).
+	 */
+	SHELL_USER: "pj.session.shell.user",
+	/**
+	 * Prefix for the stale-while-revalidate client cache (`utils/query-cache.ts`): `…:scope` holds the
+	 * scope the entries belong to (a hash of user + acting context, or `guest`), `…:<scope>:#` the
+	 * entries' write times, and `…:<scope>:<key>` one entry each. A scope change purges every entry;
+	 * sign-out clears them all. Registered as a prefix, like `CALENDAR_AVAILABILITY_DRAFT`.
+	 */
+	QUERY_CACHE: "pj.session.qc",
 } as const;
 // #endregion
 
@@ -452,6 +474,15 @@ export const CookieKeys = {
 	 * server paints the lane from it on the next catalogue page. Carries no identifiers.
 	 */
 	CATALOGUE_LANE: "pj_catalogue_lane",
+	/**
+	 * The shared middle-nav lane width in whole px — the server-readable mirror of
+	 * {@link LocalKeys.MIDDLE_LANE_WIDTH}, written by the `MiddleNavSplitter` island on every committed
+	 * drag, key step or collapse, and re-written by `_app.tsx`'s pre-paint script when it is missing.
+	 * The server paints `--shell-lane-w` on `<html>` and the lane from it, so the first byte has the
+	 * reader's width (`utils/lane-width-context.ts`). Presentation only; dotted like `pj.a11y` and
+	 * `pj.screen_share`, its sibling first-paint mirrors.
+	 */
+	LANE_WIDTH: "pj.lane_w",
 } as const;
 // #endregion
 

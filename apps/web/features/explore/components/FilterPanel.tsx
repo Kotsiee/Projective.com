@@ -3,6 +3,7 @@ import { useEffect, useRef } from "preact/hooks";
 import { useSignal } from "@preact/signals";
 import {
 	Button,
+	Checkbox,
 	MilestoneSlider,
 	MultiSelect,
 	RangeSlider,
@@ -10,7 +11,6 @@ import {
 	Select,
 	StarRatingInput,
 } from "@projective/ui/fields";
-import { Tooltip } from "@projective/ui/feedback";
 import { Icon } from "@projective/ui/icons";
 import {
 	type Facet,
@@ -29,11 +29,16 @@ import {
 /**
  * FilterPanel — the adaptive sidebar filters. Fully controlled by the parent island (the `values`
  * map + `onChange`), so the rendered state always matches the URL; the facets come from
- * {@link activeFilterConfigs}, so switching category — or the API attaching a scope-specific facet —
- * swaps the rendered sections with no branching here. The panel is a RENDERER over a list: each
- * facet kind maps to one entry in {@link FACET_RENDERERS}, and every section shares one header
- * (label · hint · a ghost icon-only Reset that reverts that facet alone). Reused verbatim inside the
- * mobile filter sheet.
+ * {@link activeFilterConfigs} (money ranges already re-scaled into the viewer's display currency),
+ * so switching category — or the API attaching a scope-specific facet — swaps the rendered sections
+ * with no branching here. The panel is a RENDERER over a list: each facet kind maps to one entry in
+ * {@link FACET_RENDERERS}, and every section shares one header (the Section Header register label,
+ * the set dot, a text "Reset" for that facet alone, the disclosure chevron). Reused verbatim inside
+ * the mobile filter sheet.
+ *
+ * The panel's own header ("Filters", the applied count, "Clear all") is STICKY in whichever box
+ * scrolls the panel — the guest column, the signed-in lane, the phone sheet — on a solid surface, so
+ * a long facet list never scrolls the title away or slides the first section under it.
  */
 export interface FilterPanelProps {
 	facets: Facet[];
@@ -44,6 +49,12 @@ export interface FilterPanelProps {
 	activeCount: number;
 	/** Locale for the numeric boxes — pass one so SSR and the client format the same figure. */
 	locale?: string;
+	/**
+	 * Whether the panel draws its own "Filters" heading (default `true`). A host that already titles
+	 * the panel (the phone sheet's own "Filters" header) passes `false`, so the sticky head keeps only
+	 * the applied count and "Clear all", and is not rendered at all while nothing is set.
+	 */
+	titled?: boolean;
 }
 
 /** How long a continuous control (a dragged range) settles before its value is committed. */
@@ -59,30 +70,37 @@ interface RendererArgs<F extends Facet = Facet> {
 	locale?: string;
 }
 
-function OptionButtons({ facet, values, set }: RendererArgs<OptionsFacet>): VNode {
-	const chips = facet.control === "chips";
+/**
+ * One option of a checkbox list, controlled through a local signal synced to the committed state —
+ * never keyed on it, because a remount would drop keyboard focus out of the list on every tick.
+ */
+function FacetCheckbox(
+	{ label, checked, onToggle }: {
+		label: string;
+		checked: boolean;
+		onToggle: (on: boolean) => void;
+	},
+): VNode {
+	const on = useSignal(checked);
+	useEffect(() => {
+		if (on.peek() !== checked) on.value = checked;
+	}, [checked]);
+	return <Checkbox class="ex-filters__check" label={label} value={on} onValueChange={onToggle} />;
+}
+
+/** A small FIXED set (delivery model, stage, trust): every option visible as a package Checkbox. */
+function CheckboxListFacet({ facet, values, set }: RendererArgs<OptionsFacet>): VNode {
 	return (
-		<div class={chips ? "ex-filters__chips" : "ex-filters__checks"}>
-			{facet.options.map((opt) => {
-				const active = values.includes(opt.value);
-				const next = active ? values.filter((v) => v !== opt.value) : [...values, opt.value];
-				return (
-					<button
-						type="button"
-						key={opt.value}
-						class={`ex-filters__opt ex-filters__opt--${facet.control}`}
-						aria-pressed={active}
-						onClick={() => set(next)}
-					>
-						{!chips && (
-							<span class="ex-filters__box" aria-hidden="true">
-								{active && <Icon name="check" size="2xs" />}
-							</span>
-						)}
-						{opt.label}
-					</button>
-				);
-			})}
+		<div class="ex-filters__checks" role="group" aria-label={facet.label}>
+			{facet.options.map((opt) => (
+				<FacetCheckbox
+					key={opt.value}
+					label={opt.label}
+					checked={values.includes(opt.value)}
+					onToggle={(on) =>
+						set(on ? [...values, opt.value] : values.filter((v) => v !== opt.value))}
+				/>
+			))}
 		</div>
 	);
 }
@@ -101,18 +119,31 @@ function SelectFacet({ facet, values, set }: RendererArgs<OptionsFacet>): VNode 
 	);
 }
 
+/**
+ * An OPEN vocabulary (category, skills, roles, topic, industry): a searchable package MultiSelect
+ * whose panel is portaled to the body (`.ui-menu-surface`, the overlay stack), so it is never clipped
+ * by the column it opens from. Controlled through a local signal for the same reason as
+ * {@link FacetCheckbox}: keying it on the committed values would remount it — and close its panel —
+ * after every pick, so choosing three skills would take three openings.
+ */
 function MultiSelectFacet({ facet, values, set }: RendererArgs<OptionsFacet>): VNode {
+	const picked = useSignal<string[]>(values);
+	const committed = values.join("\u0000");
+	useEffect(() => {
+		if (picked.peek().join("\u0000") !== committed) picked.value = values;
+	}, [committed]);
 	return (
 		<MultiSelect
 			class="ex-filters__select"
 			size="sm"
 			aria-label={facet.label}
-			key={`${facet.id}:${values.join(",")}`}
 			options={facet.options}
-			value={values}
+			value={picked}
 			placeholder="Any"
+			filter
+			filterPlaceholder={`Search ${facet.label.toLowerCase()}`}
 			showClear
-			filter={facet.options.length > 8}
+			maxSelectedLabels={2}
 			onValueChange={(v) => set(v)}
 		/>
 	);
@@ -128,7 +159,7 @@ function RangeFacetControl(
 	useEffect(() => {
 		const [lo, hi] = rangeFacetValue(facet, values);
 		if (pair.peek()[0] !== lo || pair.peek()[1] !== hi) pair.value = [lo, hi];
-	}, [committed[0], committed[1]]);
+	}, [committed[0], committed[1], facet.min, facet.max]);
 	return (
 		<RangeSlider
 			class="ex-filters__range"
@@ -188,13 +219,15 @@ function MilestonesFacetControl({ facet, values, set }: RendererArgs<MilestonesF
 
 /**
  * Facet kind → renderer. Adding a control kind is one entry here plus its SSOT schema; the section
- * chrome, the reset, the active count and the URL contract need no change.
+ * chrome, the reset, the active count and the URL contract need no change. A `chips` facet (an open
+ * vocabulary the API may still describe that way) renders as the searchable MultiSelect: the sidebar
+ * draws no pill clusters.
  */
 const FACET_RENDERERS: {
 	[K in FacetControl]: (args: RendererArgs<Extract<Facet, { control: K }>>) => VNode;
 } = {
-	chips: OptionButtons,
-	checkbox: OptionButtons,
+	chips: MultiSelectFacet,
+	checkbox: CheckboxListFacet,
 	select: SelectFacet,
 	multiselect: MultiSelectFacet,
 	range: RangeFacetControl,
@@ -243,6 +276,12 @@ function FilterSection(
 
 	return (
 		<section class="ex-filters__group" data-open={open.value ? "true" : "false"}>
+			{
+				/* The label is the collapse control, stretched across the whole row (its `::after`), so the
+			    chevron at the far end is part of its hit area. "Reset" sits OUTSIDE it, above the
+			    stretch — a button nested in a button is invalid and would toggle the section on every
+			    reset — and BEFORE the chevron, so the chevron never moves when it appears. */
+			}
 			<header class="ex-filters__head-row">
 				<button
 					type="button"
@@ -255,22 +294,19 @@ function FilterSection(
 						{facet.label}
 						{!atDefault && <span class="ex-filters__dot" aria-hidden="true" />}
 					</span>
-					<Icon name="chevron-down" size="sm" class="ex-filters__chevron" />
 				</button>
 				{!atDefault && (
-					<Tooltip content={`Reset ${facet.label.toLowerCase()}`}>
-						<Button
-							class="ex-filters__reset"
-							variant="text"
-							severity="secondary"
-							size="sm"
-							iconOnly
-							icon={<Icon name="refresh" size="xs" />}
-							aria-label={`Reset ${facet.label.toLowerCase()}`}
-							onClick={() => set([])}
-						/>
-					</Tooltip>
+					<Button
+						class="ex-filters__reset"
+						variant="text"
+						severity="secondary"
+						size="sm"
+						label="Reset"
+						aria-label={`Reset ${facet.label.toLowerCase()}`}
+						onClick={() => set([])}
+					/>
 				)}
+				<Icon name="chevron-down" size="sm" class="ex-filters__chevron" aria-hidden />
 			</header>
 			<div id={bodyId} class="ex-filters__body" hidden={!open.value}>
 				{facet.hint && <p class="ex-filters__hint">{facet.hint}</p>}
@@ -282,24 +318,30 @@ function FilterSection(
 // #endregion
 
 export function FilterPanel(props: FilterPanelProps): JSX.Element {
-	const { facets, values, onChange, onClear, activeCount, locale } = props;
+	const { facets, values, onChange, onClear, activeCount, locale, titled = true } = props;
 	return (
 		<div class="ex-filters">
-			<div class="ex-filters__head">
-				<div class="ex-filters__heading">
-					<h2 class="ex-filters__title">Filters</h2>
+			{(titled || activeCount > 0) && (
+				<div class="ex-filters__head">
+					<div class="ex-filters__heading">
+						{titled && <h2 class="ex-filters__title">Filters</h2>}
+						{activeCount > 0 && (
+							<p class="ex-filters__applied" aria-live="polite">
+								{activeCount} {activeCount === 1 ? "filter" : "filters"} applied
+							</p>
+						)}
+					</div>
 					{activeCount > 0 && (
-						<p class="ex-filters__applied" aria-live="polite">
-							{activeCount} {activeCount === 1 ? "filter" : "filters"} applied
-						</p>
+						<Button
+							class="ex-filters__clear"
+							variant="text"
+							size="sm"
+							label="Clear all"
+							onClick={onClear}
+						/>
 					)}
 				</div>
-				{activeCount > 0 && (
-					<button type="button" class="ex-filters__clear" onClick={onClear}>
-						Clear all
-					</button>
-				)}
-			</div>
+			)}
 
 			{facets.map((facet) => (
 				<FilterSection

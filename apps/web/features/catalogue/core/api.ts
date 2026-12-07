@@ -1,6 +1,7 @@
 import type { CatalogueResult } from "../types/results.ts";
 import { apiFetch } from "@web/utils/api-client.ts";
 import { catalogueApiPath } from "./api-scope.ts";
+import { invalidateCatalogueCache } from "./console-cache.ts";
 
 /**
  * Catalogue transport primitives — the `fetch` helpers the thin {@link CatalogueService} composes over.
@@ -13,6 +14,10 @@ import { catalogueApiPath } from "./api-scope.ts";
  * surfacing as a bare failure or a surprise logout (Decision #46) — important on a write surface where
  * a lost session mid-edit must not silently drop a mutation. A page under `/teams/:handle/catalogue`
  * scopes every catalogue call to its team ({@link catalogueApiPath}, Decision #312).
+ *
+ * Every write goes through {@link sendCatalogue}, so it is the one place the tab's cached catalogue
+ * reads are dropped (`console-cache`): after the write settles, whatever it answered, since a write
+ * that failed in transit may still have landed.
  */
 
 /** GET a catalogue endpoint, folding the response into a soft {@link CatalogueResult}. */
@@ -42,6 +47,7 @@ export function deleteCatalogue<T>(path: string): Promise<CatalogueResult<T>> {
 	return sendCatalogue<T>("DELETE", path, undefined);
 }
 
+/** Send one catalogue write, folded the same way; the tab's cached catalogue reads go with it. */
 async function sendCatalogue<T>(
 	method: "POST" | "PUT" | "DELETE",
 	path: string,
@@ -60,5 +66,7 @@ async function sendCatalogue<T>(
 		return { ok: false, message: "Unexpected response from the catalogue service." };
 	} catch {
 		return { ok: false, message: "Network error — please try again." };
+	} finally {
+		invalidateCatalogueCache();
 	}
 }

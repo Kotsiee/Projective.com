@@ -28,6 +28,7 @@ import {
 	startConsoleSync,
 } from "../core/console-store.ts";
 import { reloadListings } from "../core/console-actions.ts";
+import { rememberListings } from "../core/console-cache.ts";
 import {
 	type CataloguePage,
 	consoleHref,
@@ -95,6 +96,9 @@ export default function CatalogueConsole(props: CatalogueConsoleProps): JSX.Elem
 			if (!listingsPage.peek()) {
 				listingsPage.value = props.initial;
 				listingsError.value = props.initialError;
+				// The server's first page is this tab's newest answer to its question: filed, so a return
+				// to these filters later in the visit paints it at once. A failed read is never filed.
+				if (!props.initialError) rememberListings(props.url, props.initial);
 			}
 			hydrated.value = true;
 		});

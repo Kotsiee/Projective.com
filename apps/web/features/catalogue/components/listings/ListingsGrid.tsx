@@ -95,7 +95,7 @@ export function ListingsGrid(props: ListingsGridProps): JSX.Element {
 						)}
 					/>
 				)
-				: <ConsoleSkeleton grid />}
+				: <ConsoleSkeleton />}
 		</div>
 	);
 }

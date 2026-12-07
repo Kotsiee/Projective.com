@@ -81,8 +81,13 @@ export const EducationEntrySchema = z.object({
 	school: z.string(),
 	credential: z.string(),
 	field: z.string(),
+	/** The start year ("2018"). */
 	start: z.string(),
+	/** The start month, 1–12, when the owner gave one ("Sep 2018", Decision #695). */
+	startMonth: z.number().int().min(1).max(12).optional(),
 	end: z.string().optional(),
+	/** The end month, 1–12, beside `end`. */
+	endMonth: z.number().int().min(1).max(12).optional(),
 	logo: z.string().optional(),
 });
 export type EducationEntry = z.infer<typeof EducationEntrySchema>;
@@ -92,8 +97,13 @@ export const ExperienceEntrySchema = z.object({
 	id: z.string(),
 	org: z.string(),
 	role: z.string(),
+	/** The start year ("2019"). */
 	start: z.string(),
+	/** The start month, 1–12, when the owner gave one ("Mar 2019"); absent for a year-only start. */
+	startMonth: z.number().int().min(1).max(12).optional(),
 	end: z.string().optional(),
+	/** The end month, 1–12, beside `end`; absent for a year-only or current role. */
+	endMonth: z.number().int().min(1).max(12).optional(),
 	/** Currently active (renders "Present"). */
 	current: z.boolean().optional(),
 	summary: z.string(),
@@ -113,12 +123,18 @@ export const CertificationEntrySchema = z.object({
 	issuer: z.string(),
 	/** Year (or ISO date) the credential was issued. */
 	issued: z.string(),
+	/** The issue month, 1–12, when the owner gave one ("Mar 2022", Decision #695). */
+	issuedMonth: z.number().int().min(1).max(12).optional(),
 	/** Year the credential lapses, when it does. */
 	expires: z.string().optional(),
+	/** The expiry month, 1–12, beside `expires`. */
+	expiresMonth: z.number().int().min(1).max(12).optional(),
 	verified: z.boolean(),
 	logo: z.string().optional(),
 	/** Public verification URL at the issuer, when one exists. */
 	credentialUrl: z.string().optional(),
+	/** The issuer's credential ID, when the owner gave one (Decision #694). */
+	credentialId: z.string().optional(),
 });
 export type CertificationEntry = z.infer<typeof CertificationEntrySchema>;
 

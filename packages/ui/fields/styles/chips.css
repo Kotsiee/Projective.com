@@ -6,11 +6,18 @@
 
 .ui-chips {
 	flex-wrap: wrap;
-	gap: var(--space-1);
-	block-size: auto;
 	min-block-size: var(--field-height);
 	padding-block: var(--space-1);
 	cursor: text;
+}
+
+/* The field's own `gap` and one-row `block-size`, and the field input's `flex`, are overridden on
+   two-class selectors so they win on specificity: a production build loads the shared `field.css`
+   AFTER this sheet, and at one class apiece the chips would wrap out of a one-row box (as in
+   `textarea.css`). */
+.ui-field.ui-chips {
+	gap: var(--space-1);
+	block-size: auto;
 }
 
 /* #region Tokens */
@@ -50,7 +57,7 @@
 }
 /* #endregion */
 
-.ui-chips__input {
+.ui-field__input.ui-chips__input {
 	flex: 1 1 6ch;
 	min-inline-size: 6ch;
 }

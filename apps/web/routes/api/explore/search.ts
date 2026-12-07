@@ -5,6 +5,7 @@ import { invalidQuery, toExploreResponse } from "@features/explore/core/respond.
 import {
 	contextRankingFor,
 	discoveryClientFor,
+	discoveryMoneyFor,
 	semanticRankingFor,
 } from "@features/explore/core/discovery-ranking.ts";
 import { ExploreBackendService } from "@server/services/explore/ExploreBackendService.ts";
@@ -22,7 +23,8 @@ import { isRestrictedRequest } from "@web/utils/age-gate.ts";
  * similarity re-ranks it is this request's embeddings switch, within the caller's query-embedding
  * budget (CAS S30); past it the search ranks heuristically, never a 429. Whether a signed-in
  * viewer's own context re-ranks a browse is this request's context switch (Decision #585). A 13–17
- * viewer gets no promoted slot (Decision #454).
+ * viewer gets no promoted slot (Decision #454). The money facets are read in the request's display
+ * currency (`discoveryMoneyFor`), the one the sidebar printed them in.
  */
 export const handler = define.handlers({
 	async GET(ctx) {
@@ -41,6 +43,7 @@ export const handler = define.handlers({
 			semantic: semanticRankingFor(ctx.req),
 			context: contextRankingFor(ctx.req),
 			showPromoted: !isRestrictedRequest(ctx.req, ctx.state.userContext),
+			money: discoveryMoneyFor(ctx.state.currency),
 		});
 		ctx.state.discoveryRanking = result.ranking;
 		ctx.state.discoveryRankingReason = result.reason;

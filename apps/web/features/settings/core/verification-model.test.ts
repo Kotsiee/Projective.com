@@ -1,6 +1,7 @@
 import { assertEquals } from "@std/assert";
 import type { ConnectAccountStatus, VerificationStatus } from "@projective/types/finance";
 import {
+	isMockAccount,
 	kybCopy,
 	kycCopy,
 	nextVerificationStep,
@@ -63,6 +64,19 @@ Deno.test("a disabled payout account offers no step; a missing one offers setup"
 
 Deno.test("a return from Stripe's hosted flow is announced", () => {
 	assertEquals(returnNotice(new URLSearchParams("identity=returned"))?.tone, "info");
+	// The route pulls the decision first, so a decided check lands as decided.
+	assertEquals(
+		returnNotice(new URLSearchParams("identity=returned"), { kycStatus: "verified" })?.tone,
+		"success",
+	);
+	assertEquals(
+		returnNotice(new URLSearchParams("identity=returned"), { kycStatus: "rejected" })?.tone,
+		"warning",
+	);
+	assertEquals(
+		returnNotice(new URLSearchParams("identity=returned"), { kycStatus: "unverified" })?.tone,
+		"info",
+	);
 	assertEquals(returnNotice(new URLSearchParams("kyb=verified"))?.tone, "success");
 	assertEquals(returnNotice(new URLSearchParams("")), null);
 });
@@ -100,4 +114,15 @@ Deno.test("the payout crest needs a verified identity AND a verified payout acco
 		verificationStamps(picture({ kycStatus: "verified", payoutAccount: account("verified") })),
 		{ identity: "id_verified", payouts: "vault_verified" },
 	);
+});
+
+Deno.test("#691: a sandbox or seed payout account is a stand-in with no Stripe action", () => {
+	assertEquals(isMockAccount({ ...account("verified"), accountId: "acct_DEVabc123" }), true);
+	assertEquals(
+		isMockAccount({ ...account("verified"), accountId: "acct_seed_marisdelacroix" }),
+		true,
+	);
+	assertEquals(isMockAccount(account("verified")), false);
+	assertEquals(isMockAccount(account("not_started")), false);
+	assertEquals(isMockAccount(null), false);
 });

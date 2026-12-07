@@ -3351,8 +3351,10 @@ BEGIN
             RETURN NULL;
         END IF;
 
-        INSERT INTO comms.dm_messages (thread_id, sender_user_id, body, auto_response_id)
-        VALUES (NEW.thread_id, v_recipient, v_rule.message, v_rule.id);
+        -- The rule's formatting rides along (Decision #691); the DM mask trigger keeps it only while it
+        -- still spells the body.
+        INSERT INTO comms.dm_messages (thread_id, sender_user_id, body, body_delta, auto_response_id)
+        VALUES (NEW.thread_id, v_recipient, v_rule.message, v_rule.message_delta, v_rule.id);
     EXCEPTION WHEN OTHERS THEN
         RAISE WARNING 'comms.tg_dm_auto_reply: thread % — % (%)', NEW.thread_id, SQLERRM, SQLSTATE;
     END;

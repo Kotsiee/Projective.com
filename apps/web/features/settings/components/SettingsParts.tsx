@@ -1,6 +1,6 @@
 import { createContext, type JSX } from "preact";
 import type { ComponentChildren } from "preact";
-import { useContext, useLayoutEffect } from "preact/hooks";
+import { useContext, useEffect, useLayoutEffect } from "preact/hooks";
 import { type Signal, useSignal } from "@preact/signals";
 import { Button } from "@projective/ui/fields";
 import { Icon, type IconName } from "@projective/ui/icons";
@@ -14,10 +14,13 @@ import { readStored, SessionKeys, writeStored } from "@web/utils/storage-keys.ts
  * SettingsParts — the few shapes every Settings section is built from (Decision #150), so the modal
  * and the console page draw the same section identically and a new section needs no new CSS.
  *
- * Structure follows the separation hierarchy (DESIGN_SYSTEM §B.4): a section is a column of BLOCKS
- * separated by spacing and one hairline; a block is a section-header-register title, a meta lede and
- * ROWS; a row is a label + description beside its control. Nothing is boxed — the only fills belong
- * to controls.
+ * Structure follows the separation hierarchy (DESIGN_SYSTEM §B.4): a section is a column of BLOCKS; a
+ * block is a section-header-register title, a meta lede and ROWS; a row is a label + description
+ * beside its control. In the MODAL (an elevated panel) blocks are separated by spacing and one
+ * hairline and nothing is boxed. On the `/settings` PAGE each block is a group card — a solid
+ * `--surface-1` fill, one hairline rim, `--card-radius` — with hairlines between its rows, on an
+ * 820px spine (Decision #691, the owner's brief: a settings group is a set of CONTROLS, which the
+ * anti-card rule never boxed against).
  */
 
 // #region Synced field value
@@ -131,7 +134,9 @@ export function SettingsBlock(
 	const titleId = `${anchorId(props.anchor)}-title`;
 	return (
 		<section
-			class={`stg-block${props.class ? ` ${props.class}` : ""}`}
+			class={`stg-block${mode === "page" ? " stg-block--card" : ""}${
+				props.class ? ` ${props.class}` : ""
+			}`}
 			id={anchorId(props.anchor)}
 			aria-labelledby={titleId}
 			data-anchor={props.anchor}
@@ -258,21 +263,25 @@ export function StatusMark(
 // #endregion
 
 // #region Action footer
+/** The props every form section hands its save controls. */
+export interface FormFooterProps {
+	dirty: boolean;
+	busy: boolean;
+	onSave: () => void;
+	onDiscard: () => void;
+	saveLabel?: string;
+	state: SaveState;
+}
+
 /**
  * The action footer of a form section — the last stop of the keyboard order (search → tree → fields
- * → footer). It pins to the bottom of the scrolling pane so Save can never scroll out of view
- * (DESIGN_SYSTEM §B.10.8), and states whether there is anything to save.
+ * → footer). In the modal it pins to the bottom of the scrolling pane so Save can never scroll out of
+ * view (DESIGN_SYSTEM §B.10.8), and states whether there is anything to save. On the `/settings`
+ * page it is the floating {@link SaveBar} instead (Decision #691).
  */
-export function FormFooter(
-	props: {
-		dirty: boolean;
-		busy: boolean;
-		onSave: () => void;
-		onDiscard: () => void;
-		saveLabel?: string;
-		state: SaveState;
-	},
-): JSX.Element {
+export function FormFooter(props: FormFooterProps): JSX.Element {
+	const { mode } = useContext(SettingsSurfaceContext);
+	if (mode === "page") return <SaveBar {...props} />;
 	return (
 		<div class="stg-footer" role="group" aria-label="Save changes">
 			<SaveStatus state={props.state} class="stg-footer__status" />
@@ -290,6 +299,79 @@ export function FormFooter(
 				disabled={!props.dirty}
 				onClick={props.onSave}
 			/>
+		</div>
+	);
+}
+
+/** How long the bar stays up after a save lands, so the confirmation is seen before it leaves. */
+const SAVED_LINGER_MS = 2400;
+
+/**
+ * SaveBar — the `/settings` page's floating "Unsaved changes" pill (Decision #691): a `--surface-1`
+ * pill with a `--hairline-strong` rim and medium elevation, pinned to the bottom centre of the
+ * scrolling pane. It rises while there is something to save, while a save is in flight or was
+ * refused, and for a moment after one lands ("Saved"), then sinks away — no static footer sits at the
+ * end of the page. Inert while away, so its buttons leave the tab order with it.
+ *
+ * The polite / assertive live region ({@link SaveStatus}) is mounted OUTSIDE the pill and visually
+ * hidden: an inert subtree is hidden from assistive technology, and every save must still be heard.
+ */
+function SaveBar(props: FormFooterProps): JSX.Element {
+	const lingering = useSignal(false);
+	const tone = props.state.tone;
+	useEffect(() => {
+		if (tone !== "saved") return;
+		lingering.value = true;
+		const timer = setTimeout(() => (lingering.value = false), SAVED_LINGER_MS);
+		return () => clearTimeout(timer);
+	}, [props.state]);
+	const open = props.dirty || props.busy || tone === "error" || tone === "device" ||
+		lingering.value;
+	const settled = !props.dirty && !props.busy && (tone === "saved" || tone === "device");
+	const text = props.busy
+		? "Saving…"
+		: tone === "error"
+		? props.state.text
+		: props.dirty
+		? "Unsaved changes"
+		: settled
+		? props.state.text || "Saved."
+		: "";
+	return (
+		<div class="stg-savebar" data-open={open ? "true" : "false"} data-tone={tone}>
+			<SaveStatus state={props.state} class="ui-visually-hidden" />
+			<div class="stg-savebar__pill" role="group" aria-label="Save changes" inert={!open}>
+				<span class="stg-savebar__text">
+					{tone === "error" || tone === "device"
+						? <Icon name="warning" size="xs" aria-hidden="true" class="stg-savebar__glyph" />
+						: settled
+						? <Icon name="check" size="xs" aria-hidden="true" class="stg-savebar__glyph" />
+						: props.dirty
+						? <span class="stg-savebar__dot" aria-hidden="true" />
+						: null}
+					{text}
+				</span>
+				{!settled && (
+					<span class="stg-savebar__actions">
+						<Button
+							variant="text"
+							severity="secondary"
+							size="sm"
+							label="Discard"
+							disabled={!props.dirty || props.busy}
+							onClick={props.onDiscard}
+						/>
+						<Button
+							size="sm"
+							rounded
+							label={props.saveLabel ?? "Save changes"}
+							loading={props.busy}
+							disabled={!props.dirty}
+							onClick={props.onSave}
+						/>
+					</span>
+				)}
+			</div>
 		</div>
 	);
 }

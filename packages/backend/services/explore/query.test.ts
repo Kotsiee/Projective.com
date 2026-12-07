@@ -1,6 +1,18 @@
 import { assert, assertEquals } from "@std/assert";
-import { deliveryDays, getResults, groupResults, relatedSearches } from "./query.ts";
-import type { ExploreItem, ExploreParams, ServiceItem } from "@projective/types/explore";
+import {
+	deliveryDays,
+	getResults,
+	groupResults,
+	type QueryMoney,
+	relatedSearches,
+} from "./query.ts";
+import type {
+	ArticleItem,
+	ExploreItem,
+	ExploreParams,
+	ProjectItem,
+	ServiceItem,
+} from "@projective/types/explore";
 
 /**
  * The facet contract between the sidebar and the discovery query. The sidebar writes `price` as a
@@ -114,3 +126,116 @@ Deno.test("related searches come from what is listed, most frequent first, minus
 	assert(!related.map((r) => r.toLowerCase()).includes("branding"));
 	assert(related.includes("Motion design"));
 });
+
+// #region Direction + money
+/*
+ * `?dir=` reverses a field order's own comparator and nothing else: an item with no readable price
+ * still trails when the dearest come first. A money facet reads its figures in the viewer's display
+ * currency, so a listing quoted in another currency is projected through the FX table before it is
+ * compared — a GBP reader's "£2,100–£3,000" does not admit a $2,500 listing worth about £2,000.
+ */
+function project(id: string, budgetMinor: number | undefined, currency = "USD"): ProjectItem {
+	return {
+		id,
+		type: "projects",
+		title: `Project ${id}`,
+		owner,
+		skills: [],
+		summary: "A test brief.",
+		createdAt: "2026-09-02",
+		org: "Org",
+		stage: "hiring",
+		budget: budgetMinor === undefined ? "" : `$${budgetMinor / 100}`,
+		...(budgetMinor === undefined ? {} : { budgetMinor, currency }),
+		classification: "one-off",
+		roles: [],
+		phases: [],
+	};
+}
+
+function article(id: string, topic: string, readMinutes: number): ArticleItem {
+	return {
+		id,
+		type: "articles",
+		title: `Article ${id}`,
+		owner,
+		skills: [],
+		summary: "A test article.",
+		createdAt: "2026-09-03",
+		topic,
+		readMinutes,
+	};
+}
+
+const GBP_VIEW: QueryMoney = {
+	currency: "GBP",
+	table: { base: "GBP", rates: { GBP: 1, USD: 1.25 } },
+};
+
+Deno.test("dir=desc reverses the price order, and an unpriced item trails both ways", () => {
+	const reversed = getResults(CORPUS, { ...params({}), sort: "price_asc", dir: "desc" });
+	assertEquals(reversed.map((it) => it.id), [
+		"svc-bbbbbbbbbb",
+		"svc-aaaaaaaaaa",
+		"svc-dddddddddd",
+		"svc-cccccccccc",
+	]);
+	const mixed = [project("prj-aaaaaaaaaa", 100_000), ...CORPUS];
+	for (const dir of ["asc", "desc"] as const) {
+		const ids = getResults(mixed, { ...params({}), category: "all", sort: "price_asc", dir })
+			.map((it) => it.id);
+		assertEquals(ids.at(-1), "prj-aaaaaaaaaa", dir);
+	}
+});
+
+Deno.test("dir reverses Date listed; a ranked order ignores it", () => {
+	const dated = [
+		service("svc-eeeeeeeeee", 10_000, "5-day delivery", { createdAt: "2026-01-01" }),
+		service("svc-ffffffffff", 10_000, "5-day delivery", { createdAt: "2026-06-01" }),
+	];
+	const newest = getResults(dated, { ...params({}), sort: "newest" }).map((it) => it.id);
+	const oldest = getResults(dated, { ...params({}), sort: "newest", dir: "asc" })
+		.map((it) => it.id);
+	assertEquals(newest, ["svc-ffffffffff", "svc-eeeeeeeeee"]);
+	assertEquals(oldest, ["svc-eeeeeeeeee", "svc-ffffffffff"]);
+	assertEquals(
+		getResults(CORPUS, { ...params({}), dir: "asc" }).map((it) => it.id),
+		getResults(CORPUS, params({})).map((it) => it.id),
+	);
+});
+
+Deno.test("a price facet compares in the display currency when the search carries one", () => {
+	const band = params({ price: ["2100", "3000"] });
+	assert(getResults(CORPUS, band).some((it) => it.id === "svc-bbbbbbbbbb"), "USD-blind keeps it");
+	const inGbp = getResults(CORPUS, band, undefined, undefined, GBP_VIEW).map((it) => it.id);
+	assert(!inGbp.includes("svc-bbbbbbbbbb"), "$2,500 is £2,000, under the band");
+	const low = getResults(CORPUS, params({ price: ["700", "800"] }), undefined, undefined, GBP_VIEW);
+	assertEquals(low.map((it) => it.id), ["svc-aaaaaaaaaa"]);
+});
+
+Deno.test("a budget facet bounds projects in the display currency and drops a brief with none", () => {
+	const briefs = [
+		project("prj-aaaaaaaaaa", 500_000),
+		project("prj-bbbbbbbbbb", 2_000_000),
+		project("prj-cccccccccc", undefined),
+		project("prj-dddddddddd", 900_000, "GBP"),
+	];
+	const p: ExploreParams = { ...params({ budget: ["3000", "10000"] }), category: "projects" };
+	const ids = getResults(briefs, p, undefined, undefined, GBP_VIEW).map((it) => it.id);
+	assertEquals(ids.toSorted(), ["prj-aaaaaaaaaa", "prj-dddddddddd"]);
+});
+
+Deno.test("read time and topic narrow articles and leave every other scope alone", () => {
+	const reads = [article("art-aaaaaaaaaa", "Payments", 4), article("art-bbbbbbbbbb", "Teams", 12)];
+	const all = [...reads, ...CORPUS];
+	const p = (filters: Record<string, string[]>): ExploreParams => ({
+		...params(filters),
+		category: "all",
+	});
+	const short = getResults(all, p({ readMinutes: ["0", "5"] })).map((it) => it.id);
+	assert(short.includes("art-aaaaaaaaaa") && !short.includes("art-bbbbbbbbbb"));
+	assertEquals(short.filter((id) => id.startsWith("svc-")).length, CORPUS.length);
+	const topic = getResults(all, p({ topic: ["Teams"] })).map((it) => it.id);
+	assert(topic.includes("art-bbbbbbbbbb") && !topic.includes("art-aaaaaaaaaa"));
+});
+// #endregion

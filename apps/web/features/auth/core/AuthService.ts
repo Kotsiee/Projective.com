@@ -1,6 +1,7 @@
 import { purgeThumbs } from "@features/files/core/thumbs/thumb-cache.ts";
 import { releasePushOnSignOut } from "@features/settings/core/push-device.ts";
 import { getAuth, postAuth } from "./api.ts";
+import { clearQueryCache } from "@web/utils/query-cache.ts";
 import type { AuthResult } from "../types/mod.ts";
 
 /**
@@ -77,9 +78,11 @@ export const AuthService = {
 	 * cleared server-side, so the local session is gone either way. Thumbnails of the viewer's files go
 	 * first: they are copies of private content on this device. So does this browser's push
 	 * subscription, while the session can still revoke its device: a shared browser must not keep
-	 * showing the last person's notifications (COMMS NT4).
+	 * showing the last person's notifications (COMMS NT4). The tab's client cache and shell snapshot are
+	 * emptied too, so the next person at this tab paints nothing the last one could see.
 	 */
 	async logout(): Promise<AuthResult> {
+		clearQueryCache();
 		await purgeThumbs();
 		await releasePushOnSignOut();
 		return await postAuth("/api/auth/logout", {});

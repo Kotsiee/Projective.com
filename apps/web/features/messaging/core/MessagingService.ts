@@ -25,6 +25,12 @@ import type {
 } from "../types/messaging-types.ts";
 import type { MessagingResult } from "../types/results.ts";
 import type { AttachmentSource } from "@projective/types/projects";
+import {
+	conversationListKey,
+	messagesCacheEpoch,
+	rememberConversationList,
+	shareRead,
+} from "./messages-cache.ts";
 
 /**
  * MessagingService — the THIN client controller for the global inbox (`/messages`).
@@ -265,3 +271,32 @@ export const MessagingService = {
 		);
 	},
 };
+
+// #region Cached conversation-list read
+/** The client-cache key of the conversation-list read `params` names (`messages-cache`). */
+export function conversationListKeyOf(params: ConversationListParams): string {
+	return conversationListKey(buildConversationQuery(params));
+}
+
+/**
+ * The inbox list read behind the client cache — the fetcher both list islands (the lane and the phone
+ * body) revalidate through.
+ *
+ * Unlike the soft methods above it THROWS on a refusal, carrying the server's message (empty when it
+ * sent none, so the caller names the failure in its own words): a failure must never be written
+ * through as an answer. One request per key is in flight at a time ({@link shareRead}), and a
+ * resolved page is written to the cache unless a messaging write landed while it was in flight.
+ */
+export function loadConversationList(
+	params: ConversationListParams,
+): Promise<ConversationListPage> {
+	const key = conversationListKeyOf(params);
+	return shareRead(key, async () => {
+		const since = messagesCacheEpoch();
+		const res = await MessagingService.conversations(params);
+		if (!res.ok || !res.data) throw new Error(res.message ?? "");
+		rememberConversationList(key, res.data.page, since);
+		return res.data.page;
+	});
+}
+// #endregion

@@ -6,8 +6,15 @@ import { displayCurrency as storeCurrency } from "@projective/ui/display/money";
 import { InlineNotice } from "@projective/ui/feedback";
 import { Icon } from "@projective/ui/icons";
 import { FLOW_FILTER_KINDS, type WalletFlowFilter } from "@projective/types/finance";
+import { readCache } from "@web/utils/query-cache.ts";
 import { useOfflineStall } from "@web/utils/use-offline-stall.ts";
 import { type WalletContext, WalletService } from "../core/WalletService.ts";
+import {
+	invalidateWalletCache,
+	rememberWallet,
+	walletActivityKey,
+	walletLedgerKey,
+} from "../core/wallet-cache.ts";
 // Types only: `wallet-ssr` imports the fat service, which must never enter the client bundle.
 import type { WalletHomeData, WalletRead } from "../core/wallet-ssr.ts";
 import {
@@ -55,6 +62,8 @@ import type {
 	MethodsView,
 	PayoutsView,
 	SpendApprovalView,
+	TransactionListParams,
+	TransactionPage,
 	WalletAction,
 	WalletOverview,
 	WalletSwitcher,
@@ -157,6 +166,10 @@ function Home({ data }: { data: WalletHomeData }): JSX.Element {
 	const hasMore = useSignal(ledgerRead?.data?.hasMore ?? false);
 	const ledgerError = useSignal<string | null>(ledgerRead?.error ?? null);
 	const ledgerBusy = useSignal(false);
+	/** `lines` is an answer (possibly empty) rather than nothing yet — only an answer says "none". */
+	const ledgerSettled = useSignal(!!ledgerRead?.data);
+	/** A FIRST page is in flight over the lines on screen (as opposed to the next page). */
+	const ledgerReloading = useSignal(false);
 	const filters = useSignal<Filters>(data.filters ?? UNFILTERED);
 	/** Each ledger request's ticket; an answer for a superseded request (an older filter) is dropped. */
 	const ledgerTicket = useRef(0);
@@ -201,12 +214,33 @@ function Home({ data }: { data: WalletHomeData }): JSX.Element {
 	});
 
 	// #region Reads
+	/**
+	 * Read one activity window. A window this tab already holds (`wallet-cache`) is drawn at once; a
+	 * fresh one is not read again, a stale one is read behind itself with the marks quietened, and if
+	 * that read fails the stale window is withdrawn rather than left standing as if current.
+	 */
 	const loadActivity = async (next: FlowPeriod) => {
-		flowBusy.value = true;
 		const filter = flowFilter.peek();
-		const res = await WalletService.activity(query(), periodRange(next), filter);
+		const slot = windowKey(next, filter);
+		const ctx = query();
+		const key = walletActivityKey(ctx, periodRange(next), filter);
+		const hit = readCache<ActivityView>(key);
+		if (hit) {
+			windows.value = { ...windows.peek(), [slot]: hit.data };
+			if (!hit.stale) {
+				flowBusy.value = false;
+				flowError.value = null;
+				return;
+			}
+		}
+		flowBusy.value = true;
+		const res = await WalletService.activity(ctx, periodRange(next), filter);
 		if (res.ok && res.data) {
-			windows.value = { ...windows.peek(), [windowKey(next, filter)]: res.data.activity };
+			windows.value = { ...windows.peek(), [slot]: res.data.activity };
+			rememberWallet(key, res.data.activity);
+		} else if (hit && windows.peek()[slot] === hit.data) {
+			const { [slot]: _stale, ...rest } = windows.peek();
+			windows.value = rest;
 		}
 		// A slower answer for a window the reader has already left is cached above, but it must not clear
 		// the spinner or set the error of the window they are looking at now.
@@ -217,34 +251,74 @@ function Home({ data }: { data: WalletHomeData }): JSX.Element {
 			: res.message ?? "The cash flow couldn't be loaded.";
 	};
 
+	/** The params of the ledger's first page as this page reads it — the Transactions page's filters. */
+	const firstPageParams = (): TransactionListParams => ({
+		...(view === "transactions" ? ledgerParamsOf(filters.peek()) : {}),
+		limit: LEDGER_PAGE,
+		cursor: null,
+	});
+
+	/** Draw a first page as the ledger's answer. */
+	const showLedger = (page: TransactionPage) => {
+		lines.value = page.items;
+		cursor.value = page.nextCursor;
+		hasMore.value = page.hasMore;
+		ledgerError.value = null;
+		ledgerSettled.value = true;
+	};
+
 	/**
 	 * The first page (`reset`) or the next keyset page of the ledger, with the page's filters on the
 	 * Transactions page. Returns whether it landed, for the offline stall.
+	 *
+	 * A first page this tab already holds (`wallet-cache`) is drawn at once: a fresh one is not read
+	 * again, a stale one is read behind the lines it drew (`ledgerReloading`). A first page that fails
+	 * clears the lines, cached or not — a ledger that could not be confirmed is never left standing.
 	 */
 	const fetchLedger = async (reset: boolean): Promise<boolean> => {
 		const ticket = ++ledgerTicket.current;
-		ledgerBusy.value = true;
+		const ctx = query();
+		const params = reset ? firstPageParams() : {
+			...firstPageParams(),
+			cursor: cursor.peek(),
+		};
+		const key = reset ? walletLedgerKey(ctx, params) : null;
 		if (reset) {
 			ledgerError.value = null;
 			cursor.value = null;
+			const hit = key ? readCache<TransactionPage>(key) : null;
+			if (hit) {
+				showLedger(hit.data);
+				if (!hit.stale) {
+					ledgerBusy.value = false;
+					ledgerReloading.value = false;
+					return true;
+				}
+			}
+			ledgerReloading.value = true;
 		}
-		const base = view === "transactions" ? ledgerParamsOf(filters.peek()) : {};
-		const res = await WalletService.transactions(query(), {
-			...base,
-			limit: LEDGER_PAGE,
-			cursor: reset ? null : cursor.peek(),
-		});
+		ledgerBusy.value = true;
+		const res = await WalletService.transactions(ctx, params);
 		if (ticket !== ledgerTicket.current) return true;
 		ledgerBusy.value = false;
+		ledgerReloading.value = false;
 		if (res.ok && res.data) {
 			const page = res.data.page;
-			lines.value = reset ? page.items : mergeLedger(lines.peek(), page.items);
+			if (reset) {
+				showLedger(page);
+				if (key) rememberWallet(key, page);
+				return true;
+			}
+			lines.value = mergeLedger(lines.peek(), page.items);
 			cursor.value = page.nextCursor;
 			hasMore.value = page.hasMore;
 			ledgerError.value = null;
 			return true;
 		}
-		if (reset) lines.value = [];
+		if (reset) {
+			lines.value = [];
+			ledgerSettled.value = false;
+		}
 		return false;
 	};
 
@@ -340,7 +414,21 @@ function Home({ data }: { data: WalletHomeData }): JSX.Element {
 			windows.value = {};
 			void loadActivity(period.peek());
 			void reloadLedger();
+			return;
 		}
+		// The server's answers are this tab's newest: filed under the question a client read would ask,
+		// so returning to this window or these filters later paints them at once. Only when they were
+		// drawn on the browser's own calendar — otherwise they were just read again above.
+		if (zone && drawnIn !== zone) return;
+		const ctx = query();
+		if (activityRead?.data) {
+			rememberWallet(
+				walletActivityKey(ctx, periodRange(data.period), data.flows),
+				activityRead.data,
+			);
+		}
+		const ledgerKey = walletLedgerKey(ctx, firstPageParams());
+		if (ledgerRead?.data && ledgerKey) rememberWallet(ledgerKey, ledgerRead.data);
 	}, []);
 
 	useEffect(() => {
@@ -439,6 +527,7 @@ function Home({ data }: { data: WalletHomeData }): JSX.Element {
 		url.search = withLedgerFilters(url.searchParams, next).toString();
 		history.replaceState(history.state, "", url);
 		lines.value = [];
+		ledgerSettled.value = false;
 		hasMore.value = false;
 		stall.settle(true);
 		void reloadLedger();
@@ -612,6 +701,7 @@ function Home({ data }: { data: WalletHomeData }): JSX.Element {
 									href={pageHref("transactions")}
 									error={ledgerError.value}
 									loading={ledgerBusy.value}
+									settled={ledgerSettled.value}
 									mounted={mounted.value}
 									onOpen={openLine}
 									onRetry={() => void reloadLedger()}
@@ -665,6 +755,7 @@ function Home({ data }: { data: WalletHomeData }): JSX.Element {
 								lines={lines.value}
 								hasMore={hasMore.value}
 								loading={ledgerBusy.value}
+								reloading={ledgerReloading.value}
 								error={ledgerError.value}
 								stalled={stall.stalled.value}
 								retrying={stall.retrying.value}
@@ -729,7 +820,12 @@ function Home({ data }: { data: WalletHomeData }): JSX.Element {
 				query={query()}
 				resolve={resolve}
 				returnTo={returnTo.value}
-				onChanged={(fresh) => void refresh(fresh)}
+				onChanged={(fresh) => {
+					// A movement settled after its POST (a card step's return) is still a money write: what this
+					// tab cached about the wallet is dropped before the page is read again.
+					invalidateWalletCache();
+					void refresh(fresh);
+				}}
 			/>
 		</section>
 	);

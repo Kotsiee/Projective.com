@@ -2,6 +2,17 @@
 	"version": "0.0.1",
 	"configurations": [
 		{
+			"name": "web-zero-jitter",
+			"runtimeExecutable": "powershell",
+			"runtimeArgs": [
+				"-NoProfile",
+				"-Command",
+				"$env:PORT = '14791'; deno task dev --port 14791 --strictPort"
+			],
+			"port": 14791,
+			"autoPort": false
+		},
+		{
 			"name": "web-msg-screen",
 			"runtimeExecutable": "powershell",
 			"runtimeArgs": [
@@ -397,6 +408,16 @@
 				"$env:PORT = '13050'; deno task dev --port 13050 --strictPort"
 			],
 			"port": 13050
+		},
+		{
+			"name": "web-settings-mock",
+			"runtimeExecutable": "powershell",
+			"runtimeArgs": [
+				"-NoProfile",
+				"-Command",
+				"$env:PORT = '13051'; $env:STRIPE_MOCK_MODE = 'true'; deno task dev --port 13051 --strictPort"
+			],
+			"port": 13051
 		},
 		{
 			"name": "web-proposals",
@@ -906,6 +927,28 @@
 				"$env:PORT = '14762'; $env:MODERATION_BACKEND_LIVE = 'true'; $env:MALWARE_SCAN_LIVE = 'true'; $env:SAFETY_NODE_URL = 'http://127.0.0.1:8443'; $env:SAFETY_NODE_TOKEN = ((Get-Content '../Projective-Safety/.env' | Where-Object { $_ -match '^SAFETY_NODE_TOKEN=' } | Select-Object -First 1) -replace '^SAFETY_NODE_TOKEN=', '').Trim().Trim([char]34).Trim([char]39); deno task dev --port 14762 --strictPort"
 			],
 			"port": 14762,
+			"autoPort": false
+		},
+		{
+			"name": "web-media-grid",
+			"runtimeExecutable": "powershell",
+			"runtimeArgs": [
+				"-NoProfile",
+				"-Command",
+				"$env:PORT = '14893'; deno task dev --port 14893 --strictPort"
+			],
+			"port": 14893,
+			"autoPort": false
+		},
+		{
+			"name": "web-ledger-lookup",
+			"runtimeExecutable": "powershell",
+			"runtimeArgs": [
+				"-NoProfile",
+				"-Command",
+				"$env:PORT = '14946'; deno task dev --port 14946 --strictPort"
+			],
+			"port": 14946,
 			"autoPort": false
 		}
 	]

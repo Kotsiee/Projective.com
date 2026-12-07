@@ -4,6 +4,12 @@ import type {
 	MessagingSettings,
 	NotificationPreferences,
 } from "@projective/types/messaging";
+import {
+	MESSAGE_MARKS,
+	type MessageDelta,
+	messageDeltaFor,
+	messageDeltaHasMarks,
+} from "@projective/types/projects";
 import type { ReadActor } from "../read-actor.ts";
 import type { WriteRefusal } from "../projects/live-writes.ts";
 import { commsDb, UUID_RE } from "../projects/live-support.ts";
@@ -149,6 +155,8 @@ export interface AutoResponseColumns {
 	starts_at: string | null;
 	ends_at: string | null;
 	message: string;
+	/** The reply's marks (Decision #691), or `null` for plain text. Spells `message` exactly. */
+	message_delta: MessageDelta | null;
 	ai_assist: boolean;
 }
 
@@ -330,6 +338,11 @@ export function planMute(
  *
  * A body that is only whitespace is refused rather than stored: the reader drops a rule with no
  * body, so saving one would lose the rule silently.
+ *
+ * The reply's formatting (`messageDelta`, Decision #691) is stored only when it spells the trimmed
+ * body exactly — the editor derives both from one document, so a mismatch is a broken client, and it
+ * is refused rather than stored plain so the loss is never silent. A Delta with no mark left is stored
+ * as `null`: it renders exactly as the plain body.
  */
 export function ruleColumns(
 	rule: AutoResponseRule,
@@ -341,6 +354,14 @@ export function ruleColumns(
 	const message = rule.message.trim();
 	if (name.length === 0) errors[`${path}.name`] = "Give this rule a name.";
 	if (message.length === 0) errors[`${path}.message`] = "Write the reply this rule sends.";
+	let messageDelta: MessageDelta | null = null;
+	if (rule.messageDelta && message.length > 0) {
+		const delta = messageDeltaFor(rule.messageDelta, message);
+		if (delta === null) {
+			errors[`${path}.message`] =
+				"The reply's formatting didn't match its text. Retype a word and save again.";
+		} else if (messageDeltaHasMarks(delta)) messageDelta = delta;
+	}
 
 	let serviceId: string | null = null;
 	let productId: string | null = null;
@@ -393,6 +414,7 @@ export function ruleColumns(
 		starts_at: startsAt,
 		ends_at: endsAt,
 		message,
+		message_delta: messageDelta,
 		ai_assist: rule.aiAssist,
 	};
 }
@@ -410,6 +432,20 @@ function sameInstant(stored: string | null | undefined, next: string | null): bo
 	return Date.parse(stored) === Date.parse(next);
 }
 
+/**
+ * A Delta's marks and words as one comparable string. `jsonb` reorders object keys on the way in, so
+ * the stored and the planned Delta are compared run by run, never as JSON text.
+ */
+function deltaKey(raw: unknown): string {
+	const delta = raw && typeof raw === "object" ? raw as Partial<MessageDelta> : null;
+	if (!delta || !Array.isArray(delta.ops)) return "";
+	return JSON.stringify(
+		delta.ops.map((
+			op,
+		) => [op.insert, MESSAGE_MARKS.filter((mark) => op.attributes?.[mark] === true)]),
+	);
+}
+
 /** Whether a stored row already holds exactly these columns (an unchanged rule is not rewritten). */
 function sameColumns(row: AutoResponseRow, columns: AutoResponseColumns): boolean {
 	return row.enabled === columns.enabled &&
@@ -422,6 +458,7 @@ function sameColumns(row: AutoResponseRow, columns: AutoResponseColumns): boolea
 		sameInstant(row.starts_at, columns.starts_at) &&
 		sameInstant(row.ends_at, columns.ends_at) &&
 		row.message === columns.message &&
+		deltaKey(row.message_delta) === deltaKey(columns.message_delta) &&
 		row.ai_assist === columns.ai_assist;
 }
 

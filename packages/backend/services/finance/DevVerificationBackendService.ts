@@ -1,5 +1,7 @@
-import type { VerificationStatus } from "@projective/types/finance";
+import type { DevVerificationStep, VerificationStatus } from "@projective/types/finance";
 import { serverEnv } from "../../core/env.ts";
+import { stripeSettings } from "../../core/stripe.ts";
+import { isFinanceBackendLive } from "../../core/supabase.ts";
 import { fail, ok, type ServiceResult } from "../ServiceResult.ts";
 import { moneyWritesLive, moneyWritesOff } from "./money-gate.ts";
 import { canReadLive, type ReadActor } from "../read-actor.ts";
@@ -88,10 +90,18 @@ async function forcePayoutVerified(
 	return ok(null);
 }
 
+/** What each step's success says. */
+const DONE: Readonly<Record<DevVerificationStep, string>> = {
+	identity: "Mock identity check complete — you're verified.",
+	payouts: "Mock payout account ready.",
+	both: "Identity verified and payout account ready.",
+};
+
 /**
  * DevVerificationBackendService — DEVELOPMENT ONLY. Opens the earning gate (Decision #196) for the
  * signed-in freelancer without a trip through Stripe: KYC-verified at tier 2 and a verified personal
- * payout account, so `finance.fn_freelancer_payout_ready` answers true.
+ * payout account, so `finance.fn_freelancer_payout_ready` answers true — or either half alone, the
+ * mock completions `/settings/verification` offers in its development sandbox (Decision #691).
  *
  * Walks the SAME doors the real flow does, with synthetic processor ids in place of Stripe's: the
  * user doors open and bind an identity case (`vs_dev_…`), the service-role door applies a
@@ -103,8 +113,30 @@ async function forcePayoutVerified(
  * Stripe refuses it. The server's `DENO_ENV` gates the whole call (404 anywhere but development).
  */
 export class DevVerificationBackendService {
+	/**
+	 * Whether `/settings/verification` offers its mock completions: only under `DENO_ENV=development`,
+	 * and there only when no usable Stripe key is configured (the real flow cannot run) or
+	 * `STRIPE_MOCK_MODE=true` asks for them beside it. Never anywhere else.
+	 */
+	static sandboxAvailable(): boolean {
+		const env = serverEnv();
+		if (env.appEnv !== "development") return false;
+		return env.stripeMockMode || !isFinanceBackendLive() || stripeSettings() === null;
+	}
+
 	/** Force the caller identity-verified and payout-ready, then return their verification picture. */
-	static async forcePayoutReady(actor: ReadActor): Promise<Result<VerificationStatus>> {
+	static forcePayoutReady(actor: ReadActor): Promise<Result<VerificationStatus>> {
+		return DevVerificationBackendService.complete(actor, "both");
+	}
+
+	/**
+	 * Complete one verification step (or both) for the caller without Stripe, through the same doors
+	 * the real flow uses, then return their verification picture. A step already done is skipped.
+	 */
+	static async complete(
+		actor: ReadActor,
+		step: DevVerificationStep,
+	): Promise<Result<VerificationStatus>> {
 		if (serverEnv().appEnv !== "development") {
 			return fail(404, { message: "Not found." });
 		}
@@ -119,17 +151,17 @@ export class DevVerificationBackendService {
 			});
 		}
 
-		if (current.value.kycStatus !== "verified") {
+		if (step !== "payouts" && current.value.kycStatus !== "verified") {
 			const identity = await forceIdentityVerified(actor);
 			if (!identity.ok) return fail(identity.status, identity);
 		}
-		if (!current.value.payoutReady) {
+		if (step !== "identity" && !current.value.payoutReady) {
 			const payout = await forcePayoutVerified(actor);
 			if (!payout.ok) return fail(payout.status, payout);
 		}
 
 		const after = await PaymentBackendService.verificationStatus(actor);
 		if (!after.ok || !after.data) return after;
-		return ok(after.data, { message: "Identity verified and payout account ready." });
+		return ok(after.data, { message: DONE[step] });
 	}
 }

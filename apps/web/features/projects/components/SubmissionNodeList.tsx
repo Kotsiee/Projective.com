@@ -3,7 +3,12 @@ import { useMemo } from "preact/hooks";
 import { type DataColumn, DataTable, type DataTableProps } from "@projective/ui/display";
 import type { Severity } from "@projective/ui/fields";
 import type { SubmissionTreeNode } from "../types/projects-types.ts";
-import { nodeKindLabel, statusLabel, statusTone } from "../core/submission-model.ts";
+import {
+	NODE_ROW_HEIGHT,
+	nodeKindLabel,
+	statusLabel,
+	statusTone,
+} from "../core/submission-model.ts";
 import { FolderGlyph, StageGlyph, SubmissionStatusIcon, UnitGlyph } from "./submission-glyphs.tsx";
 import { UserAvatar } from "@web/components/UserAvatar.tsx";
 
@@ -131,7 +136,7 @@ export function SubmissionNodeList(props: SubmissionNodeListProps): JSX.Element 
 			onSelectionChange={props.onSelectionChange
 				? (next) => props.onSelectionChange?.([...next])
 				: undefined}
-			rowHeight={56}
+			rowHeight={NODE_ROW_HEIGHT}
 			virtualize={false}
 			columnChooser={false}
 			reorderable={false}

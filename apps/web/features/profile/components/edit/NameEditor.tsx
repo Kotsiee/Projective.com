@@ -61,6 +61,7 @@ export function NameEditor({ handle, profile, model, close }: NameEditorProps): 
 										value={first.value}
 										maxLength={60}
 										autoComplete="given-name"
+										placeholder="The name clients will see"
 										fluid
 										onValueChange={(v) => (first.value = v)}
 									/>
@@ -79,6 +80,7 @@ export function NameEditor({ handle, profile, model, close }: NameEditorProps): 
 										value={last.value}
 										maxLength={60}
 										autoComplete="family-name"
+										placeholder="Leave empty to show your first name only"
 										fluid
 										onValueChange={(v) => (last.value = v)}
 									/>
@@ -102,6 +104,7 @@ export function NameEditor({ handle, profile, model, close }: NameEditorProps): 
 									required={required}
 									value={name.value}
 									maxLength={80}
+									placeholder="The name clients will see"
 									fluid
 									onValueChange={(v) => (name.value = v)}
 								/>

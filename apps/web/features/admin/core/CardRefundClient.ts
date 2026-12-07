@@ -1,3 +1,4 @@
+import { invalidateWalletCache } from "@features/wallet/core/wallet-invalidate.ts";
 import type { CardRefundInput, CardRefundQuote, CardRefundView } from "@projective/types/finance";
 import { apiFetch } from "@web/utils/api-client.ts";
 
@@ -20,7 +21,11 @@ async function call<T>(path: string, init?: RequestInit): Promise<RefundResult<T
 			},
 		});
 		const body = await res.json().catch(() => null);
-		if (body && typeof body.ok === "boolean") return body as RefundResult<T>;
+		if (body && typeof body.ok === "boolean") {
+			// A refund moves money: the wallet's cached reads are re-read next time.
+			if (body.ok && init?.method && init.method !== "GET") invalidateWalletCache();
+			return body as RefundResult<T>;
+		}
 		return { ok: false, message: "Unexpected response from the refunds service." };
 	} catch {
 		return { ok: false, message: "Network error — please try again." };

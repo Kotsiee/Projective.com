@@ -262,24 +262,23 @@
 	color: var(--wlt-attention-ink);
 }
 
-/* A row still loading: the mark's disc and the title and meta bars, drawn where the real row puts them. */
-.wlt-lrow--placeholder {
-	--wlt-ph-r: calc(var(--wlt-mark-lg) / 2);
-	--wlt-ph-x: calc(var(--space-2) + var(--wlt-mark-lg) + var(--space-3));
-	display: block;
-	margin-inline: 0;
-	background:
-		radial-gradient(circle at calc(var(--space-2) + var(--wlt-ph-r)) 50%, var(--surface-1)
-		var(--wlt-ph-r),
-		transparent calc(var(--wlt-ph-r) + var(--space-px) / 2)),
-		linear-gradient(var(--surface-1), var(--surface-1)) var(--wlt-ph-x) 38% / 40% var(--space-3)
-		no-repeat,
-		linear-gradient(var(--surface-1), var(--surface-1)) var(--wlt-ph-x) 66% / 24% var(--space-2)
-		no-repeat;
+/*
+ * A row still loading (`LedgerRowSkeleton`): the real row's own grid, mark disc, title and meta line
+ * boxes and amount, each holding a shimmer block — so it is the real row's height and the swap moves
+ * nothing. It takes no pointer, so it never lifts on hover or compresses on press.
+ */
+.wlt-lrow.wlt-lrow--skeleton {
+	pointer-events: none;
 }
 
-.wlt-lrow--placeholder:hover {
-	background-color: transparent;
+/*
+ * A placeholder line sits in the real line box: inline, on the line's middle, `1em` tall — so the
+ * element around it keeps the height its text would give it. Two classes, so the Skeleton's own
+ * `display: block` never wins on bundle order.
+ */
+.wlt .wlt-ph {
+	display: inline-block;
+	vertical-align: middle;
 }
 
 @container wlt-sheet (max-width: 30rem) {
@@ -294,6 +293,22 @@
 		align-items: center;
 		justify-content: space-between;
 	}
+}
+/* #endregion */
+
+/*
+ * #region A re-read over the lines on screen
+ *
+ * A first page read again over lines already drawn (a filter, a window, a currency, or a cached page
+ * being revalidated) keeps them, receded one step, until the answer lands; the next page's read
+ * never recedes them. The recede is a static opacity on the loading token, so a frozen or
+ * reduced-motion clock still draws it; only its arrival is animated, on a duration token that
+ * reduced motion zeroes.
+ */
+.wlt-feed--static[aria-busy="true"],
+.wlt-feedbox[aria-busy="true"] > .wlt-feed {
+	opacity: var(--fld-loading-alpha);
+	transition: opacity var(--dur-fast) var(--ease-standard);
 }
 /* #endregion */
 

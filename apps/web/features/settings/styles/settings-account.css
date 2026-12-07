@@ -229,19 +229,9 @@
 	color: var(--on-surface);
 }
 
+/* The key's Copy action: a link-weight `Button` (it owns its press feedback), kept on the key's line. */
 .stg-two-step-enroll__copy {
-	padding: 0;
-	border: 0;
-	background: none;
-	font: inherit;
-	font-weight: var(--fw-semibold);
-	color: var(--primary-ink);
-	cursor: pointer;
-	transition: transform var(--dur-press) var(--spring-snappy);
-}
-
-.stg-two-step-enroll__copy:active {
-	transform: scale(var(--btn-press-scale));
+	vertical-align: baseline;
 }
 
 .stg-two-step-enroll__meta,
@@ -264,13 +254,4 @@
 	gap: var(--space-2);
 }
 
-@media (prefers-reduced-motion: reduce) {
-	.stg-two-step-enroll__copy:active {
-		transform: none;
-	}
-}
-
-:root[data-motion="reduced"] .stg-two-step-enroll__copy:active {
-	transform: none;
-}
 /* #endregion */

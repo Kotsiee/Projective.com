@@ -118,6 +118,33 @@ CREATE INDEX idx_business_profiles_slug_lower ON org.business_profiles (lower(sl
 CREATE INDEX idx_education_entries_user ON org.education_entries (user_id, sort_order);
 CREATE INDEX idx_experience_entries_user ON org.experience_entries (user_id, sort_order);
 CREATE INDEX idx_certifications_user ON org.certifications (user_id, sort_order);
+
+-- #region Profile directories (Decision #694, 00001041)
+-- The dialogs search as the owner types: a substring of the name (pg_trgm lives in `public`), and a
+-- university also by any of its domains ("bolton.ac.uk"). Ten thousand universities make a sequential
+-- scan per keystroke the thing to avoid; the curated lists are small but share the shape.
+CREATE INDEX idx_directory_universities_name_trgm ON org.directory_universities
+    USING gin (lower(name) public.gin_trgm_ops);
+CREATE INDEX idx_directory_universities_domains ON org.directory_universities USING gin (domains);
+CREATE INDEX idx_directory_organizations_name_trgm ON org.directory_organizations
+    USING gin (lower(name) public.gin_trgm_ops);
+CREATE INDEX idx_directory_cert_issuers_name_trgm ON org.directory_cert_issuers
+    USING gin (lower(name) public.gin_trgm_ops);
+CREATE INDEX idx_certification_catalog_name_trgm ON org.certification_catalog
+    USING gin (lower(name) public.gin_trgm_ops);
+CREATE INDEX idx_directory_terms_kind_rank ON org.directory_terms (kind, sort_rank, label);
+-- The ledger FKs' ON DELETE SET NULL, and the proof file's.
+CREATE INDEX idx_education_entries_university ON org.education_entries (university_id)
+    WHERE university_id IS NOT NULL;
+CREATE INDEX idx_experience_entries_organization ON org.experience_entries (organization_id)
+    WHERE organization_id IS NOT NULL;
+CREATE INDEX idx_experience_entries_business ON org.experience_entries (business_id)
+    WHERE business_id IS NOT NULL;
+CREATE INDEX idx_certifications_issuer ON org.certifications (issuer_id) WHERE issuer_id IS NOT NULL;
+CREATE INDEX idx_certifications_catalog ON org.certifications (catalog_id) WHERE catalog_id IS NOT NULL;
+CREATE INDEX idx_certifications_proof ON org.certifications (proof_file_id)
+    WHERE proof_file_id IS NOT NULL;
+-- #endregion
 CREATE INDEX idx_portfolios_user ON org.portfolios (user_id, sort_order);
 -- A piece's items by file, for the in-use check a new rendition is held to (org.save_portfolio_piece);
 -- the (portfolio_id, position) unique constraint already serves the read in order.

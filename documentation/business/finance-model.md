@@ -635,6 +635,26 @@ the **concrete gate**. Schema: `finance.verification_cases` + the `org.freelance
   (`fn_assert_payout_ready`, Decision #196), and KYB on every business spend door through
   `finance.fn_assert_business_spend` (§14, Decision #240, closing #54 (e)), on `finance.pay_invoice`
   (Decision #247 (h)) and on `finance.begin_payout`.
+- **The status is pulled as well as pushed (Decision #691).** Stripe's webhooks remain the authority,
+  but a person landing back from the hosted identity flow (`?identity=returned`) and every
+  "Refresh status" on Settings → Verification (`GET /api/finance/verify/status?sync=1`) re-read the
+  open Identity session and the Connect account from Stripe and apply what they find through the same
+  service-role doors (`finance.apply_identity_event`, `sync_payout_account`). A pulled identity
+  decision is claimed under a deterministic event id (`evt_pull_<session>_<outcome>[_<code>]`), so a
+  repeat read replays, and the webhook for the same decision later finds the case already decided; a
+  session still `requires_input` with no error (the person left without submitting) is not a
+  decision. So a local machine with no webhook listener sees the same outcome production does, and
+  the Discovery Score trigger fires either way. After a return, the page re-asks every 5s for a minute
+  while the check is pending.
+- **Development sandbox.** Only under `DENO_ENV=development`, and only when Stripe is not usable
+  (`STRIPE_MOCK_MODE=true`, the finance backend off, or no usable key), Settings → Verification offers
+  "Complete mock verification" and "Complete mock payout setup" (`POST /api/finance/verify/force`,
+  `step` `identity` · `payouts` · `both`). They mark the gate met through the dev door without
+  touching Stripe. A development stand-in account (the sandbox's `acct_DEV…`, a seed persona's
+  `acct_seed_…`) is never re-read from Stripe, and payout onboarding refuses it (409) instead of
+  opening Stripe-hosted forms for an account Stripe has never seen. Outside development the
+  door answers 404. In development, a Stripe refusal's message also carries Stripe's own code and
+  sentence, so a misconfigured test account is diagnosable from the toast.
 
 ---
 
@@ -1481,15 +1501,15 @@ gate, whom the curated people rails may show.
 | Dial                 | Value                                                                                                    |
 | :------------------- | :------------------------------------------------------------------------------------------------------- |
 | Scale and tiers      | 0–100 · Foundation 0–49 · Emerging 50–74 · Established 75–89 · Top Tier 90–100 (tier keys `foundation` · `emerging` · `established` · `top_tier`) |
-| Phases               | Phase 1 (setup) 40 in four steps · Phase 2 (growth) 60 in four factors, counted only once every Phase 1 step is complete; a finished setup alone is Foundation |
+| Phases               | Setup 40 in steps · growth 60 in four factors, counted only once setup is complete (every required step, and any one first offer); a finished setup alone is Foundation. The owner meets them as four journey phases (Decision #690): 1 Account · 2 Profile & trust · 3 Go live (setup) · 4 Optimization (growth). A phase never changes what a step earns |
 | Whole points         | Every step and signal earns whole points. A count signal worth half a point or less per unit (reviews, stages, skills) rounds **down**, so it is full exactly at the count its title names; a share-based signal (covers, rated services, average, repeat buyers, Standing, delivery, shown work) rounds to the nearest point. Each split that does not divide evenly is named in its row below |
-| Freelancer setup     | Email & account details 5 (a confirmed email 3 · full name and date of birth 2) · identity & payout 12 (KYC 6 · a verified payout account 6; unlocks Explore) · profile 10 (photo · headline · bio · catalogue skills · published working hours, 2 each) · first offer 13 (a published service or product, or a proposal sent) |
+| Freelancer setup     | Phase 1: email & account details 5 (a confirmed email 3 · full name and date of birth 2) · Phase 2: profile 10 (photo · headline · bio · catalogue skills · published working hours, 2 each) · identity 6 (KYC verified) · payout account 6 (a verified payout account; identity and payout together unlock Explore, Decision #690) · Phase 3, the first offers (Decision #689; any one completes setup): a published service 5 · a published digital product 4 · a proposal sent 4 |
 | Team setup           | Introduce & publish 5 (headline and story **3** · active and public **2**: five points do not halve) · roster 12 (4 per member through the gate, at most 2 · 4 for two distinct roles; unlocks Explore) · identity 10 (a cover 3 · showcase **3**, round(1.5 × pieces, at most 2): 2 for the first piece, 3 for two · an active payout split 4) · first offer 13 (a published team listing, or a team proposal sent) |
 | Catalogue (20)       | Live listings 8 (2 each, at most 4) · shown work 5 (round(5 × pieces ÷ 3), at most 3: 2 · 3 · 5; public portfolio items, or a team's showcase) · covers 4 (the share of live listings with a cover, rounded) · rated services 3 (the share of services with a rating, rounded) |
 | Ratings (18)         | Average 9: a Bayesian mean with 3 phantom 4.0★ reviews, 0 at 4.0 rising to full at 4.8, rounded · volume 5 (**1 per two visible reviews, rounded down**: full at 10) · repeat buyers 4 (buyers with released escrow on 2+ projects, full at a 30% share, rounded) |
 | Standing (14)        | Standing score 6 (pro rata, rounded; 0 while a trust penalty is active) · delivery 5 (½ on-time rate · ¼ estimate accuracy, or on-time without estimates · ¼ the efficiency composite, rounded; from `standing_min_delivery_history`) · completed stages 3 (**3 × stages ÷ 10, rounded down**, at most 10: 1 at four, 2 at seven, 3 at ten) |
 | Search (8)           | Catalogue skills 3 (**1 per two skills, rounded down**: full at 6; a team's members' and listings' together) · available 2 (limited 1; a team's best member) · replying 3 (a 90-day median first reply under 24 h, or no messages yet; **2** under 48 h, half of 3 rounded up; a team's members' median) |
-| Rail bar             | The gate passed **and** a score of at least **50** (`discovery_rail_min_score`, a platform param): the Emerging floor, so Phase 1's 40 and ten growth points. Setup alone never reaches the rails |
+| Rail bar             | The gate passed **and** a score of at least **50** (`discovery_rail_min_score`, a platform param): the Emerging floor, so setup's 40 and ten growth points. Setup alone never reaches the rails |
 | Rails it gates       | The Explore Home's "Freelancers to watch out for", its team shelves and the people it recommends from them; never browse, search, the personal rails, Trending or a direct link |
 | Freelancer gate      | Identity verified · a verified payout account · availability neither unavailable nor hidden · a public profile |
 | Team gate            | Active · public · at least 2 active members through the freelancer gate                                  |

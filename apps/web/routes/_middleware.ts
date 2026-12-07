@@ -5,6 +5,7 @@ import { resolveRequestViewer } from "@web/utils/session.ts";
 import { resolveCurrencyContext, runWithCurrency } from "@web/utils/currency-context.ts";
 import { resolveA11yContext } from "@web/utils/a11y-context.ts";
 import { resolveScreenShare } from "@web/utils/screen-share-context.ts";
+import { resolveLaneWidth } from "@web/utils/lane-width-context.ts";
 import { runWithScreenShare } from "@web/utils/screen-share-scope.ts";
 import { readActor } from "@web/utils/api-session.ts";
 import { runForViewer } from "@server/services/files/suggestive-media.ts";
@@ -73,6 +74,9 @@ async function resolveAndRender(ctx: Context<State>): Promise<Response> {
 	ctx.state.a11y = resolveA11yContext(ctx.req);
 	// Screen sharing mode, from the `pj.screen_share` cookie (Decision #297) — a header read, no I/O.
 	ctx.state.screenShare = resolveScreenShare(ctx.req);
+	// The shared lane width, from the `pj.lane_w` cookie — a header read, no I/O — so the lane and the
+	// frame seam paint at the reader's own width in the first byte rather than snapping after revive.
+	ctx.state.laneWidth = resolveLaneWidth(ctx.req);
 	// Opened around the WHOLE chain, not just the render: `AsyncLocalStorage` is what carries the
 	// currency and the screen sharing state past every island boundary and every await to the
 	// deepest server-rendered figure.

@@ -382,19 +382,23 @@ AS $$
               FROM org.user_languages l WHERE l.user_id = p_user),
         'education', (
             SELECT COALESCE(jsonb_agg(jsonb_build_object('school', e.school, 'credential', e.credential, 'field', e.field,
-                       'start_year', e.start_year, 'end_year', e.end_year, 'created_at', e.created_at)
+                       'start_year', e.start_year, 'start_month', e.start_month,
+                       'end_year', e.end_year, 'end_month', e.end_month, 'created_at', e.created_at)
                        ORDER BY e.sort_order, e.created_at), '[]'::jsonb)
               FROM org.education_entries e WHERE e.user_id = p_user),
         'experience', (
             SELECT COALESCE(jsonb_agg(jsonb_build_object('org_name', x.org_name, 'role', x.role,
-                       'start_year', x.start_year, 'end_year', x.end_year, 'is_current', x.is_current,
+                       'start_year', x.start_year, 'start_month', x.start_month,
+                       'end_year', x.end_year, 'end_month', x.end_month, 'is_current', x.is_current,
                        'summary', x.summary, 'created_at', x.created_at)
                        ORDER BY x.sort_order, x.created_at), '[]'::jsonb)
               FROM org.experience_entries x WHERE x.user_id = p_user),
         'certifications', (
             SELECT COALESCE(jsonb_agg(jsonb_build_object('name', c.name, 'issuer', c.issuer,
-                       'issued_year', c.issued_year, 'expires_year', c.expires_year,
-                       'credential_url', c.credential_url, 'verified', c.verified, 'created_at', c.created_at)
+                       'issued_year', c.issued_year, 'issued_month', c.issued_month,
+                       'expires_year', c.expires_year, 'expires_month', c.expires_month,
+                       'credential_url', c.credential_url, 'credential_id', c.credential_id,
+                       'certificate_file_id', c.proof_file_id, 'verified', c.verified, 'created_at', c.created_at)
                        ORDER BY c.sort_order, c.created_at), '[]'::jsonb)
               FROM org.certifications c WHERE c.user_id = p_user),
         'portfolio', (

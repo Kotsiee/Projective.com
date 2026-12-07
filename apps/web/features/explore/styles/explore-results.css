@@ -137,79 +137,55 @@
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
-	gap: var(--space-4);
+	gap: var(--space-3) var(--space-4);
 	flex-wrap: wrap;
 	margin-block-end: var(--space-5);
 }
 
-/* The count and the guest sidebar toggle read as ONE line — the toggle sits inline, directly after the
-   figure, and wraps beneath it only when the bar is too narrow for both. */
+/* The filter toggle and the count read as ONE lead: the circular toggle at the inline-start edge and
+   the count directly beside it, on the same line as the sort pair at the far end. */
 .ex-dash__lead {
 	display: flex;
 	align-items: center;
-	flex-wrap: wrap;
-	gap: var(--space-1) var(--space-3);
+	gap: var(--space-3);
 	min-inline-size: 0;
 }
 
+/*
+ * The count is the Meta register (§A.4): a description of the result set, not a heading over it, so
+ * it carries no bold figure, takes the secondary ink, and sets its figures tabular because they change
+ * under the reader with every refinement.
+ */
 .ex-dash__count {
 	margin: 0;
-	font-size: var(--text-base);
-	color: var(--on-surface-variant);
-}
-
-.ex-dash__count strong {
-	color: var(--on-surface);
-	font-weight: var(--fw-semibold);
+	min-inline-size: 0;
+	font-size: var(--text-sm);
+	font-weight: var(--fw-normal);
+	line-height: var(--leading-snug);
+	color: var(--text-secondary);
+	font-variant-numeric: tabular-nums;
 }
 
 .ex-dash__tools {
 	display: flex;
 	align-items: center;
 	gap: var(--space-3);
-}
-
-.ex-dash__filter-btn {
-	display: inline-flex;
-	align-items: center;
-	gap: var(--space-2);
-	block-size: 2.75rem;
-	padding-inline: var(--space-4);
-	border-radius: var(--radius-xl);
-	border: 1px solid var(--ex-hair-strong);
-	background: var(--surface-1);
-	color: var(--on-surface);
-	font: inherit;
-	font-weight: var(--fw-semibold);
-	cursor: pointer;
-}
-
-.ex-dash__filter-btn:focus-visible {
-	outline: none;
+	margin-inline-start: auto;
 }
 
 /*
- * The guest desktop sidebar toggle — a quiet, labelled ghost control beside the result count. It is
- * set in the meta register (`--text-xs`, medium weight, muted ink) at a 1.75rem height with minimal
- * padding so it reads as a footnote to the figure rather than a peer of the Sort control on the far
- * side. The Button's accent pair is re-pointed at the muted ink so its text-variant hover tint stays
- * neutral; the glyph (funnel vs struck funnel) and the label both carry the state. The extra `.ex-dash__lead`
- * hop outranks the package's own `.ui-button` weight/size declarations, which sit at (0,1,0).
+ * The set-filters mark: the package OverlayBadge's `--primary` dot, moved from the square's corner
+ * onto the circle's top-end shoulder (a 0.5rem dot whose corner meets the box's sits on a 40px
+ * circle's 45° point). The wrapper is always rendered and at rest only its mark is withheld, so a
+ * filter landing never remounts the button under the reader's focus.
  */
-.ex-dash__lead .ex-dash__sidebar-toggle {
-	--btn-accent: var(--on-surface-variant);
-	--btn-ink: var(--on-surface-variant);
-	--btn-height: 1.75rem;
-	--btn-px: var(--space-2);
-	--btn-font: var(--text-xs);
-	--btn-radius: var(--radius-sm);
-	gap: var(--space-1);
-	font-weight: var(--fw-medium);
+.ex-dash__filter-mark .ui-overlay-badge__badge {
+	inset-block-start: 0;
+	inset-inline-end: 0;
 }
 
-.ex-dash__lead .ex-dash__sidebar-toggle:hover:not(:disabled),
-.ex-dash__lead .ex-dash__sidebar-toggle[aria-pressed="true"] {
-	color: var(--on-surface);
+.ex-dash__filter-mark--idle .ui-overlay-badge__badge {
+	display: none;
 }
 
 /* The results grid is a single full-width column of its content column — the facet filters are a
@@ -282,7 +258,7 @@
 	/* The lane inside owns its OWN scroll (`.ex-filters-lane`); the panel just clips + rounds. */
 	overflow: hidden;
 	--scrollbar-track: var(--surface-1);
-	/* background: var(--surface-1); */
+	background: var(--surface-1);
 	border-radius: var(--radius-container-lg);
 	transition:
 		inline-size var(--dur-medium) var(--spring-standard),
@@ -350,19 +326,39 @@
 /* #endregion */
 
 /* #region Filters */
+/*
+ * The facet panel. Two custom properties describe the HOST it sits in, so the same panel paints
+ * correctly in all three: `--ex-filters-surface` is the host's solid ramp tone (the guest column and
+ * the signed-in lane are `--surface-1`; the phone sheet re-points it to the drawer's `--surface`), and
+ * `--ex-filters-pad-x` the host's inline gutter, which the sticky header bleeds across.
+ */
 .ex-filters {
+	--ex-filters-surface: var(--surface-1);
+	--ex-filters-pad-x: var(--space-4);
 	display: flex;
 	flex-direction: column;
 }
 
+/*
+ * The panel header is STICKY in whichever box scrolls the panel (`.ex-filters-lane` in the guest
+ * column, the lane's splitter body signed in, `.ex-sheet__body` on a phone), so a long facet list never
+ * scrolls "Filters" — or "Clear all" — out of view. It paints the host's SOLID surface and bleeds
+ * across the host's gutter, so nothing scrolls visibly beside or under it, and its one hairline is the
+ * only rule between it and the first section. The hosts carry no block-start padding of their own:
+ * this header supplies it, so there is no strip above it for content to slide through.
+ */
 .ex-filters__head {
+	position: sticky;
+	inset-block-start: 0;
+	z-index: 1;
 	display: flex;
 	align-items: center;
 	justify-content: space-between;
 	gap: var(--space-3);
-	padding-block-end: var(--space-3);
-	margin-block-end: var(--space-2);
-	border-block-end: 1px solid var(--ex-hair);
+	margin-inline: calc(-1 * var(--ex-filters-pad-x));
+	padding: var(--space-4) var(--ex-filters-pad-x) var(--space-3);
+	background: var(--ex-filters-surface);
+	border-block-end: var(--hairline);
 }
 
 .ex-filters__heading {
@@ -376,6 +372,7 @@
 	margin: 0;
 	font-size: var(--text-base);
 	font-weight: var(--fw-semibold);
+	line-height: var(--leading-snug);
 }
 
 /* The applied count is meta text (§A.4), never a badge — a figure that changes is tabular. */
@@ -386,56 +383,62 @@
 	font-variant-numeric: tabular-nums;
 }
 
+/* "Clear all" is the tier-5 text Button; it only needs to keep its width beside a long heading. */
 .ex-filters__clear {
-	border: 0;
-	background: none;
-	color: var(--primary-ink);
-	font: inherit;
-	font-size: var(--text-sm);
-	font-weight: var(--fw-medium);
-	cursor: pointer;
+	flex: 0 0 auto;
 }
 
-.ex-filters__clear:focus-visible {
-	outline: none;
-}
-
-.ex-filters__group {
-	border-block-end: 1px solid var(--ex-hair);
+.ex-filters__group + .ex-filters__group {
+	border-block-start: var(--hairline);
 }
 
 /*
- * The section header standard: the label is the collapse control (a real button carrying
- * `aria-expanded`), and a ghost icon-only Reset sits at the trailing edge OUTSIDE it — a button
- * nested in a button is invalid and would toggle the section on every reset.
+ * The section header standard. The label is the collapse control (a real button carrying
+ * `aria-expanded`) whose hit area is stretched across the whole row by its `::after`, the chevron at
+ * the far end included. A text "Reset" sits OUTSIDE it — a button nested in a button is invalid and
+ * would toggle the section on every reset — raised above the stretch, and BEFORE the chevron, so the
+ * chevron holds its place whether or not the facet is set.
  */
 .ex-filters__head-row {
+	position: relative;
 	display: flex;
 	align-items: center;
-	gap: var(--space-1);
+	gap: var(--space-2);
 }
 
+/* The label is the Section Header register (§A.4): `--text-xs`, uppercase, wide tracking, semibold. */
 .ex-filters__summary {
 	flex: 1 1 auto;
 	min-inline-size: 0;
 	display: flex;
 	align-items: center;
-	justify-content: space-between;
-	gap: var(--space-2);
 	padding: var(--space-4) 0;
 	border: 0;
 	background: none;
-	color: var(--on-surface);
+	color: var(--on-surface-variant);
 	font: inherit;
+	font-size: var(--text-xs);
 	font-weight: var(--fw-semibold);
-	font-size: var(--text-md);
+	line-height: var(--leading-snug);
+	letter-spacing: var(--tracking-wide);
+	text-transform: uppercase;
 	text-align: start;
 	cursor: pointer;
+	transition: color var(--dur-fast) var(--ease-standard);
+}
+
+.ex-filters__summary::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+}
+
+.ex-filters__summary:hover {
+	color: var(--on-surface);
 }
 
 .ex-filters__summary:focus-visible {
 	outline: none;
-	border-radius: var(--radius-sm);
 }
 
 .ex-filters__label {
@@ -448,13 +451,24 @@
 .ex-filters__dot {
 	inline-size: 0.375rem;
 	block-size: 0.375rem;
-	border-radius: 50%;
+	border-radius: var(--radius-full);
 	background: var(--primary);
 }
 
-/* The disclosure caret is the registry glyph (§B.7), rotating rather than a border-drawn corner. */
+/* Rendered only once the facet is off its default — absence, not a disabled control, when there is
+   nothing to reset. Raised above the label's stretched hit area. */
+.ex-filters__reset {
+	position: relative;
+	z-index: 1;
+	flex: 0 0 auto;
+}
+
+/* The disclosure caret is the registry glyph (§B.7), rotating rather than a border-drawn corner. It is
+   decoration under the label's hit area, so it never takes a press of its own. */
 .ex-filters__chevron {
+	flex: 0 0 auto;
 	color: var(--on-surface-variant);
+	pointer-events: none;
 	transition: transform var(--dur-fast) var(--ease-standard);
 }
 
@@ -462,34 +476,22 @@
 	transform: rotate(180deg);
 }
 
-/* The ghost reset — rendered only once the facet is off its default (absence, not a disabled control,
-   when there is nothing to reset). The row reserves the control's slot so the chevron does not
-   shift when it appears. */
-.ex-filters__head-row::after {
-	content: "";
-	flex: 0 0 var(--fld-h-sm, 2rem);
-	order: 2;
+@media (prefers-reduced-motion: reduce) {
+	.ex-filters__chevron,
+	.ex-filters__summary {
+		transition: none;
+	}
 }
 
-.ex-filters__head-row:has(.ex-filters__reset)::after {
-	display: none;
-}
-
-.ex-filters__reset {
-	flex: 0 0 auto;
-	color: var(--on-surface-variant);
+[data-motion="reduced"] .ex-filters__chevron,
+[data-motion="reduced"] .ex-filters__summary {
+	transition: none;
 }
 
 .ex-filters__hint {
 	margin: 0 0 var(--space-1);
 	font-size: var(--text-xs);
 	color: var(--text-secondary);
-}
-
-@media (prefers-reduced-motion: reduce) {
-	.ex-filters__chevron {
-		transition: none;
-	}
 }
 
 .ex-filters__body {
@@ -503,87 +505,28 @@
 	display: none;
 }
 
-.ex-filters__chips {
-	display: flex;
-	flex-wrap: wrap;
-	gap: var(--space-2);
-}
-
+/* A small fixed set: package Checkboxes, one per line, spaced rather than ruled. */
 .ex-filters__checks {
 	display: flex;
 	flex-direction: column;
-	gap: var(--space-2);
+	gap: var(--space-3);
 }
 
-.ex-filters__opt {
-	display: inline-flex;
-	align-items: center;
-	gap: var(--space-2);
-	border: 1px solid var(--ex-hair-strong);
-	background: var(--surface-1);
-	color: var(--on-surface);
-	font: inherit;
-	font-size: var(--text-sm);
-	cursor: pointer;
-	transition:
-		border-color var(--dur-fast) var(--ease-standard),
-		background-color var(--dur-fast) var(--ease-standard),
-		color var(--dur-fast) var(--ease-standard);
-}
-
-.ex-filters__opt--chips {
-	padding: 0.35rem 0.75rem;
-	border-radius: var(--radius-xl);
-}
-
-.ex-filters__opt--checkbox {
-	padding: 0.4rem 0.5rem;
-	border-color: transparent;
-	background: none;
-	inline-size: 100%;
-	justify-content: flex-start;
-}
-
-.ex-filters__opt:hover {
-	border-color: var(--primary);
-	color: var(--primary-ink);
-}
-
-.ex-filters__opt[aria-pressed="true"].ex-filters__opt--chips {
-	background: var(--ex-primary-tint);
-	border-color: var(--primary);
-	color: var(--primary-ink);
-	font-weight: var(--fw-semibold);
-}
-
-/* The box is a CONTROL part, so its border is legitimate; the tick inside it is the registry glyph. */
-.ex-filters__box {
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	inline-size: var(--icon-sm);
-	block-size: var(--icon-sm);
-	border-radius: var(--radius-xs);
-	border: var(--fld-bw) solid var(--ex-hair-strong);
-	flex: 0 0 auto;
-	color: var(--on-primary);
-}
-
-.ex-filters__opt--checkbox[aria-pressed="true"] .ex-filters__box {
-	background: var(--primary);
-	border-color: var(--primary);
-}
-
-/* The facet selects are now packages/ui `Select` fields — just make them fill the sidebar column. */
+/* The facet dropdowns are packages/ui Select / MultiSelect fields — they fill the column. */
 .ex-filters__select {
 	inline-size: 100%;
 }
 
-/* The range, rating and milestone facets are packages/ui controls; give the track a little air so
-   its handles do not brush the section head. */
+/* The range, rating and milestone facets are packages/ui controls; give the track a little air so its
+   handles do not brush the section head. A range's boxes are figures that change: tabular. */
 .ex-filters__range,
 .ex-filters__milestones {
 	padding-inline: var(--space-1);
+}
+
+.ex-filters__range,
+.ex-filters__range input {
+	font-variant-numeric: tabular-nums;
 }
 
 .ex-filters__rating {
@@ -608,7 +551,9 @@
  * own internal scroll.
  */
 .ex-filters-lane {
-	padding: var(--space-4);
+	/* No block-start padding: the panel's sticky header supplies its own, so nothing can scroll
+	   through a strip above it. The inline padding is the header's bleed distance. */
+	padding: 0 var(--ex-filters-pad-x, var(--space-4)) var(--space-4);
 }
 
 /* Guest column: a fixed-height flex column that clips — the lane fills it and owns its scroll. */
@@ -621,9 +566,28 @@
 /* #endregion */
 
 /* #region Sort */
-/* The sort selector is a packages/ui Select rendered alone (no "Sort" label). */
+/*
+ * The sort pair: the criterion Select and the 40px direction toggle, FLUSH — one compound control with
+ * one outer silhouette. The seam corners are squared and the toggle overlaps the Select by one border
+ * width, so the two borders draw a single rule between them. Both halves are interactive, so their
+ * full borders are legitimate (§B.4). A ranked order's toggle keeps its place in the package's own
+ * `aria-disabled` treatment, focusable, its tooltip saying why it cannot reverse.
+ */
 .ex-sort {
-	min-inline-size: 11rem;
+	display: inline-flex;
+	align-items: center;
+}
+
+.ex-sort .ex-sort__select {
+	min-inline-size: 10rem;
+	border-start-end-radius: 0;
+	border-end-end-radius: 0;
+}
+
+.ex-sort .ex-sort__dir {
+	margin-inline-start: calc(-1 * var(--fld-bw));
+	border-start-start-radius: 0;
+	border-end-start-radius: 0;
 }
 /* #endregion */
 
@@ -997,6 +961,13 @@
 .ui-drawer.ex-sheet .ui-drawer__body {
 	padding: 0;
 	display: flex;
+}
+
+/* In the sheet the panel scrolls inside `.ex-sheet__body`, on the drawer's own surface: the sticky
+   header paints that tone and bleeds across the body's wider gutter. */
+.ex-sheet .ex-filters {
+	--ex-filters-surface: var(--surface);
+	--ex-filters-pad-x: var(--space-5);
 }
 
 .ex-sheet__inner {

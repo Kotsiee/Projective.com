@@ -216,7 +216,8 @@ export const FilesService = {
 		if (!parsed.success) {
 			return Promise.resolve(invalid(parsed.error, "That duplicate check is not valid."));
 		}
-		return postFiles<DedupVerdict[]>("/api/files/dedup", parsed.data);
+		// A question about the index, not a change to it: the cached listings stay.
+		return postFiles<DedupVerdict[]>("/api/files/dedup", parsed.data, { write: false });
 	},
 
 	/** Step 1 — declare the incoming file and receive a scoped, short-lived signed-URL ticket. */

@@ -1,7 +1,8 @@
-import type {
-	ConnectAccountStatus,
-	KycStatus,
-	VerificationStatus,
+import {
+	type ConnectAccountStatus,
+	isStandInConnectAccount,
+	type KycStatus,
+	type VerificationStatus,
 } from "@projective/types/finance";
 import type { EarnedVerificationStamp } from "@projective/types/org";
 
@@ -162,6 +163,15 @@ export function verificationStamps(
 }
 
 /**
+ * Whether a payout account is a development STAND-IN — the sandbox's `acct_DEV…` or a seed
+ * persona's `acct_seed_…` (`isStandInConnectAccount`): it has no Stripe twin, so no Stripe-hosted
+ * action is offered for it.
+ */
+export function isMockAccount(account: ConnectAccountStatus | null): boolean {
+	return isStandInConnectAccount(account?.accountId);
+}
+
+/**
  * The payout countries offered when an account is created (ISO 3166-1 alpha-2). Stripe fixes an
  * account's country at creation and it can never change, so it is asked explicitly.
  */
@@ -191,14 +201,29 @@ export const PAYOUT_COUNTRIES: readonly { value: string; label: string }[] = [
 	{ value: "AE", label: "United Arab Emirates" },
 ];
 
-/** The notice a return from a Stripe-hosted flow lands with (`?identity=`, `?payouts=`, `?kyb=`). */
+/**
+ * The notice a return from a Stripe-hosted flow lands with (`?identity=`, `?payouts=`, `?kyb=`).
+ * `status` is the picture the route read AFTER pulling the decision from Stripe (Decision #691), so a
+ * check Stripe has already decided is reported as decided rather than as still being checked.
+ */
 export function returnNotice(
 	params: URLSearchParams,
+	status: Pick<VerificationStatus, "kycStatus"> | null = null,
 ): { tone: "info" | "success" | "warning"; text: string } | null {
 	if (params.get("identity") === "returned") {
+		if (status?.kycStatus === "verified") {
+			return { tone: "success", text: "Your identity is verified." };
+		}
+		if (status?.kycStatus === "rejected") {
+			return {
+				tone: "warning",
+				text: "Stripe couldn't confirm your identity this time. You can try again below.",
+			};
+		}
 		return {
 			tone: "info",
-			text: "Thanks — Stripe is checking your identity. This page updates when the result arrives.",
+			text:
+				"Thanks — Stripe is checking your identity. This page checks again for a minute; Refresh status asks at any time.",
 		};
 	}
 	const payouts = params.get("payouts");

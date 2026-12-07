@@ -1,5 +1,5 @@
 import type { JSX } from "preact";
-import { useComputed, useSignal, useSignalEffect } from "@preact/signals";
+import { batch, useComputed, useSignal, useSignalEffect } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
 import "../styles/messages.css";
 import "../styles/inbox.css";
@@ -34,7 +34,17 @@ import { MessagesFilterPanel } from "../components/MessagesFilterPanel.tsx";
 import { MessagesRail } from "../components/MessagesRail.tsx";
 import { NewConversationModal } from "../components/NewConversationModal.tsx";
 import { DeleteConversationDialog } from "../components/DeleteConversationDialog.tsx";
-import { MessagingService } from "../core/MessagingService.ts";
+import {
+	conversationListKeyOf,
+	loadConversationList,
+	MessagingService,
+} from "../core/MessagingService.ts";
+import {
+	invalidateMessagesCache,
+	messagesCacheEpoch,
+	recallConversationList,
+	rememberConversationList,
+} from "../core/messages-cache.ts";
 import { pollOutcomeOf, startLivePoll } from "../core/live-poll.ts";
 import { conversationHref } from "../core/conversation-model.ts";
 import { folderOverrides, moveConversation, withFolder } from "../core/folder-moves.ts";
@@ -104,6 +114,12 @@ import { toggleSaved } from "@features/saved/core/saved-state.ts";
  * `If-None-Match` (a `304` when nothing moved — the rows are cached under the viewer's inbox version,
  * which another participant's send bumps), and at once when the open chat's poll lands a message
  * (`CHAT_ACTIVITY_EVENT`; Decision #339, ruling N2).
+ *
+ * CACHED: stale-while-revalidate through `messages-cache`, one entry per server query. The SSR page is
+ * written through on mount; a refine to a query this tab has read paints at once (a fresh entry is
+ * not re-read, a stale one is re-read quietly behind the rows); every background refresh writes its
+ * answer — or, on a `304`, the confirmed rows — through, so the entry is never older than the lane.
+ * Only a query with nothing to paint earns the placeholder.
  */
 
 // #region Props
@@ -187,6 +203,10 @@ export default function MessagesSidebar(props: MessagesSidebarProps): JSX.Elemen
 	const reqId = useRef(0);
 	/** The `ETag` of the list a background refresh last drew; a refine clears it. */
 	const listTag = useRef<string | null>(null);
+	/** The read in flight has nothing for its query on screen — the only case for the placeholder. */
+	const awaiting = useSignal(false);
+	/** The read in flight re-checks a painted cache entry: the rows stay up and undimmed. */
+	const quiet = useSignal(false);
 	// #endregion
 
 	// #region Fetch + refine
@@ -200,35 +220,80 @@ export default function MessagesSidebar(props: MessagesSidebarProps): JSX.Elemen
 		};
 	}
 
+	/** The cache key of the query whose answer `serverList` holds — the SSR query until a read lands. */
+	const shownKey = useRef<string | null>(null);
+	if (shownKey.current === null) shownKey.current = conversationListKeyOf({ role: props.role });
+	/** That query's whole page, so a `304` can write the confirmed rows back through. */
+	const shownPage = useRef<ConversationListPage>(props.initial);
+
+	/** Paint one query's answer, and remember which query the rows on screen belong to. */
+	function show(page: ConversationListPage, key: string): void {
+		serverList.value = page.conversations;
+		shownKey.current = key;
+		shownPage.current = page;
+	}
+
 	/**
-	 * The in-flight flag is cleared in a `finally`, under the request-staleness guard.
+	 * Bring the list to the current query, stale-while-revalidate.
 	 *
-	 * Every other arrangement leaks it on some path, and a leaked flag is now load-bearing: the
-	 * placeholder is gated on it, so a flag that never clears is a placeholder that never stops. The
-	 * guard is what keeps a superseded request from clearing anything — the newer request it lost to
-	 * owns both the flag and the answer.
+	 * A cached answer is painted at once; a fresh one ends the call there (unless `force`, the
+	 * explicit Retry), a stale one is re-read quietly behind the rows. Only a query with neither its
+	 * rows on screen nor an entry marks the read as `awaiting` — the one state the placeholder may
+	 * answer.
+	 *
+	 * The in-flight flags are cleared in a `finally`, under the request-staleness guard. Every other
+	 * arrangement leaks them on some path, and a leaked flag is load-bearing: the placeholder is gated
+	 * on it, so a flag that never clears is a placeholder that never stops. The guard is what keeps a
+	 * superseded request from clearing anything — the newer request it lost to owns both the flags
+	 * and the answer.
 	 */
-	async function apply(): Promise<void> {
+	async function apply(force = false): Promise<void> {
 		const id = ++reqId.current;
-		loading.value = true;
+		const params = listParams();
+		const key = conversationListKeyOf(params);
 		listTag.current = null;
-		try {
-			const res = await MessagingService.conversations(listParams());
-			if (id !== reqId.current) return; // a newer request superseded this one
-			if (res.ok && res.data) {
-				serverList.value = res.data.page.conversations;
-				error.value = null;
-			} else {
-				// Previously the message was dropped and the stale list stayed on screen with no signal.
-				error.value = res.message ?? "Couldn't refresh your conversations.";
-			}
+
+		const hit = recallConversationList(key);
+		if (hit) {
+			show(hit.data, key);
+			error.value = null;
+		}
+		if (hit && !hit.stale && !force) {
+			batch(() => {
+				loading.value = false;
+				awaiting.value = false;
+				quiet.value = false;
+			});
 			persistFilters();
-		} catch {
-			// The transport folds its own failures into a soft result rather than throwing, so reaching
-			// here means something below it did not. It still resolves to a stated failure.
-			if (id === reqId.current) error.value = "Couldn't refresh your conversations.";
+			return;
+		}
+
+		batch(() => {
+			loading.value = true;
+			awaiting.value = shownKey.current !== key;
+			quiet.value = hit !== null && !force;
+		});
+		try {
+			const page = await loadConversationList(params);
+			if (id !== reqId.current) return; // a newer request superseded this one
+			show(page, key);
+			error.value = null;
+			persistFilters();
+		} catch (err) {
+			// A refusal carries the transport's soft message; previously it was dropped and the stale
+			// list stayed on screen with no signal.
+			if (id !== reqId.current) return;
+			error.value = (err instanceof Error && err.message) ||
+				"Couldn't refresh your conversations.";
+			persistFilters();
 		} finally {
-			if (id === reqId.current) loading.value = false;
+			if (id === reqId.current) {
+				batch(() => {
+					loading.value = false;
+					awaiting.value = false;
+					quiet.value = false;
+				});
+			}
 		}
 	}
 
@@ -278,8 +343,10 @@ export default function MessagesSidebar(props: MessagesSidebarProps): JSX.Elemen
 	/*
 	 * A visible lane re-reads its list every INBOX_REFRESH_MS with `If-None-Match` — a 304 when nothing
 	 * moved — and at once when the open chat's poll lands a message. A refine in flight owns the list,
-	 * so a refresh steps aside for it, and a refresh that a refine overtook is dropped. The visibility
-	 * listener and the timer are browser APIs, which is why this is an effect.
+	 * so a refresh steps aside for it, and a refresh that a refine overtook is dropped. Every answer
+	 * writes through to the cache entry for the query — a new page, or on a 304 the rows it confirmed —
+	 * unless a messaging write landed while it was out. The visibility listener and the timer are
+	 * browser APIs, which is why this is an effect.
 	 */
 	useEffect(() => {
 		if (typeof document === "undefined") return;
@@ -292,18 +359,23 @@ export default function MessagesSidebar(props: MessagesSidebarProps): JSX.Elemen
 					return { ok: true, changed: false, retryAfterMs: null, stop: false, aborted: false };
 				}
 				const id = reqId.current;
+				const params = listParams();
+				const key = conversationListKeyOf(params);
+				const since = messagesCacheEpoch();
 				const answer = await MessagingService.conversationsIfChanged(
-					listParams(),
+					params,
 					listTag.current,
 					signal,
 				);
 				if (id !== reqId.current) return pollOutcomeOf(answer);
 				if (answer.kind === "changed") {
-					serverList.value = answer.data.page.conversations;
+					show(answer.data.page, key);
 					listTag.current = answer.etag;
 					error.value = null;
+					rememberConversationList(key, answer.data.page, since);
 				} else if (answer.kind === "unchanged") {
 					listTag.current = answer.etag;
+					if (shownKey.current === key) rememberConversationList(key, shownPage.current, since);
 				}
 				return pollOutcomeOf(answer);
 			},
@@ -317,8 +389,14 @@ export default function MessagesSidebar(props: MessagesSidebarProps): JSX.Elemen
 	}, []);
 	// #endregion
 
-	// #region Hydrate: saved filters, dev-seam role, lane density
+	// #region Hydrate: SSR write-through, saved filters, dev-seam role, lane density
 	useEffect(() => {
+		// The server's answer is the freshest this tab holds for its query: write it through first, so
+		// restored filters that name the same query are painted, not re-read.
+		if (shownKey.current) {
+			rememberConversationList(shownKey.current, props.initial, messagesCacheEpoch());
+		}
+
 		// Saved filter continuity.
 		const rawFilters = readStored("local", LocalKeys.MESSAGES_FILTERS);
 		if (rawFilters) {
@@ -419,10 +497,12 @@ export default function MessagesSidebar(props: MessagesSidebarProps): JSX.Elemen
 
 	// #region Loading placeholder
 	/*
-	 * Gated on the FETCH LIFECYCLE and on nothing else — never on how many rows are on screen. A
-	 * partition or a search that legitimately matches nothing is empty, so an emptiness-gated
-	 * placeholder covers the empty state that exists to explain it, and a wait that resolves badly
-	 * ends up showing neither. Emptiness is an answer, not a stage.
+	 * Gated on the FETCH LIFECYCLE and on nothing else — never on how many rows are on screen: a read
+	 * in flight whose query has nothing to paint (`awaiting` — no rows for it on screen, no cache
+	 * entry). A re-read behind painted rows is never a placeholder. A partition or a search that
+	 * legitimately matches nothing is empty, so an emptiness-gated placeholder covers the empty state
+	 * that exists to explain it, and a wait that resolves badly ends up showing neither. Emptiness is
+	 * an answer, not a stage.
 	 *
 	 * The row COUNT is a different question, and there the visible list is exactly the right input:
 	 * the placeholder mirrors what it replaces, so the lane does not jump.
@@ -431,7 +511,7 @@ export default function MessagesSidebar(props: MessagesSidebarProps): JSX.Elemen
 	const skeletonRows = useSignal(0);
 
 	useSignalEffect(() => {
-		if (!loading.value) {
+		if (!loading.value || !awaiting.value) {
 			skeleton.value = false;
 			return;
 		}
@@ -447,11 +527,15 @@ export default function MessagesSidebar(props: MessagesSidebarProps): JSX.Elemen
 	/** The conversation a confirmed Delete deletes for the viewer (kept while its dialog closes). */
 	const deleting = useSignal<ConversationSummary | null>(null);
 	const deleteOpen = useSignal(false);
-	/** Star or unstar through the saved system (Decision #180), optimistic with rollback. */
+	/**
+	 * Star or unstar through the saved system (Decision #180), optimistic with rollback. The star is
+	 * written by the saved system's own transport, not messaging's, so it drops the cached lists here.
+	 */
 	async function toggleStar(id: string): Promise<void> {
 		const c = merged.value.find((x) => x.id === id);
 		if (!c) return;
 		const out = await toggleSaved("conversation", id, !c.starred, (v) => (stars.value = { ...stars.value, [id]: v }));
+		invalidateMessagesCache();
 		if (out.ok) said.value = out.message;
 		else if (out.message) error.value = out.message;
 	}
@@ -590,16 +674,18 @@ export default function MessagesSidebar(props: MessagesSidebarProps): JSX.Elemen
 					 * for as long as they are still the rows on screen. Once the placeholder has replaced
 					 * them there is nothing stale left to recede, and the list's opacity would take the
 					 * placeholder down with it — a child cannot climb back out of its parent's opacity
-					 * group. The announcement carries the state for assistive technology in both phases.
+					 * group. A quiet re-read of a painted cache entry recedes nothing either: those rows
+					 * are this query's own, re-checked the way the background refresh re-checks them. The
+					 * announcement carries the state for assistive technology in both phases.
 					 */
 				}
-				<LaneList label="Conversations" busy={loading.value && !skeleton.value}>
+				<LaneList label="Conversations" busy={loading.value && !quiet.value && !skeleton.value}>
 					<InboxLoadingStatus busy={skeleton.value} label="Loading conversations…" />
 					<p class="ui-visually-hidden" role="status" aria-live="polite">{said.value}</p>
 					{error.value && (
 						<div class="msg-lane-error" role="alert">
 							<p class="msg-lane-error__text">{error.value}</p>
-							<button type="button" class="msg-lane-error__retry" onClick={() => void apply()}>
+							<button type="button" class="msg-lane-error__retry" onClick={() => void apply(true)}>
 								Retry
 							</button>
 						</div>

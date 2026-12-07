@@ -1,3 +1,4 @@
+import { invalidateWalletCache } from "@features/wallet/core/wallet-invalidate.ts";
 import { apiFetch } from "@web/utils/api-client.ts";
 import type {
 	CardPaymentHandoff,
@@ -8,6 +9,7 @@ import type {
 	CreateCardSetup,
 	ConnectOnboardingLink,
 	CreateEscrowLockIntent,
+	DevVerificationStep,
 	FundingCharge,
 	IdentitySessionHandoff,
 	InboundPayment,
@@ -40,7 +42,11 @@ async function send<T>(path: string, init?: RequestInit): Promise<PaymentsRespon
 			headers: { accept: "application/json", ...(init?.body ? { "content-type": "application/json" } : {}) },
 		});
 		const body = await res.json().catch(() => null);
-		if (body && typeof body.ok === "boolean") return body as PaymentsResponse<T>;
+		if (body && typeof body.ok === "boolean") {
+			// A payment write moves money: the wallet's cached reads are re-read next time.
+			if (body.ok && init?.method && init.method !== "GET") invalidateWalletCache();
+			return body as PaymentsResponse<T>;
+		}
 		return { ok: false, message: "Unexpected response from the payments service." };
 	} catch {
 		return { ok: false, message: "Network error — please try again." };
@@ -201,13 +207,20 @@ export const PaymentsService = {
 	},
 
 	/** The caller's verification picture. */
-	verificationStatus(): Promise<PaymentsResponse<VerificationStatus>> {
-		return send("/api/finance/verify/status");
+	verificationStatus(
+		opts: { sync?: boolean } = {},
+	): Promise<PaymentsResponse<VerificationStatus>> {
+		return send(`/api/finance/verify/status${opts.sync ? "?sync=1" : ""}`);
 	},
 
-	/** DEV ONLY — force the caller identity-verified and payout-ready, skipping Stripe. */
-	forcePayoutReady(): Promise<PaymentsResponse<VerificationStatus>> {
-		return post("/api/finance/verify/force", {});
+	/**
+	 * DEV ONLY — complete a verification step without Stripe: `identity`, `payouts`, or both (the
+	 * default, the Dev Context Switcher's earning gate).
+	 */
+	forcePayoutReady(
+		step: DevVerificationStep = "both",
+	): Promise<PaymentsResponse<VerificationStatus>> {
+		return post("/api/finance/verify/force", { step });
 	},
 
 	/** Start the Level-2 identity check; the answer carries Stripe's hosted URL. */

@@ -196,12 +196,15 @@ export function resultOrderKey(input: {
 	loadedAt: number;
 	semantic: boolean;
 	context: boolean;
+	/** The display currency the money facets and the price order were read in. */
+	currency?: string;
 }): string {
 	return cacheKey(input.tenant, "explore.order", {
 		params: input.params,
 		loadedAt: input.loadedAt,
 		semantic: input.semantic,
 		context: input.context,
+		currency: input.currency ?? null,
 	});
 }
 // #endregion

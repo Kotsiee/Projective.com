@@ -256,6 +256,23 @@
 .fh-hub__error--tail {
 	margin-block: var(--space-3) 0;
 }
+
+/*
+ * The rows of the place on screen while that same place is re-read (a refine, a sort, a re-read after
+ * a write): they stay, recede and stop taking presses until the answer replaces them — the recede the
+ * lane list uses, at the loading alpha (which widens under high contrast). The recede waits one
+ * `--dur-fast` before it starts, so an answer that is back at once never flickers the grid, and the
+ * receded state itself is a static opacity, so a frozen animation clock still shows it.
+ */
+.fh-hub__view {
+	min-inline-size: 0;
+	transition: opacity var(--dur-fast) var(--ease-standard);
+}
+.fh-hub__view[aria-busy="true"] {
+	opacity: var(--fld-loading-alpha);
+	pointer-events: none;
+	transition-delay: var(--dur-fast);
+}
 /* #endregion */
 
 /* #region Inline rename (F2): laid over the item's own name, in the hub's coordinates */
@@ -525,6 +542,98 @@
 	flex-direction: column;
 	gap: var(--space-3);
 	min-inline-size: 0;
+}
+/* #endregion */
+
+/* #region Placeholders (a location nothing is held for — `FilesSkeleton`) */
+.fh-skel {
+	min-inline-size: 0;
+}
+
+/* A placeholder line sits inside the real line box of the type it stands in for, so CLS stays 0. */
+.fh-skel .fh-skel__line {
+	display: inline-block;
+	vertical-align: middle;
+}
+
+/* A line's percentage width needs a box as wide as the text it stands in for would be. */
+.fh-skel .fh-skel__fill {
+	flex: 1 1 auto;
+	min-inline-size: 0;
+}
+
+/* A mark (an avatar, a type thumbnail) keeps its size beside the line it leads. */
+.fh-skel .fh-skel__mark {
+	flex: none;
+}
+
+/* Grid: the VirtualGrid's geometry — cells at the zoom's width, capped at the row, one gap both ways. */
+.fh-skel__grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, min(var(--fh-skel-cell), 100%));
+	gap: var(--fh-skel-gap);
+}
+.fh-skel__tile {
+	display: flex;
+	flex-direction: column;
+	min-inline-size: 0;
+}
+/* The square thumbnail both card families share; the caption below is the real 62px one. */
+.fh-skel__tile .fh-skel__thumb {
+	flex: none;
+	aspect-ratio: var(--card-media-ratio-square);
+}
+
+/*
+ * List: FileTable's default columns (Name ≥ 200px · Sender 200px · Date 176px · Size 112px) between
+ * the table's 2.5rem check track and 3rem kebab track, its 2.5rem header and its rows at the zoom's
+ * height, each closed by the same hairline. Size, then Sender, then Date drop at the widths the table
+ * drops them (its lead and tail plus every column's declared width).
+ */
+.fh-skel__list {
+	--fh-skel-cols: 2.5rem minmax(200px, 1fr) 200px 176px 112px 3rem;
+	--fh-skel-mark: clamp(1.25rem, calc(var(--fh-skel-row) - 1.125rem), 2.875rem);
+	display: flex;
+	flex-direction: column;
+	min-inline-size: 0;
+}
+.fh-skel__row {
+	display: grid;
+	grid-template-columns: var(--fh-skel-cols);
+	align-items: stretch;
+	block-size: var(--fh-skel-row);
+	border-block-end: var(--hairline);
+	background: var(--surface);
+}
+.fh-skel__row.fh-skel__row--head {
+	box-sizing: content-box;
+	block-size: auto;
+	min-block-size: 2.5rem;
+}
+
+@container fh-hub (width < 776px) {
+	.fh-skel__list {
+		--fh-skel-cols: 2.5rem minmax(200px, 1fr) 200px 176px 3rem;
+	}
+	.fh-skel__row .fh-skel__col--size {
+		display: none;
+	}
+}
+@container fh-hub (width < 664px) {
+	.fh-skel__list {
+		--fh-skel-cols: 2.5rem minmax(200px, 1fr) 176px 3rem;
+	}
+	.fh-skel__row .fh-skel__col--sender {
+		display: none;
+	}
+}
+@container fh-hub (width < 464px) {
+	.fh-skel__list {
+		--fh-skel-cols: 2.5rem minmax(200px, 1fr) 3rem;
+	}
+	.fh-skel__row .fh-skel__col--date {
+		display: none;
+	}
 }
 /* #endregion */
 
@@ -899,7 +1008,8 @@
 @media (prefers-reduced-motion: reduce) {
 	.fh-kebab,
 	.fh-cell__grip,
-	.fh-inspect__close {
+	.fh-inspect__close,
+	.fh-hub__view {
 		transition: none;
 	}
 
@@ -915,6 +1025,10 @@
 
 :root[data-motion="reduced"] .fh-drop {
 	animation: none;
+}
+
+:root[data-motion="reduced"] .fh-hub__view {
+	transition: none;
 }
 
 :root[data-motion="reduced"] .fh-kebab:active,

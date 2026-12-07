@@ -98,8 +98,13 @@ export { ProgressRing } from "./components/ProgressRing.tsx";
 export type { ProgressRingProps } from "./components/ProgressRing.tsx";
 export { Loader, Spinner } from "./components/Spinner.tsx";
 export type { LoaderProps, SpinnerProps } from "./components/Spinner.tsx";
-export { Skeleton } from "./components/Skeleton.tsx";
-export type { SkeletonAnimation, SkeletonProps, SkeletonShape } from "./components/Skeleton.tsx";
+export { Skeleton, SkeletonRegion } from "./components/Skeleton.tsx";
+export type {
+	SkeletonAnimation,
+	SkeletonProps,
+	SkeletonRegionProps,
+	SkeletonShape,
+} from "./components/Skeleton.tsx";
 // #endregion
 
 // #region Navigation progress

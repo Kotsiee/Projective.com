@@ -260,6 +260,31 @@ SELECT TO public USING (
 CREATE POLICY "Skills are public reference data" ON org.skills FOR
 SELECT TO authenticated, anon USING (true);
 
+-- =============================================================================
+-- PROFILE DIRECTORIES (Decision #694) — public reference data, SELECT only
+-- =============================================================================
+-- What the Add education ⁄ Add a role ⁄ Add a certification dialogs suggest: universities, employers,
+-- certificate issuers and their certifications, and the qualification ⁄ field ⁄ role-title words.
+-- Nothing in them is personal and the suggestions are offered before a save, so `anon` reads them as
+-- `authenticated` does. SELECT only, for the org.skills reason above and one more: a match lends its
+-- logo to a profile row, so a client that could INSERT could mint a "known" institution for anyone's
+-- profile. Rows arrive through the seed (00005080, 00005081) and the logo resolver's service-role
+-- writes, both unaffected by RLS.
+CREATE POLICY "Universities are public reference data" ON org.directory_universities FOR
+SELECT TO authenticated, anon USING (true);
+
+CREATE POLICY "Organisations are public reference data" ON org.directory_organizations FOR
+SELECT TO authenticated, anon USING (true);
+
+CREATE POLICY "Certificate issuers are public reference data" ON org.directory_cert_issuers FOR
+SELECT TO authenticated, anon USING (true);
+
+CREATE POLICY "Certifications are public reference data" ON org.certification_catalog FOR
+SELECT TO authenticated, anon USING (true);
+
+CREATE POLICY "Directory terms are public reference data" ON org.directory_terms FOR
+SELECT TO authenticated, anon USING (true);
+
 
 -- =============================================================================
 -- FOLLOWS — a public, counted edge that anyone could forge

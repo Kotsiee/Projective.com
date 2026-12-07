@@ -18,11 +18,18 @@
 
 .ui-tagbox__control {
 	flex-wrap: wrap;
-	gap: var(--space-1);
-	block-size: auto;
 	min-block-size: var(--field-height);
 	padding-block: var(--space-1);
 	cursor: text;
+}
+
+/* The field's own `gap` and one-row `block-size`, and the field input's `flex`, are overridden on
+   two-class selectors so they win on specificity: a production build loads the shared `field.css`
+   AFTER this sheet, and at one class apiece the tags would wrap out of a one-row box (as in
+   `textarea.css`). */
+.ui-field.ui-tagbox__control {
+	gap: var(--space-1);
+	block-size: auto;
 }
 
 .ui-tagbox__tags {
@@ -75,7 +82,7 @@
 	box-shadow: var(--focus-ring-shadow);
 }
 
-.ui-tagbox__input {
+.ui-field__input.ui-tagbox__input {
 	flex: 1 1 8ch;
 	min-inline-size: 8ch;
 }

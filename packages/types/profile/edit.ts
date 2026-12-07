@@ -26,6 +26,13 @@ import {
 /** A four-digit year, as a profile states it ("2019"). Text, like the columns it maps to. */
 const Year = z.string().regex(/^\d{4}$/, "Use a four-digit year.");
 
+/**
+ * A calendar month, 1 (January) – 12, or nothing: the month beside a ledger row's year ("Mar 2019"),
+ * a role's since #692 and a qualification's and a certification's since #695. Optional so a
+ * year-only row, and every row written before months existed, round-trips unchanged.
+ */
+const Month = z.number().int().min(1).max(12).nullable().optional();
+
 /** An https link, or nothing. A `javascript:` or plaintext URL on a public profile is a trap. */
 const HttpsUrl = z.string().trim().max(500).regex(/^https:\/\/\S+$/i, "Links must start with https://");
 
@@ -34,54 +41,142 @@ function line(max: number, min = 0) {
 	return z.string().trim().min(min).max(max);
 }
 
+/**
+ * A directory match's id (Decision #694), or nothing. Sent back as the dialog picked it; the database
+ * keeps it only while the row's text is still the matched name, so a forged or stale id is dropped,
+ * never an error.
+ */
+const MatchId = z.string().uuid().nullable().optional();
+
+/**
+ * READ-ONLY: the matched institution's logo as a URL, for the editor's own rows. The save ignores it;
+ * it follows the match.
+ */
+const LogoUrl = z.string().max(2048).optional();
+
 // #endregion
 
 // #region Ledger entries (Experience section)
 
+/**
+ * One role as the owner edits it. Its dates are a year with an optional month on each side
+ * ("Mar 2019 – Present", or "2019 – 2023"). Every cross-field refusal is keyed to `endYear`,
+ * because the form shows a date's error under its year.
+ */
 export const ExperienceEditSchema = z.object({
 	/** The existing row's id; absent for a new entry. Kept on save so links to a row survive. */
 	id: z.string().uuid().optional(),
 	orgName: line(120, 1),
+	/** The directory organisation `orgName` was picked as (logo only, never a verification). */
+	organizationId: MatchId,
+	/** The public Projective business `orgName` was picked as; never beside `organizationId`. */
+	businessId: MatchId,
+	logo: LogoUrl,
 	role: line(120, 1),
 	startYear: Year,
+	/** The month the role began (1–12), or null for a year-only start. */
+	startMonth: Month,
 	endYear: Year.nullable().optional(),
+	/** The month the role ended (1–12); only beside an `endYear`, so never on a current role. */
+	endMonth: Month,
 	isCurrent: z.boolean(),
 	summary: z.string().max(600),
 }).refine((e) => !e.isCurrent || !e.endYear, {
 	message: "A current role has no end year.",
 	path: ["endYear"],
 }).refine((e) => !e.endYear || e.endYear >= e.startYear, {
-	message: "The end year can't be before the start year.",
+	message: "The end date can't be before the start date.",
 	path: ["endYear"],
-});
+}).refine((e) => e.endMonth == null || !!e.endYear, {
+	message: "Add the year this role ended.",
+	path: ["endYear"],
+}).refine(
+	(e) =>
+		e.startMonth == null || e.endMonth == null || e.endYear !== e.startYear ||
+		e.endMonth >= e.startMonth,
+	{ message: "The end date can't be before the start date.", path: ["endYear"] },
+);
 export type ExperienceEdit = z.infer<typeof ExperienceEditSchema>;
 
+/**
+ * One qualification. Its dates are a year with an optional month on each side, as a role's
+ * ("Sep 2018 – Jun 2021", Decision #695); every cross-field refusal sits under `endYear`.
+ */
 export const EducationEditSchema = z.object({
 	id: z.string().uuid().optional(),
 	school: line(120, 1),
+	/** The directory university `school` was picked as (logo only). */
+	universityId: MatchId,
+	logo: LogoUrl,
 	credential: line(80, 1),
 	field: line(120),
 	startYear: Year,
+	/** The month study began (1–12), or null for a year-only start. */
+	startMonth: Month,
 	endYear: Year.nullable().optional(),
+	/** The month it ended (1–12); only beside an `endYear`. */
+	endMonth: Month,
 }).refine((e) => !e.endYear || e.endYear >= e.startYear, {
-	message: "The end year can't be before the start year.",
+	message: "The end date can't be before the start date.",
 	path: ["endYear"],
-});
+}).refine((e) => e.endMonth == null || !!e.endYear, {
+	message: "Add the year this ended.",
+	path: ["endYear"],
+}).refine(
+	(e) =>
+		e.startMonth == null || e.endMonth == null || e.endYear !== e.startYear ||
+		e.endMonth >= e.startMonth,
+	{ message: "The end date can't be before the start date.", path: ["endYear"] },
+);
 export type EducationEdit = z.infer<typeof EducationEditSchema>;
 
 export const CertificationEditSchema = z.object({
 	id: z.string().uuid().optional(),
 	name: line(120, 1),
 	issuer: line(120, 1),
+	/** The directory issuer `issuer` was picked as (logo only). */
+	issuerId: MatchId,
+	/** The catalogue certification `name` was picked as; kept only under the matched issuer. */
+	catalogId: MatchId,
+	logo: LogoUrl,
 	issuedYear: Year,
+	/** The month it was issued (1–12), or null for a year-only date (Decision #695). */
+	issuedMonth: Month,
 	expiresYear: Year.nullable().optional(),
+	/** The month it lapses (1–12); only beside an `expiresYear`. */
+	expiresMonth: Month,
 	credentialUrl: HttpsUrl.nullable().optional(),
+	/** The issuer's credential ID ("ABC-123"), shown on the public row. */
+	credentialId: z.string().trim().max(120, "Keep the credential ID to 120 characters.").nullable()
+		.optional(),
+	/**
+	 * The certificate itself: one of the owner's own finished uploads (`files.items`), private to the
+	 * owner — proof they keep with the row, never shown to a visitor (Decision #694 (D)).
+	 */
+	proofFileId: z.string().uuid().nullable().optional(),
+	/** READ-ONLY: the attached certificate's name and type, for the owner's editor. */
+	proof: z.object({
+		id: z.string().uuid(),
+		name: z.string(),
+		mimeType: z.string(),
+	}).optional(),
 	/**
 	 * READ-ONLY here: a platform claim the owner cannot make. Carried so the editor can show it;
 	 * the save ignores it and the database keeps it only while name + issuer are unchanged.
 	 */
 	verified: z.boolean().optional(),
-});
+}).refine((c) => !c.expiresYear || c.expiresYear >= c.issuedYear, {
+	message: "It can't expire before it was issued.",
+	path: ["expiresYear"],
+}).refine((c) => c.expiresMonth == null || !!c.expiresYear, {
+	message: "Add the year it expires.",
+	path: ["expiresYear"],
+}).refine(
+	(c) =>
+		c.issuedMonth == null || c.expiresMonth == null || c.expiresYear !== c.issuedYear ||
+		c.expiresMonth >= c.issuedMonth,
+	{ message: "It can't expire before it was issued.", path: ["expiresYear"] },
+);
 export type CertificationEdit = z.infer<typeof CertificationEditSchema>;
 
 export const LanguageEditSchema = z.object({

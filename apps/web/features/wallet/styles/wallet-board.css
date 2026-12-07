@@ -135,6 +135,16 @@
 .wlt-tile .wlt-empty {
 	padding-block: var(--space-1);
 }
+
+/*
+ * A placeholder steps once more too: the shimmer's block is `--surface-1` and its band `--surface-2`,
+ * which on a tile would be the tile itself and its hover, so a tile hands the shimmer its next two
+ * tones through the Skeleton's own ground and band hooks (Decision #697).
+ */
+.wlt-tile {
+	--skeleton-ground: var(--surface-2);
+	--skeleton-band: var(--surface-3);
+}
 /* #endregion */
 
 /* #region The analytics KPI strip */

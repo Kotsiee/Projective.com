@@ -67,7 +67,7 @@ import {
 import { BoardService } from "../core/BoardService.ts";
 import { ProjectSkeleton, useSkeletonDelay } from "../components/ProjectSkeletons.tsx";
 import { SearchIcon } from "../components/file-glyphs.tsx";
-import { TicketCard } from "../components/TicketCard.tsx";
+import { TICKET_ASSIGNEE_PX, TicketCard } from "../components/TicketCard.tsx";
 import { claimCapacityLine } from "../core/workload-copy.ts";
 import { effectiveWorkload, ensureWorkload, refreshWorkload } from "../core/workload-state.ts";
 import { BoardColumnHeader } from "../components/BoardColumnHeader.tsx";
@@ -1552,6 +1552,7 @@ export default function ProjectBoard(props: ProjectBoardProps): JSX.Element {
 							shape="board"
 							label="Loading board…"
 							columns={Math.max(kanbanColumns.length, 3)}
+							assigneeSize={TICKET_ASSIGNEE_PX}
 						/>
 					)
 					: viewMode === "kanban"

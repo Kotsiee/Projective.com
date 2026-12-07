@@ -58,8 +58,7 @@ export function MediaShowcaseSection(props: { listing: ListingDetail }): JSX.Ele
 			<ShowcaseSlots
 				requesterId="catalogue-media"
 				slots={slots}
-				coverLabel="1 · Cover"
-				coverName="cover"
+				coverTitle="Cover"
 				hero
 				onSave={(choices) => applyMedia(mediaChoices(choices))}
 				onRemove={(position) => {

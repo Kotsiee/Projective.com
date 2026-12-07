@@ -30,7 +30,13 @@ import { SubmissionNodeList } from "@web/features/projects/components/Submission
 import { AttachmentPreviewModal } from "@web/features/projects/components/AttachmentPreviewModal.tsx";
 import { ReportDialog } from "@features/reports/components/ReportDialog.tsx";
 import { canReportFile, type ReportSubject } from "@features/reports/core/report-form.ts";
-import { filesZoom, gridColWidth, viewMode, displayZoom } from "@web/features/projects/core/view-state.ts";
+import {
+	displayZoom,
+	filesZoom,
+	gridColWidth,
+	listRowHeight,
+	viewMode,
+} from "@web/features/projects/core/view-state.ts";
 import { useCtrlWheelZoom } from "@web/features/shell/hooks/useCtrlWheelZoom.ts";
 
 import {
@@ -43,6 +49,13 @@ import {
 	type FileSortKey,
 } from "../types/file-types.ts";
 import { FilesService } from "../core/FilesService.ts";
+import {
+	filesCacheEpoch,
+	filesListKey,
+	readFilesPage,
+	readPaintOf,
+	rememberFilesPage,
+} from "../core/files-cache.ts";
 import {
 	facetsOfSearch,
 	type FolderRouting,
@@ -121,6 +134,7 @@ import {
 	previewId,
 	query,
 	readOnly,
+	readPaint,
 	removalOpen,
 	renaming,
 	resetFilesState,
@@ -144,6 +158,7 @@ import { AssetCard } from "../components/AssetCard.tsx";
 import { AssetFolderCard } from "../components/AssetFolderCard.tsx";
 import { FileDropOverlay } from "../components/FileDropOverlay.tsx";
 import { FilesEmptyState } from "../components/FilesEmptyState.tsx";
+import { FilesSkeleton } from "../components/FilesSkeleton.tsx";
 import { DRAG_DISTANCE, FilesDragSurface, underPointer } from "../components/FilesDragSurface.tsx";
 import { folderColorRow } from "../components/FolderColorGrid.tsx";
 import { FolderMark } from "../components/FolderMark.tsx";
@@ -318,6 +333,11 @@ function onEmptyCanvas(target: EventTarget | null): boolean {
 /** A press with a modifier extends or toggles elsewhere; on empty canvas it changes nothing. */
 function plainPress(e: MouseEvent): boolean {
 	return e.button === 0 && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey;
+}
+
+/** Whether two folder paths name the same place: a move to it is a re-read, not a new location. */
+function samePath(a: readonly string[], b: readonly string[]): boolean {
+	return a.length === b.length && a.every((segment, i) => segment === b[i]);
 }
 // #endregion
 
@@ -550,6 +570,18 @@ function Workspace(p: WorkspaceProps): JSX.Element {
 		</div>
 	);
 }
+
+/**
+ * WorkspacePlaceholders — {@link FilesSkeleton} at the geometry the {@link Workspace} would lay out at
+ * this zoom: the grid's cell width and gap, or the table's row height. It reads the zoom HERE, for the
+ * reason `Workspace` does, so a `Ctrl`+wheel tick over placeholders re-renders only them.
+ */
+function WorkspacePlaceholders(): JSX.Element {
+	const z = displayZoom.value;
+	return viewMode.value === "grid"
+		? <FilesSkeleton view="grid" cellWidth={gridColWidth(z)} gap={GRID_GAP} />
+		: <FilesSkeleton view="list" rowHeight={listRowHeight(z)} />;
+}
 // #endregion
 
 export default function FilesHub(props: FilesHubProps): JSX.Element {
@@ -601,21 +633,38 @@ export default function FilesHub(props: FilesHubProps): JSX.Element {
 	}
 
 	/**
-	 * Re-read the current location.
+	 * Re-read the current location; `moved` says the location itself changed (a folder opened, a
+	 * crumb, Back), as opposed to the same place refined or re-read.
+	 *
+	 * Stale-while-revalidate through `files-cache`: a listing read before in this tab paints at once
+	 * and a fresh one is not asked for again; a stale one is re-read quietly behind its rows. With
+	 * nothing held, a new location paints placeholders in place of the rows being left, and a re-read
+	 * of the place on screen keeps its rows, receded (`readPaintOf`).
 	 *
 	 * Every path ends in `applyPage` OR `applyError` — never in silence. A refetch with no `else` leaves
 	 * the previous location's contents on screen indefinitely while the breadcrumbs claim to be
 	 * somewhere else, which is how a person deletes the wrong file.
 	 */
-	async function reload(): Promise<void> {
+	async function reload(moved = false): Promise<void> {
 		writeFacetsToAddress();
 		const my = ++reqId.current;
 		tailError.value = null;
-		beginLoad();
-		const res = await FilesService.list(listParams(null));
+		const params = listParams(null);
+		const key = filesListKey(params);
+		const hit = readFilesPage(key);
+		const paint = readPaintOf(hit, moved, folders.peek().length + items.peek().length);
+		if (hit) applyPage(hit.data);
+		if (paint === "fresh") return;
+		beginLoad(paint);
+		const since = filesCacheEpoch();
+		const res = await FilesService.list(params);
 		if (my !== reqId.current) return;
-		if (res.ok && res.data) applyPage(res.data);
-		else applyError(res.message ?? "Those files could not be loaded.");
+		if (res.ok && res.data) {
+			applyPage(res.data);
+			rememberFilesPage(key, res.data, since);
+		} else {
+			applyError(res.message ?? "Those files could not be loaded.");
+		}
 	}
 
 	/** Append the next page. Guarded so a fast scroll cannot fire two requests for the same cursor. */
@@ -687,10 +736,11 @@ export default function FilesHub(props: FilesHubProps): JSX.Element {
 		const href = locationHref(base, next, routing, search);
 		const here = (globalThis.location?.pathname ?? "") + search;
 		if (typeof history !== "undefined" && here !== href) pushFilesEntry(href);
+		const moved = !samePath(next, currentPath.peek());
 		currentPath.value = next;
 		clearSelection();
 		inspectId.value = null;
-		void reload();
+		void reload(moved);
 	}
 	// #endregion
 
@@ -924,8 +974,9 @@ export default function FilesHub(props: FilesHubProps): JSX.Element {
 	// #endregion
 
 	// #region Uploads into the body
+	/** A place painted with placeholders is not resolved yet: a drop there would file into the last one. */
 	function takesFiles(): boolean {
-		return canUpload && seeded.value && !readOnly.value;
+		return canUpload && seeded.value && !readOnly.value && readPaint.value !== "placeholders";
 	}
 
 	function uploadFiles(files: readonly File[]): void {
@@ -969,7 +1020,10 @@ export default function FilesHub(props: FilesHubProps): JSX.Element {
 		readFacetsFromAddress();
 		tree.value = initialTree;
 		applyPage({ ...initial, tree: initialTree });
+		// The server's answer is this tab's freshest for the location, so a return to it from another
+		// folder paints at once. A failed read is a complete EMPTY page, and is never remembered.
 		if (props.initialError) applyError(props.initialError);
+		else rememberFilesPage(filesListKey(listParams(null)), initial, filesCacheEpoch());
 
 		// Every other region asks for a read through here, so there is one fetch path, and moves
 		// through here, so there is one history.
@@ -988,11 +1042,12 @@ export default function FilesHub(props: FilesHubProps): JSX.Element {
 				base,
 				routing,
 			);
+			const moved = !samePath(next, currentPath.peek());
 			currentPath.value = next;
 			readFacetsFromAddress();
 			clearSelection();
 			inspectId.value = null;
-			void reload();
+			void reload(moved);
 		};
 		globalThis.addEventListener("popstate", onPop);
 
@@ -1087,10 +1142,13 @@ export default function FilesHub(props: FilesHubProps): JSX.Element {
 
 	// #region Body
 	function body(): JSX.Element {
-		// An error only REPLACES the workspace when there is nothing to replace. With rows already on
-		// screen it is reported above them (see `errorStrip`), because taking away data a person is
-		// looking at is a worse failure than the one being reported.
-		if (error.value && !seeded.value) {
+		const placeholders = readPaint.value === "placeholders";
+
+		// An error only REPLACES the workspace when there is nothing to replace: before the first
+		// page, or for a place that was never painted. With rows already on screen it is reported
+		// above them (see `errorStrip`), because taking away data a person is looking at is a worse
+		// failure than the one being reported.
+		if (error.value && (!seeded.value || placeholders)) {
 			return (
 				<div class="fh-state fh-state--error" role="alert">
 					<p class="fh-state__title">These files could not be loaded</p>
@@ -1100,13 +1158,8 @@ export default function FilesHub(props: FilesHubProps): JSX.Element {
 			);
 		}
 
-		if (!seeded.value && loading.value) {
-			return (
-				<div class="fh-state" role="status">
-					<p class="fh-state__note">Loading your files…</p>
-				</div>
-			);
-		}
+		// A place nothing is held for paints its rows' geometry, never an empty state.
+		if (placeholders || (!seeded.value && loading.value)) return <WorkspacePlaceholders />;
 
 		if (isEmpty) {
 			return (
@@ -1121,32 +1174,36 @@ export default function FilesHub(props: FilesHubProps): JSX.Element {
 			);
 		}
 
+		// A re-read of this same place keeps its rows on screen, receded and `aria-busy` until the
+		// answer lands; a quiet re-read of a cached answer changes nothing at all.
 		return (
-			<Workspace
-				cells={cells}
-				assets={items.value}
-				folderList={folders.value}
-				sortKey={sortKey}
-				sortDir={sortDir}
-				onSort={applySort}
-				selection={selection.value}
-				onSelectionChange={onTableSelection}
-				onSelect={onSelect}
-				onPreview={(asset) => (previewId.value = asset.id)}
-				onOpenRaw={openInNewTab}
-				onOpenFolder={openFolder}
-				onSelectFolder={onSelectFolder}
-				onReachEnd={loadMore}
-				busy={loadingMore.value}
-				assetRows={assetRows}
-				folderRows={folderRows}
-			/>
+			<div class="fh-hub__view" aria-busy={readPaint.value === "dim" ? "true" : undefined}>
+				<Workspace
+					cells={cells}
+					assets={items.value}
+					folderList={folders.value}
+					sortKey={sortKey}
+					sortDir={sortDir}
+					onSort={applySort}
+					selection={selection.value}
+					onSelectionChange={onTableSelection}
+					onSelect={onSelect}
+					onPreview={(asset) => (previewId.value = asset.id)}
+					onOpenRaw={openInNewTab}
+					onOpenFolder={openFolder}
+					onSelectFolder={onSelectFolder}
+					onReachEnd={loadMore}
+					busy={loadingMore.value}
+					assetRows={assetRows}
+					folderRows={folderRows}
+				/>
+			</div>
 		);
 	}
 	// #endregion
 
 	/** A failure reported BESIDE the data rather than instead of it (see `body`). */
-	const errorStrip = error.value && seeded.value
+	const errorStrip = error.value && seeded.value && readPaint.value !== "placeholders"
 		? (
 			<p class="fh-hub__error" role="alert">
 				<Icon name="warning" size="2xs" aria-hidden="true" />

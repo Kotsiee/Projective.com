@@ -275,11 +275,16 @@ export function meridiemItems(lo: number, hi: number): TumblerItem[] {
  * beside it. Matching the value would silently refuse the only entry that makes sense on screen.
  *
  * Non-numeric columns (AM/PM) match on the first letter, so `a`, `A` and `am` all land.
+ *
+ * `width` is how many digits the column prints (`2` for a clock, `4` for a year). Until a year is
+ * typed out in full it names no offered year, so a partial entry resolves to nothing rather than to
+ * a two-digit guess.
  */
 export function resolveTyped(
 	items: readonly TumblerItem[],
 	text: string,
 	numeric: boolean,
+	width = 2,
 ): number {
 	const trimmed = text.trim();
 	if (trimmed === "") return -1;
@@ -289,9 +294,9 @@ export function resolveTyped(
 	}
 	const digits = trimmed.replace(/\D/g, "");
 	if (digits === "") return -1;
-	// The last two digits, so an over-typed field (a reader replacing "09" by typing "11" without
+	// The last `width` digits, so an over-typed field (a reader replacing "09" by typing "11" without
 	// selecting first) resolves to what they can see rather than refusing.
-	const n = Number(digits.slice(-2));
+	const n = Number(digits.slice(-width));
 	return items.findIndex((i) => Number(i.label) === n);
 }
 

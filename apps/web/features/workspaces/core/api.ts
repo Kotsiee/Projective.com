@@ -1,4 +1,5 @@
 import { apiFetch } from "@web/utils/api-client.ts";
+import { invalidateCache } from "@web/utils/query-cache.ts";
 import type { WorkspaceResult } from "../types/results.ts";
 
 /**
@@ -13,7 +14,14 @@ import type { WorkspaceResult } from "../types/results.ts";
  * read-only surface: this feature writes roster membership, role matrices and money policy, and a
  * session that lapses mid-edit must not drop the mutation on the floor while the editor still shows
  * the pending state as if it had saved.
+ *
+ * Every mutation goes through {@link postWorkspace}, so it is the one place the tab's cached workspace
+ * reads ({@link WORKSPACES_CACHE_PREFIX}) are dropped: after the write settles, whatever it answered,
+ * since a write that failed in transit may still have landed.
  */
+
+/** Every workspace read the tab caches (`@web/utils/query-cache.ts`) is keyed under this prefix. */
+export const WORKSPACES_CACHE_PREFIX = "workspaces:";
 
 // #region Transport
 /** GET a workspace endpoint, folding the response into a soft {@link WorkspaceResult}. */
@@ -28,7 +36,10 @@ export async function getWorkspace<T>(path: string): Promise<WorkspaceResult<T>>
 	}
 }
 
-/** POST JSON to a workspace endpoint, folding the response into a soft {@link WorkspaceResult}. */
+/**
+ * POST JSON to a workspace endpoint, folding the response into a soft {@link WorkspaceResult}. The
+ * tab's cached workspace reads go with it.
+ */
 export async function postWorkspace<T>(
 	path: string,
 	payload: unknown,
@@ -44,6 +55,8 @@ export async function postWorkspace<T>(
 		return { ok: false, message: "Unexpected response from the workspace service." };
 	} catch {
 		return { ok: false, message: "Network error — please try again." };
+	} finally {
+		invalidateCache(WORKSPACES_CACHE_PREFIX);
 	}
 }
 // #endregion

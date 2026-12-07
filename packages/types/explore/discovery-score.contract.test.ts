@@ -1,12 +1,19 @@
 import { assert, assertEquals } from "@std/assert";
 import {
 	DISCOVERY_FACTORS,
+	DISCOVERY_JOURNEY,
 	DISCOVERY_RAIL_MIN_SCORE_DEFAULT,
 	DISCOVERY_SCORE_MAX,
 	DISCOVERY_SETUP_POINTS,
+	DISCOVERY_STEP_STAGES,
 	DISCOVERY_TIER_FLOOR,
 	DiscoveryChecklistItemSchema,
+	discoveryJourneyPhase,
 	discoverySetupComplete,
+	DiscoveryStage,
+	discoveryStageComplete,
+	discoveryStageOf,
+	discoveryStageUnlocked,
 	discoveryStepRequired,
 	discoveryTierOf,
 	FREELANCER_PROFILE_PARTS,
@@ -134,12 +141,110 @@ function stepGroups(fn: string): Record<string, string | null> {
 	return Object.fromEntries(
 		body(fn).split("search.fn_discovery_step(").slice(1).map((call) => {
 			const id = call.match(/^'([a-z_]+)'/)?.[1] ?? "";
-			// The call ends at the next step or the array's close; its group is the trailing literal.
-			const group = call.match(/'\[\]'::jsonb,\s*'([a-z_]+)'\)/)?.[1] ?? null;
+			// The call ends at the next step or the array's close; its group is the literal after the parts.
+			const group = call.match(/'\[\]'::jsonb,\s*'([a-z_]+)'[,)]/)?.[1] ?? null;
 			return [id, group];
 		}),
 	);
 }
+
+/** Each step call of a function and the journey phase it names (`p_stage => '…'`), or `null`. */
+function stepStages(fn: string): [string, string | null][] {
+	return body(fn).split("search.fn_discovery_step(").slice(1).map((call) => [
+		call.match(/^'([a-z_]+)'/)?.[1] ?? "",
+		call.match(/p_stage => '([a-z_]+)'/)?.[1] ?? null,
+	]);
+}
+
+Deno.test("every step names its journey phase, the SQL's as the types' (Decision #690)", () => {
+	for (const fn of ["fn_compute_freelancer_discovery_score", "fn_compute_team_discovery_score"]) {
+		for (const [id, stage] of stepStages(fn)) {
+			assert(stage !== null, `${fn}: ${id} names no stage`);
+			assertEquals(stage, DISCOVERY_STEP_STAGES[id], `${fn}: ${id}`);
+			assert(DiscoveryStage.options.includes(stage as DiscoveryStage), `${id}: ${stage}`);
+		}
+	}
+	assertEquals(
+		Object.keys(DISCOVERY_STEP_STAGES).sort(),
+		[...FREELANCER_SETUP_STEPS, ...TEAM_SETUP_STEPS].map((s) => s.id).sort(),
+		"the table names every step and nothing else",
+	);
+	assert(body("fn_discovery_step").includes("'stage', p_stage"), "a step carries its stage");
+	// The steps run in journey order: no step of a later phase before one of an earlier phase.
+	const order = DiscoveryStage.options;
+	for (const list of [FREELANCER_SETUP_STEPS, TEAM_SETUP_STEPS]) {
+		const ranks = list.map((s) => order.indexOf(DISCOVERY_STEP_STAGES[s.id]));
+		assertEquals(ranks, [...ranks].sort((a, b) => a - b));
+	}
+});
+
+Deno.test("an older cached step with no stage reads its phase from the table (Decision #690)", () => {
+	const item = DiscoveryChecklistItemSchema.parse({
+		id: "setup_first_service",
+		title: "Publish a service",
+		subtitle: "",
+		points: 5,
+		earned: 0,
+		completed: false,
+		href: "/catalogue?create=service",
+		unlocks: null,
+	});
+	assertEquals(item.stage, null);
+	assertEquals(discoveryStageOf(item), "go_live");
+	assertEquals(discoveryStageOf({ id: "setup_unknown", stage: null }), "trust");
+});
+
+Deno.test("the journey — Go live waits for Profile & trust; the phase is the first one open", () => {
+	const step = (id: string, completed: boolean, group: string | null = null) => ({
+		id,
+		completed,
+		group,
+		stage: DISCOVERY_STEP_STAGES[id],
+	});
+	const trustOpen = [
+		step("setup_account", true),
+		step("setup_profile", false),
+		step("setup_identity", true),
+		step("setup_payout", true),
+		step("setup_first_service", true, "first_offer"),
+		step("setup_first_product", false, "first_offer"),
+		step("setup_first_proposal", false, "first_offer"),
+	];
+	assertEquals(discoveryStageComplete("account", trustOpen), true);
+	assertEquals(discoveryStageComplete("trust", trustOpen), false);
+	assertEquals(
+		discoveryStageUnlocked("go_live", trustOpen),
+		false,
+		"an early service stays hidden",
+	);
+	assertEquals(discoveryStageUnlocked("trust", trustOpen), true);
+	assertEquals(discoveryJourneyPhase(trustOpen, "setup"), "trust");
+
+	const trustDone = trustOpen.map((s) => s.id === "setup_profile" ? { ...s, completed: true } : s);
+	assertEquals(discoveryStageUnlocked("go_live", trustDone), true);
+	assertEquals(discoveryStageComplete("go_live", trustDone), true, "any one first offer");
+	assertEquals(discoveryJourneyPhase(trustDone, "growth"), "growth");
+
+	const accountOpen = trustOpen.map((s) =>
+		s.id === "setup_account" ? { ...s, completed: false } : s
+	);
+	assertEquals(discoveryJourneyPhase(accountOpen, "setup"), "account");
+	assertEquals(
+		discoveryStageUnlocked("trust", accountOpen),
+		true,
+		"Phase 2 never waits on Phase 1",
+	);
+
+	const team = [
+		step("setup_team_profile", true),
+		step("setup_roster", true),
+		step("setup_team_identity", true),
+		step("setup_first_offer", false),
+	];
+	assertEquals(discoveryStageComplete("account", team), true, "a team has no Account step");
+	assertEquals(discoveryJourneyPhase(team, "setup"), "go_live");
+	assertEquals(DISCOVERY_JOURNEY.map((p) => p.n), [1, 2, 3, 4]);
+});
 
 Deno.test("the first offers are alternatives in the SQL as in the types (Decision #689)", () => {
 	const sql = stepGroups("fn_compute_freelancer_discovery_score");

@@ -1,0 +1,325 @@
+/*
+ * MediaSlotGrid — a fixed row of media slots, reordered the Kanban way (Decision #693). Token-only BEM.
+ *
+ * An empty slot is a control, so it may carry a full (dashed) outline (§B.4); a filled card is media
+ * on `--surface-1` and carries none. The slot a pointer drag would land in is a dashed `--primary`
+ * placeholder on `--surface-2`; the ghost is the dnd package's own `.ui-drag-overlay` (the board's
+ * `--elevation-high` and 1.02 lift). A card carried by the keyboard or a click is drawn lifted in
+ * place: the same elevation and lift, and a crisp `--primary` ring. The grip and the host's actions
+ * sit in the card's top corners as solid `--surface` circles — no scrim, no `backdrop-filter`.
+ */
+
+.ui-mediagrid-scope {
+	container-type: inline-size;
+	min-inline-size: 0;
+}
+
+.ui-mediagrid {
+	--mediagrid-gap: var(--space-3);
+	--mediagrid-ratio: 16 / 10;
+	--mediagrid-press-scale: var(--btn-press-scale);
+	--mediagrid-press-scale-icon: var(--btn-press-scale-icon);
+	position: relative;
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: var(--mediagrid-gap);
+	margin: 0;
+	padding: 0;
+	border-radius: var(--radius-md);
+	list-style: none;
+	transition: outline-color var(--dur-fast) var(--ease-standard);
+}
+
+.ui-mediagrid[data-ratio="4:3"] {
+	--mediagrid-ratio: 4 / 3;
+}
+
+/* Below --bp-md (768px) the showcase grid goes two-up. */
+@media (max-width: 767.98px) {
+	.ui-mediagrid[data-layout="grid"] {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+}
+
+/* Rows of three, the short last row centred under them; every card is one third of the row. */
+.ui-mediagrid[data-layout="centered"] {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-start;
+	justify-content: center;
+}
+
+.ui-mediagrid[data-layout="centered"] > .ui-mediagrid__cell {
+	flex: 0 0 calc((100% - 2 * var(--mediagrid-gap)) / 3);
+}
+
+@container (max-width: 26rem) {
+	.ui-mediagrid[data-layout="centered"] > .ui-mediagrid__cell {
+		flex-basis: calc((100% - var(--mediagrid-gap)) / 2);
+	}
+}
+
+/* #region Cell */
+.ui-mediagrid__cell {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	min-inline-size: 0;
+}
+
+.ui-mediagrid__card,
+.ui-mediagrid__empty,
+.ui-mediagrid__placeholder {
+	position: relative;
+	inline-size: 100%;
+	aspect-ratio: var(--mediagrid-ratio);
+	min-block-size: 0;
+	border-radius: var(--radius-lg);
+	overflow: clip;
+}
+
+.ui-mediagrid__card {
+	background: var(--surface-1);
+	transform: scale(1);
+	transition:
+		box-shadow var(--dur-fast) var(--ease-standard),
+		transform var(--dur-fast) var(--spring-standard),
+		outline-color var(--dur-fast) var(--ease-standard);
+}
+
+.ui-mediagrid__card[data-draggable="true"] {
+	cursor: grab;
+	touch-action: none;
+}
+
+.ui-mediagrid__card[data-draggable="true"]:active {
+	cursor: grabbing;
+}
+
+/* While a click carries a card, every other card is where it can go. */
+.ui-mediagrid__card[data-target="true"] {
+	cursor: pointer;
+}
+
+.ui-mediagrid__card[data-target="true"]:hover {
+	outline: 1.5px dashed var(--primary);
+	outline-offset: 2px;
+}
+
+/* What the host draws inside: a still, a video or a glyph, filling the card. */
+.ui-mediagrid__card :where(img, video, picture) {
+	display: block;
+	inline-size: 100%;
+	block-size: 100%;
+	object-fit: cover;
+}
+
+.ui-mediagrid__empty {
+	display: grid;
+	place-items: center;
+	padding: 0;
+	border: 1px dashed var(--hairline-strong-color);
+	background: var(--surface-1);
+	color: var(--text-secondary);
+	cursor: pointer;
+	transform: scale(1);
+	transition:
+		border-color var(--dur-fast) var(--ease-standard),
+		color var(--dur-fast) var(--ease-standard),
+		transform var(--dur-fast) var(--ease-standard);
+}
+
+.ui-mediagrid__empty:hover:not(:disabled) {
+	border-color: var(--on-surface);
+	color: var(--on-surface);
+}
+
+.ui-mediagrid__empty:active:not(:disabled) {
+	transform: scale(var(--mediagrid-press-scale));
+	transition-duration: var(--dur-press);
+}
+
+.ui-mediagrid__empty:disabled {
+	cursor: not-allowed;
+	color: color-mix(in srgb, var(--text-secondary) var(--fld-disabled-mix), var(--surface-1));
+}
+
+.ui-mediagrid__empty:focus-visible,
+.ui-mediagrid__grip:focus-visible,
+.ui-mediagrid__action:focus-visible {
+	outline: none;
+	box-shadow: var(--focus-ring-shadow);
+}
+
+.ui-mediagrid__label {
+	margin: 0;
+	font-variant-numeric: tabular-nums;
+}
+
+.ui-mediagrid__cell[data-primary] .ui-mediagrid__label {
+	color: var(--on-surface);
+}
+/* #endregion */
+
+/* #region A move in flight */
+.ui-mediagrid__placeholder {
+	border: 1.5px dashed var(--primary);
+	background: var(--surface-2);
+}
+
+.ui-mediagrid__cell[data-lifted] {
+	z-index: 1;
+}
+
+.ui-mediagrid__cell[data-lifted] .ui-mediagrid__card {
+	box-shadow: var(--elevation-high);
+	outline: 2px solid var(--primary);
+	outline-offset: 2px;
+	transform: scale(1.02);
+}
+
+/* A refused landing is told apart by a dashed stroke as well as by hue. */
+.ui-mediagrid__cell[data-drop-target="refused"] .ui-mediagrid__card {
+	outline: 2px dashed var(--danger);
+	outline-offset: 2px;
+	cursor: not-allowed;
+}
+
+/* The ghost the pointer carries — portalled, so it brings its own ratio. */
+.ui-mediagrid__ghost {
+	--mediagrid-ratio: 16 / 10;
+	position: relative;
+	aspect-ratio: var(--mediagrid-ratio);
+	overflow: clip;
+	border-radius: var(--radius-lg);
+	background: var(--surface-1);
+	outline: 1px solid var(--hairline-strong-color);
+	outline-offset: -1px;
+	cursor: grabbing;
+}
+
+.ui-mediagrid__ghost[data-ratio="4:3"] {
+	--mediagrid-ratio: 4 / 3;
+}
+
+.ui-mediagrid__ghost :where(img, video, picture) {
+	display: block;
+	inline-size: 100%;
+	block-size: 100%;
+	object-fit: cover;
+}
+/* #endregion */
+
+/* #region Desktop files */
+.ui-mediagrid-scope[data-files-over] .ui-mediagrid {
+	outline: 1px dashed var(--primary);
+	outline-offset: var(--space-2);
+}
+
+.ui-mediagrid__cell[data-file-over] :is(.ui-mediagrid__card, .ui-mediagrid__empty) {
+	outline: 1.5px dashed var(--primary);
+	outline-offset: 2px;
+}
+/* #endregion */
+
+/* #region Tools: the grip and the host's actions */
+.ui-mediagrid__tools {
+	position: absolute;
+	inset-block-start: var(--space-2);
+	inset-inline: var(--space-2);
+	z-index: 2;
+	display: flex;
+	align-items: center;
+	gap: var(--space-1);
+	opacity: 0;
+	pointer-events: none;
+	transition: opacity var(--dur-fast) var(--ease-standard);
+}
+
+.ui-mediagrid__card:hover .ui-mediagrid__tools,
+.ui-mediagrid__card:focus-within .ui-mediagrid__tools,
+.ui-mediagrid__cell[data-lifted] .ui-mediagrid__tools {
+	opacity: 1;
+	pointer-events: auto;
+}
+
+/* Hidden while a pointer drag is in flight, so the shifting cards read as pictures. */
+.ui-mediagrid[data-moving="pointer"] .ui-mediagrid__tools {
+	opacity: 0;
+}
+
+@media (hover: none) {
+	.ui-mediagrid__tools {
+		opacity: 1;
+		pointer-events: auto;
+	}
+}
+
+.ui-mediagrid__actions {
+	display: flex;
+	align-items: center;
+	gap: var(--space-1);
+	margin-inline-start: auto;
+}
+
+.ui-mediagrid__grip,
+.ui-mediagrid__action {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	inline-size: 2rem;
+	block-size: 2rem;
+	padding: 0;
+	border: 0;
+	border-radius: var(--radius-full);
+	background: var(--surface);
+	color: var(--on-surface);
+	box-shadow: var(--elevation-low);
+	cursor: pointer;
+	transform: scale(1);
+	transition: transform var(--dur-fast) var(--ease-standard);
+}
+
+.ui-mediagrid__grip {
+	cursor: grab;
+}
+
+.ui-mediagrid__grip[aria-pressed="true"] {
+	background: var(--primary);
+	color: var(--on-primary);
+}
+
+.ui-mediagrid__grip:active,
+.ui-mediagrid__action:active {
+	transform: scale(var(--mediagrid-press-scale-icon));
+	transition-duration: var(--dur-press);
+}
+/* #endregion */
+
+/* #region Reduced motion — both channels */
+@media (prefers-reduced-motion: reduce) {
+	.ui-mediagrid__card,
+	.ui-mediagrid__empty,
+	.ui-mediagrid__grip,
+	.ui-mediagrid__action,
+	.ui-mediagrid__tools {
+		transition: none;
+	}
+
+	.ui-mediagrid__empty:active,
+	.ui-mediagrid__grip:active,
+	.ui-mediagrid__action:active,
+	.ui-mediagrid__cell[data-lifted] .ui-mediagrid__card {
+		transform: none;
+	}
+}
+
+:root[data-motion="reduced"] :is(.ui-mediagrid__card, .ui-mediagrid__empty, .ui-mediagrid__grip, .ui-mediagrid__action, .ui-mediagrid__tools) {
+	transition: none;
+}
+
+:root[data-motion="reduced"] :is(.ui-mediagrid__empty:active, .ui-mediagrid__grip:active, .ui-mediagrid__action:active, .ui-mediagrid__cell[data-lifted] .ui-mediagrid__card) {
+	transform: none;
+}
+/* #endregion */

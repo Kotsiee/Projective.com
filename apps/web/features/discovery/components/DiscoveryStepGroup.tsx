@@ -4,6 +4,7 @@ import { MetaLine } from "@projective/ui/display";
 import { Icon } from "@projective/ui/icons";
 import { useId } from "@projective/ui/hooks";
 import type { ScoreRow } from "../core/score-model.ts";
+import { armTargetFlash } from "../core/target-flash.ts";
 
 /**
  * DiscoveryStepGroup — a composite setup step as an accordion (Decision #687): the step is one
@@ -74,7 +75,14 @@ export function DiscoveryStepGroup(props: DiscoveryStepGroupProps): JSX.Element 
 							<span class="discovery-part__check" aria-hidden="true">
 								{part.done ? <Icon name="check" size="xs" /> : null}
 							</span>
-							<a class="discovery-part__link" href={part.href} onClick={onNavigate}>
+							<a
+								class="discovery-part__link"
+								href={part.href}
+								onClick={() => {
+									armTargetFlash(part.href);
+									onNavigate?.();
+								}}
+							>
 								{part.title}
 								{part.done ? <span class="ui-visually-hidden">(done)</span> : null}
 							</a>

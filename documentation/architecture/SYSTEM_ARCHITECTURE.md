@@ -802,7 +802,13 @@ shared by every visitor; a catalogue write expires it in every isolate through i
 Decision #339 ruling N2) with `query.ts` and the server-side `skills.ts` resolver, which the app
 **never** imports. The `/explore` route and `/view/[id]` call the service directly for SSR first
 paint; the `SearchDashboard` island refines client-side via `ExploreService` (filter/sort changes,
-infinite-scroll pages, drawer refresh). Cross-boundary shapes — `ExploreItem`, `ExploreParams`,
+infinite-scroll pages, drawer refresh). A search's money facets (`price`, `budget`) and its price
+order are read in the viewer's display currency: both doors hand the service a `QueryMoney` (the
+display currency and the platform FX table, `discoveryMoneyFor(ctx.state.currency)`), `query.ts`
+projects each listing's figure into it before comparing (a figure it cannot project is left
+unfiltered by `price` and trails the price order), and the paging order key carries the currency
+(Decision #696). This is a presentation-grade projection, the same one a card's price makes, and
+never a settlement figure. Cross-boundary shapes — `ExploreItem`, `ExploreParams`,
 `ResultGroup`, `SearchPayload`, `HomeFeed`, `SuggestQuery`/`Suggestions` — are the Zod SSOT at
 **`@projective/types/explore`**. Typeahead: `GET /api/explore/suggest?q=&scope=` Zod-validates
 `SuggestQuerySchema` (422 on failure) and calls `ExploreBackendService.suggest`, which runs the pure
@@ -1360,7 +1366,9 @@ object only ever comes from a later **publish** step: the rendition cut `writeRe
 listing picture (`cutShowcaseRendition`) and group photo (ruling T3 (b)) goes through, and the copy a
 library picture made Public is served as (`files/public-copy.ts`, ruling T3 (a)). Each calls
 `publication-gate.ts` `screenForPublication` once, on the decoded pixels, **before** the WebP tiers
-are cut; re-hosted favicons are the one `public_assets` write it skips (EPI §6.3):
+are cut; re-hosted favicons — a link card's, and a profile directory institution's logo
+(`directory-logo.ts`, Decision #694), both raster-sniffed and capped at 64 KiB — are the one
+`public_assets` write it skips (EPI §6.3):
 
 1. Decode the library original (the Worker's `stills` job, fit within 1280 px) and send it to the
    safety node's `POST /screen/image`; an animated GIF also goes to `POST /screen/video`, which
@@ -4211,6 +4219,102 @@ the account-menu row and Settings remain the guaranteed paths.
   webhook URLs, tokens) are omit-tier: they are kept out of the document and out of island props
   entirely while the mode is on, and their reveal / copy controls are disabled.
 
+### First paint without jitter — lane width, shell identity, client cache, link prefetch (Decision #697)
+
+Every navigation is a full server render (Decision #672), and the Fresh reviver patches the server
+markup with `render()`. Anything the server could not draw in the first byte therefore pops in, or
+animates, at revive. Four mechanisms close that gap. None of them relaxes "islands are dumb": the
+client caches hold `/api/*` answers only, and every one is inert on the server, where Deno's
+`sessionStorage` is process-wide.
+
+**1. The middle-nav lane width.** It follows the `pj.a11y` ⁄ `pj.screen_share` pre-paint pattern.
+
+| Carrier | Value | Owner | Notes |
+| :-- | :-- | :-- | :-- |
+| `localStorage` `LocalKeys.MIDDLE_LANE_WIDTH` | whole px | `useSplitter` (`@projective/ui/navigation`) | The durable per-device copy. |
+| Cookie `pj.lane_w` (`CookieKeys.LANE_WIDTH`) | whole px in `[56, 560]` | the splitter's `onCommit` → `writeLaneWidthCookie`, and the pre-paint restorer | A mirror only: `path=/; max-age=31536000; samesite=lax`, `Secure` on HTTPS, not HttpOnly. It is non-authoritative, and anything malformed reads as absent. |
+| `ctx.state.laneWidth: number \| null` | the cookie's width | `routes/_middleware.ts` via `utils/lane-width-context.ts` `resolveLaneWidth(req)` | A header read with no I/O. |
+| `<html style="--shell-lane-w:Npx">` | the width | `_app.tsx` (SSR), then the restorer | The lane, the seam and the canvas all read the root variable. |
+
+The app's `MiddleNavSplitter` island passes the server width as the splitter's `initial`. With no
+cookie it sets `inheritWidthOnServer`, so the server render leaves the variable to `:root`. The
+restorer `LANE_WIDTH_PREPAINT_SCRIPT` (in `_app.tsx`, pinned by a unit test that runs it against a
+fake document) reads the stored width, rounds it as the hook does, and sets `--shell-lane-w` before
+first paint. It also re-writes a missing or stale cookie. `.ui-splitter` transitions are off until the
+island sets `data-hydrated="true"`, so a revive never animates the width. **Known limit:** with no
+cookie yet (a device's first visit, or cleared cookies), that one document's server `data-mode`
+(collapsed or expanded) reflects the default width. The restorer writes the cookie, so the next
+document is exact.
+
+**2. The shell identity.** `ShellIdentity` (`@projective/types/user`) is what the header draws:
+`userId`, `contextKey` (`<contextType>:<contextId|self>`), `displayName`, `handle`, `avatarUrl` (the
+photo or `DEFAULT_AVATAR_URL`), `verificationStamp`, `profileCompleteness` (0–100, the ring),
+`account` (a `CurrentUser` pick with no email or preferences), `setup` and `readAt`.
+- `UserBackendService.shellIdentity` composes it from `me` and `setup` through a per-process memo
+  (`ShellIdentityMemo`: 60s, at most 5,000 entries, keyed by user and acting context).
+- The memo is filled only from verified sessions: by write-through from `/api/user/me` and
+  `/api/user/setup`, and by the layouts' own reads. It is forgotten at sign-out (`/api/auth/logout`).
+- The `(dashboard)`, `(public)` and `[handle]` layouts resolve it within a 300ms budget
+  (`features/shell/core/shell-identity-ssr.ts`) and pass it to `UserShell`. A read that misses the
+  budget keeps running and fills the memo for the next page.
+- The client copy `SessionKeys.SHELL_USER` (`shell-identity-snapshot.ts`) is read synchronously when
+  `UserActions` initialises. It is ignored unless both the user and the acting context match. The
+  header re-reads only when it has no seed or the seed is older than 15s.
+- The avatar is `loading="eager"` `decoding="sync"` at its painted size.
+
+**3. The client query cache** (`apps/web/utils/query-cache.ts`) is a stale-while-revalidate store for
+client-read `/api/*` answers.
+- **Storage.** An in-memory `Map` backed by `sessionStorage` under `SessionKeys.QUERY_CACHE`
+  (`pj.session.qc:`).
+- **Scope.** `<html data-cache-scope>` is `cacheScopeOf(ctx)`: an FNV-1a hash of user and acting
+  context, or `guest`. The raw user id is never a storage key.
+- **Purging.** A page with a different scope purges every entry. `AuthService.logout` calls
+  `clearQueryCache()`, which also clears the shell snapshot.
+- **Limits.** 48 entries (the oldest is evicted), 250,000 characters per entry (anything larger
+  stays in memory only), and a 30-minute maximum age.
+- **`useCachedQuery({ key, initialData, fetcher, ttlMs })`.**
+  - Server `initialData` paints at once and is written through.
+  - Otherwise a hit paints in the first client render, and a stale hit is re-read silently.
+  - `isInitialLoading` (the only skeleton state) means there is neither server data nor an entry.
+  - `readCache` ⁄ `writeCache` ⁄ `invalidateCache(prefix)` ⁄ `prefetchQuery` serve islands whose
+    state does not fit the hook.
+- **Rules.**
+  - A key carries every input the answer depends on, the display currency included wherever money
+    is shown or ordered.
+  - A fetcher throws on a refusal, so a failure is never cached.
+  - Every client write invalidates its surface's prefix at the client service's choke point. For
+    example, `SavedService` drops `saved:` after any successful write, and so does a follow toggle.
+  - Money surfaces keep short TTLs, so every paint is followed by a re-read.
+- **Surfaces.** Only the FIRST page of a paged read is cached; "Load more" and infinite scroll read on
+  from the cached cursor. Server-rendered data always wins over an entry and is written through on mount.
+
+| Prefix | Key inputs | TTL | Dropped by |
+| :-- | :-- | :-- | :-- |
+| `saved:` | tab, collection (`features/saved/core/saved-cache.ts`); never under the Dev Context Switcher's `saved` axis | 30s | every successful `SavedService` write; a follow toggle (`ProfileService.follow`) |
+| `explore:search:` | display currency + the canonical query, facet keys sorted (`features/explore/core/explore-cache.ts`) | 60s | nothing: no explore write changes a search answer; saved state is its own read |
+| `messages:conversations?` | the request's own sorted query (`features/messaging/core/messages-cache.ts`); folder, view and sort split one answer on the client | 10s | every messaging POST or signal (`api.ts`), a star; the 30s poll writes through |
+| `projects:lane:` | the lane's canonical params (`features/projects/core/feed-cache.ts`) | 30s | every successful projects write (`api.ts`), a lane star |
+| `files:list?` | scope, subject, channel, folder, path, sort, facets, query (`features/files/core/files-cache.ts`) | 30s | every files POST and a star; an in-flight read that a write overtook is not stored |
+| `wallet:` | wallet, currency, display currency, time zone, every ledger param (`features/wallet/core/wallet-cache.ts`) | 8s | every wallet write, and through `wallet-invalidate.ts` every checkout, payments, card-refund and projects write; a failed re-read drops the entry |
+| `catalogue:list:` | team + every listings input (`features/catalogue/core/console-cache.ts`) | 30s | every catalogue POST, PUT or DELETE (`sendCatalogue`) |
+| `workspaces:` | (no reads cached yet: the roster is server-rendered) | — | every workspace write (`postWorkspace`) |
+
+**4. Link-intent prefetch** (`apps/web/utils/link-prefetch.ts`) is installed on the rail
+(`ShellSidebar`) and the account menu. When a pointer rests on a link (not touch) or focus stays on
+it for 80ms, two things start:
+- **The document**, through a Speculation Rules `prefetch`. Chromium keeps this for the current page
+  only and serves it to the next navigation; it drops it when the site's cookies change. The rule is
+  withdrawn after 30s.
+- **A lazily imported data warmer** for a client-read page. For example, `/saved` →
+  `features/saved/core/saved-warm.ts` fills the exact key the page reads first.
+
+A plain `<link rel="prefetch">` is never used, because Chromium reuses it for minutes regardless of
+`Cache-Control`. Documents are prefetched only for `DOCUMENT_PREFETCH_PATHS`, the shell's
+destinations, none of which writes on GET. Live inboxes (`/messages`, `/notifications`) and entity
+pages (a GET records a view) are never prefetched. A prefetch arrives with `Sec-Purpose: prefetch`,
+so a path added to the allowlist must have no GET side effect. Nothing is prefetched on Save-Data or
+2G, for another origin, for a new tab or a download, or for the page already shown.
+
 ---
 
 ## Integration Blueprints
@@ -4586,6 +4690,10 @@ per `listen` session, so both webhook secrets take the same value locally.
 4. Connect: `POST /api/finance/connect/onboarding` → finish the hosted test onboarding (test data,
    `000-000` SMS code, `000000000` SSN digits) → `account.updated` and the thin capability event sync
    `payout_ready`. Withdraw from the freelancer wallet (`POST /api/wallet/payouts`).
+   **Without `stripe listen`** (Decision #691), Settings → Verification still converges: the return
+   from Stripe Identity and each "Refresh status" pull the session and the account from Stripe
+   (`GET /api/finance/verify/status?sync=1`) and apply them through the same doors the webhooks use.
+   Identity test outcomes come from the hosted flow's own test buttons (verified, or a failure code).
 5. **Transfers need AVAILABLE platform balance.** A `4242` charge lands in the *pending* balance, so a
    test-mode Transfer right after it fails `balance_insufficient` (the payout is failed and the money
    returned to the wallet — correct, but not the path you meant to test). Fund the test balance first
@@ -5270,6 +5378,9 @@ SIGHTENGINE_API_SECRET=XXXX-XXXX
 #   MODERATION_CRON_SECRET  the same value as the env key above
 # Optional, development only: stripe-mock origin; ignored for live keys and under DENO_ENV=production
 # STRIPE_API_BASE=http://localhost:12111
+# Optional, development only (Decision #691): offer Settings → Verification's mock completions even
+# with a usable test key. They are offered anyway when no key is usable; never under production.
+# STRIPE_MOCK_MODE=true
 
 # Security
 # The token vault's key-encryption key: 32 bytes as 64 hex characters (§Asset Management → The token

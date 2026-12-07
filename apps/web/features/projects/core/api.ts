@@ -1,6 +1,9 @@
+import { invalidateWalletCache } from "@features/wallet/core/wallet-invalidate.ts";
 import type { ProjectsResult } from "../types/results.ts";
 import { apiFetch } from "@web/utils/api-client.ts";
 import { BACKGROUND_HEADER } from "@web/utils/offline.ts";
+import { invalidateCache } from "@web/utils/query-cache.ts";
+import { PROJECTS_CACHE_PREFIX } from "./feed-cache.ts";
 
 /**
  * Projects transport primitives — the `fetch` helpers the thin {@link ProjectSidebarService} composes
@@ -14,6 +17,11 @@ import { BACKGROUND_HEADER } from "@web/utils/offline.ts";
  * The three write verbs share one body ({@link sendProjects}) because the only thing that differs
  * between them is the method string — and a mutation whose failure handling depended on which verb
  * carried it would be a mutation with three chances to swallow an error.
+ *
+ * Every write that lands (an `ok` answer, or a background signal's 2xx) drops the `projects:` slice of
+ * the client query cache (`feed-cache.ts`). This is the one transport every projects client service
+ * shares, so a create, archive, rename, ticket move, approval or read mark made anywhere on the
+ * surface can never be hidden behind a fresh lane entry painted from before it.
  */
 
 /** GET a projects endpoint, folding the response into a soft {@link ProjectsResult}. */
@@ -41,7 +49,14 @@ async function sendProjects<T>(
 			body: JSON.stringify(payload),
 		});
 		const body = await res.json().catch(() => null);
-		if (body && typeof body.ok === "boolean") return body as ProjectsResult<T>;
+		if (body && typeof body.ok === "boolean") {
+			if (body.ok) {
+				invalidateCache(PROJECTS_CACHE_PREFIX);
+				// Funding, releasing or refunding a stage moves wallet money; the wallet re-reads next time.
+				invalidateWalletCache();
+			}
+			return body as ProjectsResult<T>;
+		}
 		return { ok: false, message: "Unexpected response from the projects service." };
 	} catch {
 		return { ok: false, message: "Network error — please try again." };
@@ -74,7 +89,10 @@ export async function signalProjects(
 			body: JSON.stringify(payload),
 			keepalive: true,
 		});
-		if (res.ok) return { ok: true, data: null };
+		if (res.ok) {
+			invalidateCache(PROJECTS_CACHE_PREFIX);
+			return { ok: true, data: null };
+		}
 		const body = await res.json().catch(() => null);
 		return {
 			ok: false,

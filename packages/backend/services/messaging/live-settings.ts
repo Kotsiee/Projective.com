@@ -6,6 +6,7 @@ import {
 	type MessagingSettings,
 	type NotificationPreferences,
 } from "@projective/types/messaging";
+import { messageDeltaFor } from "@projective/types/projects";
 import type { ReadActor } from "../read-actor.ts";
 import { clamp, clampOr, commsDb } from "../projects/live-support.ts";
 
@@ -99,7 +100,7 @@ const PREFS_COLUMNS = [
 
 /** The `comms.auto_responses` columns one rule needs. `user_id` is implied by the predicate. */
 const AUTO_RESPONSE_COLUMNS =
-	"id, enabled, name, trigger, service_id, product_id, keyword, status_condition, starts_at, ends_at, message, ai_assist, created_at";
+	"id, enabled, name, trigger, service_id, product_id, keyword, status_condition, starts_at, ends_at, message, message_delta, ai_assist, created_at";
 
 /**
  * A hard ceiling on auto-response rules pulled for the modal.
@@ -214,6 +215,8 @@ interface AutoResponseRow {
 	starts_at: string | null;
 	ends_at: string | null;
 	message: string | null;
+	/** The reply's marks as a message Delta (Decision #691); trusted only while it spells `message`. */
+	message_delta?: unknown;
 	ai_assist: boolean | null;
 	created_at: string | null;
 }
@@ -284,6 +287,9 @@ function toRule(row: AutoResponseRow): AutoResponseRule | null {
 		startsAt: row.starts_at ? clamp(row.starts_at, 40) : null,
 		endsAt: row.ends_at ? clamp(row.ends_at, 40) : null,
 		message,
+		// A Delta that no longer spells the body (clamped, or edited outside the app) is dropped, never
+		// shown: formatting can be lost, a word the body lacks cannot appear.
+		messageDelta: messageDeltaFor(row.message_delta, message),
 		aiAssist: row.ai_assist === true,
 	};
 }

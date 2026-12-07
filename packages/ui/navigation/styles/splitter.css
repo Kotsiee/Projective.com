@@ -15,6 +15,17 @@
     transition: none;
 }
 
+/*
+ * No width transition before the island has revived. The server paints the lane at the width it was
+ * told (the `pj.lane_w` cookie) or at the one a pre-paint script restored from `localStorage`; if the
+ * revive still has to correct it, the correction must snap — animating from the default to the saved
+ * width on every page load is exactly the jitter this guards. The island sets `data-hydrated` after
+ * its first client paint, so a toggle-driven collapse animates as before.
+ */
+.ui-splitter:not([data-hydrated="true"]) {
+	transition: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
     .ui-splitter {
         transition: none;

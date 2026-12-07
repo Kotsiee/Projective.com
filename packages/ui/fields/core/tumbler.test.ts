@@ -179,6 +179,15 @@ Deno.test("resolveTyped — numeric entry matches the printed label, not the val
 	assertEquals(resolveTyped(mins, "7", true), -1, "7 is not on a 5-minute reel");
 });
 
+Deno.test("resolveTyped — a four-wide year reel waits for the whole year", () => {
+	const years = [2017, 2018, 2019, 2020].map((y) => ({ value: y, label: String(y) }));
+	assertEquals(resolveTyped(years, "20", true, 4), -1, "a partial year names no year");
+	assertEquals(resolveTyped(years, "201", true, 4), -1);
+	assertEquals(years[resolveTyped(years, "2019", true, 4)].value, 2019);
+	// Over-typing reads the last four digits, as the two-wide reel reads its last two.
+	assertEquals(years[resolveTyped(years, "20192018", true, 4)].value, 2018);
+});
+
 Deno.test("resolveTyped — a meridiem takes a letter", () => {
 	const items = meridiemItems(0, 1439);
 	assertEquals(resolveTyped(items, "p", false), 1);

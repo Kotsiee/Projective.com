@@ -625,6 +625,31 @@ not allowed here (root `CLAUDE.md` §3 gate 11).
 
 Zod mirror: `ProfileSettingsSchema` (`@projective/types/profile`).
 
+### `org.experience_entries`
+
+A role on an individual's Experience section, in the order the owner arranged it. Written only by
+`org.save_profile` (the whole list at once); read through `org.get_profile_experience`.
+
+| Column                    | Type        | Notes                                                                                                   |
+| :------------------------ | :---------- | :------------------------------------------------------------------------------------------------------ |
+| `id`                      | uuid        | PK.                                                                                                     |
+| `user_id`                 | uuid        | FK → `org.users_public.user_id`, `ON DELETE CASCADE`.                                                   |
+| `org_name` / `role`       | text        | `NOT NULL`. The employer as written — the one source of the name a visitor reads.                       |
+| `organization_id` / `business_id` | uuid | What `org_name` matched (Decision #694): FK → `org.directory_organizations.id` OR `org.business_profiles.id`, both `ON DELETE SET NULL`; `experience_entries_one_match_check` allows at most one. Kept by the save only while `org_name` equals the match's name; lends a logo, never verifies the role. |
+| `start_year` / `end_year` | text        | Four-digit years as text; `end_year` NULL = no end ("Present").                                         |
+| `start_month` / `end_month` | smallint  | Optional, 1–12 — "Mar 2019 – Present". NULL = the year alone (every seeded row, and any owner who states only the year). A role carries a month because a tenure is read by it; since Decision #695 education and certifications carry the same optional months (below). |
+| `is_current`              | boolean     | `NOT NULL DEFAULT false`; renders "Present".                                                            |
+| `summary`                 | text        | `NOT NULL DEFAULT ''`.                                                                                  |
+| `logo_file_id`            | uuid        | FK → `files.items.id`, `ON DELETE SET NULL`.                                                            |
+| `sort_order`              | integer     | Index `idx_experience_entries_user (user_id, sort_order)`.                                              |
+
+CHECKs: `experience_entries_current_check` (`NOT is_current OR end_year IS NULL`) ·
+`experience_entries_start_month_check` / `experience_entries_end_month_check` (each month NULL or
+`BETWEEN 1 AND 12`) · `experience_entries_end_month_year_check` (`end_month IS NULL OR end_year IS
+NOT NULL` — so a current role, which has no end year, has no end month either). The end-before-start
+order is the save door's check, not a CHECK. Zod mirrors: `ExperienceEntrySchema` (`tabs.ts`, the
+read: `startMonth` / `endMonth`) and `ExperienceEditSchema` (`edit.ts`, the write).
+
 ### `org.certifications`
 
 A professional certification on an individual's Experience section.
@@ -635,7 +660,11 @@ A professional certification on an individual's Experience section.
 | `user_id`                     | uuid        | FK → `org.users_public.user_id`, `ON DELETE CASCADE`.                                     |
 | `name` / `issuer`             | text        | `NOT NULL`.                                                                               |
 | `issued_year` / `expires_year`| text        | Years as text, like education/experience — a date column would invent a month and a day. |
+| `issued_month` / `expires_month` | smallint | Optional, 1–12 (Decision #695) — "Mar 2022 – Mar 2025". NULL = the year alone. CHECKs `certifications_issued_month_check` / `certifications_expires_month_check` (NULL or `BETWEEN 1 AND 12`) · `certifications_expires_month_year_check` (`expires_month IS NULL OR expires_year IS NOT NULL`). Expiry before issue is the save door's check. |
+| `issuer_id` / `catalog_id`    | uuid        | What `issuer` and `name` matched (Decision #694): FK → `org.directory_cert_issuers.id` / `org.certification_catalog.id`, `ON DELETE SET NULL`. Each kept only while its text is the match's name (the certification only under the matched issuer). A match is a logo — it is NOT `verified`. |
 | `credential_url`              | text        | `CHECK` https-only: it renders as a link on a public profile.                             |
+| `credential_id`               | text        | The issuer's ID for the certificate; `CHECK` 1–120 characters. Public, beside the issuer. |
+| `proof_file_id`               | uuid        | FK → `files.items.id`, `ON DELETE SET NULL`. The owner's own copy of the certificate in their PRIVATE library (Decision #694 (D)); read back to the owner alone, never to a visitor. A new one must be the owner's `uploaded`, unarchived file. |
 | `verified` / `verified_at`    | boolean / timestamptz | A **platform** claim; `CHECK (NOT verified OR verified_at IS NOT NULL)`.        |
 | `logo_file_id`                | uuid        | FK → `files.items.id`, `ON DELETE SET NULL`.                                              |
 | `sort_order`                  | integer     | Index `idx_certifications_user (user_id, sort_order)`.                                    |
@@ -645,6 +674,45 @@ A professional certification on an individual's Experience section.
 edited**, because a verification describes the credential that was checked, not whatever the row
 says now. Zod mirrors: `CertificationEntrySchema` (`tabs.ts`, the read) and `CertificationEditSchema`
 (`edit.ts`, the write).
+
+`org.education_entries` gains the same kind of match: `university_id` → `org.directory_universities.id`
+(`ON DELETE SET NULL`), kept only while `school` equals the university's name
+(`EducationEditSchema.universityId`). It also carries a role's optional months (Decision #695):
+`start_month` / `end_month smallint`, NULL = the year alone ("Sep 2018 – Jun 2021"), with
+`education_entries_start_month_check` / `education_entries_end_month_check` (NULL or `BETWEEN 1 AND
+12`) and `education_entries_end_month_year_check` (`end_month IS NULL OR end_year IS NOT NULL`); the
+end-before-start order is the save door's check. Zod mirrors: `EducationEntrySchema` (`tabs.ts`,
+`startMonth` / `endMonth`) and `EducationEditSchema` (`edit.ts`).
+
+### Profile directories (Decision #694)
+
+The institutions an Experience row can **match** — a school, an employer, a certificate's issuer and
+the certifications it awards — plus the words the Add dialogs suggest. A match is a logo and a known
+name, **never a verification**: picking "Google" proves nothing about having worked there, so no
+match sets a verified flag (`org.certifications.verified` stays the platform's own check) and no
+table here is called "verified". Public reference data: `anon` and `authenticated` hold `SELECT`
+only (one `FOR SELECT USING (true)` policy each, [Policies.md](Policies.md)), and only the seed and
+`service_role` write — a directory any signed-in user could add to would let anyone mint a "known"
+institution, so an owner's own school or employer stays text on their row. Searched through the
+`org.lookup_*` functions ([Functions.md](Functions.md#profile-directory-lookups-00001041-decision-694)).
+
+**Logos** (`logo_path` · `logo_checked_at` on the first three tables): the institution's icon,
+fetched once by the server from its own site and re-hosted in `public_assets`; `NULL` path with a
+`logo_checked_at` = tried, none usable; both `NULL` = never tried.
+
+| Table                          | Columns                                                                                                                                                       | Keys and source                                                                                                                                                                                                                         |
+| :----------------------------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------ | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `org.directory_universities`   | `id` · `name` · `country` · `alpha_two_code` · `state_province` · `domains text[]` (lowercase, the first is the primary one and the logo's key; `CHECK` ≥ 1) · `web_page` · logo columns | `UNIQUE (name, alpha_two_code)` — not a domain: the source lists several domains for some institutions and lets campuses share one. Hipo's `university-domains-list` (MIT), 10,259 institutions, seeded whole in `00005081` by `scripts/directory-universities.ts`, which merges same-name-same-country rows and carries the licence. |
+| `org.directory_organizations`  | `id` · `name` · `domain` · `web_page` · `industry` · logo columns                                                                                             | `UNIQUE (name)`, `UNIQUE (domain)`. 59 curated employers (`00005080`). A Projective business is matched from `org.business_profiles` itself, never copied in.                                                                          |
+| `org.directory_cert_issuers`   | `id` · `name` · `domain` (`NOT NULL`) · `web_page` · `category` · logo columns                                                                                 | `UNIQUE (name)`, `UNIQUE (domain)`; `category` ∈ `platform` · `cloud_dev` · `design` · `course_provider` · `university` (groups suggestions; not a rating). 18 issuers.                                                                     |
+| `org.certification_catalog`    | `id` · `issuer_id` (FK, `ON DELETE CASCADE`) · `name`                                                                                                          | `UNIQUE (issuer_id, name)`. 108 certifications, as each issuer names them. Figma awards none, so it is an issuer with an empty catalogue.                                                                                                 |
+| `org.directory_terms`          | `id` · `kind` · `label` · `aliases text[]` ("Bachelor of Science" finds "BSc") · `sort_rank smallint` (lower is offered first among equal matches)              | `UNIQUE (kind, label)`; `kind` ∈ `qualification` · `field_of_study` · `role_title`. 133 terms. Suggestions only — the row stores text, so a word outside the list is as valid as one in it.                                                |
+
+Indexes (`00004001`): a trigram GIN on `lower(name)` for the four named tables, a GIN on
+`directory_universities.domains`, and `(kind, sort_rank, label)` on the terms. Zod mirrors:
+`DirectoryKind`, `DirectoryLookupQuerySchema`, `DirectoryOptionSchema`,
+`DirectoryLookupResultSchema` (`@projective/types/profile`, `directory.ts`) — the lookup's answer,
+not the rows.
 
 ### `org.profile_links`
 

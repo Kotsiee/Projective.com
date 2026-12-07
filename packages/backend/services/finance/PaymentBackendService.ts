@@ -36,6 +36,7 @@ import {
 	type StripeWebhookReceipt,
 	type TransfersCapabilityStatus,
 	type VerificationStatus,
+	isStandInConnectAccount,
 } from "@projective/types/finance";
 import type { LegalCommitStamp } from "@projective/types/legal";
 import { serverEnv } from "../../core/env.ts";
@@ -58,6 +59,7 @@ import {
 	abandonCardPayment,
 	abandonIdentityVerification,
 	alertSettlementBalance,
+	applyIdentityEvent,
 	BALANCE_INSUFFICIENT,
 	attachCardPayment,
 	attachCheckoutOrder,
@@ -76,6 +78,7 @@ import {
 	ensurePurchaseWallet,
 	failPayout,
 	myVerificationStatus,
+	openIdentityCase,
 	payoutAccountFor,
 	type PayoutAccountLookup,
 	recordPayoutAccount,
@@ -103,9 +106,11 @@ import {
 	createTransfer,
 	findPaymentIntents,
 	findPayoutTransfer,
+	identityPullEventId,
 	type IntentHandle,
 	planCardSweep,
 	retrieveConfirmedCard,
+	retrieveIdentityDecision,
 	retrievePaymentIntent,
 	retrieveTransfersCapability,
 	type StripeFailure,
@@ -361,16 +366,37 @@ function liveSettings(): StripeSettings | null {
 	return isFinanceBackendLive() ? stripeSettings() : null;
 }
 
-/** Answer a Stripe failure. Stripe's own text goes to the log, never to the browser. */
+/**
+ * A development stand-in payout account (`acct_DEV…`, `acct_seed_…`) has no Stripe twin, so there is no
+ * hosted onboarding to open for it (Decision #691): refused plainly instead of failing at Stripe.
+ */
+function standInRefusal<T>(): Result<T> {
+	return fail(409, {
+		message:
+			"This payout account is a development stand-in that Stripe has never seen, so there is nothing to update there.",
+	});
+}
+
+/**
+ * Answer a Stripe failure. Stripe's own text goes to the log, never to a production browser. In
+ * DEVELOPMENT (`DENO_ENV=development`) the sentence also carries Stripe's code and message, so a
+ * test-mode setup problem (Identity not activated on the account, a country Connect refuses) reads on
+ * the page that hit it instead of only in the server log.
+ */
 function stripeFailed<T>(label: string, failure: StripeFailure, refusedMessage: string): Result<T> {
 	console.error(`[payments:${label}]`, failure.kind, failure.code ?? "", failure.message);
+	const detail = serverEnv().appEnv === "development"
+		? ` (Stripe: ${failure.code ? `${failure.code} — ` : ""}${failure.message})`
+		: "";
 	switch (failure.kind) {
 		case "refused":
-			return fail(422, { message: refusedMessage });
+			return fail(422, { message: refusedMessage + detail });
 		case "misconfigured":
-			return fail(503, { message: "Payments are misconfigured here. Nothing was charged." });
+			return fail(503, {
+				message: "Payments are misconfigured here. Nothing was charged." + detail,
+			});
 		default:
-			return fail(503, { message: PROCESSOR_ANSWERS.unreachable });
+			return fail(503, { message: PROCESSOR_ANSWERS.unreachable + detail });
 	}
 }
 
@@ -822,6 +848,7 @@ export class PaymentBackendService {
 		const stripe = getStripe();
 
 		let account = lookup.value.account;
+		if (account && isStandInConnectAccount(account.accountId)) return standInRefusal();
 		let capability: TransfersCapabilityStatus | null = null;
 		if (!account) {
 			let created: { id: string; capability: TransfersCapabilityStatus | null };
@@ -893,6 +920,7 @@ export class PaymentBackendService {
 		if (!lookup.ok) return refused(lookup.refusal);
 		const account = lookup.value.account;
 		if (!account) return fail(404, { message: "Start payout setup first." });
+		if (isStandInConnectAccount(account.accountId)) return standInRefusal();
 		try {
 			const link = await createOnboardingLink(
 				getStripe(),
@@ -928,7 +956,11 @@ export class PaymentBackendService {
 		const lookup = await payoutAccountFor(actor.accessToken, owner);
 		if (!lookup.ok) return refused(lookup.refusal);
 		const account = lookup.value.account;
-		if (!account || !opts.sync || !stripeSettings()) return ok(accountStatusOf(lookup.value, null));
+		// A development stand-in (`acct_DEV…` from the sandbox, `acct_seed_…` from the seeds) has no
+		// Stripe twin.
+		if (!account || !opts.sync || !stripeSettings() || isStandInConnectAccount(account.accountId)) {
+			return ok(accountStatusOf(lookup.value, null));
+		}
 
 		let capability: TransfersCapabilityStatus | null;
 		try {
@@ -1012,21 +1044,97 @@ export class PaymentBackendService {
 
 	// #region Verification (Level-2 KYC · Level-3 KYB) — /settings/verification
 	/**
+	 * PULL the caller's open identity decision from Stripe and apply it — the webhook's twin for an
+	 * environment that has none (local development without `stripe listen`) and for the moment a
+	 * person lands back from the hosted flow, before the webhook has arrived.
+	 *
+	 * The decision is applied through the SAME service-role door the webhook uses
+	 * (`finance.apply_identity_event`), under a deterministic event id per session and outcome
+	 * ({@link identityPullEventId}), so re-reading replays and a later webhook for the same decision
+	 * finds the case already decided. A session nobody has submitted, or one Stripe is still
+	 * processing, applies nothing. A synthetic development session (`vs_dev_…`) is never sent to
+	 * Stripe. Stripe being unreachable leaves the stored status standing: the read still answers.
+	 */
+	static async syncIdentity(
+		actor: ReadActor,
+	): Promise<Result<{ applied: boolean; stripeStatus: string | null }>> {
+		if (!canReadLive(actor)) return signedOut("Sign in to see your verification.");
+		if (!liveSettings()) return ok({ applied: false, stripeStatus: null });
+		const open = await openIdentityCase(actor.accessToken, actor.userId);
+		if (!open.ok) return refused(open.refusal);
+		const ref = open.value?.sessionRef ?? null;
+		if (!ref || !ref.startsWith("vs_") || ref.startsWith("vs_dev_")) {
+			return ok({ applied: false, stripeStatus: null });
+		}
+		let read: Awaited<ReturnType<typeof retrieveIdentityDecision>>;
+		try {
+			read = await retrieveIdentityDecision(getStripe(), ref);
+		} catch (error) {
+			console.error("[payments:identity:sync]", classifyStripeError(error).message);
+			return ok({ applied: false, stripeStatus: null });
+		}
+		const decision = read.decision;
+		if (!decision) return ok({ applied: false, stripeStatus: read.status });
+		try {
+			const outcome = await applyIdentityEvent({
+				eventId: identityPullEventId(ref, decision),
+				eventType: decision.eventType,
+				session: ref,
+				errorCode: decision.errorCode,
+				livemode: decision.livemode,
+			});
+			return ok({ applied: outcome.outcome === "applied", stripeStatus: read.status });
+		} catch (error) {
+			console.error("[payments:identity:sync]", error instanceof Error ? error.message : error);
+			return ok({ applied: false, stripeStatus: read.status });
+		}
+	}
+
+	/**
 	 * The caller's verification picture: their own KYC, their personal payout account, and the KYB of
 	 * every client business they belong to. Statuses only.
+	 *
+	 * With `sync` (the page's Refresh, and a landing back from Stripe's identity flow) every check the
+	 * page shows is re-read from Stripe first and a changed status applied — the identity decision
+	 * ({@link syncIdentity}), the personal payout account and each business account the caller can
+	 * manage ({@link connectStatus} with `sync`) — so the page is current without the webhook. Each
+	 * changed status moves the database's own gates (`payout_ready`, the KYB stamp) and the Discovery
+	 * Score triggers exactly as the webhook would.
 	 */
-	static async verificationStatus(actor: ReadActor): Promise<Result<VerificationStatus>> {
+	static async verificationStatus(
+		actor: ReadActor,
+		opts: { sync?: boolean } = {},
+	): Promise<Result<VerificationStatus>> {
 		if (!canReadLive(actor)) return signedOut("Sign in to see your verification.");
 		if (!isFinanceBackendLive()) {
 			return notConnected("Verification isn't connected in this environment.");
+		}
+		if (opts.sync) {
+			const identity = await PaymentBackendService.syncIdentity(actor);
+			if (!identity.ok) console.error("[payments:verify:sync]", identity.message);
 		}
 		const row = await myVerificationStatus(actor.accessToken);
 		if (!row.ok) return refused(row.refusal);
 		const payout = await PaymentBackendService.connectStatus(
 			{ scope: "personal", teamId: null, businessId: null },
 			actor,
-			{ sync: false },
+			{ sync: opts.sync === true },
 		);
+		if (opts.sync) {
+			const managed = row.value.businesses.filter((b) => b.canManage && b.kybStatus !== "verified");
+			const synced = await Promise.all(managed.map((b) =>
+				PaymentBackendService.connectStatus(
+					{ scope: "business", teamId: null, businessId: b.id },
+					actor,
+					{ sync: true },
+				)
+			));
+			// A business whose account just verified changed its KYB in the database; read it back.
+			if (synced.some((r) => r.ok && r.data?.status === "verified")) {
+				const reread = await myVerificationStatus(actor.accessToken);
+				if (reread.ok) row.value.businesses = reread.value.businesses;
+			}
+		}
 		return ok({
 			...row.value,
 			kycTier: row.value.kycTier as 1 | 2 | 3 | null,

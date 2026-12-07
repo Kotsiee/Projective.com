@@ -13,11 +13,17 @@ import { z } from "zod";
  * door. These schemas parse those shapes 1:1, and `discovery-score.contract.test.ts` pins every step,
  * factor, signal and weight below to the SQL.
  *
- * Two phases. Phase 1 (setup, 0–40) is the checklist steps; Phase 2 (growth, +60) is four factors
- * of signals, and counts only once setup is complete. Some steps are ALTERNATIVES (a `group`,
- * Decision #689): a freelancer's first service, first product and first proposal each earn their own
- * points, and setup needs any one of them — so a seller in growth may hold fewer than 40 setup
- * points, and the ones they skipped stay open as extra points. Beside the score sits the binary eligibility gate (`isMarketplaceEligible`, its unmet
+ * Two counting phases. Setup (0–40) is the checklist steps; growth (+60) is four factors of signals,
+ * and counts only once setup is complete. Some steps are ALTERNATIVES (a `group`, Decision #689): a
+ * freelancer's first service, first product and first proposal each earn their own points, and setup
+ * needs any one of them — so a seller in growth may hold fewer than 40 setup points, and the ones they
+ * skipped stay open as extra points.
+ *
+ * Four journey phases (Decision #690) are how the owner MEETS those points, in order: every setup step
+ * carries a `stage` — Phase 1 Account (`account`), Phase 2 Profile & trust (`trust`), Phase 3 Go live
+ * (`go_live`) — and growth is Phase 4 Optimization. Go live's steps stay out of sight until every
+ * Profile & trust step is complete ({@link discoveryStageUnlocked}); a stage never changes what a step
+ * earns, so a service published early still counts. Beside the score sits the binary eligibility gate (`isMarketplaceEligible`, its unmet
  * conditions in `blockers`). The score is earned only: no plan, entitlement, subscription or promotion
  * is read, and neither the score nor the gate moves the ranking — together they decide only whether
  * Explore's curated people rails may show the seller.
@@ -51,6 +57,29 @@ export type DiscoveryTier = z.infer<typeof DiscoveryTier>;
 /** `setup` until every Phase 1 step is complete, then `growth`. */
 export const DiscoveryPhase = z.enum(["setup", "growth"]);
 export type DiscoveryPhase = z.infer<typeof DiscoveryPhase>;
+
+/**
+ * The journey phase a setup step belongs to (Decision #690), as the SQL emits it on every step
+ * (`search.fn_discovery_step`'s `stage`): `account` (Phase 1), `trust` (Phase 2, Profile & trust),
+ * `go_live` (Phase 3). Phase 4 is growth, which has factors, not steps.
+ */
+export const DiscoveryStage = z.enum(["account", "trust", "go_live"]);
+export type DiscoveryStage = z.infer<typeof DiscoveryStage>;
+
+/** A journey phase: a setup stage, or `growth` (Phase 4). */
+export type DiscoveryJourneyPhase = DiscoveryStage | "growth";
+
+/** The four journey phases in the order the owner meets them, each with its number and its name. */
+export const DISCOVERY_JOURNEY: readonly {
+	id: DiscoveryJourneyPhase;
+	n: 1 | 2 | 3 | 4;
+	label: string;
+}[] = [
+	{ id: "account", n: 1, label: "Account" },
+	{ id: "trust", n: 2, label: "Profile & trust" },
+	{ id: "go_live", n: 3, label: "Go live" },
+	{ id: "growth", n: 4, label: "Optimization" },
+];
 
 /** The four Phase 2 factors. */
 export const DiscoveryFactorId = z.enum(["catalog", "ratings", "standing", "search"]);
@@ -115,17 +144,35 @@ export interface DiscoveryWeight {
 }
 
 /**
- * A freelancer's Phase 1 steps, in order (5 · 12 · 10 · 5 · 4 · 4 = 40). The last three are the
- * `first_offer` alternatives (Decision #689): a service, a digital product, a proposal.
+ * A freelancer's setup steps, in the journey's order (5 · 10 · 6 · 6 · 5 · 4 · 4 = 40): the account
+ * (Phase 1); the profile, the identity check and the payout account (Phase 2, Decision #690 split the
+ * one 12-point identity-and-payout step in two); and the `first_offer` alternatives (Phase 3,
+ * Decision #689): a service, a digital product, a proposal.
  */
 export const FREELANCER_SETUP_STEPS: readonly DiscoveryWeight[] = [
 	{ id: "setup_account", points: 5 },
-	{ id: "setup_payouts", points: 12 },
 	{ id: "setup_profile", points: 10 },
+	{ id: "setup_identity", points: 6 },
+	{ id: "setup_payout", points: 6 },
 	{ id: "setup_first_service", points: 5 },
 	{ id: "setup_first_product", points: 4 },
 	{ id: "setup_first_proposal", points: 4 },
 ];
+
+/** Each setup step's journey phase, by id (pinned to the SQL by the contract test). */
+export const DISCOVERY_STEP_STAGES: Readonly<Record<string, DiscoveryStage>> = {
+	setup_account: "account",
+	setup_profile: "trust",
+	setup_identity: "trust",
+	setup_payout: "trust",
+	setup_first_service: "go_live",
+	setup_first_product: "go_live",
+	setup_first_proposal: "go_live",
+	setup_team_profile: "trust",
+	setup_roster: "trust",
+	setup_team_identity: "trust",
+	setup_first_offer: "go_live",
+};
 
 /** The group a freelancer's three first-offer steps share; any one completes it. */
 export const DISCOVERY_FIRST_OFFER_GROUP = "first_offer";
@@ -245,11 +292,75 @@ export const DiscoveryChecklistItemSchema = z.object({
 	 * always needs. Each step of a group earns its own points; setup needs any one of the group.
 	 */
 	group: z.string().min(1).max(40).nullable().default(null),
+	/**
+	 * The journey phase the step belongs to (Decision #690). Nullable with a `null` default, so a
+	 * document cached before the field existed still parses; {@link discoveryStageOf} then reads it
+	 * from {@link DISCOVERY_STEP_STAGES}.
+	 */
+	stage: DiscoveryStage.nullable().default(null),
 }).refine((item) => item.earned <= item.points, {
 	message: "earned exceeds points",
 	path: ["earned"],
 });
 export type DiscoveryChecklistItem = z.infer<typeof DiscoveryChecklistItemSchema>;
+
+type StagedStep = Pick<DiscoveryChecklistItem, "id" | "completed" | "group"> & {
+	stage?: DiscoveryStage | null;
+};
+
+/**
+ * A step's journey phase: its own `stage`, else the id's ({@link DISCOVERY_STEP_STAGES}), else
+ * `trust` — a step the table does not know is profile work, never hidden behind Go live.
+ */
+export function discoveryStageOf(item: Pick<StagedStep, "id" | "stage">): DiscoveryStage {
+	return item.stage ?? DISCOVERY_STEP_STAGES[item.id] ?? "trust";
+}
+
+/**
+ * Whether every step SET of a stage is complete — the same set rule as setup
+ * ({@link discoverySetupComplete}): a step with no group is its own set, a group is done once any of
+ * its steps is. A stage with no steps (a team has no Account step) is complete.
+ */
+export function discoveryStageComplete(
+	stage: DiscoveryStage,
+	checklist: readonly StagedStep[],
+): boolean {
+	const steps = checklist.filter((item) => discoveryStageOf(item) === stage);
+	if (steps.length === 0) return true;
+	const sets = new Map<string, boolean>();
+	for (const item of steps) {
+		const key = item.group ?? `step:${item.id}`;
+		sets.set(key, (sets.get(key) ?? false) || item.completed);
+	}
+	return [...sets.values()].every(Boolean);
+}
+
+/**
+ * Whether a stage's steps are shown (Decision #690): Account and Profile & trust always; Go live only
+ * once every Profile & trust step is complete. A stage being hidden never changes what its steps earn.
+ */
+export function discoveryStageUnlocked(
+	stage: DiscoveryStage,
+	checklist: readonly StagedStep[],
+): boolean {
+	return stage !== "go_live" || discoveryStageComplete("trust", checklist);
+}
+
+/**
+ * The journey phase the owner stands in (Decision #690): `growth` once setup counts as complete
+ * (`phase`), else the first stage, in journey order, with a set still open. Setup complete before its
+ * stages read complete cannot happen (the stages partition the checklist), so `go_live` is the floor.
+ */
+export function discoveryJourneyPhase(
+	checklist: readonly StagedStep[],
+	phase: DiscoveryPhase,
+): DiscoveryJourneyPhase {
+	if (phase === "growth") return "growth";
+	for (const stage of DiscoveryStage.options) {
+		if (!discoveryStageComplete(stage, checklist)) return stage;
+	}
+	return "go_live";
+}
 
 /**
  * Whether setup is complete over a checklist — the SQL's rule (`search.fn_discovery_doc`): every

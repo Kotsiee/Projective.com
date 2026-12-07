@@ -78,7 +78,15 @@ export const RangeFacetSchema = z.object({
 	min: z.number(),
 	max: z.number(),
 	step: z.number().positive().default(1),
-	/** Leading adornment on the boxes — a currency symbol (`$`) or a unit. */
+	/**
+	 * Marks a MONEY range and names the currency its `min` / `max` / `step` are authored in (the
+	 * platform base). The sidebar re-scales the track into the viewer's display currency and prints
+	 * that currency's own mark, and the URL values are figures in the display currency the search
+	 * request resolves, so the query converts each listing's price into it before comparing. A money
+	 * range never carries a hardcoded `symbol`.
+	 */
+	currency: z.string().length(3).optional(),
+	/** Leading adornment on the boxes — a unit mark. Money ranges take `currency` instead. */
 	symbol: z.string().optional(),
 	/** Trailing unit after each box's figure (`min`, `words`). */
 	suffix: z.string().optional(),

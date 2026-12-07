@@ -6,7 +6,7 @@ import type {
 	NearestEntityRow,
 } from "@projective/types/explore";
 import { exactTitlesFirst } from "./lexical.ts";
-import { categoryEntities, getResults, isExplicitSort } from "./query.ts";
+import { categoryEntities, getResults, isExplicitSort, type QueryMoney } from "./query.ts";
 import { NO_WEIGHTS, type RankingWeights } from "./ranking.ts";
 
 /**
@@ -127,8 +127,9 @@ export function semanticResults(
 	similarity: SemanticSimilarity,
 	weights: RankingWeights = NO_WEIGHTS,
 	weight = SEMANTIC_BLEND_WEIGHT,
+	money?: QueryMoney,
 ): ExploreItem[] {
-	const candidates = getResults(corpus, params, scores, weights);
+	const candidates = getResults(corpus, params, scores, weights, money);
 	const included = new Set(candidates.map((it) => it.id));
 	const best = Math.max(0, ...similarity.values());
 	const floor = Math.max(SEMANTIC_EXTRA_MIN_SIMILARITY, best * SEMANTIC_EXTRA_RELATIVE);
@@ -139,10 +140,12 @@ export function semanticResults(
 		if (item && !included.has(id) && sim >= floor) neighbours.push(item);
 	}
 	const unfiltered = { ...params, q: "" };
-	const passing = new Set(getResults(neighbours, unfiltered, scores).map((it) => it.id));
+	const passing = new Set(
+		getResults(neighbours, unfiltered, scores, NO_WEIGHTS, money).map((it) => it.id),
+	);
 	const extras = neighbours.filter((it) => passing.has(it.id)).slice(0, SEMANTIC_EXTRA_LIMIT);
 	if (isExplicitSort(params.sort)) {
-		return getResults([...candidates, ...extras], unfiltered, scores);
+		return getResults([...candidates, ...extras], unfiltered, scores, NO_WEIGHTS, money);
 	}
 	const blended = blendSemantic(candidates, extras, similarity, weight);
 	return params.sort === "best_match" ? exactTitlesFirst(blended, params.q) : blended;

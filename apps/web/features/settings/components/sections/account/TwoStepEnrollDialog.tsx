@@ -171,9 +171,13 @@ export function TwoStepEnrollDialog(props: TwoStepEnrollDialogProps): JSX.Elemen
 								<li>
 									Can't scan it? Enter this key instead:{" "}
 									<code class="stg-two-step-enroll__secret">{enrollment.value?.secret}</code>{" "}
-									<button type="button" class="stg-two-step-enroll__copy" onClick={copySecret}>
-										{copied.value ? "Copied" : "Copy"}
-									</button>
+									<Button
+										class="stg-two-step-enroll__copy"
+										size="sm"
+										variant="link"
+										label={copied.value ? "Copied" : "Copy"}
+										onClick={copySecret}
+									/>
 								</li>
 								<li>Enter the 6-digit code the app shows.</li>
 							</ol>

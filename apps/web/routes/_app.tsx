@@ -20,6 +20,8 @@ import {
 	SCREEN_SHARE_PREPAINT_SCRIPT,
 	screenShareRootAttributes,
 } from "@web/utils/screen-share-context.ts";
+import { LANE_WIDTH_PREPAINT_SCRIPT, laneWidthRootStyle } from "@web/utils/lane-width-context.ts";
+import { cacheScopeOf } from "@web/utils/query-cache.ts";
 
 // Precompute the default light + dark token rules once (SSR). Injected as a <style> so the very
 // first paint is correctly themed for either mode with no flash; the DesignSystemRoot island then
@@ -103,6 +105,14 @@ export default define.page(function App({ Component, state }) {
 			data-currency-locale={currency?.locale ?? "en-GB"}
 			{...a11y}
 			{...screenShareRootAttributes(screenShare)}
+			// The shared lane width from the `pj.lane_w` cookie, so the lane, the frame seam and
+			// everything else that reads `--shell-lane-w` agree from the first byte. Absent when the
+			// server does not know it; the pre-paint restorer below writes the same property.
+			style={laneWidthRootStyle(state.laneWidth)}
+			// The client cache's partition (user + acting context, hashed; `guest` signed out). A page
+			// rendered for another scope purges the tab's cached answers before reading any
+			// (`utils/query-cache.ts`).
+			data-cache-scope={cacheScopeOf(state.isAuthenticated ? state.userContext : null)}
 		>
 			<head>
 				<meta charset="utf-8" />
@@ -169,6 +179,13 @@ export default define.page(function App({ Component, state }) {
 							`(()=>{try{const c=localStorage.getItem("pj.local.shell.sidebarCollapsed");document.documentElement.dataset.sidebar=c==="0"?"expanded":"collapsed";}catch(_){/* noop */}})();`,
 					}}
 				/>
+				{
+					/* Paint the shared middle-nav lane width before first paint: `--shell-lane-w` on
+					   `:root` from `localStorage` (LocalKeys.MIDDLE_LANE_WIDTH), and re-write the
+					   `pj.lane_w` cookie when it is missing or stale so the next response is server-painted.
+					   A no-op over a server paint of the same value. `utils/lane-width-context.ts`. */
+				}
+				<script dangerouslySetInnerHTML={{ __html: LANE_WIDTH_PREPAINT_SCRIPT }} />
 				<script
 					dangerouslySetInnerHTML={{
 						// Set data-guest-nav before first paint so the GUEST floating side-nav renders at the

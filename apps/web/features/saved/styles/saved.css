@@ -117,18 +117,14 @@ a.svd-row__main:hover .svd-row__title {
 	color: color-mix(in srgb, var(--warning) 72%, var(--on-surface));
 }
 
-.svd-row--placeholder {
-	gap: var(--space-3);
-	padding-block: var(--space-3);
-}
-
+/* Placeholder rows reuse the real row's parts; each line skeleton sits inside its real line box. */
 .svd-row--placeholder .svd-row__body {
 	flex: 1 1 auto;
 }
 
-.svd-row__lead-ph {
-	flex: 0 0 auto;
-	inline-size: var(--space-6);
+.svd-row .svd-row__ph-line {
+	display: inline-block;
+	vertical-align: middle;
 }
 
 .svd-list__more {

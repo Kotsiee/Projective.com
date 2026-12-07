@@ -12,6 +12,12 @@ const RING = {
 	sm: { box: 36, stroke: 2 },
 	md: { box: 48, stroke: 2 },
 } as const;
+
+/**
+ * The avatar's own diameter at the base type scale (`--avatar-size` for `sm` · `md`: 1.75rem ·
+ * 2.5rem) — the picture's intrinsic `width`/`height`, so it decodes at its box size with no reflow.
+ */
+const AVATAR_PX = { sm: 28, md: 40 } as const;
 // #endregion
 
 /** Props for {@link ProfileProgressAvatar}. */
@@ -91,7 +97,19 @@ export function ProfileProgressAvatar(props: ProfileProgressAvatarProps): JSX.El
 					/>
 				</svg>
 			)}
-			<UserAvatar label={label} image={image} size={size} />
+			{
+				/* Eager + synchronous decode: this picture is first-paint chrome, and a header that shows
+				   the ring a frame before the face it surrounds is the pop-in this component exists to
+				   avoid. */
+			}
+			<UserAvatar
+				label={label}
+				image={image}
+				size={size}
+				loading="eager"
+				decoding="sync"
+				intrinsicSize={AVATAR_PX[size]}
+			/>
 			{presence && <span class="shell-ring__pip" data-presence={presence} aria-hidden="true" />}
 		</span>
 	);

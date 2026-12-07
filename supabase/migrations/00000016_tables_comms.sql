@@ -16,6 +16,7 @@
 -- Folded columns (rich messages — inline formatting + replies):
 --   * comms.dm_messages       += body_delta (+ object CHECK), reply_to_id (+ self-FK)
 --   * comms.project_messages  += body_delta (+ object CHECK), reply_to_id (+ self-FK)
+--   * comms.auto_responses    += message_delta (+ object CHECK)                    (Decision #691)
 -- Folded columns (voice memos, CAS M18):
 --   * comms.message_attachments += audio_duration_ms, audio_peaks (+ four CHECKs)
 -- New tables (audit gap-close): comms.auto_responses, comms.message_reactions, comms.message_pins,
@@ -866,6 +867,11 @@ CREATE TABLE comms.auto_responses (
     ends_at timestamptz,
     -- The reply body, sent verbatim when ai_assist is false.
     message text NOT NULL,
+    -- The reply's inline formatting (Decision #691): a normalised message Delta of the four marks
+    -- (packages/types/projects/message-rich.ts) that spells `message`. comms.tg_dm_auto_reply copies it
+    -- onto the sent dm_messages.body_delta, whose mask trigger drops it unless it still spells the
+    -- body, so a stale or forged Delta can lose formatting but never show a word the body lacks.
+    message_delta jsonb NULL,
     -- Forward-looking: hand this rule to the AI assistant instead of sending the stored body as
     -- written. Stored now so enabling the assistant later is a behaviour change, not a migration.
     ai_assist boolean NOT NULL DEFAULT false,
@@ -899,6 +905,8 @@ CREATE TABLE comms.auto_responses (
     ),
     CONSTRAINT auto_responses_holiday_window_check CHECK (
         status_condition IS DISTINCT FROM 'holiday' OR (starts_at IS NOT NULL AND ends_at IS NOT NULL)
-    )
+    ),
+    CONSTRAINT auto_responses_message_delta_object
+        CHECK (message_delta IS NULL OR jsonb_typeof(message_delta) = 'object')
 );
 -- #endregion

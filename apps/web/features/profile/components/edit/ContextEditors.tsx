@@ -209,6 +209,7 @@ export function LocationEditor({ handle, profile, model, close }: ModelEditorPro
 							value={city.value}
 							maxLength={80}
 							autoComplete="address-level2"
+							placeholder="Lisbon"
 							fluid
 							onValueChange={(v) => (city.value = v)}
 						/>
@@ -223,6 +224,7 @@ export function LocationEditor({ handle, profile, model, close }: ModelEditorPro
 							value={country.value}
 							maxLength={80}
 							autoComplete="country-name"
+							placeholder="Portugal"
 							fluid
 							onValueChange={(v) => (country.value = v)}
 						/>
@@ -375,6 +377,7 @@ export function AvailabilityEditor(
 								options={zones.value}
 								value={timezone.value}
 								filter
+								placeholder="Choose your time zone"
 								fluid
 								onValueChange={(v) => (timezone.value = v)}
 							/>

@@ -2,12 +2,14 @@ import { parsePriceMajor } from "./pricing.ts";
 import { peekCatalog } from "./live-catalog.ts";
 import { lexicalScorer } from "./lexical.ts";
 import { bestMatchScore, byScore, NO_WEIGHTS, type RankingWeights } from "./ranking.ts";
-import { toMajorUnits } from "@projective/types/finance";
+import { type FxRateTable, resolveRate, toMajorUnits } from "@projective/types/finance";
 import {
 	type ExploreEntity,
 	type ExploreItem,
 	type ExploreParams,
+	naturalExploreSortDir,
 	pipelineTicketSpan,
+	resolveExploreSortDir,
 	type ResultGroup,
 } from "@projective/types/explore";
 
@@ -137,6 +139,42 @@ function priceValue(item: ExploreItem): number {
 	return Number.POSITIVE_INFINITY;
 }
 
+/** The currency {@link priceValue} is quoted in, or `null` when the item carries none it can name. */
+function priceCurrency(item: ExploreItem): string | null {
+	if (item.type === "services" || item.type === "products") return item.currency ?? "USD";
+	if (item.type === "freelancers") return item.serviceCurrency ?? null;
+	return null;
+}
+
+/**
+ * The money context a search's money facets are read in: the viewer's display currency (the URL's
+ * `price` / `budget` figures are in it, because that is the currency the sidebar printed) and the
+ * platform FX table that projects every listing into it. Presentation-grade conversion — the same
+ * read-time projection a card's price makes — never a settlement figure.
+ */
+export interface QueryMoney {
+	currency: string;
+	table: Pick<FxRateTable, "base" | "rates">;
+}
+
+/**
+ * `major` units of `from` in the money context's currency. Without a context the figure stands as it
+ * is (the historical, currency-blind comparison); with one, a figure that cannot be projected — no
+ * currency, no rate — is `NaN`, which every money facet treats as "cannot apply".
+ */
+function inQueryMoney(major: number, from: string | null, money: QueryMoney | undefined): number {
+	if (!money || !Number.isFinite(major)) return major;
+	if (!from) return Number.NaN;
+	const rate = resolveRate(money.table, from, money.currency);
+	return rate === null ? Number.NaN : major * rate;
+}
+
+/** A project's escrow budget in major units of its own currency, or `null` when it has none yet. */
+function budgetMajor(item: ExploreItem): number | null {
+	if (item.type !== "projects" || item.budgetMinor === undefined) return null;
+	return toMajorUnits(item.budgetMinor, item.currency ?? "USD");
+}
+
 /**
  * A service's promised delivery window in DAYS, read off its display string (`"10-day delivery"`,
  * `"2-week delivery"`) — the same string the card prints, so the facet and the card cannot disagree.
@@ -213,7 +251,9 @@ function matchesQuery(item: ExploreItem, q: string): boolean {
 
 /**
  * The discovery query. Filters the corpus by free-text `q` and top-level `category`, then applies the
- * adaptive facet filters and the `sort`. `recommended` (and any unknown sort) ranks by `scores` — the
+ * adaptive facet filters and the `sort` in its direction (`dir`, a field order only). The money
+ * facets (`price`, `budget`) and the price order read every listing in `money`'s currency when it
+ * is given — the viewer's display currency the sidebar printed the figures in. `recommended` (and any unknown sort) ranks by `scores` — the
  * catalogue's `scoreById`; without them the corpus keeps its own order (see {@link compareRecommended}).
  * `best_match` ranks by how well each item matches `q` blended with those scores through `weights`'
  * `text_relevance` (the catalogue's `weights`), and is the recommended order when `q` has no word.
@@ -223,8 +263,10 @@ export function getResults(
 	params: ExploreParams,
 	scores?: ReadonlyMap<string, number>,
 	weights: RankingWeights = NO_WEIGHTS,
+	money?: QueryMoney,
 ): ExploreItem[] {
 	const category = params.category;
+	const price = (it: ExploreItem): number => inQueryMoney(priceValue(it), priceCurrency(it), money);
 	let items = corpus.filter((it) => inCategory(it, category) && matchesQuery(it, params.q));
 
 	const skillFacet = params.filters.skill ?? params.filters.roles;
@@ -253,12 +295,33 @@ export function getResults(
 			stageFacet.some((s) => it.stage.toLowerCase().startsWith(s.replace("-", " ")))
 		);
 	}
-	const price = rangeBounds(params.filters.price);
-	if (price) {
+	const priceRange = rangeBounds(params.filters.price);
+	if (priceRange) {
 		items = items.filter((it) => {
-			const v = priceValue(it);
-			return !Number.isFinite(v) || (v >= price[0] && v <= price[1]);
+			const v = price(it);
+			return !Number.isFinite(v) || (v >= priceRange[0] && v <= priceRange[1]);
 		});
+	}
+	const budgetRange = rangeBounds(params.filters.budget);
+	if (budgetRange) {
+		// A brief with no budget yet cannot be said to sit inside one, so the facet excludes it; a
+		// non-project is left untouched, as every scope-specific facet leaves the other scopes.
+		items = items.filter((it) => {
+			if (it.type !== "projects") return true;
+			const major = budgetMajor(it);
+			const v = major === null ? Number.NaN : inQueryMoney(major, it.currency ?? "USD", money);
+			return Number.isFinite(v) && v >= budgetRange[0] && v <= budgetRange[1];
+		});
+	}
+	const readRange = rangeBounds(params.filters.readMinutes);
+	if (readRange) {
+		items = items.filter((it) =>
+			it.type !== "articles" || (it.readMinutes >= readRange[0] && it.readMinutes <= readRange[1])
+		);
+	}
+	const topicFacet = params.filters.topic;
+	if (topicFacet?.length) {
+		items = items.filter((it) => it.type !== "articles" || topicFacet.includes(it.topic));
 	}
 	const deliveryMax = Number(params.filters.delivery?.[0]);
 	if (Number.isFinite(deliveryMax)) {
@@ -273,15 +336,28 @@ export function getResults(
 	}
 
 	let sorted = [...items];
+	// A field order runs in its natural direction unless the reader reversed it; `flip` is +1 for the
+	// natural direction and -1 for the reverse, applied to the order's own comparator.
+	const dir = resolveExploreSortDir(params.sort, params.dir);
+	const flip = dir && dir !== naturalExploreSortDir(params.sort) ? -1 : 1;
 	switch (params.sort) {
 		case "rating":
-			sorted.sort((a, b) => topScore(b) - topScore(a));
+			sorted.sort((a, b) => flip * (topScore(b) - topScore(a)));
 			break;
 		case "price_asc":
-			sorted.sort((a, b) => priceValue(a) - priceValue(b));
+			// An item with no readable price trails in BOTH directions: reversing the order is asking
+			// for the dearest first, not for the unpriced ones.
+			sorted.sort((a, b) => {
+				const pa = price(a);
+				const pb = price(b);
+				const fa = Number.isFinite(pa);
+				const fb = Number.isFinite(pb);
+				if (fa !== fb) return fa ? -1 : 1;
+				return fa ? flip * (pa - pb) : 0;
+			});
 			break;
 		case "newest":
-			sorted.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+			sorted.sort((a, b) => flip * b.createdAt.localeCompare(a.createdAt));
 			break;
 		case "best_match": {
 			const ranked = rankBestMatch(sorted, corpus, params.q, scores, weights);

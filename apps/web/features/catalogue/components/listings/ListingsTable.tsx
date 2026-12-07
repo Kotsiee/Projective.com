@@ -31,7 +31,13 @@ export interface ListingsTableProps {
 	/** The canvas's `requestAction`, which confirms Archive and Delete before running them. */
 	onAction: (action: ListingAction, listing: ListingSummary) => void;
 	onReachEnd?: () => void;
+	/** A next page is in flight: placeholder rows after the last row. */
 	loading?: boolean;
+	/**
+	 * The first page is in flight with no listings on hand: the table draws its own placeholder rows
+	 * at the real column widths and row height under its real header, never the empty state.
+	 */
+	firstLoad?: boolean;
 	/** The team whose catalogue this is, so each row opens in it (Decision #312). */
 	team?: string;
 }
@@ -152,6 +158,7 @@ export function ListingsTable(props: ListingsTableProps): JSX.Element {
 			rowLabel={(l) => l.title}
 			columns={LISTING_COLUMNS}
 			aria-label="Listings"
+			class={props.firstLoad ? "cat-table cat-table--skeleton" : "cat-table"}
 			dataMode="server"
 			sort={[{ key: props.sort, dir: props.dir }]}
 			multiSort={false}
@@ -164,6 +171,7 @@ export function ListingsTable(props: ListingsTableProps): JSX.Element {
 			rowHeight={ROW_HEIGHT}
 			thumbnailMinRowHeight={0}
 			onReachEnd={props.onReachEnd}
+			loading={props.firstLoad}
 			loadingMore={props.loading}
 			columnState={COLUMN_STATE}
 			stickyTop={STICKY_TOP}

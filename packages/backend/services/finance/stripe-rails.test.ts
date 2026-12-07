@@ -5,6 +5,8 @@ import {
 	cancelSupersededIntent,
 	classifyStripeError,
 	connectAccountParams,
+	identityDecisionOf,
+	identityPullEventId,
 	identitySessionParams,
 	onboardingLinkParams,
 	paymentIntentParams,
@@ -190,6 +192,46 @@ Deno.test("the identity check is a live-captured document with a matching selfie
 	});
 	assertEquals(params.client_reference_id, "case-1");
 	assertEquals(params.metadata, { projective_case_id: "case-1", projective_user_id: "user-1" });
+});
+
+Deno.test("a pulled session is a decision only once Stripe has reached one", () => {
+	assertEquals(identityDecisionOf({ status: "verified", livemode: false }), {
+		eventType: "identity.verification_session.verified",
+		errorCode: null,
+		livemode: false,
+	});
+	assertEquals(identityDecisionOf({ status: "canceled", livemode: true }), {
+		eventType: "identity.verification_session.canceled",
+		errorCode: null,
+		livemode: true,
+	});
+	assertEquals(
+		identityDecisionOf({ status: "requires_input", last_error: { code: "document_expired" } }),
+		{
+			eventType: "identity.verification_session.requires_input",
+			errorCode: "document_expired",
+			livemode: false,
+		},
+	);
+	// The person left the hosted flow without submitting: no error, so not a decision.
+	assertEquals(identityDecisionOf({ status: "requires_input", last_error: null }), null);
+	assertEquals(identityDecisionOf({ status: "processing" }), null);
+	assertEquals(identityDecisionOf(null), null);
+});
+
+Deno.test("a pulled decision applies under one deterministic, door-shaped event id", () => {
+	const verified = identityDecisionOf({ status: "verified" })!;
+	const id = identityPullEventId("vs_1Abc", verified);
+	assertEquals(id, "evt_pull_vs_1Abc_verified");
+	assertEquals(identityPullEventId("vs_1Abc", verified), id);
+	const failed = identityDecisionOf({
+		status: "requires_input",
+		last_error: { code: "selfie-mismatch" },
+	})!;
+	const failedId = identityPullEventId("vs_1Abc", failed);
+	assert(/^evt_[A-Za-z0-9_]{1,250}$/.test(failedId), failedId);
+	assert(failedId !== id);
+	assert(identityPullEventId("vs_" + "x".repeat(400), verified).length <= 254);
 });
 
 Deno.test("Stripe failures classify by type: refused vs transient vs misconfigured", () => {

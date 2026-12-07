@@ -27,6 +27,12 @@ import { UserAvatar } from "@web/components/UserAvatar.tsx";
  * so a card never carries two adjacent fills (§3 gate 7). Frozen and funding sit at opposite ends of
  * the foot for the same reason.
  */
+/**
+ * The assignee face's diameter (px), which sets the card foot's height. The board's loading
+ * placeholder (`ProjectSkeleton` `board`) draws its foot at this size, so the two cards match.
+ */
+export const TICKET_ASSIGNEE_PX = 22;
+
 export interface TicketCardProps {
 	card: BoardCard;
 	/**
@@ -194,7 +200,7 @@ export function TicketCard(
 							<UserAvatar
 								image={card.assignee.avatar ?? undefined}
 								label={card.assignee.name}
-								size={22}
+								size={TICKET_ASSIGNEE_PX}
 								alt={`Assigned to ${card.assignee.name}`}
 							/>
 						)

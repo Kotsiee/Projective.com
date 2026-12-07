@@ -3,8 +3,15 @@ import { useSignal, useSignalEffect } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
 import type { ContextType, UserContext } from "@projective/types/auth";
 import { PERSONAL_MEMBER_CONTEXT } from "@projective/types/auth";
-import type { AccountSetup, CurrentUser } from "@projective/types/user";
-import { resolveAccountRole } from "@projective/types/user";
+import type { AccountSetup, ShellAccount, ShellIdentity } from "@projective/types/user";
+import {
+	DEFAULT_AVATAR_URL,
+	discoveryScoreSubjectOf,
+	profileRingPercent,
+	resolveAccountRole,
+	shellContextKey,
+	shellIdentityOf,
+} from "@projective/types/user";
 import { VERIFICATION_STAMP_META } from "@projective/types/org";
 // The shell header CSS lives in a server component (UserShell) whose import never reaches a client
 // bundle; riding it on this always-present header island injects it (same pattern as ShellSidebar).
@@ -49,19 +56,21 @@ import { accountSetupSnapshot, celebrating } from "@web/features/shell/core/mile
 import { AccountSetupNudge } from "@web/features/shell/components/AccountSetupNudge.tsx";
 import { DiscoveryScoreMenuRow } from "@web/features/shell/components/DiscoveryScoreMenuRow.tsx";
 import { DiscoveryScoreHost } from "@features/discovery/components/DiscoveryScoreHost.tsx";
-import {
-	DISCOVERY_SCORE_MAX,
-	DISCOVERY_SETUP_POINTS,
-	discoveryScoreSummaryOf,
-} from "@projective/types/explore";
+import { DISCOVERY_SCORE_MAX, discoveryScoreSummaryOf } from "@projective/types/explore";
 import { simulatedScore } from "@features/discovery/core/score-model.ts";
 import { useEffectiveContext } from "@web/features/shell/core/effective-context.ts";
 import { AuthService } from "@web/features/auth/core/AuthService.ts";
+import { installLinkIntentPrefetch } from "@web/utils/link-prefetch.ts";
 import { onAvatarChanged } from "@web/utils/avatar-sync.ts";
 import { openFeedback } from "@web/features/feedback/core/feedback-bridge.ts";
 import { ProfileProgressAvatar } from "@web/features/shell/components/ProfileProgressAvatar.tsx";
 import { ContextSwitcherView } from "@web/features/shell/components/ContextSwitcherView.tsx";
 import { AllowanceMeter } from "@features/proposals/components/AllowanceMeter.tsx";
+import {
+	readShellSnapshot,
+	shellSnapshotIsStale,
+	writeShellSnapshot,
+} from "@web/features/shell/core/shell-identity-snapshot.ts";
 import { effectiveAllowance, ensureAllowance } from "@features/proposals/core/allowance-state.ts";
 
 /** What in the header bar keeps the browser's own right-click menu: its links, buttons and fields. */
@@ -99,6 +108,13 @@ export interface UserActionsProps {
 	 * re-checked server-side + under RLS. Defaults to a personal member so the tray is never empty.
 	 */
 	context?: UserContext;
+	/**
+	 * The reader's shell identity as the server resolved it for this page (`resolveShellIdentity`), so
+	 * the trigger's photo, ring, stamp and pip are in the first byte; `null` when the server could not
+	 * include it in time — the island then paints the tab's `SessionKeys.SHELL_USER` snapshot in its
+	 * first render, and only with neither does it start from the context placeholders.
+	 */
+	identity?: ShellIdentity | null;
 	/**
 	 * Whether this shell renders a PROTECTED route (a `(dashboard)` surface). Drives the smart-logout
 	 * redirect: on a protected route, signing out leaves the private area for the public landing (`/`);
@@ -148,7 +164,12 @@ export interface UserActionsProps {
  * Submit feedback · Refresh page; its links and buttons keep the browser's own menu.
  */
 export default function UserActions(
-	{ context = PERSONAL_MEMBER_CONTEXT, protectedRoute = false, path }: UserActionsProps,
+	{
+		context = PERSONAL_MEMBER_CONTEXT,
+		protectedRoute = false,
+		path,
+		identity: serverIdentity = null,
+	}: UserActionsProps,
 ): JSX.Element {
 	const createOpen = useSignal(false);
 	const profileOpen = useSignal(false);
@@ -164,6 +185,9 @@ export default function UserActions(
 	// (whose tooltip opens on focus) is never focused programmatically on every open.
 	const actingRef = useRef<HTMLButtonElement>(null);
 	useEffect(() => startInboxPolling(), []);
+	// The account menu's links (Saved, Wallet, …) prefetch on intent, as the rail's do. Delegated on
+	// `body` because the menu opens in a popover (desktop) or a drawer (mobile) outside this island.
+	useEffect(() => installLinkIntentPrefetch(document.body, { within: ".shell-menu__item" }), []);
 
 	// The account popover's active sub-view, and whether the setup checklist is unfolded.
 	const view = useSignal<AccountView>("main");
@@ -191,40 +215,71 @@ export default function UserActions(
 		}
 	});
 
-	// The acting user's live account projection (name/avatar/role/workspace) and their profile setup,
-	// each fetched once on hydration. `null` until it resolves — and if the read fails — so the popover
-	// falls back to the context-derived placeholders and draws no ring (chrome only; a failed load is
-	// never an access failure).
-	const account = useSignal<CurrentUser | null>(null);
-	const setup = useSignal<AccountSetup | null>(null);
+	// The acting user's account projection (name/avatar/role/workspace) and their profile setup. Seeded
+	// SYNCHRONOUSLY — from the server's identity for this page, else from the tab's snapshot for this
+	// user in this context — so the first render already draws the photo, the ring, the stamp and the
+	// pip; only with neither does it start from the context placeholders (no ring rather than a ring
+	// that claims a percentage nobody measured). Chrome only; a failed load is never an access failure.
+	const contextKey = shellContextKey(context);
+	const seedRef = useRef<ShellIdentity | null | undefined>(undefined);
+	if (seedRef.current === undefined) {
+		seedRef.current = serverIdentity ?? readShellSnapshot(context.userId, contextKey);
+	}
+	const account = useSignal<ShellAccount | null>(seedRef.current?.account ?? null);
+	const setup = useSignal<AccountSetup | null>(seedRef.current?.setup ?? null);
 	const loggingOut = useSignal(false);
 	// The clock the presence pip derives from; ticks once a minute so a band edge flips the pip.
 	const now = useSignal(Date.now());
+
+	/** Store what the header now draws as the tab's snapshot, for the next page's first render. */
+	const persistSnapshot = (readAt: number) => {
+		const acct = account.peek();
+		if (!acct) return;
+		const next = shellIdentityOf({
+			account: acct,
+			setup: setup.peek(),
+			contextType: context.contextType,
+			contextId: context.contextId,
+			isFreelancer: context.isFreelancer,
+			readAt,
+		});
+		if (next) writeShellSnapshot(next);
+	};
+
+	/** Re-read both halves behind the paint (stale-while-revalidate), then refresh the snapshot. */
+	const revalidate = () => {
+		const reads = [
+			AccountService.current().then((user) => {
+				if (user) account.value = user;
+			}),
+			AccountService.setup().then((value) => {
+				if (value) setup.value = value;
+			}),
+		];
+		return Promise.all(reads).then(() => persistSnapshot(Date.now()));
+	};
+
 	useEffect(() => {
-		let alive = true;
-		AccountService.current().then((user) => {
-			if (alive && user) account.value = user;
-		});
-		AccountService.setup().then((value) => {
-			if (alive && value) setup.value = value;
-		});
+		const seed = seedRef.current;
+		// A fresh seed is painted and kept; a missing or stale one is re-read without blanking anything.
+		if (seed && !shellSnapshotIsStale(seed)) {
+			if (serverIdentity) writeShellSnapshot(serverIdentity);
+		} else {
+			void revalidate();
+		}
 		const tick = setInterval(() => (now.value = Date.now()), PRESENCE_TICK_MS);
-		return () => {
-			alive = false;
-			clearInterval(tick);
-		};
+		return () => clearInterval(tick);
 	}, []);
 
 	// A profile photo changed on THIS page (the owner's editor broadcasts it): show the new face now,
-	// and re-read the setup so the photo step lands as the database scores it.
+	// then re-read both halves — the setup so the photo step lands as the database scores it, the
+	// account so the server's remembered identity (write-through) paints the new face on the next page.
 	useEffect(() =>
 		onAvatarChanged(({ userId, url }) => {
 			const current = account.peek();
-			if (current && current.userId === userId) account.value = { ...current, avatar: url };
-			if (current?.userId === userId) {
-				AccountService.setup().then((value) => {
-					if (value) setup.value = value;
-				});
+			if (current && current.userId === userId) {
+				account.value = { ...current, avatar: url };
+				void revalidate();
 			}
 		}), []);
 
@@ -266,7 +321,9 @@ export default function UserActions(
 	const acct = account.value;
 	const fallbackBadge = resolveAccountRole(effCtx);
 	const displayName = acct?.name ?? links.displayName;
-	const avatarUrl = acct?.avatar ?? undefined;
+	// Always a picture: the person's photo, else the platform's default one — painted as an eager
+	// `<img>` from the first byte rather than as initials that a stand-in later covers.
+	const avatarUrl = acct?.avatar || DEFAULT_AVATAR_URL;
 	const roleKey = devOverride ? fallbackBadge.role : (acct?.role ?? fallbackBadge.role);
 	// A client context gets the "Become a Freelancer" action.
 	const isClient = roleKey === "client";
@@ -290,11 +347,7 @@ export default function UserActions(
 	});
 	// A seller's one setup-and-discovery figure is the acting principal's Discovery Score (Decision
 	// #675): the real read, or the dev axis's position for the acting kind of seller.
-	const scoreSubject = effCtx.contextType === "team"
-		? "team"
-		: sellerNow && effCtx.contextType === "personal"
-		? "freelancer"
-		: null;
+	const scoreSubject = discoveryScoreSubjectOf(effCtx.contextType, sellerNow);
 	const simulatedDiscovery = scoreSubject
 		? simulatedScore(devScore, scoreSubject, effCtx.handle ?? personalHandle ?? "you")
 		: null;
@@ -304,12 +357,8 @@ export default function UserActions(
 		? realSetup?.discovery ?? null
 		: null;
 	// The ring: a seller's runs to Phase 1's 40 points and is complete from then on; a buyer's is
-	// the profile-setup percentage (Decision #155).
-	const percent = discovery
-		? (discovery.phase === "setup"
-			? Math.min(99, Math.round((discovery.score / DISCOVERY_SETUP_POINTS) * 100))
-			: 100)
-		: activeSetup?.progress.score ?? null;
+	// the profile-setup percentage (Decision #155) — the one rule the server snapshot also uses.
+	const percent = profileRingPercent(discovery, activeSetup?.progress.score ?? null);
 	const stamp = activeSetup?.verificationStamp ?? "none";
 	// The held load the pip reads Busy from (Decision #680 ruling (B)): the setup read's, or the
 	// `workload` axis's position over it — a seller's only, as the read itself is.
@@ -1007,6 +1056,7 @@ export default function UserActions(
 							: { type: "freelancer" }}
 						simulated={simulatedDiscovery}
 						fallbackFocusRef={profileBtn}
+						restricted={restricted}
 					/>
 				)
 				: null}

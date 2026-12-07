@@ -667,38 +667,159 @@ CREATE TABLE org.recent_views (
     CONSTRAINT uq_recent_views UNIQUE (user_id, entity_type, entity_id)
 );
 
+-- #region Profile directories (Decision #694)
+-- The institutions an Experience row can MATCH: a school, an employer, a certificate's issuer and the
+-- certifications it awards, plus the words the Add dialogs suggest (qualifications, fields of study,
+-- role titles). A match is a logo and a known name, NEVER a verification: picking "Google" from a list
+-- proves nothing about having worked there, so no match sets a verified flag
+-- (`org.certifications.verified` stays the platform's own check), and no table here is named
+-- "verified". Public reference data: every role reads it, and only the seed and the service role write
+-- it -- a directory any signed-in user could add to would let anyone mint a "known" institution, so an
+-- owner's own school or employer stays text on their row.
+--
+-- Logos: `logo_path` is the institution's icon, fetched once from its own website by the server and
+-- re-hosted in `public_assets` (`directory-logo.ts`, the link-favicon pattern), so a profile visitor's
+-- browser never calls a third party. NULL with `logo_checked_at` set = tried, none usable; both NULL =
+-- never tried.
+
+-- Hipo's university-domains-list (MIT), seeded whole in 00005081 and refreshed by
+-- `scripts/directory-universities.ts`. Keyed on (name, alpha_two_code) rather than a domain:
+-- the source lists several domains for some institutions and lets campuses share one.
+CREATE TABLE org.directory_universities (
+    id uuid NOT NULL DEFAULT gen_random_uuid (),
+    name text NOT NULL,
+    country text,
+    alpha_two_code text,
+    state_province text,
+    -- Every web domain the institution uses, lowercase; the first is its primary one and the logo's key.
+    domains text[] NOT NULL,
+    web_page text,
+    logo_path text,
+    logo_checked_at timestamptz,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT directory_universities_pkey PRIMARY KEY (id),
+    CONSTRAINT directory_universities_name_country_key UNIQUE (name, alpha_two_code),
+    CONSTRAINT directory_universities_domains_check CHECK (cardinality(domains) >= 1)
+);
+
+-- Employers and clients a role is commonly held at. A Projective business is matched from
+-- org.business_profiles itself (experience_entries.business_id), never copied in here.
+CREATE TABLE org.directory_organizations (
+    id uuid NOT NULL DEFAULT gen_random_uuid (),
+    name text NOT NULL,
+    domain text,
+    web_page text,
+    industry text,
+    logo_path text,
+    logo_checked_at timestamptz,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT directory_organizations_pkey PRIMARY KEY (id),
+    CONSTRAINT directory_organizations_name_key UNIQUE (name),
+    CONSTRAINT directory_organizations_domain_key UNIQUE (domain)
+);
+
+-- The bodies that award certifications. `category` groups the suggestions; it is not a rating.
+CREATE TABLE org.directory_cert_issuers (
+    id uuid NOT NULL DEFAULT gen_random_uuid (),
+    name text NOT NULL,
+    domain text NOT NULL,
+    web_page text,
+    category text NOT NULL,
+    logo_path text,
+    logo_checked_at timestamptz,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT directory_cert_issuers_pkey PRIMARY KEY (id),
+    CONSTRAINT directory_cert_issuers_name_key UNIQUE (name),
+    CONSTRAINT directory_cert_issuers_domain_key UNIQUE (domain),
+    CONSTRAINT directory_cert_issuers_category_check CHECK (
+        category IN ('platform', 'cloud_dev', 'design', 'course_provider', 'university')
+    )
+);
+
+-- The certifications an issuer awards, as the issuer names them.
+CREATE TABLE org.certification_catalog (
+    id uuid NOT NULL DEFAULT gen_random_uuid (),
+    issuer_id uuid NOT NULL REFERENCES org.directory_cert_issuers (id) ON DELETE CASCADE,
+    name text NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT certification_catalog_pkey PRIMARY KEY (id),
+    CONSTRAINT certification_catalog_issuer_name_key UNIQUE (issuer_id, name)
+);
+
+-- The words the dialogs suggest for a qualification, a field of study and a role title. Suggestions
+-- only: the row stores the text, so a word outside this list is as valid as one inside it.
+CREATE TABLE org.directory_terms (
+    id uuid NOT NULL DEFAULT gen_random_uuid (),
+    kind text NOT NULL,
+    label text NOT NULL,
+    -- Other spellings the search also matches ("Bachelor of Science" finds "BSc").
+    aliases text[] NOT NULL DEFAULT '{}',
+    -- Lower = offered first among equally good matches; ties fall back to the label.
+    sort_rank smallint NOT NULL DEFAULT 100,
+    CONSTRAINT directory_terms_pkey PRIMARY KEY (id),
+    CONSTRAINT directory_terms_kind_label_key UNIQUE (kind, label),
+    CONSTRAINT directory_terms_kind_check CHECK (kind IN ('qualification', 'field_of_study', 'role_title'))
+);
+-- #endregion
+
 -- #region Profile detail (structured tab entries + the public follow graph)
 CREATE TABLE org.education_entries (
     id uuid NOT NULL DEFAULT gen_random_uuid (),
     user_id uuid NOT NULL,
+    -- The school as the owner wrote it -- the one source of the name a visitor reads.
     school text NOT NULL,
+    -- The directory row `school` matched (Decision #694): its logo, never a verification. The save
+    -- keeps it only while `school` equals that row's name, so the text and the match cannot disagree;
+    -- a school typed by hand has none.
+    university_id uuid REFERENCES org.directory_universities (id) ON DELETE SET NULL,
     credential text NOT NULL,
     field text NOT NULL,
     -- Years are text, not date or integer. A credential is stated as "2019", occasionally as a term
-    -- or a range the holder writes themselves, and a date column would force a month and a day the
-    -- profile never asks for and never renders -- a fabricated precision the reader would trust.
+    -- or a range the holder writes themselves, and a date column would force a day the profile never
+    -- asks for and never renders -- a fabricated precision the reader would trust.
     start_year text NOT NULL,
+    -- The month beside each year (Decision #695, as a role's in #692): "Sep 2018 – Jun 2021". Its
+    -- own optional column, so a year-only entry (every seeded row, and any written before months)
+    -- stays exactly as written. NULL = the year alone; the CHECKs keep each month 1–12 and forbid an
+    -- end month with no end year.
+    start_month smallint,
     -- NULL = still studying; the entry renders with no end rather than a placeholder.
     end_year text,
+    end_month smallint,
     logo_file_id uuid REFERENCES files.items (id) ON DELETE SET NULL,
     -- Author-controlled ordering. Sorting by start_year alone cannot separate two credentials that
     -- began in the same year, and the list is a narrative the owner arranges, not a chronology.
     sort_order integer NOT NULL DEFAULT 0,
     created_at timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT education_entries_pkey PRIMARY KEY (id),
-    CONSTRAINT education_entries_user_id_fkey FOREIGN KEY (user_id) REFERENCES org.users_public (user_id) ON DELETE CASCADE
+    CONSTRAINT education_entries_user_id_fkey FOREIGN KEY (user_id) REFERENCES org.users_public (user_id) ON DELETE CASCADE,
+    CONSTRAINT education_entries_start_month_check CHECK (start_month IS NULL OR start_month BETWEEN 1 AND 12),
+    CONSTRAINT education_entries_end_month_check CHECK (end_month IS NULL OR end_month BETWEEN 1 AND 12),
+    CONSTRAINT education_entries_end_month_year_check CHECK (end_month IS NULL OR end_year IS NOT NULL)
 );
 
 CREATE TABLE org.experience_entries (
     id uuid NOT NULL DEFAULT gen_random_uuid (),
     user_id uuid NOT NULL,
-    -- The employer as the owner wrote it. Free text, with no FK to org.business_profiles or
-    -- org.enterprises: most past employers are not Projective entities, and a nullable FK plus a
-    -- fallback string would be two sources for one name that could disagree.
+    -- The employer as the owner wrote it -- the one source of the name a visitor reads. Most past
+    -- employers are not Projective entities, so the text is never derived from a link.
     org_name text NOT NULL,
+    -- What `org_name` matched (Decision #694): a directory employer OR a public Projective business,
+    -- never both. A match lends its logo and is never a verification of the role. The save keeps it
+    -- only while `org_name` equals the matched row's name, so a link and the text cannot disagree --
+    -- the reason this column was once left out -- and an employer typed by hand has neither.
+    organization_id uuid REFERENCES org.directory_organizations (id) ON DELETE SET NULL,
+    business_id uuid REFERENCES org.business_profiles (id) ON DELETE SET NULL,
     role text NOT NULL,
     start_year text NOT NULL,
+    -- A role, unlike a credential, is read by the month ("Mar 2019 – Present"): a tenure of eight
+    -- months and one of twenty look alike as "2019 – 2020". The month is its own optional column
+    -- beside the text year rather than a date, so a year-only role (every seeded row, and any owner
+    -- who states only the year) stays exactly as written and nothing invents a day. NULL = the year
+    -- alone. The CHECKs below keep each month 1–12 and forbid an end month with no end year.
+    start_month smallint,
     end_year text,
+    end_month smallint,
     -- Renders "Present". Kept as an explicit flag rather than inferred from end_year IS NULL because
     -- a role can be ongoing while the owner still records an end year for a fixed-term contract; the
     -- CHECK below makes the one incoherent combination -- current AND ended -- unrepresentable.
@@ -711,7 +832,11 @@ CREATE TABLE org.experience_entries (
     created_at timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT experience_entries_pkey PRIMARY KEY (id),
     CONSTRAINT experience_entries_user_id_fkey FOREIGN KEY (user_id) REFERENCES org.users_public (user_id) ON DELETE CASCADE,
-    CONSTRAINT experience_entries_current_check CHECK (NOT is_current OR end_year IS NULL)
+    CONSTRAINT experience_entries_current_check CHECK (NOT is_current OR end_year IS NULL),
+    CONSTRAINT experience_entries_start_month_check CHECK (start_month IS NULL OR start_month BETWEEN 1 AND 12),
+    CONSTRAINT experience_entries_end_month_check CHECK (end_month IS NULL OR end_month BETWEEN 1 AND 12),
+    CONSTRAINT experience_entries_end_month_year_check CHECK (end_month IS NULL OR end_year IS NOT NULL),
+    CONSTRAINT experience_entries_one_match_check CHECK (organization_id IS NULL OR business_id IS NULL)
 );
 
 CREATE TABLE org.user_languages (
@@ -771,13 +896,29 @@ CREATE TABLE org.certifications (
     user_id uuid NOT NULL,
     name text NOT NULL,
     issuer text NOT NULL,
+    -- What `issuer` and `name` matched (Decision #694): a directory issuer, and a certification it
+    -- awards. Each is kept only while its text equals the matched row's name (and the certification
+    -- belongs to the matched issuer); a match lends a logo and is NOT `verified` below.
+    issuer_id uuid REFERENCES org.directory_cert_issuers (id) ON DELETE SET NULL,
+    catalog_id uuid REFERENCES org.certification_catalog (id) ON DELETE SET NULL,
     -- Text for the same reason education/experience years are text: a credential is stated as a
-    -- year, and a date column would invent a month and a day the profile never renders.
+    -- year, and a date column would invent a day the profile never renders.
     issued_year text NOT NULL,
+    -- The month beside each year (Decision #695): "Mar 2022 – Mar 2025". NULL = the year alone; the
+    -- CHECKs keep each month 1–12 and forbid an expiry month with no expiry year.
+    issued_month smallint,
     expires_year text,
+    expires_month smallint,
     -- The issuer's public verification page, when one exists. https-only: it renders as a link on a
     -- public profile, and a `javascript:` or plaintext URL there is a trap for every visitor.
     credential_url text,
+    -- The identifier the issuer printed on the certificate, shown beside the credential link.
+    credential_id text,
+    -- The owner's own copy of the certificate (a PDF or a picture in their private library), uploaded
+    -- as proof (Decision #694 (D)). Never read by a visitor: a certificate often carries a legal name,
+    -- a date of birth and a candidate number, so only the owner -- and a future platform check -- sees
+    -- it. The save accepts only a file the owner holds.
+    proof_file_id uuid REFERENCES files.items (id) ON DELETE SET NULL,
     verified boolean NOT NULL DEFAULT false,
     verified_at timestamptz,
     logo_file_id uuid REFERENCES files.items (id) ON DELETE SET NULL,
@@ -788,7 +929,13 @@ CREATE TABLE org.certifications (
     CONSTRAINT certifications_verified_at_check CHECK (NOT verified OR verified_at IS NOT NULL),
     CONSTRAINT certifications_url_check CHECK (
         credential_url IS NULL OR credential_url ~* '^https://[^\s]+$'
-    )
+    ),
+    CONSTRAINT certifications_credential_id_check CHECK (
+        credential_id IS NULL OR char_length(credential_id) BETWEEN 1 AND 120
+    ),
+    CONSTRAINT certifications_issued_month_check CHECK (issued_month IS NULL OR issued_month BETWEEN 1 AND 12),
+    CONSTRAINT certifications_expires_month_check CHECK (expires_month IS NULL OR expires_month BETWEEN 1 AND 12),
+    CONSTRAINT certifications_expires_month_year_check CHECK (expires_month IS NULL OR expires_year IS NOT NULL)
 );
 -- #endregion
 

@@ -681,6 +681,29 @@ export const KybOnboardingInputSchema = z.object({
 });
 export type KybOnboardingInput = z.infer<typeof KybOnboardingInputSchema>;
 
+/**
+ * DEVELOPMENT ONLY — which verification step `POST /api/finance/verify/force` completes without
+ * Stripe (Decision #691): the identity check, the payout account, or both (the Dev Context Switcher's
+ * earning gate, and the default when the body names none).
+ */
+export const DevVerificationStep = z.enum(["identity", "payouts", "both"]);
+export type DevVerificationStep = z.infer<typeof DevVerificationStep>;
+
+/** The body of `POST /api/finance/verify/force`. */
+export const DevVerificationInputSchema = z.object({
+	step: DevVerificationStep.default("both"),
+});
+export type DevVerificationInput = z.infer<typeof DevVerificationInputSchema>;
+
+/**
+ * Whether a Connect account id is a development STAND-IN rather than a Stripe account (Decision #691):
+ * the sandbox's `acct_DEV…` and the seed personas' `acct_seed_…`. Neither exists at Stripe, so
+ * nothing re-reads one from Stripe or opens Stripe-hosted onboarding for it.
+ */
+export function isStandInConnectAccount(accountId: string | null | undefined): boolean {
+	return typeof accountId === "string" && /^acct_(DEV|seed_)/.test(accountId);
+}
+
 /** Where a payout account stands, as the owner may see it. */
 export const ConnectAccountStatusSchema = z.object({
 	ownerType: PayoutAccountOwnerType,

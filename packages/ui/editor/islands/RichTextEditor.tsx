@@ -39,6 +39,15 @@ import {
  * raw HTML string (uncontrolled seed). Emits clean semantic HTML via {@link ValueChange}; an empty
  * document emits `""` so a required/publishing gate can test it plainly.
  *
+ * ## The compact `marks` toolbar
+ *
+ * `toolbar="marks"` is the message-sized form (Decision #691): the toolbar holds only the four inline
+ * marks — Bold · Italic · Underline · Strikethrough — and Quill accepts only those, so a pasted heading
+ * or list arrives as plain lines. It is for text that is stored as plain words plus a Delta of marks
+ * (a chat message, an away reply), so it also speaks Delta: `delta` seeds the document from one and
+ * `onDeltaChange` emits Quill's ops on every edit, for the caller to normalise
+ * (`normalizeMessageDelta`) — the HTML is still emitted, but such a caller has no use for it.
+ *
  * ## Sizing: CSS grows the box, JavaScript only ever pins it
  *
  * Auto-expansion has NO JavaScript at all. The editing surface is its content's natural height,
@@ -95,6 +104,18 @@ export interface RichTextEditorProps {
 	"aria-label"?: string;
 	/** Stable id for the editing region (label association). */
 	id?: string;
+	/**
+	 * Which toolbar to offer (default `"full"`): `"marks"` is the compact form holding only the four
+	 * inline marks, with Quill restricted to the same four formats.
+	 */
+	toolbar?: "full" | "marks";
+	/**
+	 * Seed the document from a Quill Delta's ops instead of HTML (read once at mount; wins over
+	 * `value`). Plain text seeds as `{ ops: [{ insert: text }] }`.
+	 */
+	delta?: { ops: readonly unknown[] } | null;
+	/** Fired with the document's Quill ops on every edit, alongside {@link onValueChange}. */
+	onDeltaChange?: (ops: unknown[]) => void;
 	class?: string;
 }
 
@@ -176,6 +197,9 @@ const LIST_BUTTONS: readonly ToolButton[] = [
 /** The strict allow-list handed to Quill so paste + typing can never introduce another format. */
 const ALLOWED_FORMATS = ["bold", "italic", "underline", "strike", "header", "list"];
 
+/** The `marks` toolbar's allow-list: the four inline marks and nothing that makes a block. */
+const MARK_FORMATS = ["bold", "italic", "underline", "strike"];
+
 /**
  * Quill's default Tab bindings, switched off by name so Tab and Shift+Tab move focus like they do in
  * every other field (WCAG 2.1.1, 2.4.3).
@@ -235,9 +259,13 @@ export function RichTextEditor(props: RichTextEditorProps): JSX.Element {
 		enableHorizontalResize = false,
 		autoFocus = false,
 		id,
+		toolbar = "full",
+		delta,
+		onDeltaChange,
 		class: className,
 		"aria-label": ariaLabel,
 	} = props;
+	const marksOnly = toolbar === "marks";
 
 	const containerRef = useRef<HTMLDivElement>(null);
 	const toolbarRef = useRef<HTMLDivElement>(null);
@@ -334,13 +362,18 @@ export function RichTextEditor(props: RichTextEditorProps): JSX.Element {
 
 			editor = new Quill(editorEl, {
 				placeholder,
-				formats: ALLOWED_FORMATS,
+				formats: marksOnly ? MARK_FORMATS : ALLOWED_FORMATS,
 				modules: { toolbar: toolbarEl, keyboard: { bindings: TAB_BINDINGS_OFF } },
 			});
 			quillRef.current = editor;
 
-			const initial = resolveInitial(value);
-			if (initial) editor.setContents(editor.clipboard.convert({ html: initial, text: "" }));
+			if (delta && delta.ops.length > 0) {
+				// Quill drops any op whose format is outside `formats`, so a seed cannot widen the vocabulary.
+				editor.setContents(delta.ops as Parameters<QuillInstance["setContents"]>[0], "silent");
+			} else {
+				const initial = resolveInitial(value);
+				if (initial) editor.setContents(editor.clipboard.convert({ html: initial, text: "" }));
+			}
 
 			/*
 			 * Ready is announced by writing the DOM, not by flipping a signal, and that is the same
@@ -362,6 +395,7 @@ export function RichTextEditor(props: RichTextEditorProps): JSX.Element {
 				const html = empty ? "" : current.getSemanticHTML();
 				if (value instanceof Signal) value.value = html;
 				onValueChange?.(html);
+				onDeltaChange?.(current.getContents().ops as unknown[]);
 			});
 		};
 
@@ -403,6 +437,7 @@ export function RichTextEditor(props: RichTextEditorProps): JSX.Element {
 				"ui-rte",
 				status !== "default" && `ui-rte--${status}`,
 				enableHorizontalResize && "ui-rte--hresize",
+				marksOnly && "ui-rte--marks",
 				className,
 			)}
 			style={sizing}
@@ -419,14 +454,18 @@ export function RichTextEditor(props: RichTextEditorProps): JSX.Element {
 				<span class="ui-rte__group">
 					{INLINE_BUTTONS.map((b) => <ToolbarButton key={b.format} btn={b} />)}
 				</span>
-				<span class="ui-rte__sep" aria-hidden="true" />
-				<span class="ui-rte__group">
-					{HEADING_BUTTONS.map((b) => <ToolbarButton key={b.value} btn={b} />)}
-				</span>
-				<span class="ui-rte__sep" aria-hidden="true" />
-				<span class="ui-rte__group">
-					{LIST_BUTTONS.map((b) => <ToolbarButton key={b.value} btn={b} />)}
-				</span>
+				{!marksOnly && (
+					<>
+						<span class="ui-rte__sep" aria-hidden="true" />
+						<span class="ui-rte__group">
+							{HEADING_BUTTONS.map((b) => <ToolbarButton key={b.value} btn={b} />)}
+						</span>
+						<span class="ui-rte__sep" aria-hidden="true" />
+						<span class="ui-rte__group">
+							{LIST_BUTTONS.map((b) => <ToolbarButton key={b.value} btn={b} />)}
+						</span>
+					</>
+				)}
 			</div>
 			{
 				/*

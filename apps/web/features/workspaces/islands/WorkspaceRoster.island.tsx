@@ -66,6 +66,7 @@ import { WorkspaceCard, type WorkspaceCardAction } from "../components/Workspace
 import { WorkspaceTable } from "../components/WorkspaceTable.tsx";
 import { InvitationStrip } from "../components/InvitationStrip.tsx";
 import { RosterFiltered, RosterFirstRun } from "../components/RosterEmpty.tsx";
+import { RosterSkeleton } from "../components/RosterSkeleton.tsx";
 import CreateWorkspaceModal from "./CreateWorkspaceModal.island.tsx";
 
 /**
@@ -566,6 +567,11 @@ export default function WorkspaceRoster(props: WorkspaceRosterProps): JSX.Elemen
 									})}
 								</p>
 							)}
+							{
+								/* No roster on hand and a read in flight (a Try again after the server's read failed):
+								   the roster's own placeholders, never a state that would answer the read. */
+							}
+							{state.value === "error" && refreshing.value && <RosterSkeleton kind={props.kind} />}
 							{state.value === "first-run" && (
 								<RosterFirstRun
 									copy={rosterFirstRunCopy(

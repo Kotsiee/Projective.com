@@ -112,7 +112,9 @@ Deno.test("the visitor's rows come from the stored model, with the read's logos"
 		org: "Atelier",
 		role: "Lead",
 		start: "2020",
+		startMonth: undefined,
 		end: undefined,
+		endMonth: undefined,
 		current: true,
 		summary: "",
 		logo: "/a.png",
@@ -120,6 +122,56 @@ Deno.test("the visitor's rows come from the stored model, with the read's logos"
 	assertEquals(entries.experience[1].end, "2020");
 	assertEquals(entries.certifications[0].verified, true);
 });
+
+// #region Months
+Deno.test("a role's months reach the visitor's row; a current role reads no end month", () => {
+	const m = model();
+	m.experience = [
+		{ ...m.experience[0], startMonth: 3, endMonth: 7 },
+		{ ...m.experience[1], startMonth: 1, endMonth: 6 },
+	];
+	const [current, ended] = entriesOf(m, new Map()).experience;
+	assertEquals([current.startMonth, current.end, current.endMonth], [3, undefined, undefined]);
+	assertEquals([ended.startMonth, ended.end, ended.endMonth], [1, "2020", 6]);
+});
+
+Deno.test("a year-only role reads no months, whether the model holds null or nothing", () => {
+	const m = model();
+	m.experience = [{ ...m.experience[1], startMonth: null, endMonth: null }, m.experience[1]];
+	for (const row of entriesOf(m, new Map()).experience) {
+		assertEquals([row.startMonth, row.endMonth], [undefined, undefined]);
+	}
+});
+
+Deno.test("a new role starts with no months", () => {
+	const blank = blankDraft("experience");
+	if (blank.ledger !== "experience") throw new Error("blank draft ledger");
+	assertEquals([blank.row.startMonth, blank.row.endMonth], [null, null]);
+});
+
+Deno.test("editing a role's months sends them, and the untouched rows send null months", () => {
+	const patch = saveRowPatch(model(), {
+		ledger: "experience",
+		row: { ...model().experience[1], startMonth: 9, endMonth: 4 },
+	}, ROLE_B);
+	assertEquals(
+		patch.experience?.map((e) => [e.id, e.startMonth, e.endYear, e.endMonth]),
+		[[ROLE_A, null, null, null], [ROLE_B, 9, "2020", 4]],
+	);
+});
+
+Deno.test("marking a role current drops its end month with its end year", () => {
+	const patch = saveRowPatch(model(), {
+		ledger: "experience",
+		row: { ...model().experience[1], startMonth: 9, endMonth: 4, isCurrent: true },
+	}, ROLE_B);
+	const sent = patch.experience?.[1];
+	assertEquals(
+		[sent?.isCurrent, sent?.startMonth, sent?.endYear, sent?.endMonth],
+		[true, 9, null, null],
+	);
+});
+// #endregion
 
 Deno.test("editing one row sends the whole list with the row replaced in place", () => {
 	const patch = saveRowPatch(model(), {

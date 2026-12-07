@@ -77,6 +77,13 @@ export interface State {
 	 * overwrite it. Presentation only — services and `/api/*` routes never read it.
 	 */
 	screenShare?: boolean;
+	/**
+	 * The shared middle-nav lane width the viewer last left (px), from the `pj.lane_w` cookie — set by
+	 * `routes/_middleware.ts` via `utils/lane-width-context.ts` so `_app.tsx` and the shell paint
+	 * `--shell-lane-w` in the first byte. `null` when the cookie is absent or malformed (the pre-paint
+	 * script then restores the width from `localStorage`). Presentation only.
+	 */
+	laneWidth?: number | null;
 	/** Active persona/profile handle, when resolved. */
 	handle?: string;
 	/**

@@ -23,9 +23,9 @@ import {
 	inboxAll,
 	inboxFilter,
 	inboxFolder,
-	inboxLoading,
 	inboxMerged,
 	inboxNarrowed,
+	inboxPlaceholder,
 	inboxQuery,
 	inboxRelation,
 	inboxRole,
@@ -140,7 +140,7 @@ export default function InboxHeader(props: InboxHeaderProps): JSX.Element {
 			<div class="inbox-head__identity">
 				<h1 class="inbox-head__title">Messages</h1>
 				<p class="inbox-head__count" aria-live="polite">
-					{inboxLoading.value ? "Loading…" : (
+					{inboxPlaceholder.value ? "Loading…" : (
 						<>
 							{shown.value} {shown.value === 1 ? "conversation" : "conversations"}
 							{scopeLabel.value && <span class="inbox-head__scope">{scopeLabel.value}</span>}

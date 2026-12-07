@@ -16,13 +16,20 @@
  * MultiSelect measured 60px beside a 40px Select — 20px taller with nothing in it. The wrapping
  * belongs to the chip area alone (`__value` already wraps); the affordances stay on the first row
  * where they are always reachable.
+ *
+ * `block-size: auto` overrides the field's one-row height, so it sits on `.ui-field.ui-multiselect`
+ * and wins on specificity: a production build loads the shared `field.css` AFTER this sheet, and at
+ * one class apiece the field's `block-size` would pin the trigger to one row while its chips spill
+ * out below it (the same trap as `textarea.css`).
  */
 .ui-multiselect {
 	cursor: pointer;
 	user-select: none;
 	min-block-size: var(--field-height);
-	block-size: auto;
 	flex-wrap: nowrap;
+}
+.ui-field.ui-multiselect {
+	block-size: auto;
 }
 .ui-multiselect__trigger {
 	display: inline-flex;

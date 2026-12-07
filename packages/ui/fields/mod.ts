@@ -191,6 +191,11 @@ export {
 export { Chips, type ChipsProps } from "./islands/Chips.tsx";
 export { TagCombobox, type TagComboboxProps } from "./islands/TagCombobox.tsx";
 export {
+	EntityCombobox,
+	type EntityComboboxProps,
+	type EntityOption,
+} from "./islands/EntityCombobox.tsx";
+export {
 	hasTag,
 	initialTagCombo,
 	normaliseTag,
@@ -305,6 +310,15 @@ export {
 export type { DateDelimiter } from "./core/calendar-nav.ts";
 export { TimeTumbler, type TimeTumblerProps } from "./islands/TimeTumbler.tsx";
 export { DateTimePicker, type DateTimePickerProps } from "./islands/DateTimePicker.tsx";
+export { MonthPicker, type MonthPickerProps } from "./islands/MonthPicker.tsx";
+/** The month picker's value grammar (`"2019-03"`), for consumers that map it to their own fields. */
+export {
+	formatMonthValue,
+	type MonthParts,
+	parseMonthText,
+	parseMonthValue,
+	toMonthValue,
+} from "./core/month-value.ts";
 /**
  * The picker family's pure arithmetic. Exported because a consumer that seeds or validates a
  * date-time must reach the SAME answer the reels will offer — `resolveMinutes` is what makes a

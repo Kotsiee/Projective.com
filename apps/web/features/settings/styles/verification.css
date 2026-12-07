@@ -1,10 +1,12 @@
 /*
  * verification — Settings → Verification & payouts.
  *
- * A reading surface (§B.4): sections are separated by spacing and type weight, never a four-sided box.
- * Each check's status is inline Meta text with a glyph (`StatusMark`, §B.11.2) — its verification
- * crest once earned — so nothing that cannot be clicked wears a fill, and every state carries a word
- * and a silhouette as well as a tone.
+ * Each check is a group card on the settings page's 820px spine (Decision #691): a solid
+ * `--surface-1` fill, one hairline rim, `--card-radius`. Inside a card, rows are divided by hairlines
+ * and nothing is boxed again — a business is a row of the Businesses card, never a card of its own.
+ * Each check's status is inline Meta text with a glyph (`StatusMark`, §B.11.2) — a check for done, a
+ * triangle for owed, its verification crest once earned — so every state carries a word and a
+ * silhouette as well as a tone.
  *
  * Token-only, strict BEM, logical properties.
  */
@@ -13,9 +15,9 @@
 	box-sizing: border-box;
 	display: flex;
 	flex-direction: column;
-	gap: var(--space-8);
+	gap: var(--space-5);
 	inline-size: 100%;
-	max-inline-size: 56rem;
+	max-inline-size: 51.25rem;
 	margin-inline: auto;
 	padding-block: var(--space-6) var(--space-7);
 	padding-inline: var(--space-4);
@@ -51,6 +53,45 @@
 	display: flex;
 	flex-direction: column;
 	gap: var(--space-2);
+	scroll-margin-block-start: var(--space-4);
+}
+
+/* A check on the page is a group card. */
+.vrf > .vrf__group {
+	padding: var(--space-5);
+	border: var(--hairline);
+	border-radius: var(--card-radius);
+	background: var(--surface-1);
+}
+
+/* The development sandbox under a check: Meta text and one tier-4 action, below a hairline. */
+.vrf__sandbox {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-2) var(--space-4);
+	margin-block-start: var(--space-3);
+	padding-block-start: var(--space-3);
+	border-block-start: var(--hairline);
+}
+
+.vrf__sandbox-label {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-2);
+	color: var(--text-secondary);
+	font-size: var(--text-sm);
+}
+
+.vrf__biz {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+}
+
+.vrf__h--row {
+	font-size: var(--text-md);
 }
 
 .vrf__line {
@@ -97,7 +138,16 @@
 }
 
 .vrf__foot {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-3);
 	margin: 0;
+}
+
+.vrf__foot-note {
+	color: var(--text-secondary);
+	font-size: var(--text-sm);
 }
 
 /* Tax documents (LEGAL LG6): a sub-heading one register down, each certificate a row of name, Meta

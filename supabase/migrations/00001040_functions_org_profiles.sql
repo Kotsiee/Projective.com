@@ -585,6 +585,7 @@ AS $$
 DECLARE
     v_type text;
     v_id uuid;
+    v_owner boolean;
 BEGIN
     SELECT r.owner_type, r.owner_id INTO v_type, v_id FROM org.fn_resolve_profile (p_handle) r;
     IF v_id IS NULL OR NOT org.fn_profile_visible (v_type, v_id) THEN
@@ -593,30 +594,57 @@ BEGIN
     IF v_type <> 'user' THEN
         RETURN jsonb_build_object('experience', '[]'::jsonb, 'education', '[]'::jsonb, 'certifications', '[]'::jsonb);
     END IF;
+    v_owner := COALESCE(auth.uid () = v_id, false);
+    -- A matched row (Decision #694) also carries its directory logo: `logo_path` once re-hosted, else
+    -- `logo_domain` for the app's resolver; a matched Projective business carries its own logo and
+    -- handle while it is still public. The certificate proof is the OWNER's alone.
     RETURN jsonb_build_object(
         'experience', COALESCE((
             SELECT jsonb_agg(jsonb_build_object(
                 'id', e.id, 'org_name', e.org_name, 'role', e.role, 'start_year', e.start_year,
-                'end_year', e.end_year, 'is_current', e.is_current, 'summary', e.summary,
-                'logo', files.fn_public_media_ref (e.logo_file_id)
+                'start_month', e.start_month, 'end_year', e.end_year, 'end_month', e.end_month,
+                'is_current', e.is_current, 'summary', e.summary,
+                'logo', files.fn_public_media_ref (e.logo_file_id),
+                'organization_id', o.id, 'business_id', b.id,
+                'logo_domain', o.domain, 'logo_path', o.logo_path,
+                'business_logo', CASE WHEN b.id IS NOT NULL THEN files.fn_public_media_ref (b.logo_file_id) END,
+                'business_slug', b.slug
             ) ORDER BY e.sort_order, e.created_at)
-            FROM org.experience_entries e WHERE e.user_id = v_id
+            FROM org.experience_entries e
+            LEFT JOIN org.directory_organizations o ON o.id = e.organization_id
+            LEFT JOIN org.business_profiles b ON b.id = e.business_id
+                AND b.status = 'active' AND b.visibility = 'public'
+            WHERE e.user_id = v_id
         ), '[]'::jsonb),
         'education', COALESCE((
             SELECT jsonb_agg(jsonb_build_object(
                 'id', d.id, 'school', d.school, 'credential', d.credential, 'field', d.field,
-                'start_year', d.start_year, 'end_year', d.end_year,
-                'logo', files.fn_public_media_ref (d.logo_file_id)
+                'start_year', d.start_year, 'start_month', d.start_month,
+                'end_year', d.end_year, 'end_month', d.end_month,
+                'logo', files.fn_public_media_ref (d.logo_file_id),
+                'university_id', u.id, 'logo_domain', u.domains[1], 'logo_path', u.logo_path
             ) ORDER BY d.sort_order, d.created_at)
-            FROM org.education_entries d WHERE d.user_id = v_id
+            FROM org.education_entries d
+            LEFT JOIN org.directory_universities u ON u.id = d.university_id
+            WHERE d.user_id = v_id
         ), '[]'::jsonb),
         'certifications', COALESCE((
             SELECT jsonb_agg(jsonb_build_object(
                 'id', c.id, 'name', c.name, 'issuer', c.issuer, 'issued_year', c.issued_year,
-                'expires_year', c.expires_year, 'credential_url', c.credential_url,
-                'verified', c.verified, 'logo', files.fn_public_media_ref (c.logo_file_id)
+                'issued_month', c.issued_month, 'expires_year', c.expires_year,
+                'expires_month', c.expires_month, 'credential_url', c.credential_url,
+                'credential_id', c.credential_id,
+                'verified', c.verified, 'logo', files.fn_public_media_ref (c.logo_file_id),
+                'issuer_id', i.id, 'catalog_id', c.catalog_id,
+                'logo_domain', i.domain, 'logo_path', i.logo_path,
+                'proof', CASE WHEN v_owner AND f.id IS NOT NULL THEN jsonb_build_object(
+                    'id', f.id, 'name', f.display_name, 'mime_type', f.mime_type
+                ) END
             ) ORDER BY c.sort_order, c.created_at)
-            FROM org.certifications c WHERE c.user_id = v_id
+            FROM org.certifications c
+            LEFT JOIN org.directory_cert_issuers i ON i.id = c.issuer_id
+            LEFT JOIN files.items f ON f.id = c.proof_file_id
+            WHERE c.user_id = v_id
         ), '[]'::jsonb)
     );
 END;
@@ -1283,6 +1311,17 @@ DECLARE
     v_text text;
     v_keep uuid[];
     v_id uuid;
+    -- A role's or a qualification's months, and a certification's (Decisions #692, #695).
+    v_start_month numeric;
+    v_end_month numeric;
+    v_issued_month numeric;
+    v_expires_month numeric;
+    -- A ledger row's directory matches (Decision #694): the school ⁄ employer ⁄ issuer, and the
+    -- Projective business ⁄ catalogue certification beside it.
+    v_match uuid;
+    v_match2 uuid;
+    v_proof uuid;
+    v_cred text;
 BEGIN
     IF v_uid IS NULL THEN
         RAISE EXCEPTION USING ERRCODE = '42501', MESSAGE = 'auth: sign in to edit a profile';
@@ -1417,23 +1456,66 @@ BEGIN
                    OR char_length(COALESCE(v_item ->> 'summary', '')) > 600 THEN
                     RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = format('experience.%s: check the enterprise, role and years', v_i);
                 END IF;
+                -- The months are optional (a role may be year-only): each a JSON integer 1–12, or
+                -- null/absent. A string, a fraction or a 13 is refused, never coerced. The CASE keeps the
+                -- cast from ever seeing a non-number.
+                IF COALESCE(jsonb_typeof(v_item -> 'start_month'), 'null') NOT IN ('null', 'number')
+                   OR COALESCE(jsonb_typeof(v_item -> 'end_month'), 'null') NOT IN ('null', 'number') THEN
+                    RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = format('experience.%s: check the months', v_i);
+                END IF;
+                v_start_month := CASE WHEN jsonb_typeof(v_item -> 'start_month') = 'number' THEN (v_item ->> 'start_month')::numeric END;
+                v_end_month := CASE WHEN jsonb_typeof(v_item -> 'end_month') = 'number' THEN (v_item ->> 'end_month')::numeric END;
+                IF (v_start_month IS NOT NULL AND (v_start_month NOT BETWEEN 1 AND 12 OR v_start_month <> trunc(v_start_month)))
+                   OR (v_end_month IS NOT NULL AND (v_end_month NOT BETWEEN 1 AND 12 OR v_end_month <> trunc(v_end_month))) THEN
+                    RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = format('experience.%s: check the months', v_i);
+                END IF;
+                IF v_end_month IS NOT NULL AND NULLIF(v_item ->> 'end_year', '') IS NULL THEN
+                    RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = format('experience.%s: an end month needs an end year', v_i);
+                END IF;
+                IF v_start_month IS NOT NULL AND v_end_month IS NOT NULL
+                   AND v_item ->> 'start_year' = v_item ->> 'end_year' AND v_end_month < v_start_month THEN
+                    RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = format('experience.%s: the end date can''t be before the start date', v_i);
+                END IF;
+                -- A match is kept only while the text names it (Decision #694): an id whose row is
+                -- named differently -- edited text, a stale draft, a forged id -- is dropped, never
+                -- refused, and the role saves as the typed employer. A business must be public and
+                -- active to be matched; a directory employer wins if both arrive.
+                v_match := (
+                    SELECT o.id FROM org.directory_organizations o
+                    WHERE o.id = org.fn_uuid_or_null (v_item ->> 'organization_id')
+                      AND o.name = btrim(v_item ->> 'org_name')
+                );
+                v_match2 := CASE WHEN v_match IS NULL THEN (
+                    SELECT b.id FROM org.business_profiles b
+                    WHERE b.id = org.fn_uuid_or_null (v_item ->> 'business_id')
+                      AND b.name = btrim(v_item ->> 'org_name')
+                      AND b.status = 'active' AND b.visibility = 'public'
+                ) END;
                 v_id := NULLIF(v_item ->> 'id', '')::uuid;
                 IF v_id IS NOT NULL AND EXISTS (SELECT 1 FROM org.experience_entries e WHERE e.id = v_id AND e.user_id = p_owner_id) THEN
                     UPDATE org.experience_entries e SET
                         org_name = btrim(v_item ->> 'org_name'),
+                        organization_id = v_match,
+                        business_id = v_match2,
                         role = btrim(v_item ->> 'role'),
                         start_year = v_item ->> 'start_year',
+                        start_month = v_start_month::smallint,
                         end_year = CASE WHEN COALESCE((v_item ->> 'is_current')::boolean, false) THEN NULL ELSE NULLIF(v_item ->> 'end_year', '') END,
+                        -- A current role has no end, so its end month goes with its end year.
+                        end_month = CASE WHEN COALESCE((v_item ->> 'is_current')::boolean, false) THEN NULL ELSE v_end_month::smallint END,
                         is_current = COALESCE((v_item ->> 'is_current')::boolean, false),
                         summary = COALESCE(v_item ->> 'summary', ''),
                         sort_order = v_i
                     WHERE e.id = v_id;
                 ELSE
-                    INSERT INTO org.experience_entries (user_id, org_name, role, start_year, end_year, is_current, summary, sort_order)
+                    INSERT INTO org.experience_entries (user_id, org_name, role, start_year, start_month, end_year, end_month, is_current, summary, sort_order, organization_id, business_id)
                     VALUES (
                         p_owner_id, btrim(v_item ->> 'org_name'), btrim(v_item ->> 'role'), v_item ->> 'start_year',
+                        v_start_month::smallint,
                         CASE WHEN COALESCE((v_item ->> 'is_current')::boolean, false) THEN NULL ELSE NULLIF(v_item ->> 'end_year', '') END,
-                        COALESCE((v_item ->> 'is_current')::boolean, false), COALESCE(v_item ->> 'summary', ''), v_i
+                        CASE WHEN COALESCE((v_item ->> 'is_current')::boolean, false) THEN NULL ELSE v_end_month::smallint END,
+                        COALESCE((v_item ->> 'is_current')::boolean, false), COALESCE(v_item ->> 'summary', ''), v_i,
+                        v_match, v_match2
                     )
                     RETURNING id INTO v_id;
                 END IF;
@@ -1457,21 +1539,50 @@ BEGIN
                    OR (NULLIF(v_item ->> 'end_year', '') IS NOT NULL AND v_item ->> 'end_year' !~ '^\d{4}$') THEN
                     RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = format('education.%s: check the school, credential and years', v_i);
                 END IF;
+                -- The months, as a role's (Decision #695): each a JSON integer 1–12, or null/absent;
+                -- a string, a fraction or a 13 is refused, never coerced.
+                IF COALESCE(jsonb_typeof(v_item -> 'start_month'), 'null') NOT IN ('null', 'number')
+                   OR COALESCE(jsonb_typeof(v_item -> 'end_month'), 'null') NOT IN ('null', 'number') THEN
+                    RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = format('education.%s: check the months', v_i);
+                END IF;
+                v_start_month := CASE WHEN jsonb_typeof(v_item -> 'start_month') = 'number' THEN (v_item ->> 'start_month')::numeric END;
+                v_end_month := CASE WHEN jsonb_typeof(v_item -> 'end_month') = 'number' THEN (v_item ->> 'end_month')::numeric END;
+                IF (v_start_month IS NOT NULL AND (v_start_month NOT BETWEEN 1 AND 12 OR v_start_month <> trunc(v_start_month)))
+                   OR (v_end_month IS NOT NULL AND (v_end_month NOT BETWEEN 1 AND 12 OR v_end_month <> trunc(v_end_month))) THEN
+                    RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = format('education.%s: check the months', v_i);
+                END IF;
+                IF v_end_month IS NOT NULL AND NULLIF(v_item ->> 'end_year', '') IS NULL THEN
+                    RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = format('education.%s: an end month needs an end year', v_i);
+                END IF;
+                IF v_start_month IS NOT NULL AND v_end_month IS NOT NULL
+                   AND v_item ->> 'start_year' = v_item ->> 'end_year' AND v_end_month < v_start_month THEN
+                    RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = format('education.%s: the end date can''t be before the start date', v_i);
+                END IF;
+                -- The university match, kept only while `school` is its name (Decision #694).
+                v_match := (
+                    SELECT u.id FROM org.directory_universities u
+                    WHERE u.id = org.fn_uuid_or_null (v_item ->> 'university_id')
+                      AND u.name = btrim(v_item ->> 'school')
+                );
                 v_id := NULLIF(v_item ->> 'id', '')::uuid;
                 IF v_id IS NOT NULL AND EXISTS (SELECT 1 FROM org.education_entries d WHERE d.id = v_id AND d.user_id = p_owner_id) THEN
                     UPDATE org.education_entries d SET
                         school = btrim(v_item ->> 'school'),
+                        university_id = v_match,
                         credential = btrim(v_item ->> 'credential'),
                         field = btrim(COALESCE(v_item ->> 'field', '')),
                         start_year = v_item ->> 'start_year',
+                        start_month = v_start_month::smallint,
                         end_year = NULLIF(v_item ->> 'end_year', ''),
+                        end_month = v_end_month::smallint,
                         sort_order = v_i
                     WHERE d.id = v_id;
                 ELSE
-                    INSERT INTO org.education_entries (user_id, school, credential, field, start_year, end_year, sort_order)
+                    INSERT INTO org.education_entries (user_id, school, university_id, credential, field, start_year, start_month, end_year, end_month, sort_order)
                     VALUES (
-                        p_owner_id, btrim(v_item ->> 'school'), btrim(v_item ->> 'credential'),
-                        btrim(COALESCE(v_item ->> 'field', '')), v_item ->> 'start_year', NULLIF(v_item ->> 'end_year', ''), v_i
+                        p_owner_id, btrim(v_item ->> 'school'), v_match, btrim(v_item ->> 'credential'),
+                        btrim(COALESCE(v_item ->> 'field', '')), v_item ->> 'start_year', v_start_month::smallint,
+                        NULLIF(v_item ->> 'end_year', ''), v_end_month::smallint, v_i
                     )
                     RETURNING id INTO v_id;
                 END IF;
@@ -1498,9 +1609,63 @@ BEGIN
                    OR (v_text IS NOT NULL AND (v_text !~* '^https://[^\s]+$' OR char_length(v_text) > 500)) THEN
                     RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = format('certifications.%s: check the name, issuer, years and link (https only)', v_i);
                 END IF;
+                v_cred := NULLIF(btrim(COALESCE(v_item ->> 'credential_id', '')), '');
+                IF char_length(v_cred) > 120 THEN
+                    RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = format('certifications.%s: the credential ID is up to 120 characters', v_i);
+                END IF;
+                -- The issue and expiry months (Decision #695), checked as a role's.
+                IF COALESCE(jsonb_typeof(v_item -> 'issued_month'), 'null') NOT IN ('null', 'number')
+                   OR COALESCE(jsonb_typeof(v_item -> 'expires_month'), 'null') NOT IN ('null', 'number') THEN
+                    RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = format('certifications.%s: check the months', v_i);
+                END IF;
+                v_issued_month := CASE WHEN jsonb_typeof(v_item -> 'issued_month') = 'number' THEN (v_item ->> 'issued_month')::numeric END;
+                v_expires_month := CASE WHEN jsonb_typeof(v_item -> 'expires_month') = 'number' THEN (v_item ->> 'expires_month')::numeric END;
+                IF (v_issued_month IS NOT NULL AND (v_issued_month NOT BETWEEN 1 AND 12 OR v_issued_month <> trunc(v_issued_month)))
+                   OR (v_expires_month IS NOT NULL AND (v_expires_month NOT BETWEEN 1 AND 12 OR v_expires_month <> trunc(v_expires_month))) THEN
+                    RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = format('certifications.%s: check the months', v_i);
+                END IF;
+                IF v_expires_month IS NOT NULL AND NULLIF(v_item ->> 'expires_year', '') IS NULL THEN
+                    RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = format('certifications.%s: an expiry month needs an expiry year', v_i);
+                END IF;
+                IF v_issued_month IS NOT NULL AND v_expires_month IS NOT NULL
+                   AND v_item ->> 'issued_year' = v_item ->> 'expires_year' AND v_expires_month < v_issued_month THEN
+                    RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = format('certifications.%s: it can''t expire before it was issued', v_i);
+                END IF;
+                -- The issuer match and the catalogue certification, each kept only while its text is
+                -- the matched name, the certification only under the matched issuer (Decision #694).
+                v_match := (
+                    SELECT i.id FROM org.directory_cert_issuers i
+                    WHERE i.id = org.fn_uuid_or_null (v_item ->> 'issuer_id')
+                      AND i.name = btrim(v_item ->> 'issuer')
+                );
+                v_match2 := (
+                    SELECT k.id FROM org.certification_catalog k
+                    WHERE k.id = org.fn_uuid_or_null (v_item ->> 'catalog_id')
+                      AND k.name = btrim(v_item ->> 'name') AND k.issuer_id = v_match
+                );
                 v_id := NULLIF(v_item ->> 'id', '')::uuid;
+                -- The proof is the owner's own finished, unarchived upload. A NEW one that is not is
+                -- refused; the one already on the row is kept as it is, so a later archive of that
+                -- file never blocks an unrelated save of the whole list.
+                v_proof := org.fn_uuid_or_null (v_item ->> 'proof_file_id');
+                IF v_proof IS NOT NULL
+                   AND NOT EXISTS (
+                       SELECT 1 FROM org.certifications c
+                       WHERE c.id = v_id AND c.user_id = p_owner_id AND c.proof_file_id = v_proof
+                   )
+                   AND NOT EXISTS (
+                       SELECT 1 FROM files.items f
+                       WHERE f.id = v_proof AND f.owner_type = 'user' AND f.owner_user_id = p_owner_id
+                         AND f.status = 'uploaded' AND NOT COALESCE(f.is_archived, false)
+                   ) THEN
+                    RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = format('certifications.%s: attach a certificate from your own files', v_i);
+                END IF;
                 IF v_id IS NOT NULL AND EXISTS (SELECT 1 FROM org.certifications c WHERE c.id = v_id AND c.user_id = p_owner_id) THEN
                     UPDATE org.certifications c SET
+                        issuer_id = v_match,
+                        catalog_id = v_match2,
+                        credential_id = v_cred,
+                        proof_file_id = v_proof,
                         verified = c.verified AND c.name = btrim(v_item ->> 'name') AND c.issuer = btrim(v_item ->> 'issuer'),
                         verified_at = CASE
                             WHEN c.verified AND c.name = btrim(v_item ->> 'name') AND c.issuer = btrim(v_item ->> 'issuer')
@@ -1508,15 +1673,21 @@ BEGIN
                         name = btrim(v_item ->> 'name'),
                         issuer = btrim(v_item ->> 'issuer'),
                         issued_year = v_item ->> 'issued_year',
+                        issued_month = v_issued_month::smallint,
                         expires_year = NULLIF(v_item ->> 'expires_year', ''),
+                        expires_month = v_expires_month::smallint,
                         credential_url = v_text,
                         sort_order = v_i
                     WHERE c.id = v_id;
                 ELSE
-                    INSERT INTO org.certifications (user_id, name, issuer, issued_year, expires_year, credential_url, sort_order)
+                    INSERT INTO org.certifications (
+                        user_id, name, issuer, issuer_id, catalog_id, issued_year, issued_month, expires_year,
+                        expires_month, credential_url, credential_id, proof_file_id, sort_order
+                    )
                     VALUES (
-                        p_owner_id, btrim(v_item ->> 'name'), btrim(v_item ->> 'issuer'), v_item ->> 'issued_year',
-                        NULLIF(v_item ->> 'expires_year', ''), v_text, v_i
+                        p_owner_id, btrim(v_item ->> 'name'), btrim(v_item ->> 'issuer'), v_match, v_match2,
+                        v_item ->> 'issued_year', v_issued_month::smallint, NULLIF(v_item ->> 'expires_year', ''),
+                        v_expires_month::smallint, v_text, v_cred, v_proof, v_i
                     )
                     RETURNING id INTO v_id;
                 END IF;

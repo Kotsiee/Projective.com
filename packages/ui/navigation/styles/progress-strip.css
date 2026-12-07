@@ -227,6 +227,124 @@
 /* #endregion */
 
 /*
+ * #region Split (Decision #690) — two segments behind one hairline. The frame keeps the contour
+ * (`--surface-1`, `--hairline`, `--card-radius`) and clips; each segment is its own control and lifts
+ * to `--surface-2` on its own, so the frame never lifts as a whole. The divider is drawn by each
+ * segment's own start and top hairlines pulled one pixel outward and clipped by the frame: on one
+ * line the second segment's start edge shows; once the line wraps it sits at the frame's edge and is
+ * clipped, and its top edge shows instead. One rule, both arrangements, no width query. The default
+ * strip wraps by its fit; the compact one never wraps (below).
+ */
+.ui-progress-strip--split {
+	flex-wrap: wrap;
+	align-items: stretch;
+	gap: 0;
+	padding: 0;
+	overflow: clip;
+}
+
+.ui-progress-strip--split:hover {
+	background: var(--surface-1);
+	border-color: var(--hairline-strong-color);
+}
+
+/* Compact is a toolbar's form (a fixed-height header band, the owner bar): ONE line, always. The
+   measure keeps its words; the next step gives way first and ends in an ellipsis. */
+.ui-progress-strip--split.ui-progress-strip--compact {
+	flex-wrap: nowrap;
+	padding: 0;
+}
+
+.ui-progress-strip--compact .ui-progress-strip__segment--open {
+	flex-shrink: 0;
+	white-space: nowrap;
+}
+
+.ui-progress-strip--compact .ui-progress-strip__measure {
+	flex-wrap: nowrap;
+}
+
+.ui-progress-strip--compact .ui-progress-strip__segment--next,
+.ui-progress-strip--compact .ui-progress-strip__segment--end {
+	flex: 0 1 auto;
+	overflow: hidden;
+}
+
+.ui-progress-strip__segment {
+	flex: 1 1 auto;
+	display: flex;
+	align-items: center;
+	gap: var(--space-3);
+	min-inline-size: 0;
+	margin: -1px 0 0 -1px;
+	padding: var(--space-3) var(--space-4);
+	border: 0;
+	border-block-start: var(--hairline);
+	border-inline-start: var(--hairline);
+	background: transparent;
+	font: inherit;
+	color: inherit;
+	text-align: start;
+	text-decoration: none;
+	outline: none;
+	transition:
+		background-color var(--dur-fast) var(--ease-standard),
+		transform var(--dur-fast) var(--ease-standard);
+}
+
+.ui-progress-strip--compact .ui-progress-strip__segment {
+	padding: var(--space-2) var(--space-3);
+}
+
+.ui-progress-strip__segment--open {
+	flex-grow: 0;
+	cursor: pointer;
+}
+
+.ui-progress-strip__segment--next,
+.ui-progress-strip__segment--end {
+	justify-content: flex-end;
+}
+
+.ui-progress-strip__segment--end {
+	font-size: var(--text-sm);
+	color: var(--text-secondary);
+}
+
+.ui-progress-strip__segment:is(button, a):hover,
+.ui-progress-strip__segment:is(button, a):focus-visible,
+.ui-progress-strip__segment--open[aria-expanded="true"] {
+	background: var(--surface-2);
+}
+
+.ui-progress-strip__segment:is(button, a):active {
+	transform: scale(var(--btn-press-scale));
+	transition-duration: var(--dur-press);
+}
+
+.ui-progress-strip__measure {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	min-inline-size: 0;
+}
+
+.ui-progress-strip__segment--next:hover .ui-progress-strip__next-label,
+.ui-progress-strip__segment--next:focus-visible .ui-progress-strip__next-label {
+	text-decoration: underline;
+	text-underline-offset: 0.2em;
+}
+
+.ui-progress-strip__segment--next:hover .ui-progress-strip__arrow {
+	transform: translateX(2px);
+}
+
+.ui-progress-strip__segment--next .ui-progress-strip__arrow {
+	color: var(--primary-ink);
+}
+/* #endregion */
+
+/*
  * #region Narrow — the measure stays beside the ring (wrapping its facts under the title), and the
  * next step wraps under it, aligned with the title
  */
@@ -248,13 +366,17 @@
 @media (prefers-reduced-motion: reduce) {
 	.ui-progress-strip,
 	.ui-progress-strip:has(.ui-progress-strip__open:active),
-	.ui-progress-strip__next:hover .ui-progress-strip__arrow {
+	.ui-progress-strip__next:hover .ui-progress-strip__arrow,
+	.ui-progress-strip__segment,
+	.ui-progress-strip__segment--next:hover .ui-progress-strip__arrow {
 		transform: none !important;
 	}
 }
 :root[data-motion="reduced"] .ui-progress-strip,
 :root[data-motion="reduced"] .ui-progress-strip:has(.ui-progress-strip__open:active),
-:root[data-motion="reduced"] .ui-progress-strip__next:hover .ui-progress-strip__arrow {
+:root[data-motion="reduced"] .ui-progress-strip__next:hover .ui-progress-strip__arrow,
+:root[data-motion="reduced"] .ui-progress-strip__segment,
+:root[data-motion="reduced"] .ui-progress-strip__segment--next:hover .ui-progress-strip__arrow {
 	transform: none !important;
 }
 /* #endregion */

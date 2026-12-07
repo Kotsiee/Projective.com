@@ -1,20 +1,23 @@
 import type { JSX } from "preact";
 import { useComputed, useSignal, useSignalEffect } from "@preact/signals";
-import { useEffect } from "preact/hooks";
+import { useEffect, useRef } from "preact/hooks";
 import "../styles/saved.css";
 import {
 	COLLECTABLE_TYPES,
 	type SavedCollection,
 	type SavedItem,
+	type SavedPage as SavedPageData,
 	type SavedTab,
 } from "@projective/types/org";
 import { Button } from "@projective/ui/fields";
-import { InlineNotice, Skeleton } from "@projective/ui/feedback";
+import { InlineNotice, Skeleton, SkeletonRegion } from "@projective/ui/feedback";
 import { Icon } from "@projective/ui/icons";
 import { EmptyState } from "@projective/ui/utils";
 import { subscribeDevSeam } from "@web/utils/dev-seam.ts";
+import { readCache, writeCache } from "@web/utils/query-cache.ts";
 import { ProfileService } from "@features/profile/core/ProfileService.ts";
 import { SavedService } from "../core/SavedService.ts";
+import { SAVED_CACHE_TTL_MS, savedCacheKey } from "../core/saved-cache.ts";
 import { emptyCopy, listName, savedHref, TAB_LABEL, tabHasCollections } from "../core/saved-model.ts";
 import {
 	listDialog,
@@ -48,14 +51,25 @@ export interface SavedPageProps {
  * lists as boards; an open list can be renamed, deleted, or bought — its products put into a basket.
  * Rows are newest save first, with "People you follow" after them, removable in place (optimistic,
  * rolled back and explained on refusal). The filter lives in the URL. Dumb island: `SavedService` only.
+ *
+ * Stale-while-revalidate through `saved-cache`: a filter read before in this tab (or warmed by the
+ * rail's link-intent prefetch) paints in the FIRST client render, and a stale entry is re-read behind
+ * the rows with no placeholder. Only a filter with no entry shows the placeholder rows.
  */
 export default function SavedPage(props: SavedPageProps): JSX.Element {
 	const filter = useComputed<SavedFilter>(() =>
 		savedFilter.value ?? { tab: props.initialTab, collection: props.initialCollection }
 	);
-	const items = useSignal<SavedItem[]>([]);
-	const cursor = useSignal<string | null>(null);
-	const phase = useSignal<"loading" | "ready" | "error">("loading");
+	// The first render paints the cached page for the URL's filter, when this tab holds one.
+	const seed = useRef<SavedPageData | null | undefined>(undefined);
+	if (seed.current === undefined) {
+		const key = savedCacheKey({ tab: props.initialTab, collection: props.initialCollection });
+		seed.current = key ? readCache<SavedPageData>(key)?.data ?? null : null;
+		if (seed.current && savedBoards.peek() === null) savedBoards.value = seed.current.collections;
+	}
+	const items = useSignal<SavedItem[]>(seed.current?.items ?? []);
+	const cursor = useSignal<string | null>(seed.current?.nextCursor ?? null);
+	const phase = useSignal<"loading" | "ready" | "error">(seed.current ? "ready" : "loading");
 	const failure = useSignal<string | null>(null);
 	const loadingMore = useSignal(false);
 	const said = useSignal("");
@@ -71,8 +85,43 @@ export default function SavedPage(props: SavedPageProps): JSX.Element {
 		};
 	}, []);
 
+	/** Paint a first page and remember it for this filter. */
+	function show(page: SavedPageData): void {
+		items.value = page.items;
+		savedBoards.value = page.collections;
+		cursor.value = page.nextCursor;
+		failure.value = null;
+		phase.value = "ready";
+	}
+
+	/** What the page paints now, as a first page: written back after an in-place change. */
+	function remember(): void {
+		const key = savedCacheKey(filter.peek());
+		if (!key || phase.peek() !== "ready") return;
+		const page: SavedPageData = {
+			items: items.peek(),
+			collections: savedBoards.peek() ?? [],
+			nextCursor: cursor.peek(),
+		};
+		writeCache(key, page, SAVED_CACHE_TTL_MS);
+	}
+
+	/**
+	 * Read the filter's first page (or, with `more`, the next one). A cached first page is painted at
+	 * once; a fresh one is not re-read, a stale one is re-read quietly. `quiet` keeps the rows up while
+	 * reading (a re-read after a filing), and a quiet failure says so above them instead of replacing them.
+	 */
 	async function load(more: boolean, quiet = false): Promise<void> {
 		const asked = filter.peek();
+		const key = more ? null : savedCacheKey(asked);
+		if (key && !quiet) {
+			const hit = readCache<SavedPageData>(key);
+			if (hit) {
+				show(hit.data);
+				if (!hit.stale) return;
+				quiet = true;
+			}
+		}
 		if (more) loadingMore.value = true;
 		else if (!quiet) phase.value = "loading";
 		const res = await SavedService.list({ ...asked, cursor: more ? cursor.peek() : null });
@@ -81,14 +130,18 @@ export default function SavedPage(props: SavedPageProps): JSX.Element {
 		loadingMore.value = false;
 		if (!res.ok) {
 			failure.value = res.message;
-			if (!more) phase.value = "error";
+			if (!more && (!quiet || phase.peek() !== "ready")) phase.value = "error";
 			return;
 		}
-		items.value = more ? [...items.peek(), ...res.data.items] : res.data.items;
-		savedBoards.value = res.data.collections;
-		cursor.value = res.data.nextCursor;
-		failure.value = null;
-		phase.value = "ready";
+		if (more) {
+			items.value = [...items.peek(), ...res.data.items];
+			savedBoards.value = res.data.collections;
+			cursor.value = res.data.nextCursor;
+			failure.value = null;
+			return;
+		}
+		show(res.data);
+		if (key) writeCache(key, res.data, SAVED_CACHE_TTL_MS);
 	}
 
 	useSignalEffect(() => {
@@ -119,6 +172,7 @@ export default function SavedPage(props: SavedPageProps): JSX.Element {
 					b.id === item.collectionId ? { ...b, count: Math.max(0, (b.count ?? 1) - 1) } : b
 				);
 			}
+			remember();
 			return;
 		}
 		const back = [...items.value];
@@ -178,15 +232,47 @@ export default function SavedPage(props: SavedPageProps): JSX.Element {
 
 	let body: JSX.Element;
 	if (phase.value === "loading") {
+		// The real row's geometry: a --space-6 rounded-square lead, then the title and meta lines in
+		// their own type registers (each placeholder line sits in the real line box), so the swap to
+		// rows moves nothing.
 		body = (
-			<ul class="svd-list" aria-busy="true" aria-label="Loading saved items">
-				{[0, 1, 2, 3].map((i) => (
-					<li key={i} class="svd-row svd-row--placeholder" aria-hidden="true">
-						<Skeleton shape="circle" class="svd-row__lead-ph" />
-						<Skeleton lines={2} class="svd-row__body" />
-					</li>
-				))}
-			</ul>
+			<SkeletonRegion label="Loading saved items">
+				<ul class="svd-list">
+					{[0, 1, 2, 3].map((i) => (
+						<li key={i} class="svd-row svd-row--placeholder">
+							<span class="svd-row__main">
+								<Skeleton
+									animation="shimmer"
+									width="var(--space-6)"
+									height="var(--space-6)"
+									radius="var(--radius-base)"
+									class="svd-row__lead"
+								/>
+								<span class="svd-row__body">
+									<span class="svd-row__title">
+										<Skeleton
+											shape="text"
+											animation="shimmer"
+											width={i % 2 ? "55%" : "70%"}
+											height="1em"
+											class="svd-row__ph-line"
+										/>
+									</span>
+									<span class="svd-row__meta">
+										<Skeleton
+											shape="text"
+											animation="shimmer"
+											width="35%"
+											height="1em"
+											class="svd-row__ph-line"
+										/>
+									</span>
+								</span>
+							</span>
+						</li>
+					))}
+				</ul>
+			</SkeletonRegion>
 		);
 	} else if (phase.value === "error") {
 		body = (

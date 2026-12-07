@@ -15,6 +15,7 @@ import { DISCOVERY_SIM_COOKIE, parseDiscoverySim } from "@features/explore/core/
 import {
 	contextRankingFor,
 	discoveryClientFor,
+	discoveryMoneyFor,
 	rankingHeaders,
 	semanticRankingFor,
 } from "@features/explore/core/discovery-ranking.ts";
@@ -86,6 +87,7 @@ export async function exploreResponse(ctx: Context<State>, session: SessionState
 			semantic: semanticRankingFor(ctx.req),
 			context: contextRankingFor(ctx.req),
 			showPromoted: !viewerRestricted,
+			money: discoveryMoneyFor(ctx.state.currency),
 		});
 		return page({
 			params,

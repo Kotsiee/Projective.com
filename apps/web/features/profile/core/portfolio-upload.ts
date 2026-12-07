@@ -1,13 +1,17 @@
+import { type AssetItem, mediaProxyHref } from "@projective/types/files";
 import { PORTFOLIO_LIMITS, type WorkPieceMediaKind } from "@projective/types/profile";
 import { FilesService } from "@web/features/files/core/FilesService.ts";
 import { MediaService, putToTicket } from "@web/features/files/core/MediaService.ts";
 import { extractMetadata } from "@web/features/files/core/media/extract.ts";
+import { candidateFromAsset } from "@web/features/files/core/media/media-pick.ts";
 
 /**
- * portfolio-upload — a file DROPPED on the owner's Selected work, or on the piece editor's tray, on
- * its way into their library (Decision #688). Nothing here publishes anything: the file lands in the
- * caller's private library exactly as the File Picker would put it there, and the piece's save
- * publishes it through the same screened path as a file picked from the library.
+ * portfolio-upload — a file DROPPED on the owner's Selected work, or on the piece editor's grid, on
+ * its way into their library (Decision #688), and a row PICKED from that library in the File Picker
+ * (Decision #693), which is already there: {@link sortPicks} only decides which rows a piece holds.
+ * Nothing here publishes anything: the file lands in the caller's private library exactly as the
+ * File Picker would put it there, and the piece's save publishes it through the same screened path
+ * as a file picked from the library.
  *
  * Pictures and videos go through the media pipeline's own upload (quarantine, malware scan, decode,
  * tiers; a video's poster is cut in the browser); a glTF model goes through the `/files` hub's
@@ -66,6 +70,90 @@ export function sortDrop(
 	if (tooBig) notes.push(`A 3D model can be up to ${PORTFOLIO_LIMITS.modelMb} MB.`);
 	if (over) notes.push(`A piece holds up to ${PORTFOLIO_LIMITS.items} items.`);
 	return { take, refused: notes.length ? notes.join(" ") : null };
+}
+
+// #endregion
+
+// #region Picked from the library
+
+/** A library row a piece can hold, as the draft takes it. */
+export interface PickedItem {
+	kind: WorkPieceMediaKind;
+	sourceAssetId: string;
+	/** The still the card draws (a picture's rendition, a video's poster); `null` for a model. */
+	preview: string | null;
+	/** A video with no poster yet: the source the card draws its first frame from. */
+	videoSrc?: string;
+	label: string;
+}
+
+const NOT_A_PIECE_FILE = "That file isn't a picture, a video or a 3D model (.glb or .gltf).";
+const FROM_A_DRIVE = "Files from a connected drive can't be used here. Upload the file instead.";
+const STILL_PROCESSING = "That file is still being processed. Choose it again in a moment.";
+
+/**
+ * What a library row the File Picker handed back becomes in a piece, or the sentence that says why
+ * it cannot be one. A picture or a video must pass the showcase's own test (`candidateFromAsset`: on
+ * the platform's storage, done processing, of known size), so the piece editor and the showcase take
+ * the same library; a 3D model is a glTF file within the model limit.
+ */
+export function itemOfAsset(asset: AssetItem): PickedItem | { refusal: string } {
+	const sourceAssetId = asset.assetId ?? asset.id;
+	const gltf = /\.(glb|gltf)$/i.test(asset.name);
+	if (gltf || asset.category === "3D") {
+		if (!gltf) return { refusal: "Choose a glTF model (.glb or .gltf)." };
+		if (asset.source !== "supabase") return { refusal: FROM_A_DRIVE };
+		if (asset.status !== "uploaded") return { refusal: STILL_PROCESSING };
+		if (asset.sizeBytes > PORTFOLIO_LIMITS.modelMb * 1024 * 1024) {
+			return { refusal: `A 3D model can be up to ${PORTFOLIO_LIMITS.modelMb} MB.` };
+		}
+		return { kind: "model", sourceAssetId, preview: null, label: asset.name };
+	}
+	if (asset.kind !== "image" && asset.kind !== "video") return { refusal: NOT_A_PIECE_FILE };
+	const candidate = candidateFromAsset(asset, true);
+	if ("refusal" in candidate) return candidate;
+	if (candidate.kind === "image") {
+		return {
+			kind: "image",
+			sourceAssetId,
+			preview: mediaProxyHref(sourceAssetId, { tier: "md" }),
+			label: asset.name,
+		};
+	}
+	return {
+		kind: "video",
+		sourceAssetId,
+		preview: asset.thumbnailUrl,
+		videoSrc: asset.thumbnailUrl ? undefined : candidate.src,
+		label: asset.name,
+	};
+}
+
+/**
+ * Library rows the File Picker handed back, split into what the piece takes (in the order picked,
+ * up to `room`) and the sentence for the rest — the library counterpart of {@link sortDrop}.
+ */
+export function sortPicks(
+	assets: readonly AssetItem[],
+	room: number,
+): { take: PickedItem[]; refused: string | null } {
+	const take: PickedItem[] = [];
+	const notes = new Set<string>();
+	let over = 0;
+	for (const asset of assets) {
+		const item = itemOfAsset(asset);
+		if ("refusal" in item) {
+			notes.add(item.refusal);
+			continue;
+		}
+		if (take.length >= room) {
+			over += 1;
+			continue;
+		}
+		take.push(item);
+	}
+	if (over) notes.add(`A piece holds up to ${PORTFOLIO_LIMITS.items} items.`);
+	return { take, refused: notes.size ? [...notes].join(" ") : null };
 }
 
 // #endregion

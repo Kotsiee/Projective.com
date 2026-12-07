@@ -1,5 +1,6 @@
 import type { ComponentChildren, JSX } from "preact";
 import type { UserContext } from "@projective/types/auth";
+import type { ShellIdentity } from "@projective/types/user";
 import { PERSONAL_MEMBER_CONTEXT } from "@projective/types/auth";
 import "../styles/user-shell.css";
 import {
@@ -65,6 +66,18 @@ export interface UserShellProps {
 	 * lane restores that width here and the wider default is silently discarded.
 	 */
 	laneOptions?: Pick<UseSplitterOptions, "initial" | "min" | "max" | "storageKey">;
+	/**
+	 * The shared lane's width from the `pj.lane_w` cookie (`ctx.state.laneWidth`), so the lane, its
+	 * density band and the frame seam paint at the reader's own width in the first byte; `null` lets
+	 * the lane inherit the width `_app.tsx`'s pre-paint script restored. Ignored by a lane with its own
+	 * `laneOptions.storageKey`.
+	 */
+	laneWidth?: number | null;
+	/**
+	 * The reader's shell identity for this page (`resolveShellIdentity`) — the header trigger's photo,
+	 * ring, stamp and pip in the first byte. `null` when the server could not include it in time.
+	 */
+	identity?: ShellIdentity | null;
 	/**
 	 * Optional route-configured header for the middle-nav frame — mounted as the {@link MiddleNav}
 	 * `header` band, a sticky top strip flush against the lane so it reads as one connected header across
@@ -180,6 +193,8 @@ export function UserShell(
 		protectedRoute = false,
 		lane,
 		laneOptions,
+		laneWidth = null,
+		identity = null,
 		middleNavHeader,
 		middleNavFooter,
 		middleNavPanel,
@@ -212,18 +227,25 @@ export function UserShell(
 				skipTo={PAGE_CANVAS_MAIN_ID}
 				brand={<BrandMark />}
 				search={focus ? focusTrail : showSearch ? <NavSearchBar /> : undefined}
-				utilityBar={focus
-					? null
-					: (
-						<UserActions path={path} context={context} protectedRoute={protectedRoute} />
-					)}
+				utilityBar={focus ? null : (
+					<UserActions
+						path={path}
+						context={context}
+						protectedRoute={protectedRoute}
+						identity={identity}
+					/>
+				)}
 				sidebar={focus ? undefined : <ShellSidebar path={path} context={context} />}
 			>
 				{framed
 					? (
 						<MiddleNav
 							lane={activeLane
-								? <MiddleNavSplitter {...laneOptions}>{activeLane}</MiddleNavSplitter>
+								? (
+									<MiddleNavSplitter serverWidth={laneWidth} {...laneOptions}>
+										{activeLane}
+									</MiddleNavSplitter>
+								)
 								: undefined}
 							header={middleNavHeader}
 							footer={middleNavFooter}

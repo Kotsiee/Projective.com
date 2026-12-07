@@ -8,9 +8,13 @@ import {
 	EXPLORE_OFFSET_MAX,
 	EXPLORE_QUERY_MAX,
 	ExploreParamsSchema,
+	type ExploreSortDir,
 	isExploreFacetKey,
 	isExploreSort,
+	isExploreSortDir,
+	naturalExploreSortDir,
 	resolveExploreSort,
+	resolveExploreSortDir,
 } from "@projective/types/explore";
 
 export type { ExploreParams };
@@ -28,7 +32,7 @@ export { EXPLORE_FACET_KEYS } from "@projective/types/explore";
 export type ExploreDoor = "page" | "api";
 
 /** The keys the parser reads itself; every other key it reads is a facet (`EXPLORE_FACET_KEYS`). */
-const QUERY_KEYS = new Set(["q", "category", "type", "sort"]);
+const QUERY_KEYS = new Set(["q", "category", "type", "sort", "dir"]);
 
 /**
  * Keys `/explore` carries for other owners and never reads as facets: the open detail drawer
@@ -92,6 +96,8 @@ function pagingValue(raw: string | null, min: number, max: number): number | nul
  *
  * - `q` longer than `EXPLORE_QUERY_MAX` characters is cut to that length;
  * - an unknown `sort` or `category` falls back to the default;
+ * - a `dir` that is not `asc`/`desc` is dropped; one on an order that cannot be reversed (Best match,
+ *   Recommended) or equal to the order's natural direction reads as absent;
  * - a key that is neither the parser's, another owner's on that door, nor one of `EXPLORE_FACET_KEYS`
  *   is dropped, so it never reaches the search or `search.query_logs`;
  * - a facet value over `EXPLORE_FACET_VALUE_MAX` characters is dropped, and a facet keeps at most
@@ -140,6 +146,14 @@ export function inspectExploreQuery(
 	}
 	const sortRaw = sp.get("sort");
 	if (sortRaw && !isExploreSort(sortRaw)) problems.sort = "Not an order.";
+	const sort = resolveExploreSort(sortRaw, q);
+	const dirRaw = sp.get("dir");
+	let dir: ExploreSortDir | undefined;
+	if (dirRaw !== null && !isExploreSortDir(dirRaw)) problems.dir = "Not a direction.";
+	// A direction the order already runs in, or one on a ranked order, is read as nothing — the way
+	// Best match without a query reads as Recommended — and simply not written back.
+	const natural = naturalExploreSortDir(sort);
+	if (natural && isExploreSortDir(dirRaw) && dirRaw !== natural) dir = dirRaw;
 
 	let offset = 0;
 	let limit: number | undefined;
@@ -152,7 +166,8 @@ export function inspectExploreQuery(
 		else if (l !== null) limit = l;
 	}
 
-	const params: ExploreParams = { q, category, sort: resolveExploreSort(sortRaw, q), filters };
+	const params: ExploreParams = { q, category, sort, filters };
+	if (dir) params.dir = dir;
 	// The SSOT has the last word: whatever the corrections above miss, the schema still refuses.
 	const checked = ExploreParamsSchema.safeParse(params);
 	if (!checked.success) {
@@ -193,7 +208,8 @@ export function canonicalExploreHref(params: ExploreParams, arrived: URLSearchPa
 // #region Serialise + derive
 /**
  * Serialise {@link ExploreParams} back to a canonical `/explore?…` path (stable key order). `?sort=` is
- * written only when it differs from the query's default order.
+ * written only when it differs from the query's default order, and `?dir=` only when it reverses a
+ * field order's natural direction.
  */
 export function serializeExploreParams(p: ExploreParams): string {
 	const sp = new URLSearchParams();
@@ -201,6 +217,8 @@ export function serializeExploreParams(p: ExploreParams): string {
 	if (p.category && p.category !== "all") sp.set("category", p.category);
 	const sort = resolveExploreSort(p.sort, p.q);
 	if (sort !== defaultExploreSort(p.q)) sp.set("sort", sort);
+	const dir = resolveExploreSortDir(sort, p.dir);
+	if (dir && dir !== naturalExploreSortDir(sort)) sp.set("dir", dir);
 	for (const [key, values] of Object.entries(p.filters)) {
 		for (const v of values) sp.append(key, v);
 	}
@@ -214,13 +232,41 @@ export function serializeExploreParams(p: ExploreParams): string {
  */
 export function withQuery(p: ExploreParams, q: string): ExploreParams {
 	const next = q.trim();
-	const sort = p.sort === defaultExploreSort(p.q) ? defaultExploreSort(next) : p.sort;
-	return { ...p, q: next, sort: resolveExploreSort(sort, next) };
+	const sort = resolveExploreSort(
+		p.sort === defaultExploreSort(p.q) ? defaultExploreSort(next) : p.sort,
+		next,
+	);
+	return withDir({ ...p, q: next, sort }, sort === p.sort ? p.dir : undefined);
 }
 
-/** Immutably set the order; a value that names no order resolves to the query's default. */
+/**
+ * Immutably set the order; a value that names no order resolves to the query's default. A NEW order
+ * opens in its natural direction (the catalogue console's rule), so a reversed price never turns
+ * into a reversed rating behind the reader's back.
+ */
 export function withSort(p: ExploreParams, sort: string): ExploreParams {
-	return { ...p, sort: resolveExploreSort(sort, p.q) };
+	const next = resolveExploreSort(sort, p.q);
+	return withDir({ ...p, sort: next }, next === p.sort ? p.dir : undefined);
+}
+
+/**
+ * Immutably set the order's direction. Its natural direction is stored as ABSENT (never written to
+ * the URL), and an order that cannot be reversed keeps none whatever is asked.
+ */
+export function withSortDir(p: ExploreParams, dir: ExploreSortDir): ExploreParams {
+	return withDir(p, dir);
+}
+
+/** The one place a direction lands on params: only when it reverses the order's natural one. */
+function withDir(p: ExploreParams, dir: ExploreSortDir | undefined): ExploreParams {
+	const { dir: _drop, ...rest } = p;
+	const natural = naturalExploreSortDir(p.sort);
+	return natural && dir && dir !== natural ? { ...rest, dir } : rest;
+}
+
+/** The direction the params' order runs in, or `null` for an order that cannot be reversed. */
+export function sortDirOf(p: ExploreParams): ExploreSortDir | null {
+	return resolveExploreSortDir(p.sort, p.dir);
 }
 
 /**

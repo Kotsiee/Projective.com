@@ -589,6 +589,7 @@ export default function ConsultationModal(
 								maxRows={6}
 								maxLength={2000}
 								value={agenda}
+								placeholder="What you'd like to cover, and anything worth knowing beforehand."
 								required={offer.agendaRequired}
 								status={attempted.value && offer.agendaRequired && !agenda.value.trim()
 									? "invalid"

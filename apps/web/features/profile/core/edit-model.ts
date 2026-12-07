@@ -86,6 +86,45 @@ function same(a: unknown, b: unknown): boolean {
 	return JSON.stringify(a) === JSON.stringify(b);
 }
 
+/**
+ * A role as the dirty check compares it: an unset month is `null` whether the row omits it (a picker
+ * that never set one) or holds it as `null` (the stored model), and the months sit in one fixed
+ * place, so neither difference reads as an edit.
+ */
+function comparableRole(
+	{ startMonth = null, endMonth = null, ...rest }: ExperienceEdit,
+): ExperienceEdit {
+	return { ...rest, startMonth, endMonth };
+}
+
+/** A qualification as the dirty check compares it: its months as a role's (Decision #695). */
+function comparableEducation(
+	{ startMonth = null, endMonth = null, ...rest }: EducationEdit,
+): EducationEdit {
+	return { ...rest, startMonth, endMonth };
+}
+
+/** A certification as the dirty check compares it: its months as a role's (Decision #695). */
+function comparableCertification(
+	{ issuedMonth = null, expiresMonth = null, ...rest }: CertificationEdit,
+): CertificationEdit {
+	return { ...rest, issuedMonth, expiresMonth };
+}
+
+/**
+ * A role as a save sends it: a current role has no end, and an end month goes only beside the end
+ * year it qualifies, so "I work here now" clears both.
+ */
+function roleToSave(e: ExperienceEdit): ExperienceEdit {
+	const endYear = e.isCurrent ? null : e.endYear || null;
+	return {
+		...e,
+		startMonth: e.startMonth ?? null,
+		endYear,
+		endMonth: endYear ? e.endMonth ?? null : null,
+	};
+}
+
 /** The sections a profile of this kind edits (`ProfileEditModel.sections`). */
 export type EditSections = ProfileEditModel["sections"];
 
@@ -123,22 +162,43 @@ export function patchOf(
 		patch.skills = draft.skills.map((s) => s.trim()).filter((s) => s.length > 0);
 	}
 	if (sections.experience) {
-		if (!same(strip(draft.experience), strip(baseline.experience))) {
-			patch.experience = strip(draft.experience).map((e) => ({
-				...e,
-				endYear: e.isCurrent ? null : e.endYear || null,
-			}));
+		const roles = strip(draft.experience);
+		if (!same(roles.map(comparableRole), strip(baseline.experience).map(comparableRole))) {
+			patch.experience = roles.map(roleToSave);
 		}
-		if (!same(strip(draft.education), strip(baseline.education))) {
-			patch.education = strip(draft.education).map((d) => ({ ...d, endYear: d.endYear || null }));
+		const education = strip(draft.education);
+		if (
+			!same(education.map(comparableEducation), strip(baseline.education).map(comparableEducation))
+		) {
+			// An end month goes only beside the end year it qualifies.
+			patch.education = education.map((d) => {
+				const endYear = d.endYear || null;
+				return {
+					...d,
+					startMonth: d.startMonth ?? null,
+					endYear,
+					endMonth: endYear ? d.endMonth ?? null : null,
+				};
+			});
 		}
-		if (!same(strip(draft.certifications), strip(baseline.certifications))) {
+		const certifications = strip(draft.certifications);
+		if (
+			!same(
+				certifications.map(comparableCertification),
+				strip(baseline.certifications).map(comparableCertification),
+			)
+		) {
 			// `verified` is the platform's claim; it never travels.
-			patch.certifications = strip(draft.certifications).map(({ verified: _v, ...c }) => ({
-				...c,
-				expiresYear: c.expiresYear || null,
-				credentialUrl: c.credentialUrl?.trim() ? c.credentialUrl.trim() : null,
-			}));
+			patch.certifications = certifications.map(({ verified: _v, ...c }) => {
+				const expiresYear = c.expiresYear || null;
+				return {
+					...c,
+					issuedMonth: c.issuedMonth ?? null,
+					expiresYear,
+					expiresMonth: expiresYear ? c.expiresMonth ?? null : null,
+					credentialUrl: c.credentialUrl?.trim() ? c.credentialUrl.trim() : null,
+				};
+			});
 		}
 	}
 	if (!same(draft.settings, baseline.settings)) patch.settings = { ...draft.settings };

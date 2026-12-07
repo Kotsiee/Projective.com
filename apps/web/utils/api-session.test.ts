@@ -78,8 +78,8 @@ Deno.test("readActor carries readUserSession's token, so the two can never disag
 });
 
 Deno.test("/api/user/me and GET /api/user/preferences resolve the session through readUserSession", async () => {
-	const seen: Array<{ context: UserContext; accessToken?: string }> = [];
-	const record = (input: { context: UserContext; accessToken?: string }) => {
+	const seen: Array<{ context: UserContext; accessToken?: string; verified?: boolean }> = [];
+	const record = (input: { context: UserContext; accessToken?: string; verified?: boolean }) => {
 		seen.push(input);
 		return Promise.resolve(ok({}));
 	};
@@ -105,8 +105,37 @@ Deno.test("/api/user/me and GET /api/user/preferences resolve the session throug
 		prefs.restore();
 	}
 	assertEquals(seen, [
-		{ context: PERSON, accessToken: "renewed" },
+		// /api/user/me also says whether the middleware verified the session (Decision #697): the
+		// server's shell-identity memo is primed only from a verified read.
+		{ context: PERSON, accessToken: "renewed", verified: false },
 		{ context: PERSON, accessToken: "renewed" },
 	]);
+});
+
+Deno.test("/api/user/me marks a read verified only when the middleware authenticated the session", async () => {
+	const seen: boolean[] = [];
+	const me = stub(
+		UserBackendService,
+		"me",
+		((input: { verified?: boolean }) => {
+			seen.push(input.verified === true);
+			return Promise.resolve(ok({}));
+		}) as unknown as typeof UserBackendService.me,
+	);
+	try {
+		for (const isAuthenticated of [true, false, undefined]) {
+			const url = new URL("http://localhost/api/user/me");
+			const ctx = {
+				req: new Request(url),
+				url,
+				params: {},
+				state: { userContext: PERSON, accessToken: "token", isAuthenticated } as State,
+			};
+			await (meRoute as unknown as { GET: (c: unknown) => Promise<Response> }).GET(ctx);
+		}
+	} finally {
+		me.restore();
+	}
+	assertEquals(seen, [true, false, false]);
 });
 // #endregion

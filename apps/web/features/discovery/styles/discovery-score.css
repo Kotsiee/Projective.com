@@ -244,6 +244,98 @@
 	color: var(--text-secondary);
 	font-variant-numeric: tabular-nums;
 }
+
+/* `How scoring works` (Decision #690): the rules as meta sentences, then the factor lines. */
+.discovery-score__rules {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	margin: var(--space-3) 0 0;
+	padding: 0;
+	max-inline-size: var(--measure);
+	list-style: none;
+}
+
+.discovery-score__rule {
+	font-size: var(--text-sm);
+	line-height: var(--leading-normal);
+	color: var(--text-secondary);
+}
+/* #endregion */
+
+/*
+ * #region The journey (Decision #690) — the four phases as a read-only list: a 20px marker (a check
+ * once done, a lock while out of sight, a filled dot on the current phase), the phase in the body
+ * register, its note as meta. Unboxed (§B.4): spacing and the marker carry it.
+ */
+.discovery-journey {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.discovery-journey__phase {
+	display: grid;
+	grid-template-columns: 20px minmax(0, 1fr) auto;
+	align-items: center;
+	gap: var(--space-3);
+	font-size: var(--text-sm);
+	line-height: var(--leading-snug);
+}
+
+.discovery-journey__marker {
+	display: inline-grid;
+	place-items: center;
+	inline-size: 20px;
+	block-size: 20px;
+	border-radius: var(--radius-full);
+	background: var(--surface-2);
+	color: var(--text-secondary);
+}
+
+.discovery-journey__phase[data-state="done"] .discovery-journey__marker {
+	background: var(--primary);
+	color: var(--on-primary);
+}
+
+.discovery-journey__phase[data-state="current"] .discovery-journey__marker::after {
+	content: "";
+	inline-size: 8px;
+	block-size: 8px;
+	border-radius: var(--radius-full);
+	background: var(--primary);
+}
+
+.discovery-journey__name {
+	min-inline-size: 0;
+	color: var(--on-surface);
+}
+
+.discovery-journey__phase[data-state="current"] .discovery-journey__name {
+	font-weight: var(--fw-medium);
+}
+
+.discovery-journey__n {
+	color: var(--text-secondary);
+	font-variant-numeric: tabular-nums;
+}
+
+.discovery-journey__n::after {
+	content: " ·";
+}
+
+.discovery-journey__note {
+	color: var(--text-secondary);
+	font-variant-numeric: tabular-nums;
+	text-align: end;
+}
+
+.discovery-journey__phase[data-state="locked"] .discovery-journey__name {
+	color: var(--text-secondary);
+}
 /* #endregion */
 
 .discovery-score__done,
@@ -284,6 +376,15 @@
 	align-items: center;
 	gap: var(--space-3);
 	padding: var(--space-4);
+}
+
+/* Narrow (the house ChecklistRow's own 30rem rule, which bases the text at 0 and sends the meta to a
+   line of its own): the head wraps too, or the title would be squeezed to nothing beside a full-width
+   meta — the ring, the title and the chevron keep the first line, `3 of 5 · +4 pts` goes under. */
+@container (max-width: 30rem) {
+	.discovery-group__head {
+		flex-wrap: wrap;
+	}
 }
 
 .discovery-group__toggle {
@@ -436,12 +537,12 @@
 /* #endregion */
 
 /*
- * #region The modal — the card on the dialog's own surface, its body the only scroller. 720px wide
- * (Decision #689) — between the overlay scale's md (34rem) and lg (48rem), so it is this surface's
- * own width — and never wider than the viewport less `--space-6`.
+ * #region The modal — the card on the dialog's own surface, its body the only scroller. 680px wide
+ * (Decision #690, narrowing #689's 720px) — between the overlay scale's md (34rem) and lg (48rem), so
+ * it is this surface's own width — and never wider than the viewport less `--space-6`.
  */
 .discovery-modal {
-	--discovery-modal-w: min(45rem, calc(100vw - var(--space-6)));
+	--discovery-modal-w: min(42.5rem, calc(100vw - var(--space-6)));
 }
 
 .discovery-modal .ui-dialog__body {
@@ -450,6 +551,251 @@
 
 .discovery-modal__card {
 	gap: var(--space-4);
+}
+/* #endregion */
+
+/*
+ * #region The phase popover (Decision #690) — segment A's light flyout: the active phase only, over
+ * the page with no scrim. A SOLID `--surface-1` panel (not the menu glass: it holds a checklist of
+ * controls, which a translucent wash would muddy), a hairline, `--elevation-medium`, and the overlay
+ * scale's small width (`--overlay-w-sm`, 26rem ≈ 400px). Its body scrolls past 32rem.
+ */
+.ui-popover.discovery-pop {
+	inline-size: var(--overlay-w-sm);
+	max-inline-size: var(--overlay-w-sm);
+	background: var(--surface-1);
+	border: var(--hairline);
+	box-shadow: var(--elevation-medium);
+}
+
+.ui-popover.discovery-pop::before {
+	content: none;
+}
+
+.discovery-pop .ui-popover__content {
+	max-block-size: min(32rem, calc(100vh - var(--space-8)));
+}
+
+.discovery-pop__body {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+}
+
+.discovery-pop__head {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: var(--space-3);
+}
+
+.discovery-pop__titles {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+	min-inline-size: 0;
+}
+
+.discovery-pop__eyebrow {
+	margin: 0;
+	font-size: var(--text-xs);
+	font-weight: var(--fw-semibold);
+	letter-spacing: var(--tracking-wide);
+	text-transform: uppercase;
+	color: var(--text-secondary);
+}
+
+.discovery-pop__title {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: var(--space-1) var(--space-2);
+	margin: 0;
+	font-size: var(--text-base);
+	line-height: var(--leading-snug);
+}
+
+.discovery-pop__name {
+	font-weight: var(--fw-medium);
+	color: var(--on-surface);
+}
+
+.discovery-pop__note {
+	font-size: var(--text-sm);
+	color: var(--text-secondary);
+	font-variant-numeric: tabular-nums;
+}
+
+.discovery-pop__note::before {
+	content: "· ";
+}
+
+.discovery-pop__expand {
+	flex: none;
+	margin: calc(-1 * var(--space-1)) calc(-1 * var(--space-1)) 0 0;
+}
+
+.discovery-pop__list {
+	margin: 0;
+}
+
+.discovery-pop__empty {
+	margin: 0;
+	font-size: var(--text-sm);
+	color: var(--text-secondary);
+}
+/* #endregion */
+
+/*
+ * #region Target flash (Decision #690) — where a followed step lands: a Brand Teal ring and an inset
+ * tint that fade out over 1.4s (`--dur-highlight` 1800ms × 7⁄9, so it is `0ms` — no flash — wherever
+ * that token is zeroed). Both are box-shadows, so nothing moves and the element's own background is
+ * never overridden (the `msg-flash` precedent). Both reduced-motion channels drop it; the field still
+ * takes focus.
+ */
+.discovery-flash {
+	animation: target-flash calc(var(--dur-highlight) * 7 / 9) var(--ease-standard);
+}
+
+@keyframes target-flash {
+	0%,
+	20% {
+		box-shadow:
+			0 0 0 3px color-mix(in srgb, var(--primary) 45%, transparent),
+			inset 0 0 0 100vmax color-mix(in srgb, var(--primary) 10%, transparent);
+	}
+	100% {
+		box-shadow:
+			0 0 0 3px transparent,
+			inset 0 0 0 100vmax transparent;
+	}
+}
+/* #endregion */
+
+/*
+ * #region Phase 2 complete (Decision #690) — a compact celebratory modal at 480px: a 48px teal disc
+ * holding the sparkle, eight micro-sparks that fly out once from behind it, the title in the section
+ * register's larger sibling (never bold), a meta lead, then the visibility choice. Both reduced-motion
+ * channels drop the sparks; the disc stays.
+ */
+.discovery-phase2 {
+	--discovery-phase2-w: min(30rem, calc(100vw - var(--space-6)));
+}
+
+.discovery-phase2 .ui-dialog__body {
+	padding: var(--space-6) var(--space-6) var(--space-4);
+}
+
+.discovery-phase2__body {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--space-3);
+	text-align: center;
+}
+
+.discovery-phase2__burst {
+	position: relative;
+	display: inline-grid;
+	place-items: center;
+	inline-size: 48px;
+	block-size: 48px;
+	border-radius: var(--radius-full);
+	background: var(--primary);
+	color: var(--on-primary);
+}
+
+.discovery-phase2__glyph {
+	font-size: var(--text-xl);
+}
+
+.discovery-phase2__spark {
+	position: absolute;
+	inset-block-start: calc(50% - 3px);
+	inset-inline-start: calc(50% - 3px);
+	z-index: -1;
+	inline-size: 6px;
+	block-size: 6px;
+	border-radius: var(--radius-full);
+	background: var(--primary);
+	opacity: 0;
+	animation: phase2-spark calc(var(--dur-slow) * 2) var(--spring-standard)
+		calc(var(--dur-stagger) * var(--spark-i, 0) / 2) forwards;
+}
+
+@keyframes phase2-spark {
+	0% {
+		opacity: 1;
+		transform: rotate(calc(var(--spark-i) * 45deg)) translateX(16px) scale(1);
+	}
+	70% {
+		opacity: 1;
+	}
+	100% {
+		opacity: 0;
+		transform: rotate(calc(var(--spark-i) * 45deg)) translateX(44px) scale(0.4);
+	}
+}
+
+.discovery-phase2__title {
+	margin: var(--space-1) 0 0;
+	font-size: var(--text-lg);
+	font-weight: var(--fw-medium);
+	line-height: var(--leading-snug);
+	color: var(--on-surface);
+}
+
+.discovery-phase2__sep,
+.discovery-phase2__unlocked {
+	color: var(--primary-ink);
+}
+
+.discovery-phase2__lead {
+	margin: 0;
+	max-inline-size: 34ch;
+	font-size: var(--text-sm);
+	line-height: var(--leading-normal);
+	color: var(--text-secondary);
+}
+
+.discovery-phase2__choice {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--space-2);
+	margin-block-start: var(--space-3);
+}
+
+.discovery-phase2__label {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-1);
+	margin: 0;
+	font-size: var(--text-xs);
+	font-weight: var(--fw-semibold);
+	letter-spacing: var(--tracking-wide);
+	text-transform: uppercase;
+	color: var(--text-secondary);
+}
+
+.discovery-phase2__desc {
+	margin: 0;
+	min-block-size: calc(var(--text-sm) * 1.5);
+	font-size: var(--text-sm);
+	line-height: var(--leading-normal);
+	color: var(--text-secondary);
+}
+
+.discovery-phase2__error {
+	margin: 0;
+	font-size: var(--text-sm);
+	color: var(--danger);
+}
+
+.discovery-phase2__actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: var(--space-2);
 }
 /* #endregion */
 
@@ -519,6 +865,20 @@
 	.score-sparks {
 		display: none;
 	}
+
+	.discovery-flash {
+		animation: none;
+	}
+
+	.discovery-phase2__spark {
+		display: none;
+	}
+}
+:root[data-motion="reduced"] .discovery-flash {
+	animation: none;
+}
+:root[data-motion="reduced"] .discovery-phase2__spark {
+	display: none;
 }
 :root[data-motion="reduced"] .discovery-score__segment::before,
 :root[data-motion="reduced"] .discovery-group__panel,

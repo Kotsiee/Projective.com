@@ -135,7 +135,9 @@ catalogue/
 
 General public assets safe for global edge caching (portfolio previews, article media, etc.). Public
 read (`"Public Assets are viewable by everyone"`); **written only by the service role**: the
-platform's own imagery under `platform/…` and re-hosted link favicons (`link-favicon.ts`). The
+platform's own imagery under `platform/…`, re-hosted link favicons (`link-favicon.ts`) and the
+profile directories' institution logos (`platform/directory-logos/`, `directory-logo.ts`, Decision
+#694 — the same raster sniff and 64 KiB cap). The
 client write policy "Owners can write their public assets" is deleted, and the bucket takes raster
 images only — `image/svg+xml` is dropped, since an SVG is markup a browser executes (Decision #340,
 Q0.2 (a)).

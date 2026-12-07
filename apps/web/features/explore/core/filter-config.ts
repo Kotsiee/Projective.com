@@ -5,7 +5,10 @@ import {
 	type FacetOption,
 	FacetSchema,
 	mergeFacets,
+	normaliseFacetValues,
+	type RangeFacet,
 } from "@projective/types/explore";
+import { type FxRateTable, PLATFORM_BASE_CURRENCY, resolveRate } from "@projective/types/finance";
 import type { ExploreCategory, ServiceType } from "../types/explore-types.ts";
 
 /**
@@ -32,13 +35,18 @@ export type FilterOption = FacetOption;
 /**
  * Every order's label, as a TOTAL record over the SSOT's `ExploreSort`, so an order added there fails
  * the type-check here instead of shipping without a label.
+ *
+ * A field order is labelled by its CRITERION alone ("Price", not "Price: low to high"): the direction
+ * is the results bar's own toggle (`?dir=`), and a label that also named a direction would contradict
+ * it the moment the reader reversed it. The `price_asc` key keeps its historical name so bookmarked
+ * addresses still resolve; ascending is only its natural direction now.
  */
 const SORT_LABELS: Record<ExploreSort, string> = {
 	best_match: "Best match",
 	recommended: "Recommended",
-	rating: "Top rated",
-	price_asc: "Price: low to high",
-	newest: "Newest",
+	rating: "Rating",
+	price_asc: "Price",
+	newest: "Date listed",
 };
 
 /** Every sort option, in menu order. */
@@ -103,6 +111,29 @@ export const DELIVERY_MILESTONES = [
 	{ value: 90, label: "3 months" },
 ] as const;
 
+/**
+ * A MONEY range authored in the platform base. `moneyFacets` re-scales it into the viewer's display
+ * currency and gives it that currency's mark; a money range never hardcodes a symbol.
+ */
+function moneyRange(
+	id: string,
+	label: string,
+	max: number,
+	step: number,
+	hint?: string,
+): FacetInput {
+	return {
+		id,
+		label,
+		hint,
+		control: "range",
+		min: 0,
+		max,
+		step,
+		currency: PLATFORM_BASE_CURRENCY,
+	};
+}
+
 /** A minimum-rating facet — the same control on every scope that carries a reputation. */
 const RATING: FacetInput = {
 	id: "rating",
@@ -127,25 +158,32 @@ const BASE: FacetInput[] = [
  * The static per-category facets, as AUTHORED. Parsed once below so every facet carries the SSOT's
  * defaults (`step`, `stars`, `precision`) and an ill-formed entry fails at module load, in
  * development, rather than at the first render of the category it belongs to.
+ *
+ * **One order rule, every scope:** what the scope IS about (its vocabulary — delivery model, category,
+ * skills, stage, topic) → what it COSTS (a money range) → other measures (delivery time, team size,
+ * read time) → the shared reputation pair, Rating then Trust. The list is static per scope, so the
+ * sidebar reads the same whether the search found forty results or none; `filter-config.test.ts`
+ * pins each scope's order.
+ *
+ * **Controls by cardinality:** an open vocabulary (category, skills, roles, topic, industry) is a
+ * searchable `multiselect`, never a pill cluster; a small fixed set (delivery model, stage, trust) is
+ * a `checkbox` list.
  */
 const STATIC: Record<ExploreCategory, FacetInput[]> = {
 	all: BASE,
-	users: [...BASE, { id: "skill", label: "Skills", control: "chips", options: SKILL_OPTIONS }],
+	users: [
+		{ id: "skill", label: "Skills", control: "multiselect", options: SKILL_OPTIONS },
+		...BASE,
+	],
 	freelancers: [
-		{ id: "skill", label: "Skills", control: "chips", options: SKILL_OPTIONS },
-		{
-			id: "price",
-			label: "Hourly rate",
-			control: "range",
-			min: 0,
-			max: 500,
-			step: 10,
-			symbol: "$",
-		},
+		{ id: "skill", label: "Skills", control: "multiselect", options: SKILL_OPTIONS },
+		// Projective carries no hourly rate on a profile (PRODUCT_SPEC): the figure is the seller's
+		// lowest published service price, the same floor the card prints.
+		moneyRange("price", "Starting price", 500, 10, "Lowest published service price"),
 		...BASE,
 	],
 	teams: [
-		{ id: "skill", label: "Disciplines", control: "chips", options: SKILL_OPTIONS },
+		{ id: "skill", label: "Disciplines", control: "multiselect", options: SKILL_OPTIONS },
 		{ id: "members", label: "Team size", control: "range", min: 1, max: 40, step: 1 },
 		...BASE,
 	],
@@ -153,7 +191,7 @@ const STATIC: Record<ExploreCategory, FacetInput[]> = {
 		{
 			id: "industry",
 			label: "Industry",
-			control: "chips",
+			control: "multiselect",
 			options: [
 				{ value: "fintech", label: "Fintech" },
 				{ value: "commerce", label: "Commerce" },
@@ -167,11 +205,11 @@ const STATIC: Record<ExploreCategory, FacetInput[]> = {
 		// Leads the group: how a service is DELIVERED (booked time vs. a pipeline of tickets vs. a
 		// one-off scope) is a bigger decision than what it is about, and it is what a reader arriving
 		// from the Home "Sessions" chip has already chosen.
-		{ id: "model", label: "Delivery model", control: "chips", options: MODEL_OPTIONS },
+		{ id: "model", label: "Delivery model", control: "checkbox", options: MODEL_OPTIONS },
 		{
 			id: "cat",
 			label: "Category",
-			control: "chips",
+			control: "multiselect",
 			options: [
 				{ value: "branding", label: "Branding" },
 				{ value: "web", label: "Web" },
@@ -180,15 +218,7 @@ const STATIC: Record<ExploreCategory, FacetInput[]> = {
 				{ value: "content", label: "Content" },
 			],
 		},
-		{
-			id: "price",
-			label: "Price",
-			control: "range",
-			min: 0,
-			max: 12000,
-			step: 100,
-			symbol: "$",
-		},
+		moneyRange("price", "Price", 12000, 100),
 		{
 			id: "delivery",
 			label: "Delivery time",
@@ -209,22 +239,14 @@ const STATIC: Record<ExploreCategory, FacetInput[]> = {
 				{ value: "in-progress", label: "In progress" },
 			],
 		},
-		{
-			id: "budget",
-			label: "Budget",
-			control: "range",
-			min: 0,
-			max: 150000,
-			step: 5000,
-			symbol: "$",
-		},
-		{ id: "roles", label: "Roles", control: "chips", options: SKILL_OPTIONS },
+		{ id: "roles", label: "Roles", control: "multiselect", options: SKILL_OPTIONS },
+		moneyRange("budget", "Budget", 150000, 5000),
 	],
 	products: [
 		{
 			id: "cat",
 			label: "Category",
-			control: "chips",
+			control: "multiselect",
 			options: [
 				{ value: "ui-kit", label: "UI kits" },
 				{ value: "templates", label: "Templates" },
@@ -233,14 +255,14 @@ const STATIC: Record<ExploreCategory, FacetInput[]> = {
 				{ value: "3d", label: "3D" },
 			],
 		},
-		{ id: "price", label: "Price", control: "range", min: 0, max: 200, step: 5, symbol: "$" },
+		moneyRange("price", "Price", 200, 5),
 		...BASE,
 	],
 	articles: [
 		{
 			id: "topic",
 			label: "Topic",
-			control: "chips",
+			control: "multiselect",
 			options: [
 				{ value: "hiring", label: "Hiring" },
 				{ value: "payments", label: "Payments" },
@@ -273,17 +295,118 @@ export const FILTER_CONFIG: Record<ExploreCategory, Facet[]> = Object.fromEntrie
 
 /**
  * The facet list the sidebar renders for a scope: the static per-category facets merged with the
- * scope-specific ones the discovery service attached to the payload (`SearchPayload.facets`). This
- * is the ONE seam a category-specific dynamic filter enters through — the renderer maps over the
- * result and never learns which half a facet came from.
+ * scope-specific ones the discovery service attached to the payload (`SearchPayload.facets`), every
+ * money range re-scaled into the viewer's display currency (`money`). This is the ONE seam a
+ * category-specific dynamic filter enters through — the renderer maps over the result and never
+ * learns which half a facet came from — and the one list the active count, the reset and the panel
+ * all read, so a range's "default" is decided against the same bounds everywhere.
  */
 export function activeFilterConfigs(
 	category: ExploreCategory,
 	dynamic: readonly Facet[] | undefined = [],
+	money?: FacetMoneyView,
 ): Facet[] {
-	return mergeFacets(FILTER_CONFIG[category], dynamic);
+	const merged = mergeFacets(FILTER_CONFIG[category], dynamic);
+	return money ? moneyFacets(merged, money) : merged;
+}
+// #endregion
+
+// #region Money ranges
+/** The viewer's money presentation, as the currency store resolves it (SSR scope or client signals). */
+export interface FacetMoneyView {
+	/** The display currency the URL's money figures are in. */
+	currency: string;
+	/** The platform FX table, or `null` before one is known. */
+	table: Pick<FxRateTable, "base" | "rates"> | null;
+	/** The locale the boxes format in (it decides the currency's mark). */
+	locale: string;
 }
 
+/** The nearest 1 / 2 / 5 × 10ⁿ step to `raw`, never under 1 — a track a reader can type figures on. */
+function niceStep(raw: number): number {
+	if (!(raw > 0)) return 1;
+	const exp = 10 ** Math.floor(Math.log10(raw));
+	const f = raw / exp;
+	const m = f < 1.5 ? 1 : f < 3.5 ? 2 : f < 7.5 ? 5 : 10;
+	return Math.max(1, m * exp);
+}
+
+/** The mark `locale` prints for `currency` ("£", "€", "¥"), or the ISO code when it has none. */
+export function currencyMark(currency: string, locale: string): string {
+	try {
+		const part = new Intl.NumberFormat(locale, {
+			style: "currency",
+			currency,
+			currencyDisplay: "narrowSymbol",
+		}).formatToParts(0).find((p) => p.type === "currency");
+		return part?.value ?? currency;
+	} catch {
+		return currency;
+	}
+}
+
+/**
+ * One money range in the viewer's display currency: the authored track multiplied by the FX rate and
+ * rounded onto a 1/2/5 step, so a yen reader gets a yen-sized track rather than a pound track wearing
+ * a yen mark. Without a rate the authored figures stand, still marked in the DISPLAY currency, because
+ * that is the currency the query reads the URL's figures in.
+ */
+function moneyRangeIn(facet: RangeFacet, view: FacetMoneyView): RangeFacet {
+	const authored = facet.currency ?? PLATFORM_BASE_CURRENCY;
+	const rate = view.table ? resolveRate(view.table, authored, view.currency) : null;
+	const symbol = currencyMark(view.currency, view.locale);
+	if (rate === null || rate === 1) return { ...facet, currency: view.currency, symbol };
+	const step = niceStep(facet.step * rate);
+	return {
+		...facet,
+		currency: view.currency,
+		symbol,
+		step,
+		min: Math.floor((facet.min * rate) / step) * step,
+		max: Math.ceil((facet.max * rate) / step) * step,
+	};
+}
+
+/** Every money range in `facets` re-scaled for `view`; every other facet unchanged. */
+export function moneyFacets(facets: readonly Facet[], view: FacetMoneyView): Facet[] {
+	return facets.map((f) => f.control === "range" && f.currency ? moneyRangeIn(f, view) : f);
+}
+
+/**
+ * Carry every set money range in `p` from `from` into `view`'s currency: each bound multiplied by
+ * the rate and snapped outward onto the new track's step (so the band never shrinks past a listing
+ * the reader could see), then normalised against the new track (`facets`, already in `view`). Returns
+ * `p` itself when there is nothing to carry — no money range set, or no rate between the two.
+ */
+export function rebaseMoneyFilters<P extends { filters: Record<string, string[]> }>(
+	p: P,
+	from: string,
+	facets: readonly Facet[],
+	view: FacetMoneyView,
+): P {
+	const rate = view.table ? resolveRate(view.table, from, view.currency) : null;
+	if (rate === null || rate === 1) return p;
+	let filters: Record<string, string[]> | null = null;
+	for (const f of facets) {
+		const values = p.filters[f.id];
+		if (f.control !== "range" || !f.currency || !values?.length) continue;
+		// One value is the legacy "up to" form: only its upper bound is a figure to carry.
+		const legacy = values.length === 1;
+		const lo = legacy ? Number.NaN : Number(values[0]);
+		const hi = Number(legacy ? values[0] : values[1]);
+		const next = normaliseFacetValues(f, [
+			String(Number.isFinite(lo) ? Math.floor((lo * rate) / f.step) * f.step : f.min),
+			String(Number.isFinite(hi) ? Math.ceil((hi * rate) / f.step) * f.step : f.max),
+		]);
+		filters ??= { ...p.filters };
+		if (next.length) filters[f.id] = next;
+		else delete filters[f.id];
+	}
+	return filters ? { ...p, filters } : p;
+}
+// #endregion
+
+// #region Value labels
 /**
  * The reader-facing label for a stored facet value — `web` → "Web", `ui-kit` → "UI kits" — read from
  * the facet's own options, so a fact and the filter chip that selects it say the same word. A value

@@ -104,6 +104,14 @@ export function nodeKindLabel(kind: SubmissionNodeKind): string {
 }
 // #endregion
 
+// #region List geometry
+/**
+ * The drill-down node list's row height (px): what `SubmissionNodeList` hands its `DataTable` and what
+ * its loading placeholder (`ProjectSkeleton` `node-list`) draws each row at, so the two never differ.
+ */
+export const NODE_ROW_HEIGHT = 56;
+// #endregion
+
 // #region Tree navigation (children-as-cards drill-down, Part 3)
 /**
  * Resolve the tree node addressed by `path` (a chain of `segment`s from the scope root). Returns

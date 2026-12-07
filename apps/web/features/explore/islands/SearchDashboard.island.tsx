@@ -1,29 +1,31 @@
 import { batch, useSignal, useSignalEffect } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
 import type { ComponentChildren, VNode } from "preact";
-import { Grid } from "@projective/ui/layout";
-import { Button } from "@projective/ui/fields";
 import { Drawer, ErrorBoundary, InlineNotice, topLoader } from "@projective/ui/feedback";
-import { Icon } from "@projective/ui/icons";
+import { displayCurrency, hydrateFromDom, useCurrencyView } from "@projective/ui/display/money";
 import { EmptyState } from "@projective/ui/utils";
+import { PLATFORM_BASE_CURRENCY } from "@projective/types/finance";
 import { useMediaQuery } from "@projective/ui/hooks";
 import { OFFLINE_NOTICE_TEXT } from "@web/utils/offline.ts";
 import { logger } from "@web/utils/logger.ts";
+import { readCache, writeCache } from "@web/utils/query-cache.ts";
 import { useOfflineStall } from "@web/utils/use-offline-stall.ts";
 import { FilterPanel } from "../components/FilterPanel.tsx";
-import { SortControl } from "../components/SortControl.tsx";
+import { ResultsBar, type ResultsBarFilters } from "../components/ResultsBar.tsx";
 import { ResultsHeader } from "../components/ResultsHeader.tsx";
 import { ResultsGroupRow } from "../components/ResultsGroupRow.tsx";
 import { EntityCard } from "../components/cards/EntityCard.tsx";
 import { ProductMasonryGrid } from "../components/collections/ProductMasonryGrid.tsx";
 import { ProjectsList } from "../components/collections/ProjectsList.tsx";
 import { ArticlesGrid } from "../components/collections/ArticlesGrid.tsx";
+import { FeedGrid } from "../components/collections/FeedGrid.tsx";
 import { ResultDetailDrawer } from "../components/ResultDetailDrawer.tsx";
-import { CardSkeletonGrid } from "../components/CardSkeleton.tsx";
+import { CardSkeletonGrid, ResultsGroupsSkeleton } from "../components/CardSkeleton.tsx";
 import { PromoSlot } from "../components/promos/PromoSlot.tsx";
 import { adjacentScope, DRAWER_SCOPES, resultOrder } from "../core/detail-nav.ts";
-import { activeFilterConfigs } from "../core/filter-config.ts";
+import { activeFilterConfigs, rebaseMoneyFilters } from "../core/filter-config.ts";
 import { ExploreService } from "../core/ExploreService.ts";
+import { EXPLORE_SEARCH_TTL_MS, exploreSearchKey } from "../core/explore-cache.ts";
 import { bridgeCommit, bridgeFacets, bridgeParams } from "../core/filter-bridge.ts";
 import { filtersHidden, setFiltersHidden, syncFiltersHidden } from "../core/filter-visibility.ts";
 import {
@@ -32,9 +34,11 @@ import {
 	isIsolatedCategory,
 	parseExploreParams,
 	serializeExploreParams,
+	sortDirOf,
 	withFilter,
 	withQuery,
 	withSort,
+	withSortDir,
 } from "../core/explore-state.ts";
 import { pushInPlaceEntry } from "../core/history-entry.ts";
 import type { HrefContext } from "../core/routing.ts";
@@ -51,10 +55,13 @@ import type {
 	SponsoredPromo,
 } from "../types/explore-types.ts";
 
-/** Human title for the Dribbble-style results header when there is no free-text query. */
-/** How long a refinement may run before its results area is swapped for skeletons. */
+/**
+ * How long a refinement with nothing cached may run before its results area is swapped for
+ * placeholders — a fast answer replaces the previous results directly, with no placeholder flash.
+ */
 const SKELETON_DELAY_MS = 200;
 
+/** Human title for the Dribbble-style results header when there is no free-text query. */
 const CATEGORY_TITLE: Record<ExploreCategory, string> = {
 	all: "Everything",
 	users: "People & Businesses",
@@ -92,25 +99,15 @@ const CATEGORY_TITLE: Record<ExploreCategory, string> = {
 /** Items requested per page in the isolated infinite feed. */
 const FEED_PAGE = 18;
 
-/**
- * Minimum card track width per entity for the isolated feed's fill grid (library {@link Grid} auto-fit,
- * capped by {@link FEED_MAX_COLS}). The wide banner/talent entities want a roomier floor than the media
- * cards so they never squeeze; below each floor the grid stays fully responsive. Products render as a
- * masonry and projects and articles as the two-column pair grid, so they are absent here.
- */
-const FEED_MIN_WIDTH: Partial<Record<ExploreEntity, string>> = {
-	users: "20rem",
-	freelancers: "20rem",
-	teams: "20rem",
-	businesses: "20rem",
-	services: "18rem",
-};
-
-/** Upper bound on the isolated feed's grid columns — keeps cards comfortably wide on large viewports. */
-const FEED_MAX_COLS = 4;
-
 /** The locale the numeric filter boxes format in — fixed so SSR and the client print the same figure. */
 const FIGURE_LOCALE = "en-US";
+
+// The money facets are read in the display currency from the first client render: seed the shared
+// store from the document's pre-paint contract now, rather than whenever the shell's bootstrap island
+// happens to hydrate. Otherwise the store's platform-base default is what this island first sees, and
+// the bootstrap that follows reads as a currency SWITCH, re-scaling a price the URL already carried in
+// the viewer's own currency. A no-op on the server.
+hydrateFromDom();
 
 /** A safe empty payload when SSR data is unexpectedly absent (keeps the island renderable). */
 const EMPTY_PAYLOAD: SearchPayload = {
@@ -134,6 +131,15 @@ interface SearchDashboardProps {
 	initialItem?: ExploreItem;
 }
 
+/** What the dashboard's first render paints, and where it came from. */
+interface ResultsSeed {
+	data: SearchPayload;
+	/** A cache hit past its TTL: painted, then re-read quietly behind it. */
+	stale: boolean;
+	/** The server's own first page: written through to the cache, never re-read. */
+	fromServer: boolean;
+}
+
 export default function SearchDashboard(props: SearchDashboardProps) {
 	return (
 		<ErrorBoundary
@@ -155,35 +161,86 @@ function SearchDashboardView(
 	{ initialParams, initial, ctx = { scope: "explore" }, authed = false, initialItem }:
 		SearchDashboardProps,
 ) {
+	// #region Results state
+	/**
+	 * The first render paints the server's first page; without one (the server's read failed), this
+	 * tab's cached answer for the URL's search, painted in the FIRST client render; without either,
+	 * nothing — the one case that renders the placeholder grid, from the first byte. Resolved once.
+	 */
+	const seed = useRef<ResultsSeed | null | undefined>(undefined);
+	if (seed.current === undefined) {
+		if (initial) seed.current = { data: initial, stale: false, fromServer: true };
+		else {
+			const hit = readCache<SearchPayload>(exploreSearchKey(initialParams, displayCurrency.peek()));
+			seed.current = hit ? { data: hit.data, stale: hit.stale, fromServer: false } : null;
+		}
+	}
 	const params = useSignal<ExploreParams>(initialParams);
-	const payload = useSignal<SearchPayload>(initial ?? EMPTY_PAYLOAD);
-	/** Isolated-feed accumulated items (first page from SSR, appended as pages load). */
-	const items = useSignal<ExploreItem[]>(initial?.items ?? []);
+	const payload = useSignal<SearchPayload>(seed.current?.data ?? EMPTY_PAYLOAD);
+	/** Isolated-feed accumulated items (the first page painted, appended as pages load). */
+	const items = useSignal<ExploreItem[]>(seed.current?.data.items ?? []);
 	const mobileFilters = useSignal(false);
 	/** True only while a feed page is actively being appended — gates the infinite-scroll spinner. */
 	const loadingMore = useSignal(false);
 	/** The last refinement's failure; the results area shows it in place of stale results. */
 	const searchError = useSignal<string | null>(null);
+	/** A first-page read is in flight — a refinement, or a quiet re-read behind cached results. */
 	const searching = useSignal(false);
-	/** Set once a refinement has been in flight past {@link SKELETON_DELAY_MS}; swaps results for skeletons. */
-	const showSkeleton = useSignal(false);
+	/**
+	 * The results area shows placeholders: nothing has been painted yet, or a refinement with nothing
+	 * cached has been in flight past {@link SKELETON_DELAY_MS}. Results already on screen for the
+	 * current search are never swapped for placeholders.
+	 */
+	const showSkeleton = useSignal(seed.current === null);
+	// #endregion
 	/** Bumped per refinement; an answer (or appended page) for an older one is dropped. */
 	const searchSeq = useRef(0);
 	const searchAbort = useRef<AbortController | null>(null);
 
 	const isMobile = useMediaQuery("(max-width: 767.98px)");
+	// The viewer's display currency (SSR scope on the server, the shared store in the browser): the
+	// money ranges are drawn — and their URL figures read by the query — in it.
+	const currency = useCurrencyView({}, PLATFORM_BASE_CURRENCY);
+	const money = {
+		currency: currency.displayCurrency,
+		table: currency.table,
+		locale: FIGURE_LOCALE,
+	};
 
 	// #region URL sync + fetching
 	/**
-	 * Fetch a fresh result set for `next` params, optionally pushing a shareable URL. A newer call
-	 * aborts this one, and an answer that lands after a newer call started is dropped, so a slow
-	 * response can never repaint results for a query the reader has already left.
+	 * The cache key of `p`'s first page, in the display currency a request made NOW is read in. Read
+	 * from the store at call time: the popstate listener and the lane's bridged commit were bound by
+	 * the first render, and must not key a search by the currency that render saw.
+	 */
+	function searchKey(p: ExploreParams): string {
+		return exploreSearchKey(p, displayCurrency.peek());
+	}
+
+	/** Paint a first page: the results, the feed's first items, no failure. */
+	function show(data: SearchPayload) {
+		payload.value = data;
+		items.value = data.items;
+		searchError.value = null;
+	}
+
+	/**
+	 * Show the result set for `next` params, optionally pushing a shareable URL. Stale-while-
+	 * revalidate through the query cache (`explore-cache.ts`): a search this tab has already read
+	 * paints at once — a fresh entry is not re-read, a stale one is re-read quietly behind the painted
+	 * results (no placeholders, no progress line, and a failed re-read keeps them). A search with no
+	 * entry keeps the previous results up for {@link SKELETON_DELAY_MS}, then shows placeholders. Every
+	 * successful first page is written back.
 	 *
-	 * The fetch drives the app's top progress line (`topLoader.track`, Decision #672). A refinement is
-	 * a same-document `pushState`, so the navigation bridge never sees it and this island reports it
-	 * itself. Every refinement path lands here: the results header, the guest column, the signed-in
-	 * lane through `bridgeCommit`, Back/Forward and Retry. A superseded call's job ends when its
-	 * aborted fetch settles, after the newer call's job is already open, so the line runs on.
+	 * A newer call aborts this one, and an answer that lands after a newer call started is dropped, so
+	 * a slow response can never repaint results for a query the reader has already left.
+	 *
+	 * A read with nothing to paint drives the app's top progress line (`topLoader.track`, Decision
+	 * #672). A refinement is a same-document `pushState`, so the navigation bridge never sees it and
+	 * this island reports it itself. Every refinement path lands here: the results header, the guest
+	 * column, the signed-in lane through `bridgeCommit`, Back/Forward and Retry. A superseded call's
+	 * job ends when its aborted fetch settles, after the newer call's job is already open, so the line
+	 * runs on.
 	 */
 	async function runSearch(next: ExploreParams, push: boolean) {
 		params.value = next;
@@ -193,29 +250,41 @@ function SearchDashboardView(
 		}
 		const id = ++searchSeq.current;
 		searchAbort.current?.abort();
+		searchAbort.current = null;
+		const key = searchKey(next);
+		const hit = readCache<SearchPayload>(key);
+		if (hit) {
+			batch(() => {
+				show(hit.data);
+				searching.value = hit.stale;
+				showSkeleton.value = false;
+			});
+			if (!hit.stale) return;
+		}
 		const ac = new AbortController();
 		searchAbort.current = ac;
 		searching.value = true;
-		setTimeout(() => {
-			if (id === searchSeq.current && searching.value) showSkeleton.value = true;
-		}, SKELETON_DELAY_MS);
-		const res = await topLoader.track(ExploreService.search(next, undefined, ac.signal));
+		if (!hit) {
+			setTimeout(() => {
+				if (id === searchSeq.current && searching.value) showSkeleton.value = true;
+			}, SKELETON_DELAY_MS);
+		}
+		const request = ExploreService.search(next, undefined, ac.signal);
+		const res = await (hit ? request : topLoader.track(request));
 		if (id !== searchSeq.current || ac.signal.aborted) return;
 		searchAbort.current = null;
 		batch(() => {
 			searching.value = false;
 			showSkeleton.value = false;
 			if (res.ok && res.data) {
-				payload.value = res.data;
-				items.value = res.data.items;
-				searchError.value = null;
-			} else {
+				show(res.data);
+				writeCache(key, res.data, EXPLORE_SEARCH_TTL_MS);
+			} else if (!hit) {
 				searchError.value = res.message ?? "Search is unavailable right now.";
 			}
 		});
 	}
 
-	/** Commit a refinement: fetch + push a shareable URL, remembering a new free-text query. */
 	/**
 	 * Signed in, the shell's filter lane exists only while a scope is picked (`exploreFilterLaneFor`),
 	 * and the shell is server-rendered — so a move into or out of "All" is a real navigation.
@@ -224,6 +293,7 @@ function SearchDashboardView(
 		return authed && isIsolatedCategory(next) !== isIsolatedCategory(params.peek());
 	}
 
+	/** Commit a refinement: fetch + push a shareable URL, remembering a new free-text query. */
 	function commit(next: ExploreParams) {
 		if (next.q && next.q !== params.peek().q) recordSearch(next.q);
 		if (crossesLane(next)) {
@@ -238,6 +308,15 @@ function SearchDashboardView(
 	}
 
 	useEffect(() => () => searchAbort.current?.abort(), []);
+
+	// The server's first page is written through, so Back onto this entry after a refinement paints
+	// at once. A cached seed past its TTL is re-read quietly; no seed at all is read now, behind the
+	// placeholders the first byte already carried.
+	useEffect(() => {
+		const first = seed.current;
+		if (first?.fromServer) writeCache(searchKey(initialParams), first.data, EXPLORE_SEARCH_TTL_MS);
+		else if (!first || first.stale) void runSearch(initialParams, false);
+	}, []);
 
 	// Keep signals in step with browser back/forward. A traversal that only opens or closes the drawer
 	// (`?item=`) leaves the result set as it is — `useDetailRoute` answers that one.
@@ -287,6 +366,34 @@ function SearchDashboardView(
 	function setSort(value: string) {
 		commit(withSort(params.value, value));
 	}
+	function setSortDir(dir: "asc" | "desc") {
+		commit(withSortDir(params.value, dir));
+	}
+	// #endregion
+
+	// #region Display currency
+	/**
+	 * A currency switched on the page (the footer, the settings) re-scales the money ranges at once,
+	 * but a figure already in the URL was set in the OLD currency. Carry it across at the rate, onto
+	 * the new track, in place (`replaceState`: a currency change is not a step a reader goes Back
+	 * through), then re-run the search — the request now resolves the new currency, so the money
+	 * facets and the price order are read in it.
+	 */
+	const seenCurrency = useRef(money.currency);
+	useEffect(() => {
+		const from = seenCurrency.current;
+		seenCurrency.current = money.currency;
+		if (from === money.currency) return;
+		const now = params.peek();
+		const scaled = activeFilterConfigs(now.category, payload.peek().facets, money);
+		const next = rebaseMoneyFilters(now, from, scaled, money);
+		const moneyActive = next !== now || now.sort === "price_asc";
+		if (!moneyActive) return;
+		if (next !== now && typeof globalThis.history !== "undefined") {
+			globalThis.history.replaceState(globalThis.history.state, "", serializeExploreParams(next));
+		}
+		void runSearch(next, false);
+	}, [money.currency]);
 	// #endregion
 
 	// #region Selection
@@ -346,12 +453,17 @@ function SearchDashboardView(
 	 * spinner is mounted ONLY while a page is genuinely in flight. Guards against overlapping loads and
 	 * stops when the fat service reports no more pages. It does not drive the top progress line: an
 	 * append is not a navigation, and its spinner sits at the feed's tail, where the reader is looking.
+	 * It waits out a first-page read: a page appended to cached results would be dropped again when
+	 * their re-read lands, shrinking the feed under the reader. The settled read re-renders the feed,
+	 * whose sentinel observer then fires again.
 	 */
 	async function loadMore() {
 		const pl = payload.value;
 		// A stalled feed waits for Retry (or the reconnection) rather than re-firing on every
 		// intersection change of a sentinel that is still in view.
-		if (loadingMore.value || stall.blocked.value || !pl.isolated || !pl.hasMore) return;
+		if (
+			loadingMore.value || searching.peek() || stall.blocked.value || !pl.isolated || !pl.hasMore
+		) return;
 		loadingMore.value = true;
 		const id = searchSeq.current;
 		const res = await ExploreService.search(params.value, {
@@ -376,27 +488,43 @@ function SearchDashboardView(
 	// Derived (re-computed on any signal read below).
 	const p = params.value;
 	const pl = payload.value;
-	const facets = activeFilterConfigs(p.category, pl.facets);
+	const placeholders = showSkeleton.value;
+	// Results on screen while a first page is read — a quiet re-read, or a refinement inside its
+	// placeholder delay — keep painting, and the area says it is busy.
+	const refreshing = searching.value && !placeholders;
+	const facets = activeFilterConfigs(p.category, pl.facets, money);
 	const activeCount = activeFilterCount(p, facets);
 	const headTitle = p.q || CATEGORY_TITLE[p.category];
-	// The guest filter column and its show/hide toggle exist together or not at all: ONE predicate,
-	// so the toggle can never point (`aria-controls`) at a column that is not there. Guest-only —
-	// the authed lane belongs to the shell — and desktop-only, where the mobile sheet is the filter
-	// surface. `isMobile` is `false` on the server, so the column SSRs and the sheet does not; the
-	// stylesheet hides the column below the phone cusp for the moment before hydration removes it.
-	const guestSidebar = !authed && !isMobile;
-	// Signed in, the same toggle drives the shell's filter lane, which renders only with a scope picked.
-	const laneToggle = guestSidebar || (authed && !isMobile && isIsolatedCategory(p));
+	// Every filter surface needs a SCOPE: "All" carries only the shared reputation pair and no
+	// vocabulary of its own, so it renders no column, no lane, no sheet and no toggle — the rule the
+	// signed-in lane has followed since Decision #359, now the guest's too. The guest column and its
+	// toggle exist together or not at all (ONE predicate), so the toggle can never point
+	// (`aria-controls`) at a column that is not there. Guest-only — the authed lane belongs to the shell
+	// — and desktop-only, where the bottom sheet is the phone's surface. `isMobile` is `false` on the
+	// server, so the column SSRs and the sheet does not; the stylesheet hides the column below the
+	// phone cusp for the moment before hydration removes it.
+	const scoped = isIsolatedCategory(p);
+	const guestSidebar = !authed && !isMobile && scoped;
 	const sidebarHidden = filtersHidden.value;
-	const toggleLabel = `${sidebarHidden ? "Show" : "Hide"} filters${
-		activeCount > 0 ? ` (${activeCount})` : ""
-	}`;
+	const filterToggle: ResultsBarFilters | undefined = !scoped ? undefined : isMobile
+		? {
+			mode: "sheet",
+			open: mobileFilters.value,
+			activeCount,
+			onToggle: () => (mobileFilters.value = true),
+		}
+		: {
+			mode: "column",
+			open: !sidebarHidden,
+			activeCount,
+			onToggle: () => setFiltersHidden(!sidebarHidden),
+		};
 
 	// A fresh element per call — never share one VNode instance across render locations, or Preact skips
 	// the second render (the mobile drawer body would come up empty). Used by the guest column AND
 	// the mobile filter sheet; the signed-in desktop filters render in the shell's middle-nav lane via
 	// the separate ExploreFilterLane island.
-	const renderFilters = () => (
+	const renderFilters = (titled = true) => (
 		<FilterPanel
 			facets={facets}
 			values={p.filters}
@@ -404,6 +532,7 @@ function SearchDashboardView(
 			onClear={clearFilters}
 			activeCount={activeCount}
 			locale={FIGURE_LOCALE}
+			titled={titled}
 		/>
 	);
 
@@ -437,62 +566,30 @@ function SearchDashboardView(
 					</aside>
 				)}
 				<div class="ex-dash__content">
-					<div class="ex-dash__bar">
-						<div class="ex-dash__lead">
-							{!searchError.value && (
-								<p class="ex-dash__count" aria-live="polite">
-									<strong>{pl.count}</strong> {pl.count === 1 ? "result" : "results"}
-									{p.q && (
-										<>
-											{" "}
-											<span class="ex-muted">for "{p.q}"</span>
-										</>
-									)}
-								</p>
-							)}
-							{
-								/* The desktop filter toggle sits directly beside the count as a quiet ghost control — the
-					    label carries the state and the applied count, so it needs neither a Tooltip nor the
-					    Button's corner badge. A guest sees the label; signed in it is a round icon-only button
-					    (the label becomes its name) over the shell's lane. */
-							}
-							{laneToggle && (
-								<Button
-									class="ex-dash__sidebar-toggle"
-									variant="text"
-									severity="secondary"
-									size="sm"
-									iconOnly={authed}
-									rounded={authed}
-									icon={<Icon name={sidebarHidden ? "filter-off" : "filter"} size="2xs" />}
-									label={toggleLabel}
-									aria-label={authed ? toggleLabel : undefined}
-									title={authed ? toggleLabel : undefined}
-									aria-pressed={!sidebarHidden}
-									aria-controls="explore-filter-lane"
-									onClick={() => setFiltersHidden(!sidebarHidden)}
-								/>
-							)}
-						</div>
-						<div class="ex-dash__tools">
-							{/* Desktop filters are the guest column or the signed-in shell lane; a phone has neither and opens a bottom sheet. */}
-							{isMobile && (
-								<button
-									type="button"
-									class="ex-dash__filter-btn"
-									onClick={() => (mobileFilters.value = true)}
-									aria-haspopup="dialog"
-								>
-									Filters{activeCount > 0 ? ` (${activeCount})` : ""}
-								</button>
-							)}
-							<SortControl value={p.sort} query={p.q} onChange={setSort} />
-						</div>
-					</div>
+					{
+						/* One row: the filter toggle at the inline-start edge (the guest column, the signed-in
+					    lane or, on a phone, the bottom sheet — absent on "All"), the count beside it, the sort
+					    pair at the inline-end edge. */
+					}
+					<ResultsBar
+						count={searchError.value || pl === EMPTY_PAYLOAD ? null : pl.count}
+						query={p.q}
+						filters={filterToggle}
+						sort={p.sort}
+						dir={sortDirOf(p)}
+						onSort={setSort}
+						onDir={setSortDir}
+					/>
+					{/* Mounted from the first byte so the wait is announced when placeholders swap in. */}
+					<p class="ui-visually-hidden" role="status" aria-live="polite">
+						{placeholders ? "Loading results…" : ""}
+					</p>
 
 					<div class="ex-dash__grid">
-						<div class="ex-dash__main">
-							{showSkeleton.value ? <CardSkeletonGrid /> : searchError.value
+						<div class="ex-dash__main" aria-busy={refreshing ? "true" : undefined}>
+							{placeholders
+								? (scoped ? <CardSkeletonGrid category={p.category} /> : <ResultsGroupsSkeleton />)
+								: searchError.value
 								? (
 									<InlineNotice
 										text={searchError.value}
@@ -551,7 +648,7 @@ function SearchDashboardView(
 				</div>
 			</div>
 
-			{isMobile && (
+			{isMobile && scoped && (
 				<Drawer
 					visible={mobileFilters}
 					position="bottom"
@@ -560,8 +657,9 @@ function SearchDashboardView(
 					class="ex-sheet"
 					onVisibleChange={(v) => (mobileFilters.value = v)}
 				>
+					{/* The sheet's own header already says "Filters"; the panel keeps only its count + Clear all. */}
 					<FilterSheet onClose={() => (mobileFilters.value = false)}>
-						{renderFilters()}
+						{renderFilters(false)}
 					</FilterSheet>
 				</Drawer>
 			)}
@@ -655,21 +753,15 @@ function UnifiedFeed(
 			/>
 		);
 	} else {
+		// The card entities' fill grid — the same `FeedGrid` the loading placeholders are laid out in.
 		body = (
-			<Grid
-				class="ex-feed-grid"
-				minChildWidth={FEED_MIN_WIDTH[type] ?? "18rem"}
-				maxCols={FEED_MAX_COLS}
-				gap={5}
-				role="list"
-				aria-label="Search results"
-			>
+			<FeedGrid type={type} label="Search results">
 				{items.map((it) => (
 					<div role="listitem" key={it.id}>
 						<EntityCard item={it} ctx={ctx} onSelect={onSelect} authed={authed} />
 					</div>
 				))}
-			</Grid>
+			</FeedGrid>
 		);
 	}
 

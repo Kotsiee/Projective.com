@@ -1,0 +1,72 @@
+/* EntityCombobox (Decision #694) — a suggestion row: a 24px logo tile, the name, a middot meta line.
+   The listbox, its rows' padding, active tint and press states are AutoComplete's; this file only
+   lays out what sits inside a row. */
+
+.ui-entity-combobox__row {
+	display: flex;
+	flex: 1 1 auto;
+	align-items: center;
+	gap: var(--space-2);
+	min-inline-size: 0;
+}
+
+.ui-entity-combobox__logo {
+	flex: none;
+}
+
+/* The free-text row's mark: the same footprint as a logo tile, so the names line up. */
+.ui-entity-combobox__custom-mark {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	inline-size: 1.5rem;
+	block-size: 1.5rem;
+	color: var(--on-surface-variant);
+	background: var(--surface-2);
+	border-radius: var(--radius-sm);
+}
+
+.ui-entity-combobox__text {
+	display: flex;
+	flex-direction: column;
+	min-inline-size: 0;
+}
+
+.ui-entity-combobox__label,
+.ui-entity-combobox__meta {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.ui-entity-combobox__label {
+	color: var(--on-surface);
+	line-height: var(--leading-tight);
+}
+
+.ui-entity-combobox__meta {
+	color: var(--on-surface-variant);
+	font-size: var(--text-xs);
+	line-height: var(--leading-tight);
+}
+
+/* A long name is cut to one line at rest, so the list scans. The row under the pointer or the
+   keyboard (AutoComplete's active row; hovering moves it) opens to its whole name and meta, so two
+   entries that share their first words ("App Development with Swift …") are told apart before the
+   pick. A touch screen has no hover to open a row, so there every name wraps from the start. */
+.ui-autocomplete__option--active .ui-entity-combobox__label,
+.ui-autocomplete__option--active .ui-entity-combobox__meta {
+	overflow: visible;
+	white-space: normal;
+	overflow-wrap: anywhere;
+}
+
+@media (hover: none) {
+	.ui-entity-combobox__label,
+	.ui-entity-combobox__meta {
+		overflow: visible;
+		white-space: normal;
+		overflow-wrap: anywhere;
+	}
+}

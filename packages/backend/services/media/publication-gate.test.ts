@@ -712,6 +712,7 @@ Deno.test("every object write to a public bucket passes the gate first; re-hoste
 		"media/model-rendition.ts": "gated", // a portfolio piece's glTF model, each texture screened (#688)
 		"files/public-copy.ts": "gated", // a Public library picture's copy, beside its private original
 		"files/link-favicon.ts": "favicon", // public_assets: image-sniffed, 64 KiB (EPI §6.3)
+		"profile/directory-logo.ts": "favicon", // a directory institution's icon, the same sniff and cap (#694)
 		"files/live-uploads.ts": "private", // the /files hub's library
 		"media/library.ts": "private", // the media picker's library
 		"media/oauth-avatar.ts": "private", // quarantine, then the library

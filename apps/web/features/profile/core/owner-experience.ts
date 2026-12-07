@@ -45,7 +45,10 @@ export function logosOf(
 	return out;
 }
 
-/** The rows a visitor would read, mapped from the stored model; a row without an id is not stored yet. */
+/**
+ * The rows a visitor would read, mapped from the stored model; a row without an id is not stored
+ * yet. A row's logo is the model's own (a directory match, Decision #694) or else the public read's.
+ */
 export function entriesOf(
 	model: ProfileEditModel,
 	logos: ReadonlyMap<string, string>,
@@ -58,10 +61,13 @@ export function entriesOf(
 					org: e.orgName,
 					role: e.role,
 					start: e.startYear,
+					startMonth: e.startMonth ?? undefined,
 					end: e.isCurrent ? undefined : e.endYear ?? undefined,
+					// An end month is read only beside the end year it qualifies.
+					endMonth: e.isCurrent || !e.endYear ? undefined : e.endMonth ?? undefined,
 					current: e.isCurrent,
 					summary: e.summary,
-					logo: logos.get(e.id),
+					logo: e.organizationId !== undefined ? e.logo : logos.get(e.id),
 				}]
 				: []
 		),
@@ -73,8 +79,10 @@ export function entriesOf(
 					credential: d.credential,
 					field: d.field,
 					start: d.startYear,
+					startMonth: d.startMonth ?? undefined,
 					end: d.endYear ?? undefined,
-					logo: logos.get(d.id),
+					endMonth: d.endYear ? d.endMonth ?? undefined : undefined,
+					logo: d.universityId !== undefined ? d.logo : logos.get(d.id),
 				}]
 				: []
 		),
@@ -85,10 +93,13 @@ export function entriesOf(
 					name: c.name,
 					issuer: c.issuer,
 					issued: c.issuedYear,
+					issuedMonth: c.issuedMonth ?? undefined,
 					expires: c.expiresYear ?? undefined,
+					expiresMonth: c.expiresYear ? c.expiresMonth ?? undefined : undefined,
 					verified: c.verified === true,
 					credentialUrl: c.credentialUrl ?? undefined,
-					logo: logos.get(c.id),
+					credentialId: c.credentialId ?? undefined,
+					logo: c.issuerId !== undefined ? c.logo : logos.get(c.id),
 				}]
 				: []
 		),
@@ -101,12 +112,32 @@ export function blankDraft(ledger: Ledger): LedgerDraft {
 		case "experience":
 			return {
 				ledger,
-				row: { orgName: "", role: "", startYear: "", endYear: null, isCurrent: false, summary: "" },
+				row: {
+					orgName: "",
+					organizationId: null,
+					businessId: null,
+					role: "",
+					startYear: "",
+					startMonth: null,
+					endYear: null,
+					endMonth: null,
+					isCurrent: false,
+					summary: "",
+				},
 			};
 		case "education":
 			return {
 				ledger,
-				row: { school: "", credential: "", field: "", startYear: "", endYear: null },
+				row: {
+					school: "",
+					universityId: null,
+					credential: "",
+					field: "",
+					startYear: "",
+					startMonth: null,
+					endYear: null,
+					endMonth: null,
+				},
 			};
 		case "certifications":
 			return {
@@ -114,9 +145,15 @@ export function blankDraft(ledger: Ledger): LedgerDraft {
 				row: {
 					name: "",
 					issuer: "",
+					issuerId: null,
+					catalogId: null,
 					issuedYear: "",
+					issuedMonth: null,
 					expiresYear: null,
+					expiresMonth: null,
 					credentialUrl: null,
+					credentialId: null,
+					proofFileId: null,
 					verified: false,
 				},
 			};

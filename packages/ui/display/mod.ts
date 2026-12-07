@@ -5,7 +5,7 @@
  * (DataTable, TreeTable, Tree, DataView, VirtualScroller, Scroller) that virtualize rows via
  * `@projective/ui/hooks/useVirtualScroll` and scroll within their own container OR the window;
  * hierarchical + temporal views (OrgChart, Timeline); media (Image, Galleria, Carousel, GMap,
- * AudioVisualizer, VideoPlayer, ProgressiveImage, ShowcaseGrid); charts (AreaChart, FunnelChart,
+ * AudioVisualizer, VideoPlayer, ProgressiveImage, MediaSlotGrid, ShowcaseGrid); charts (AreaChart, FunnelChart,
  * HeatmapGrid, Sparkline, StatTile — SVG escalating to Canvas2D by density);
  * content atoms (Card, Badge, Tag, Avatar, AvatarGroup, Chip, List, ListItem, Accordion); and the
  * editorial reading family (DocumentLayout, DocumentHeader, DocumentBody, Prose, ContentRenderer,
@@ -182,6 +182,23 @@ export {
 	seekValueText,
 } from "./core/video.ts";
 export type { ControlsVisibilityInput } from "./core/video.ts";
+export { MediaSlotAction, MediaSlotGrid } from "./islands/MediaSlotGrid.tsx";
+export type {
+	MediaSlotActionProps,
+	MediaSlotGridItem,
+	MediaSlotGridLayout,
+	MediaSlotGridProps,
+	MediaSlotGridRatio,
+	MediaSlotRenderCtx,
+} from "./islands/MediaSlotGrid.tsx";
+export {
+	denseCells,
+	emptyIndices,
+	filledIndices,
+	moveCells,
+	nextSlotTarget,
+} from "./core/media-slots.ts";
+export { useFlipReorder } from "./hooks/useFlipReorder.ts";
 export { ShowcaseGrid } from "./islands/ShowcaseGrid.tsx";
 export type { ShowcaseGridProps } from "./islands/ShowcaseGrid.tsx";
 export {

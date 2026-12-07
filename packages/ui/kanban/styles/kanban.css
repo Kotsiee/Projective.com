@@ -39,6 +39,9 @@
 
 /* #region Column */
 .ui-kanban__column {
+	/* The column's ground is --surface-1: skeletons inside step one tone up to stay visible. */
+	--skeleton-ground: var(--surface-2);
+	--skeleton-band: var(--surface-3);
 	position: relative;
 	flex: 0 0 var(--kanban-col-w, 17rem);
 	inline-size: var(--kanban-col-w, 17rem);

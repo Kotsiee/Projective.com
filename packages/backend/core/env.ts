@@ -248,6 +248,14 @@ export interface ServerEnv {
 	 */
 	stripeApiBase: string | undefined;
 	/**
+	 * DEVELOPMENT-ONLY switch, from `STRIPE_MOCK_MODE=true`: `/settings/verification` offers its mock
+	 * completions (`POST /api/finance/verify/force` — identity verified, payout account ready) even
+	 * though a usable Stripe test key is configured, for walking onboarding end to end without Stripe's
+	 * hosted forms (Decision #691). Without it the mocks are offered only when no usable key exists.
+	 * Read only under `DENO_ENV=development`; inert everywhere else.
+	 */
+	stripeMockMode: boolean;
+	/**
 	 * The signing secret of the SECOND Stripe endpoint, `POST {APP_URL}/api/finance/webhooks/stripe-v2`,
 	 * from `STRIPE_THIN_WEBHOOK_SECRET` (`whsec_…`). Accounts v2 publishes its events as THIN events on
 	 * an event destination of their own — Stripe will not put them on the snapshot endpoint — so they
@@ -649,6 +657,7 @@ export function serverEnv(): ServerEnv {
 		stripeWebhookSecret: firstEnv("STRIPE_WEBHOOK_SECRET"),
 		stripePublishableKey: firstEnv("NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY"),
 		stripeApiBase: firstEnv("STRIPE_API_BASE"),
+		stripeMockMode: (firstEnv("STRIPE_MOCK_MODE") ?? "false").toLowerCase() === "true",
 		stripeThinWebhookSecret: firstEnv("STRIPE_THIN_WEBHOOK_SECRET"),
 		stripeConnectWebhookSecret: firstEnv("STRIPE_CONNECT_WEBHOOK_SECRET"),
 		stripePaymentMethodDomains: firstEnv("STRIPE_PAYMENT_METHOD_DOMAINS"),

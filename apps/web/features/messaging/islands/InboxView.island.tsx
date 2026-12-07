@@ -1,5 +1,5 @@
 import type { JSX } from "preact";
-import { useComputed, useSignal, useSignalEffect } from "@preact/signals";
+import { batch, useComputed, useSignal, useSignalEffect } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
 import "../styles/inbox.css";
 import { Button } from "@projective/ui/fields";
@@ -12,7 +12,13 @@ import {
 	InboxLoadingStatus,
 	skeletonRowCount,
 } from "../components/InboxSkeletons.tsx";
-import { MessagingService } from "../core/MessagingService.ts";
+import { conversationListKeyOf, loadConversationList } from "../core/MessagingService.ts";
+import {
+	invalidateMessagesCache,
+	messagesCacheEpoch,
+	recallConversationList,
+	rememberConversationList,
+} from "../core/messages-cache.ts";
 import { conversationHref } from "../core/conversation-model.ts";
 import { groupByDay } from "../core/inbox-model.ts";
 import { openNewConversation } from "../core/messaging-state.ts";
@@ -21,7 +27,6 @@ import { deleteConversationForMe, setConversationMuted } from "../core/conversat
 import { liveMessagingRole, readDevSeam, subscribeDevSeam } from "../core/messaging-view.ts";
 import {
 	clearInboxFilters,
-	commitInbox,
 	inboxAll,
 	inboxCommit,
 	inboxDensity,
@@ -32,6 +37,7 @@ import {
 	inboxLoading,
 	inboxMerged,
 	inboxNarrowed,
+	inboxPlaceholder,
 	inboxStars,
 	inboxQuery,
 	inboxRelation,
@@ -52,6 +58,7 @@ import {
 } from "../core/conversation-filters.ts";
 import {
 	type ConversationListPage,
+	type ConversationListParams,
 	type ConversationSummary,
 	InboxFolder,
 	type MessagingRole,
@@ -68,13 +75,19 @@ import { toggleSaved } from "@features/saved/core/saved-state.ts";
  * their scope shortcuts, not their inbox.
  *
  * **This island is the single fetch owner.** The lane, header band and footer band write query intent
- * into `inbox-state` and call `commitInbox()`; only this component talks to {@link MessagingService},
- * so there is one request path and no region can drift from the data it is describing.
+ * into `inbox-state` and call `commitInbox()`; only this component reads the list (through
+ * {@link loadConversationList}, the cached read the lane shares), so there is one request path and no
+ * region can drift from the data it is describing.
  *
  * THIN: first paint comes from SSR props; every refine goes through `/api/messaging/conversations`.
  * Star · mute · delete-for-me · a folder move are all server state, drawn at once through optimistic
  * overlays that the server confirms or rolls back (the saved system, `conversation-overlays`,
  * `folder-moves`). Deleting asks first ({@link DeleteConversationDialog}): it ends the viewer's access.
+ *
+ * Stale-while-revalidate through `messages-cache`, one entry per server query: the SSR page is written
+ * through on mount, a query this tab has read before paints at once (a fresh entry is not re-read, a
+ * stale one is re-read behind the rows with no placeholder), and only a query with nothing to paint
+ * — no rows for it on screen, no entry — earns the placeholder.
  */
 
 // #region Props
@@ -111,6 +124,8 @@ export default function InboxView(props: InboxViewProps): JSX.Element {
 	 * inbox back. Empty is a real value here; only "have we seeded yet" may gate the seed.
 	 */
 	const seeded = useRef(false);
+	/** The cache key of the query whose answer `inboxAll` holds — the SSR query until a read lands. */
+	const shownKey = useRef("");
 	if (!seeded.current) {
 		seeded.current = true;
 		inboxSeeded.value = true;
@@ -118,50 +133,88 @@ export default function InboxView(props: InboxViewProps): JSX.Element {
 		inboxTotal.value = props.initial.total;
 		inboxHasMore.value = props.initial.hasMore;
 		inboxRole.value = props.role;
+		shownKey.current = conversationListKeyOf({ role: props.role });
 	}
+	/** The read in flight has nothing for its query on screen — the only case for the placeholder. */
+	const awaiting = useSignal(false);
 	// #endregion
 
 	// #region Fetch (the one request path)
+	/** The server facets of the current query — everything the read (and so its cache key) depends on. */
+	function listParams(): ConversationListParams {
+		const relations = inboxRelation.value ? [inboxRelation.value] : undefined;
+		return {
+			q: inboxQuery.value || undefined,
+			role: inboxRole.value,
+			unread: inboxUnreadOnly.value || undefined,
+			filter: relations ? { ...inboxFilter.value, relations } : inboxFilter.value,
+		};
+	}
+
+	/** Paint one query's answer, and remember which query the rows on screen belong to. */
+	function show(page: ConversationListPage, key: string): void {
+		batch(() => {
+			inboxAll.value = page.conversations;
+			inboxTotal.value = page.total;
+			inboxHasMore.value = page.hasMore;
+		});
+		shownKey.current = key;
+	}
+
 	/**
-	 * The in-flight flag is cleared in a `finally`, under the request-staleness guard.
+	 * Bring the list to the current query, stale-while-revalidate.
 	 *
-	 * Every other arrangement leaks it on some path, and a leaked flag is now load-bearing: the
-	 * placeholder is gated on it, so a flag that never clears is a placeholder that never stops. The
-	 * guard is what keeps a superseded request from clearing anything — the newer request it lost to
-	 * owns both the flag and the answer.
+	 * A cached answer is painted at once; a fresh one ends the call there (unless `force`, the
+	 * explicit re-read of Try again), a stale one is re-read behind the rows. Only a query with neither
+	 * its rows on screen nor an entry marks the read as `awaiting` — the one state the placeholder
+	 * may answer.
+	 *
+	 * The in-flight flags are cleared in a `finally`, under the request-staleness guard. Every other
+	 * arrangement leaks them on some path, and a leaked flag is load-bearing: the placeholder is gated
+	 * on it, so a flag that never clears is a placeholder that never stops. The guard is what keeps a
+	 * superseded request from clearing anything — the newer request it lost to owns both the flags
+	 * and the answer.
 	 */
-	async function apply(): Promise<void> {
+	async function apply(force = false): Promise<void> {
 		const id = ++reqId.current;
-		inboxLoading.value = true;
+		const params = listParams();
+		const key = conversationListKeyOf(params);
 		inboxError.value = null;
 
-		const relations = inboxRelation.value ? [inboxRelation.value] : undefined;
-		try {
-			const res = await MessagingService.conversations({
-				q: inboxQuery.value || undefined,
-				role: inboxRole.value,
-				unread: inboxUnreadOnly.value || undefined,
-				filter: relations ? { ...inboxFilter.value, relations } : inboxFilter.value,
+		const hit = recallConversationList(key);
+		if (hit) show(hit.data, key);
+		if (hit && !hit.stale && !force) {
+			batch(() => {
+				inboxLoading.value = false;
+				awaiting.value = false;
 			});
-
-			if (id !== reqId.current) return; // superseded by a newer request
-
-			if (res.ok && res.data) {
-				inboxAll.value = res.data.page.conversations;
-				inboxTotal.value = res.data.page.total;
-				inboxHasMore.value = res.data.page.hasMore;
-			} else {
-				// The transport already returns a soft, human message — surface it rather than rendering
-				// a failed fetch as an empty inbox, which would teach the viewer something untrue.
-				inboxError.value = res.message ?? "Couldn't load your conversations.";
-			}
 			persist();
-		} catch {
-			// The transport folds its own failures into a soft result rather than throwing, so reaching
-			// here means something below it did not. It still resolves to a stated failure.
-			if (id === reqId.current) inboxError.value = "Couldn't load your conversations.";
+			return;
+		}
+
+		batch(() => {
+			inboxLoading.value = true;
+			awaiting.value = shownKey.current !== key;
+		});
+		try {
+			const page = await loadConversationList(params);
+			if (id !== reqId.current) return; // superseded by a newer request
+			show(page, key);
+			persist();
+		} catch (err) {
+			// A refusal carries the transport's soft, human message — surface it rather than rendering
+			// a failed fetch as an empty inbox, which would teach the viewer something untrue.
+			if (id !== reqId.current) return;
+			inboxError.value = (err instanceof Error && err.message) ||
+				"Couldn't load your conversations.";
+			persist();
 		} finally {
-			if (id === reqId.current) inboxLoading.value = false;
+			if (id === reqId.current) {
+				batch(() => {
+					inboxLoading.value = false;
+					awaiting.value = false;
+				});
+			}
 		}
 	}
 
@@ -183,8 +236,12 @@ export default function InboxView(props: InboxViewProps): JSX.Element {
 	}
 	// #endregion
 
-	// #region Hydrate: saved query, density, dev-seam role, and the commit seam
+	// #region Hydrate: SSR write-through, saved query, density, dev-seam role, and the commit seam
 	useEffect(() => {
+		// The server's answer is the freshest this tab holds for its query: write it through first, so
+		// a restored query that turns out to be the same one is painted, not re-read.
+		rememberConversationList(shownKey.current, props.initial, messagesCacheEpoch());
+
 		const rawDensity = readStored("local", LocalKeys.MESSAGES_DENSITY);
 		if (rawDensity === "compact" || rawDensity === "comfortable") inboxDensity.value = rawDensity;
 
@@ -262,7 +319,9 @@ export default function InboxView(props: InboxViewProps): JSX.Element {
 
 	// #region Loading placeholder
 	/*
-	 * The placeholder is gated on the FETCH LIFECYCLE and on nothing else.
+	 * The placeholder is gated on the FETCH LIFECYCLE and on nothing else: a read in flight whose
+	 * query has nothing to paint (`awaiting` — no rows for it on screen, no cache entry). A re-read
+	 * behind painted rows is never a placeholder; those rows stay up under `aria-busy`.
 	 *
 	 * The tempting condition is "loading, and there is nothing on screen" — and it is the same trap
 	 * the seed guard above documents, one surface further on. A query that legitimately matches
@@ -272,15 +331,16 @@ export default function InboxView(props: InboxViewProps): JSX.Element {
 	 * outstanding.
 	 *
 	 * The row COUNT is a different question, and there emptiness is exactly the right input: the
-	 * placeholder mirrors the list it is replacing so the swap costs no height.
+	 * placeholder mirrors the list it is replacing so the swap costs no height. The flag is the shared
+	 * `inboxPlaceholder`, so the header band says "Loading…" exactly while the rows are placeholders.
 	 */
 	/** The last star outcome, for the polite live region. */
 	const said = useSignal("");
-	const skeleton = useSignal(false);
+	const skeleton = inboxPlaceholder;
 	const skeletonRows = useSignal(0);
 
 	useSignalEffect(() => {
-		if (!inboxLoading.value) {
+		if (!inboxLoading.value || !awaiting.value) {
 			skeleton.value = false;
 			return;
 		}
@@ -296,13 +356,18 @@ export default function InboxView(props: InboxViewProps): JSX.Element {
 	/** The conversation a confirmed Delete deletes for the viewer (kept while its dialog closes). */
 	const deleting = useSignal<ConversationSummary | null>(null);
 	const deleteOpen = useSignal(false);
-	/** Star or unstar through the saved system (Decision #180), optimistic with rollback. */
+	/**
+	 * Star or unstar through the saved system (Decision #180), optimistic with rollback. The star is
+	 * written by the saved system's own transport, not messaging's, so it drops the cached lists here
+	 * (a cached row would otherwise repaint the old star until its entry aged out).
+	 */
 	const toggleStar = async (id: string) => {
 		const c = inboxMerged.value.find((x) => x.id === id);
 		if (!c) return;
 		const out = await toggleSaved("conversation", id, !c.starred, (v) => {
 			inboxStars.value = { ...inboxStars.value, [id]: v };
 		});
+		invalidateMessagesCache();
 		if (out.ok) said.value = out.message;
 		else if (out.message) inboxError.value = out.message;
 	};
@@ -369,13 +434,15 @@ export default function InboxView(props: InboxViewProps): JSX.Element {
 						variant="outlined"
 						severity="secondary"
 						size="sm"
-						onClick={() => void apply()}
+						onClick={() => void apply(true)}
 					/>
 				</div>
 			)}
 
 			{/* Loading — a visible placeholder, because `aria-busy` alone is invisible to sighted viewers. */}
-			{skeleton.value && !inboxError.value && <InboxListSkeleton rows={skeletonRows.value} />}
+			{skeleton.value && !inboxError.value && (
+				<InboxListSkeleton rows={skeletonRows.value} compact={compact.value} />
+			)}
 
 			{/* Empty — every variant teaches the action that resolves it. */}
 			{!skeleton.value && !inboxError.value && rows.value.length === 0 && (
@@ -406,7 +473,12 @@ export default function InboxView(props: InboxViewProps): JSX.Element {
 				</div>
 			)}
 
-			{/* The list. It yields to the placeholder rather than sitting under it. */}
+			{
+				/*
+				 * The list. It yields to the placeholder rather than sitting under it; while a read
+				 * re-checks the rows it shows, they stay up and the list says so with `aria-busy`.
+				 */
+			}
 			{!skeleton.value && rows.value.length > 0 && (
 				<div class="inbox__list" aria-busy={inboxLoading.value ? "true" : undefined}>
 					{groups.value.map((group) => (
@@ -444,7 +516,7 @@ export default function InboxView(props: InboxViewProps): JSX.Element {
 								severity="secondary"
 								size="sm"
 								loading={inboxLoading.value}
-								onClick={() => commitInbox()}
+								onClick={() => void apply(true)}
 							/>
 						</div>
 					)}

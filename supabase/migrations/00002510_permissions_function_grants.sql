@@ -2184,6 +2184,22 @@ GRANT
 EXECUTE ON FUNCTION org.archive_portfolio_piece (text, uuid, uuid) TO authenticated,
 service_role;
 
+-- The profile directories (00001041, Decision #694). The Add education ⁄ role ⁄ certification
+-- dialogs search them through `GET /api/lookup/[kind]`, which needs a session, so a signed-in caller
+-- only. The readers over public reference tables run as the caller and call the three pure matching
+-- helpers, so those are executable too — they read no table. org.lookup_organizations is a definer
+-- that returns only public, active businesses. org.fn_uuid_or_null serves org.fn_save_profile (a
+-- definer) and stays closed. org.directory_logo_source and org.set_directory_logo serve the logo
+-- resolver, which runs as `service_role`; no client role names them.
+GRANT EXECUTE ON FUNCTION org.fn_directory_like (text) TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION org.fn_directory_rank (text, text, text) TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION org.fn_directory_limit (integer) TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION org.lookup_universities (text, integer) TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION org.lookup_organizations (text, integer) TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION org.lookup_cert_issuers (text, integer) TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION org.lookup_certifications (text, uuid, integer) TO authenticated, service_role;
+GRANT EXECUTE ON FUNCTION org.lookup_directory_terms (text, text, integer) TO authenticated, service_role;
+
 -- The media projection. The single-item form is internal to the definer reads; the batch form is
 -- the door other readers use, and returns nothing that is not already world-readable.
 REVOKE ALL ON FUNCTION files.fn_public_media_ref (uuid)

@@ -1,8 +1,8 @@
 -- =============================================================================================
--- Probe: the Discovery Score (Decisions #670, #675, #687, #689) — search.discovery_readiness and
+-- Probe: the Discovery Score (Decisions #670, #675, #687, #689, #690) — search.discovery_readiness and
 -- search.discovery_score_history, the two compute functions, the triggers that keep the cache
--- current, the week's change, the owner's door, the privacy walls, the earned-only rule, and the
--- profile step's atomic parts, and the first offers as alternatives.
+-- current, the week's change, the owner's door, the privacy walls, the earned-only rule, the
+-- profile step's atomic parts, the first offers as alternatives, and the journey's phases.
 --
 -- Rollback-safe: one transaction, ends in ROLLBACK, writes nothing. Run against a migrated, seeded
 -- local DB (from PowerShell):
@@ -89,12 +89,13 @@ BEGIN
         SELECT 1 FROM search.discovery_readiness r
         WHERE (SELECT sum((i ->> 'points')::integer) FROM jsonb_array_elements(r.discovery_breakdown -> 'checklist') i) <> 40
             OR (SELECT sum((f ->> 'points')::integer) FROM jsonb_array_elements(r.discovery_breakdown -> 'factors') f) <> 60
-            -- A freelancer's first offer is three alternative steps (Decision #689); a team's is one.
+            -- A freelancer's first offer is three alternative steps (Decision #689) and identity and
+            -- payout are two (Decision #690); a team's first offer is one step.
             OR jsonb_array_length(r.discovery_breakdown -> 'checklist')
-                <> CASE r.subject_type WHEN 'freelancer' THEN 6 ELSE 4 END
+                <> CASE r.subject_type WHEN 'freelancer' THEN 7 ELSE 4 END
             OR jsonb_array_length(r.discovery_breakdown -> 'factors') <> 4
     ) THEN
-        RAISE EXCEPTION 'FAIL a seller''s setup does not total 40 in six (freelancer) or four (team) steps, or growth 60 in four factors';
+        RAISE EXCEPTION 'FAIL a seller''s setup does not total 40 in seven (freelancer) or four (team) steps, or growth 60 in four factors';
     END IF;
     IF EXISTS (
         SELECT 1 FROM search.discovery_readiness r
@@ -372,6 +373,49 @@ BEGIN
         RAISE EXCEPTION 'FAIL an offer stood in for a required step: %', v_doc;
     END IF;
     RAISE NOTICE 'PASS a freelancer''s first offers are three alternatives with their own points; any one finishes setup, none stands in for a required step';
+    -- #endregion
+
+    -- #region 9. The journey (Decision #690): every step names its phase, in the journey's order, and
+    -- identity and payout are two steps that earn apart
+    v_doc := search.fn_compute_freelancer_discovery_score(v_ren);
+    IF (
+        SELECT array_agg(ARRAY[x.i ->> 'id', x.i ->> 'points', COALESCE(x.i ->> 'stage', '')] ORDER BY x.n)
+        FROM jsonb_array_elements(v_doc -> 'checklist') WITH ORDINALITY AS x(i, n)
+    ) IS DISTINCT FROM ARRAY[
+        ARRAY['setup_account', '5', 'account'],
+        ARRAY['setup_profile', '10', 'trust'],
+        ARRAY['setup_identity', '6', 'trust'],
+        ARRAY['setup_payout', '6', 'trust'],
+        ARRAY['setup_first_service', '5', 'go_live'],
+        ARRAY['setup_first_product', '4', 'go_live'],
+        ARRAY['setup_first_proposal', '4', 'go_live']
+    ] THEN
+        RAISE EXCEPTION 'FAIL a freelancer''s steps are not account · profile · identity · payout · three offers with their phases: %', v_doc -> 'checklist';
+    END IF;
+    IF (
+        SELECT array_agg(x.i ->> 'stage' ORDER BY x.n)
+        FROM jsonb_array_elements(search.fn_compute_team_discovery_score(v_team) -> 'checklist')
+            WITH ORDINALITY AS x(i, n)
+    ) IS DISTINCT FROM ARRAY['trust', 'trust', 'trust', 'go_live'] THEN
+        RAISE EXCEPTION 'FAIL a team''s steps are not three Profile & trust steps and one Go live step';
+    END IF;
+    UPDATE org.freelancer_profiles
+    SET kyc_status = 'verified'::finance.kyc_status, payout_ready = false
+    WHERE user_id = v_ren;
+    v_doc := search.fn_compute_freelancer_discovery_score(v_ren);
+    IF NOT EXISTS (
+        SELECT 1 FROM jsonb_array_elements(v_doc -> 'checklist') i
+        WHERE i ->> 'id' = 'setup_identity' AND (i ->> 'earned')::integer = 6 AND (i ->> 'completed')::boolean
+    ) OR NOT EXISTS (
+        SELECT 1 FROM jsonb_array_elements(v_doc -> 'checklist') i
+        WHERE i ->> 'id' = 'setup_payout' AND (i ->> 'earned')::integer = 0
+            AND i ->> 'href' = '/settings/verification#payouts'
+    ) OR (
+        SELECT count(*) FROM jsonb_array_elements(v_doc -> 'checklist') i WHERE i ->> 'unlocks' = 'explore'
+    ) <> 2 OR NOT (v_doc -> 'blockers') ? 'payout' OR (v_doc -> 'blockers') ? 'identity' THEN
+        RAISE EXCEPTION 'FAIL a verified identity with no payout account did not split 6 · 0, or the gate disagrees: %', v_doc;
+    END IF;
+    RAISE NOTICE 'PASS every step names its journey phase in order; identity and payout earn apart and each opens Explore';
     -- #endregion
 END $$;
 

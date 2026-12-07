@@ -727,7 +727,7 @@ export function DevContextPanel(props: DevContextPanelProps): JSX.Element {
 				    popover (Decision #675). Every value is a server fact — KYC, payout, listings, reviews,
 				    Standing — so this is the only runtime route to each phase and tier on one seeded persona. */
 				}
-				<Field label="Discovery score" hint="score card · popover row">
+				<Field label="Discovery score" hint="phase · strip · popover · modal">
 					<Segment
 						name="Discovery score"
 						options={DEV_DISCOVERY_SCORES}

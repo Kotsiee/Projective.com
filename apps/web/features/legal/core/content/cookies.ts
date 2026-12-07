@@ -16,6 +16,7 @@
  * | `pj.locale`                         | `features/shell/core/currency-state.ts` `commitLocale` (1 year, Decision #674) |
  * | `pj.region`                         | `features/shell/core/currency-state.ts` `applyBrowserRegionHint` (1 year, Decision #674) |
  * | `pj.screen_share`                   | `utils/screen-share-context.ts` `screenShareCookie` (1 year, Decision #297) |
+ * | `pj.lane_w`                         | `utils/lane-width-context.ts` `laneWidthCookie` (1 year, Decision #697) |
  * | `pj_catalogue_lane`                 | `features/catalogue/islands/CatalogueLane.island.tsx` (Path=/catalogue, 180 days) |
  * | `pj_contact_receipt`                | `features/contact/core/contact-form.ts` `receiptCookie` (Path=/contact, HttpOnly, 10 minutes) |
  * | `pj.dev.*`                          | the Dev Context Switcher (`features/devtools/`), development only    |
@@ -150,6 +151,11 @@ const PREFERENCES: LegalClause = {
 					"1 year",
 				),
 				cookie(
+					"pj.lane_w",
+					"The width you dragged the side list to, so each page opens at that width instead of resizing as it loads.",
+					"1 year",
+				),
+				cookie(
 					"pj_catalogue_lane",
 					"Your seller catalogue list's filter, team choice and open sections; sent only to catalogue pages.",
 					"180 days",
@@ -244,6 +250,7 @@ const LOCAL_STORAGE: LegalClause = {
 				"Local storage remembers layout and display choices on this device — your theme, the sidebar and panel sizes, zoom levels, filters — and a copy of your accessibility settings and screen sharing mode.",
 				"It also keeps your basket and the choices of a checkout you have not finished (never an amount or card details), drafts you have not saved yet, your recent searches and the items you recently opened on this device.",
 				"Session storage keeps work in progress for one browser tab — a form you have not sent yet, where you were in a list — and is cleared when the tab closes.",
+				"Session storage also keeps a short-lived copy of lists you opened in the tab, such as your saved items, and of your name and photo for the page header, so going back to a page shows them at once while they refresh. The copy belongs to the account and workspace you are using, and it is emptied when you sign out or switch either.",
 				"Session storage also holds a random key for the tab. It is sent with the record of which search results and listings were shown and opened in that tab, so we can measure and improve search and recommendations; on its own it identifies no one.",
 				"An offline database (IndexedDB) holds changes you make to a project while you are offline. They wait there and are sent to Projective automatically when you reconnect, then removed.",
 				"On the live site, an offline cache keeps a copy of the pages you open and the files they load — scripts, styles and images — so a page you were working on still opens if your connection drops. Responses from Projective's API are never stored in it.",
@@ -297,7 +304,7 @@ export const COOKIES_VERSIONS = defineLegalVersions([
 		summary:
 			"Every cookie Projective sets, what it is for and how long it lasts — and what the site keeps in your browser's own storage.",
 		version: "1.0",
-		updatedAt: "2026-12-02",
+		updatedAt: "2026-12-07",
 		effectiveDate: "2026-10-17",
 		reviewedAt: null,
 		changeSummary: "First published.",

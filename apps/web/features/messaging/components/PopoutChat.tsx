@@ -30,6 +30,8 @@ import { MESSAGE_SENT_EVENT, type MessageSentDetail } from "@web/utils/lane-even
 import { ChatMessageSchema } from "@projective/types/projects";
 import { MessagingService } from "../core/MessagingService.ts";
 import { MessagingIcon } from "./messaging-glyphs.tsx";
+import { InboxLoadingStatus } from "./InboxSkeletons.tsx";
+import { ThreadSkeleton } from "./ThreadSkeleton.tsx";
 import type { ChatMessage, MessagePage } from "../types/messaging-types.ts";
 import type { PopoutState } from "../core/popout-state.ts";
 import { offlineOr } from "@web/utils/use-offline-stall.ts";
@@ -413,7 +415,7 @@ export function PopoutChat({ state }: PopoutChatProps): JSX.Element {
 					onToggleFavorite={toggleFavorite}
 				/>
 				{loading.value
-					? <p class="pop-chat__hint">Loading conversation…</p>
+					? <ThreadSkeleton />
 					: error.value && messages.value.length === 0
 					? (
 						<div class="pop-chat__failed" role="alert">
@@ -470,6 +472,8 @@ export function PopoutChat({ state }: PopoutChatProps): JSX.Element {
 			)}
 
 			<p class="pop-chat__sr" role="status" aria-live="polite">{sel.status.value}</p>
+			{/* Mounted whatever the state, so a re-targeted window's reload is announced. */}
+			<InboxLoadingStatus busy={loading.value} label="Loading conversation…" />
 
 			<ChatAttachmentPreview
 				request={preview}

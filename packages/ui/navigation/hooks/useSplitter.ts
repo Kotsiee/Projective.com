@@ -39,6 +39,13 @@ export interface UseSplitterOptions {
 	releaseCollapseAt?: number;
 	/** Called when a drag is released past {@link releaseCollapseAt}. */
 	onReleaseCollapse?: () => void;
+	/**
+	 * Called with the committed width every time the hook persists one — a released drag, a keyboard
+	 * step, a collapse/expand toggle. Lets a host mirror the width somewhere the SERVER can read (a
+	 * cookie), so the next response paints the lane at its real width in the first byte. Opt-in, like
+	 * {@link storageKey}: the package never writes a cookie of its own.
+	 */
+	onCommit?: (width: number) => void;
 }
 
 export interface Splitter {
@@ -68,6 +75,8 @@ export interface Splitter {
 }
 
 export const SPLITTER_RANGE = { min: 56, max: 560 } as const;
+/** The lane width when nothing says otherwise — the `--shell-lane-w` token default. */
+export const SPLITTER_DEFAULT_WIDTH = 280;
 const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
 
 /**
@@ -79,7 +88,7 @@ export function useSplitter(opts: UseSplitterOptions = {}): Splitter {
 	const {
 		min = SPLITTER_RANGE.min,
 		max = SPLITTER_RANGE.max,
-		initial = 280,
+		initial = SPLITTER_DEFAULT_WIDTH,
 		storageKey,
 		collapseBelow = 96,
 		compactMax = 200,
@@ -88,6 +97,7 @@ export function useSplitter(opts: UseSplitterOptions = {}): Splitter {
 		step = 16,
 		releaseCollapseAt,
 		onReleaseCollapse,
+		onCommit,
 	} = opts;
 	// A `start`-edge handle grows the element as the pointer moves toward inline-start.
 	const sign = edge === "start" ? -1 : 1;
@@ -96,13 +106,19 @@ export function useSplitter(opts: UseSplitterOptions = {}): Splitter {
 		if (!storageKey || typeof localStorage === "undefined") return initial;
 		try {
 			const v = localStorage.getItem(storageKey);
-			return v ? clamp(Number(v), min, max) : initial;
+			const n = v ? Number(v) : NaN;
+			// A non-numeric value (hand-edited, another app's) falls back rather than painting a NaN lane.
+			return Number.isFinite(n) ? clamp(Math.round(n), min, max) : initial;
 		} catch {
 			return initial;
 		}
 	};
 
-	const persist = (v: number) => {
+	// Whole pixels only: the stored value is mirrored into a cookie and a pre-paint script, and a
+	// fractional pointer delta would otherwise make the server's width and the restored one disagree.
+	const persist = (raw: number) => {
+		const v = Math.round(raw);
+		onCommit?.(v);
 		if (!storageKey || typeof localStorage === "undefined") return;
 		try {
 			localStorage.setItem(storageKey, String(v));
@@ -119,7 +135,15 @@ export function useSplitter(opts: UseSplitterOptions = {}): Splitter {
 	const collapsePending = useSignal(false);
 	const drag = useRef({ active: false, startX: 0, startW: 0 });
 	// The width to return to when expanding out of the collapsed rail (last non-collapsed width).
-	const lastExpanded = useRef(width.value >= collapseBelow ? width.value : initial);
+	// A host may pass a COLLAPSED width as `initial` (the server's copy of a shut lane), which is no width
+	// to expand back to — the default is.
+	const lastExpanded = useRef(
+		width.value >= collapseBelow
+			? width.value
+			: initial >= collapseBelow
+			? initial
+			: SPLITTER_DEFAULT_WIDTH,
+	);
 
 	const onPointerDown = (e: PointerEvent) => {
 		drag.current = { active: true, startX: e.clientX, startW: width.value };

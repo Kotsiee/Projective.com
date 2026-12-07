@@ -1178,14 +1178,16 @@ export const DEV_PROFILE_SETUPS: ReadonlyArray<DevOption<DevProfileSetup>> = [
 ];
 
 /**
- * Discovery Score options in display order (Decision #675). `Auto` shows the real read; `Gated` is
- * Foundation with the eligibility gate shut; `Setup` is one setup step from done; `Emerging`,
- * `Established` and `Top tier` are growth-phase scores in each tier.
+ * Discovery Score options in display order (Decisions #675, #690), each named by the journey phase it
+ * stands in. `Auto` shows the real read; `Phase 1` has account details open; `Phase 2` is Foundation
+ * with the eligibility gate shut; `Phase 3` is only a first offer from done; `Emerging`,
+ * `Established` and `Top tier` are Phase 4 (growth) scores in each tier.
  */
 export const DEV_DISCOVERY_SCORES: ReadonlyArray<DevOption<DevDiscoveryScore>> = [
 	{ value: "auto", label: "Auto" },
-	{ value: "gated", label: "Gated" },
-	{ value: "setup", label: "Setup" },
+	{ value: "account", label: "Phase 1 · Account" },
+	{ value: "gated", label: "Phase 2 · Gated" },
+	{ value: "setup", label: "Phase 3 · Go live" },
 	{ value: "emerging", label: "Emerging" },
 	{ value: "established", label: "Established" },
 	{ value: "top_tier", label: "Top tier" },

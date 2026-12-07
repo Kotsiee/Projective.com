@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, RefObject } from "preact";
 import { useComputed, useSignal, useSignalEffect } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
 
@@ -227,6 +227,15 @@ export interface AssetPickerProps {
 	frame?: PickerFrameRef;
 	/** Header and dialog label for a controlled or framed picker; defaults to the open request's title. */
 	title?: string;
+	/** How many assets a multi picker may hand back; defaults to the open request's `max`. */
+	max?: number;
+	/** The confirm action's label when attaching (default "Attach Selected"); the count follows it. */
+	confirmLabel?: string;
+	/**
+	 * Where focus goes as the picker closes, read at that moment; empty or disconnected, it goes back
+	 * to the control that opened the picker. A host whose pick replaces that control points it on.
+	 */
+	returnFocusRef?: RefObject<HTMLElement | null>;
 }
 // #endregion
 
@@ -386,8 +395,14 @@ function resolveAccept(list: readonly string[] | undefined | null): AcceptFilter
 	if (kinds.size === 0) return NO_ACCEPT;
 
 	const kindList = [...kinds];
-	const noun = categories.length === 1
-		? `${CATEGORY_META[categories[0]].label.toLowerCase()} files`
+	// "Image" reads "image" mid-sentence; "3D model" and "CAD" keep their capitals.
+	const named = categories.map((c) =>
+		CATEGORY_META[c].label.replace(/^[A-Z](?=[a-z])/, (ch) => ch.toLowerCase())
+	);
+	const noun = named.length > 0
+		? `${
+			named.length === 1 ? named[0] : `${named.slice(0, -1).join(", ")} or ${named.at(-1)}`
+		} files`
 		: kindList.length === 1
 		? KIND_NOUN[kindList[0]]
 		: "files of that type";
@@ -669,8 +684,9 @@ export default function AssetPicker(props: AssetPickerProps): JSX.Element {
 		? "single"
 		: props.mode ?? (request?.multiple ? "multi" : "single");
 	const multiple = mode === "multi";
-	const cap = multiple ? (request?.max ?? null) : 1;
+	const cap = multiple ? (props.max ?? request?.max ?? null) : 1;
 	const title = media?.title ?? props.title ?? request?.title ?? "Attach from your files";
+	const confirmLabel = props.confirmLabel ?? "Attach Selected";
 	const accept = resolveAccept(media ? mediaKinds(media) : props.accept ?? request?.kinds);
 	const scope = media ? null : props.scope ?? null;
 	const mediaPick = useMediaPick(media, isOpen);
@@ -745,7 +761,7 @@ export default function AssetPicker(props: AssetPickerProps): JSX.Element {
 	// `layer: "modal"` EXPLICITLY — the hook defaults to the popover band, and a modal on 1100 is
 	// outranked by the next popover that opens over it.
 	const stack = useOverlayStack({ active: isOpen, lockScroll: true, layer: "modal" });
-	useFocusTrap({ active: isOpen, containerRef: panelRef });
+	useFocusTrap({ active: isOpen, containerRef: panelRef, returnFocusRef: props.returnFocusRef });
 
 	function dismiss(): void {
 		if (props.onClose) return props.onClose();
@@ -2257,7 +2273,7 @@ export default function AssetPicker(props: AssetPickerProps): JSX.Element {
 								{/* Disabled at zero, described by the tray's own "Nothing chosen yet." */}
 								<Button
 									variant="filled"
-									label={count > 0 ? `Attach Selected (${count})` : "Attach Selected"}
+									label={count > 0 ? `${confirmLabel} (${count})` : confirmLabel}
 									disabled={count === 0}
 									aria-describedby={count === 0 ? "apk-attach-why" : undefined}
 									onClick={confirm}

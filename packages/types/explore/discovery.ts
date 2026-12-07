@@ -51,6 +51,44 @@ export function resolveExploreSort(sort: string | null | undefined, q: string): 
 	return sort === "best_match" && !q.trim() ? "recommended" : sort;
 }
 
+/** The direction a field order runs in (`?dir=`). */
+export const ExploreSortDir = z.enum(["asc", "desc"]);
+export type ExploreSortDir = z.infer<typeof ExploreSortDir>;
+
+/**
+ * The direction each FIELD order opens in when the reader has not reversed it: the best rating, the
+ * lowest price and the newest listing first. The two ranked orders are absent on purpose. A relevance
+ * or quality ranking has no "other end" a reader asks for, so it never takes a direction.
+ */
+const NATURAL_SORT_DIR: Partial<Record<ExploreSort, ExploreSortDir>> = {
+	rating: "desc",
+	price_asc: "asc",
+	newest: "desc",
+};
+
+/** The direction `sort` opens in, or `null` when the order cannot be reversed (the ranked orders). */
+export function naturalExploreSortDir(sort: ExploreSort): ExploreSortDir | null {
+	return NATURAL_SORT_DIR[sort] ?? null;
+}
+
+/** Whether `value` names a sort direction. */
+export function isExploreSortDir(value: string | null | undefined): value is ExploreSortDir {
+	return ExploreSortDir.safeParse(value).success;
+}
+
+/**
+ * The direction `sort` actually runs in for a requested `dir`: its natural direction when `dir` is
+ * absent or unknown, `null` for an order that cannot be reversed whatever was asked.
+ */
+export function resolveExploreSortDir(
+	sort: ExploreSort,
+	dir: string | null | undefined,
+): ExploreSortDir | null {
+	const natural = naturalExploreSortDir(sort);
+	if (!natural) return null;
+	return isExploreSortDir(dir) ? dir : natural;
+}
+
 // #region Query bounds (COMMS SR2, CAS S37)
 /** The longest free-text query a door accepts. A longer one is corrected to its first 512 characters. */
 export const EXPLORE_QUERY_MAX = 512;
@@ -111,6 +149,11 @@ export const ExploreParamsSchema = z.object({
 	category: ExploreCategory,
 	/** The order ({@link ExploreSort}); {@link defaultExploreSort} when the URL names none. */
 	sort: ExploreSort,
+	/**
+	 * The order's direction (`?dir=`), carried only when the reader REVERSED a field order. Absent
+	 * means the order's natural direction ({@link naturalExploreSortDir}); a ranked order never has one.
+	 */
+	dir: ExploreSortDir.optional(),
 	/** Adaptive filter selections, keyed by {@link EXPLORE_FACET_KEYS} only. */
 	filters: z.record(z.string(), FacetValuesSchema).refine(
 		(filters) => Object.keys(filters).every(isExploreFacetKey),

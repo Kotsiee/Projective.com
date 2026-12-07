@@ -4,6 +4,7 @@ import { readActor } from "@web/utils/api-session.ts";
 import { returnNotice } from "@web/features/settings/core/verification-model.ts";
 import VerificationConsole from "@web/features/settings/islands/VerificationConsole.island.tsx";
 import { PaymentBackendService } from "@server/services/finance/PaymentBackendService.ts";
+import { DevVerificationBackendService } from "@server/services/finance/DevVerificationBackendService.ts";
 import { TaxReportingService } from "@server/services/finance/TaxReportingService.ts";
 
 /**
@@ -17,20 +18,27 @@ import { TaxReportingService } from "@server/services/finance/TaxReportingServic
  * (`finance.list_tax_documents`), and hand both to the island — with the reason when one could not be
  * read, so an outage is never shown as "not verified" or "no documents". The notice a return out of a
  * Stripe-hosted flow carries (`?identity=`, `?payouts=`, `?kyb=`) is resolved here so it paints in the
- * first byte. The guest bounce is the `(dashboard)` middleware's job.
+ * first byte. A landing back from the identity flow first PULLS the decision from Stripe (Decision
+ * #691; the payout and KYB returns already re-read their account in `/api/finance/connect/return`), so
+ * the page is current with no webhook. `sandbox` says whether the development mock completions are
+ * offered (`DevVerificationBackendService.sandboxAvailable`). The guest bounce is the `(dashboard)`
+ * middleware's job.
  */
 export const handler = define.handlers({
 	async GET(ctx) {
 		const actor = readActor(ctx);
+		const returning = ctx.url.searchParams.has("identity");
 		const [result, taxDocs] = await Promise.all([
-			PaymentBackendService.verificationStatus(actor),
+			PaymentBackendService.verificationStatus(actor, { sync: returning }),
 			TaxReportingService.listTaxDocuments(actor),
 		]);
+		const initial = result.ok && result.data ? result.data : null;
 		ctx.state.title = "Verification & payouts · Settings · Projective";
 		return page({
-			initial: result.ok && result.data ? result.data : null,
+			initial,
 			error: result.ok ? null : result.message ?? "We couldn't read your verification just now.",
-			notice: returnNotice(ctx.url.searchParams),
+			notice: returnNotice(ctx.url.searchParams, initial),
+			sandbox: DevVerificationBackendService.sandboxAvailable(),
 			taxDocuments: taxDocs.ok && taxDocs.data ? taxDocs.data : null,
 			taxError: taxDocs.ok ? null : taxDocs.message ?? "We couldn't read your tax documents just now.",
 		});
@@ -43,6 +51,7 @@ export default define.page<typeof handler>(function VerificationSettingsPage({ d
 			initial={data.initial}
 			error={data.error}
 			notice={data.notice}
+			sandbox={data.sandbox}
 			taxDocuments={data.taxDocuments}
 			taxError={data.taxError}
 		/>

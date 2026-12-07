@@ -11,12 +11,13 @@ import { DiscoveryScoreCard } from "./DiscoveryScoreCard.tsx";
  * page: from the account popover's score row, from `/home`'s strip and from the `/[handle]` owner bar.
  *
  * The house `Dialog` (BodyPortal, the overlay stack, focus trap, Escape and backdrop close, a bottom
- * sheet below `--bp-md`) at 720px (`--discovery-modal-w`, Decision #689: the steps' titles, their
- * subtitles and their points sit on one line at that measure), with `--space-6` around the body,
- * holding the card with its own heading dropped — the dialog's title names it. Open steps lead and
- * the completed ones follow, greyed, under a `Completed` divider. The composite step holding the next action starts open, so the one thing
- * to do next is in view. Following any row, part or control closes the modal first, so the editor
- * it opens (`/@handle#skills`) is not hidden behind it.
+ * sheet below `--bp-md`) at 680px (`--discovery-modal-w`, Decision #690 narrowing #689's 720px),
+ * with `--space-6` around the body, holding the card with its own heading dropped — the dialog's
+ * title names it. It is the FULL view: every phase with its state (Phase 3 named but locked until
+ * Phase 2 is done), the unlocked phases' steps — open ones first, the completed ones greyed under a
+ * `Completed` divider — and `How scoring works`. The composite step holding the next action starts
+ * open, so the one thing to do next is in view. Following any row, part or control closes the modal
+ * first, so the editor it opens (`/@handle#skills`) is not hidden behind it, and flashes it there.
  */
 export interface DiscoveryScoreModalProps {
 	/** Bound visibility — a Signal (the `Dialog` contract). */
@@ -53,6 +54,7 @@ export function DiscoveryScoreModal(props: DiscoveryScoreModalProps): JSX.Elemen
 				heading={false}
 				emphasis="fill"
 				openGroup={openGroup}
+				journey
 				onNavigate={close}
 				class="discovery-modal__card"
 			/>

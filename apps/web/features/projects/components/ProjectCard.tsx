@@ -66,6 +66,14 @@ export type CardMenuAction = "archive" | "cancel";
 const SHELL_AVOID = [".ui-app-shell__sidebar"] as const;
 // #endregion
 
+// #region Geometry
+/** The counterparty face's diameter (px). The lane's placeholder cards draw their face at this size. */
+export const CARD_FACE_PX = 40;
+
+/** The owning team's mark in the footer (px). The placeholder footers draw theirs at this size. */
+export const TEAM_MARK_PX = 18;
+// #endregion
+
 export interface ProjectCardProps {
 	item: ProjectSummary;
 	/** Whether this card is the focused engagement (drives the active surface + `aria-current`). */
@@ -173,7 +181,7 @@ export function ProjectCard(
 			{/* Row 1 — header */}
 			<div class="proj-card__head">
 				<span class="proj-card__lead">
-					<UserAvatar image={face.avatar} label={face.name} size={40} shape="circle" />
+					<UserAvatar image={face.avatar} label={face.name} size={CARD_FACE_PX} shape="circle" />
 				</span>
 
 				<div class="proj-card__ident">
@@ -269,7 +277,7 @@ export function ProjectCard(
 						<span class="proj-card__team">
 							<Avatar
 								label={item.scopeLabel}
-								size={18}
+								size={TEAM_MARK_PX}
 								shape="circle"
 								class="proj-card__team-avatar"
 							/>

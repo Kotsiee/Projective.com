@@ -88,6 +88,28 @@
 	text-align: center;
 }
 
+/* #region Thread placeholder */
+/*
+ * `ThreadSkeleton` is the real message chrome (`.chat-day`, `.msg-row`, `.msg-bubble`) with bars in
+ * place of words. The region lays its rows out as the scroller lays out real ones — a column of
+ * `.pop-chat__row`s — and is inert, so no stand-in row answers a hover with a timestamp or a toolbar.
+ */
+.pop-chat__placeholder {
+	display: flex;
+	flex-direction: column;
+	pointer-events: none;
+}
+/*
+ * A bar is `1em` of its line's own type, centred in the real line box rather than replacing it, so a
+ * placeholder line is exactly a line tall. Two classes, deliberately: the primitive's
+ * `display: block` is one, and a tie would be settled by bundle order.
+ */
+.pop-chat__bar.ui-skeleton {
+	display: inline-block;
+	vertical-align: middle;
+}
+/* #endregion */
+
 .pop-chat__earlier {
 	align-self: center;
 	min-block-size: var(--fld-hit);

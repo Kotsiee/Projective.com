@@ -98,6 +98,19 @@ export const seeded = signal(false);
 /** A read or refine is in flight. */
 export const loading = signal(false);
 
+/**
+ * How the body paints the read in flight (`files-cache.ts` decides which, from what it holds):
+ *
+ * - `"dim"` — the rows on screen are this place's; they stay, receded and `aria-busy`;
+ * - `"quiet"` — the rows on screen are a cached answer being re-read; nothing changes until it lands;
+ * - `"placeholders"` — nothing is held for the place: its rows are placeholders. It OUTLIVES a failed
+ *   read, because a place that could not be read has nothing to show but the failure.
+ */
+export type ReadPaint = "dim" | "quiet" | "placeholders";
+
+/** The paint of the read in flight (or of a location read that failed); `null` when none is. */
+export const readPaint = signal<ReadPaint | null>(null);
+
 /** The last transport failure, or `null`. Rendered by the body; never swallowed. */
 export const error = signal<string | null>(null);
 
@@ -447,10 +460,23 @@ export function closePicker(): void {
 // #endregion
 
 // #region Read lifecycle (the body's write path)
-/** Mark a read as started: spinner on, previous error cleared. */
-export function beginLoad(): void {
+/**
+ * Mark a read as started, painted as `paint` says: previous error cleared.
+ *
+ * A read painted with placeholders takes the rows of the place being left off the screen AND out of
+ * the signals: the keyboard's Select all, the footer's bulk actions and the inspector all read them,
+ * and a delete over rows nobody can see is exactly how the wrong file goes.
+ */
+export function beginLoad(paint: ReadPaint = "dim"): void {
 	loading.value = true;
 	error.value = null;
+	readPaint.value = paint;
+	if (paint !== "placeholders") return;
+	items.value = [];
+	folders.value = [];
+	hasMore.value = false;
+	nextCursor.value = null;
+	pruneSelection();
 }
 
 /**
@@ -481,6 +507,7 @@ export function applyPage(page: AssetPageLike): void {
 	pruneSelection();
 	seeded.value = true;
 	loading.value = false;
+	readPaint.value = null;
 	error.value = null;
 }
 
@@ -514,11 +541,14 @@ export function appendPage(page: AssetPageLike): void {
  *
  * {@link seeded} is deliberately left untouched: a failure is not a successful load of nothing, and
  * flipping the flag here would let an error state render as an empty library. Consumers branch on
- * `error` first, then `seeded`, then emptiness.
+ * `error` first, then `seeded`, then emptiness. A placeholder paint survives too (see
+ * {@link readPaint}): the place was never painted, so the failure replaces the placeholders rather
+ * than an empty library standing in for it.
  */
 export function applyError(message: string): void {
 	error.value = message;
 	loading.value = false;
+	if (readPaint.value !== "placeholders") readPaint.value = null;
 }
 
 /** Drop selected ids that are no longer listed, and re-point the anchor if it went with them. */
@@ -557,6 +587,7 @@ export function resetFilesState(): void {
 	quota.value = null;
 	seeded.value = false;
 	loading.value = false;
+	readPaint.value = null;
 	error.value = null;
 	hasMore.value = false;
 	nextCursor.value = null;

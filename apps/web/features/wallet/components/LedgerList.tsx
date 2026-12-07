@@ -1,6 +1,6 @@
 import type { JSX } from "preact";
 import { useCallback, useEffect, useMemo, useRef } from "preact/hooks";
-import { InlineNotice } from "@projective/ui/feedback";
+import { InlineNotice, SkeletonRegion } from "@projective/ui/feedback";
 import { Button } from "@projective/ui/fields";
 import { Icon } from "@projective/ui/icons";
 import { useIntersectionObserver, useVirtualScroll } from "@projective/ui/hooks";
@@ -11,6 +11,7 @@ import { ledgerFeed, type LedgerFeedItem } from "../core/wallet-home.ts";
 import type { DocumentDownload } from "../hooks/useDocumentDownload.ts";
 import { DocumentNotice } from "./DocumentNotice.tsx";
 import { LedgerRow } from "./LedgerRow.tsx";
+import { LedgerGroupSkeleton, LedgerRowSkeleton } from "./WalletSkeletons.tsx";
 
 // #region Preview (the overview's section)
 /** Props for {@link LedgerPreview}. */
@@ -21,7 +22,13 @@ export interface LedgerPreviewProps {
 	/** The full ledger's address. */
 	href: string;
 	error: string | null;
+	/** A first-page read is in flight. */
 	loading: boolean;
+	/**
+	 * `lines` is an answer — possibly an empty one — rather than nothing yet. Only an answer may say
+	 * "No transactions yet"; with none on hand the section draws its placeholder rows instead.
+	 */
+	settled: boolean;
 	mounted: boolean;
 	onOpen: (line: LedgerLine) => void;
 	onRetry: () => void;
@@ -29,9 +36,14 @@ export interface LedgerPreviewProps {
 	documents: DocumentDownload;
 }
 
-/** The overview's newest lines, grouped as the full ledger groups them, with a link to the rest. */
+/**
+ * The overview's newest lines, grouped as the full ledger groups them, with a link to the rest. With
+ * no answer on hand it draws a day heading and `limit` placeholder rows in the feed's own geometry; a
+ * re-read over lines already drawn keeps them, receded (`aria-busy`), until the answer lands.
+ */
 export function LedgerPreview(props: LedgerPreviewProps): JSX.Element {
 	const items = ledgerFeed(props.lines.slice(0, props.limit));
+	const pending = !props.settled && !props.error && props.lines.length === 0;
 	return (
 		<section class="wlt-section wlt-ledger" id="transactions" aria-labelledby="wlt-ledger-title">
 			<header class="wlt-section__head">
@@ -43,8 +55,26 @@ export function LedgerPreview(props: LedgerPreviewProps): JSX.Element {
 					</a>
 				)}
 			</header>
+			{pending && (
+				<SkeletonRegion label="Loading recent transactions">
+					<ol class="wlt-feed wlt-feed--static">
+						<li class="wlt-feed__group">
+							<LedgerGroupSkeleton />
+						</li>
+						{Array.from({ length: props.limit }, (_, i) => (
+							<li key={i} class="wlt-feed__line">
+								<LedgerRowSkeleton index={i} />
+							</li>
+						))}
+					</ol>
+				</SkeletonRegion>
+			)}
 			{items.length > 0 && (
-				<ol class="wlt-feed wlt-feed--static" aria-label="Recent transactions">
+				<ol
+					class="wlt-feed wlt-feed--static"
+					aria-label="Recent transactions"
+					aria-busy={props.loading ? "true" : undefined}
+				>
 					{items.map((item) => (
 						<FeedEntry
 							key={item.key}
@@ -56,7 +86,7 @@ export function LedgerPreview(props: LedgerPreviewProps): JSX.Element {
 					))}
 				</ol>
 			)}
-			{props.lines.length === 0 && !props.error && (
+			{props.settled && props.lines.length === 0 && !props.error && (
 				<p class="wlt-empty">
 					No transactions yet. Money in and out of this wallet will appear here.
 				</p>
@@ -111,6 +141,12 @@ export interface LedgerFeedProps {
 	hasMore: boolean;
 	/** A page is being fetched (the first, after a filter change, or the next). */
 	loading: boolean;
+	/**
+	 * The page in flight is a FIRST page read over the lines on screen (a filter, a window, a currency,
+	 * or a revalidation of a cached page) — not the next page. The lines stay, receded (`aria-busy`),
+	 * and no tail placeholders are held for a page that will replace them.
+	 */
+	reloading: boolean;
 	/** The last page failed while online, with the sentence to show. */
 	error: string | null;
 	/** The last page failed while OFFLINE (`useOfflineStall`): the tail shows the offline notice. */
@@ -151,16 +187,18 @@ type Entry = LedgerFeedItem | { type: "placeholder"; key: string };
  * the next one.
  *
  * No layout shift while pages arrive: a page in flight holds {@link TAIL_PLACEHOLDERS} placeholder rows
- * of the estimated height at the tail, and the rows that replace them take the same slots; entries
- * above the viewport never change height once measured. A page that failed offline stalls the tail
- * with the app's one offline notice and a Retry (`useOfflineStall`); any other failure says so in its
- * own words with Try again.
+ * (`LedgerRowSkeleton`, the real row's grid at the estimated height) at the tail, and the rows that
+ * replace them take the same slots; entries above the viewport never change height once measured. A
+ * first page read over lines already drawn keeps them, receded, under `aria-busy` on the feed's box.
+ * A page that failed offline stalls the tail with the app's one offline notice and a Retry
+ * (`useOfflineStall`); any other failure says so in its own words with Try again.
  */
 export function LedgerFeed(props: LedgerFeedProps): JSX.Element {
 	const listRef = useRef<HTMLOListElement>(null);
 	const sentinelRef = useRef<HTMLDivElement>(null);
 	const first = props.loading && props.lines.length === 0;
-	const tail = props.loading && props.hasMore;
+	const tail = props.loading && props.hasMore && !props.reloading;
+	const receding = props.reloading && props.lines.length > 0;
 	// Rebuilt only when the lines or the loading shape change, so the window's offset table (keyed on
 	// these callbacks) is not recomputed on every render.
 	const entries = useMemo<Entry[]>(() => {
@@ -197,7 +235,7 @@ export function LedgerFeed(props: LedgerFeedProps): JSX.Element {
 	}, [near, props.lines.length, props.hasMore, props.loading, props.error, props.stalled]);
 
 	return (
-		<div class="wlt-feedbox">
+		<div class="wlt-feedbox" aria-busy={receding ? "true" : undefined}>
 			<ol
 				ref={listRef}
 				class="wlt-feed wlt-feed--virtual"
@@ -228,9 +266,7 @@ export function LedgerFeed(props: LedgerFeedProps): JSX.Element {
 									receiptBusy={props.documents.busy.value}
 								/>
 							)}
-							{entry.type === "placeholder" && (
-								<span class="wlt-lrow wlt-lrow--placeholder" aria-hidden="true" />
-							)}
+							{entry.type === "placeholder" && <LedgerRowSkeleton index={v.index} />}
 						</li>
 					);
 				})}

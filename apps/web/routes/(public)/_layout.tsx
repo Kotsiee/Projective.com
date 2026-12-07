@@ -2,6 +2,7 @@ import { define } from "@web/utils/state.ts";
 import { asAuthenticatedContext } from "@projective/types/auth";
 import { GuestShell } from "@web/features/shell/components/GuestShell.tsx";
 import { UserShell } from "@web/features/shell/components/UserShell.tsx";
+import { resolveShellIdentity } from "@web/features/shell/core/shell-identity-ssr.ts";
 import TicketDeepLinkHost from "@web/features/projects/islands/TicketDeepLinkHost.island.tsx";
 import ChatPopoutHost from "@web/features/messaging/islands/ChatPopoutHost.island.tsx";
 import FeedbackHost from "@web/features/feedback/islands/FeedbackHost.island.tsx";
@@ -34,7 +35,7 @@ const LANDING_PATHS = new Set(["/features"]);
  * own a full-window split-screen shell, so both shells are suppressed for them. The landing page
  * (`/features`) is exempted too: it renders in {@link LandingShell} whatever the auth state.
  */
-export default define.page(function PublicLayout(ctx) {
+export default define.page(async function PublicLayout(ctx) {
 	if (AUTH_PATHS.has(ctx.url.pathname)) {
 		return <ctx.Component />;
 	}
@@ -67,6 +68,8 @@ export default define.page(function PublicLayout(ctx) {
 	const viewHeader = viewHeaderFor(ctx.url, !!ctx.state.isAuthenticated, ctx.state.userContext) ??
 		pricingHeaderFor(ctx.url, !!ctx.state.isAuthenticated, ctx.state.pricingBand);
 	if (ctx.state.isAuthenticated) {
+		// The header's photo, ring and pip for the first byte (time-boxed; never holds the page up).
+		const identity = await resolveShellIdentity(ctx);
 		// The marketing footer is resolved per-URL and mounted in the canvas's footer slot, after its
 		// `<main>` (see `UserShell.pageFooter` for why that is the one mount point that is both the page's
 		// `contentinfo` and visible over the shell’s viewport-fixed surface fills). Only the authed branch
@@ -77,6 +80,8 @@ export default define.page(function PublicLayout(ctx) {
 				context={asAuthenticatedContext(ctx.state.userContext)}
 				lane={filterLane}
 				laneOptions={viewLaneOptionsFor(ctx.url)}
+				laneWidth={ctx.state.laneWidth}
+				identity={identity}
 				middleNavHeader={viewHeader}
 				pageFooter={publicFooterFor(ctx.url)}
 			>

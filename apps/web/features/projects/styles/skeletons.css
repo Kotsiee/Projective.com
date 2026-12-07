@@ -28,6 +28,13 @@
 	}
 }
 
+/* A text-line skeleton sits IN the real line box of the element that carries the line's type
+   register, at `1em`, so the line keeps exactly the height the real text gives it. */
+.pj-skel .pj-skel__line {
+	display: inline-block;
+	vertical-align: middle;
+}
+
 /* #region Grid — mirrors VirtualGrid: auto-fill columns at the live minimum width, a square
    thumbnail, and a fixed meta strip, so a cell measures exactly `cellWidth + meta` and the row
    pitch exactly `cellWidth + meta + gap`. The trailing gap matches the sizer's final row padding. */
@@ -60,18 +67,21 @@
 }
 /* #endregion */
 
-/* #region List — mirrors the file table: a sticky-height header strip over rows at the live row
-   height. The header is built from the live control's own ingredients (its padding and label
-   leading) rather than a fixed number, so it tracks the accessibility type overlays too. */
+/* #region List — mirrors the `DataTable` (the file table, the submissions node list): its header strip
+   over rows at the live row height. The `DataTable` header is a row at a 2.5rem minimum inside a band
+   that adds its hairline below it, so the strip's minimum is the content box and the hairline lands
+   outside it, as it does there; the second arm tracks the label (its padding and leading) under the
+   accessibility type overlays. */
 .pj-skel__table {
 	inline-size: 100%;
 }
 
 .pj-skel__thead {
+	box-sizing: content-box;
 	display: flex;
 	align-items: center;
 	gap: var(--space-4);
-	min-block-size: calc(var(--space-2) * 2 + 0.6875rem * var(--leading-normal));
+	min-block-size: max(2.5rem, calc(var(--space-2) * 2 + var(--text-xs) * var(--leading-normal)));
 	padding-inline: var(--space-2);
 	border-block-end: var(--hairline);
 }
@@ -117,21 +127,24 @@
 }
 /* #endregion */
 
-/* #region Node list — mirrors the submissions drill-down row, which is content-sized rather than
-   virtualized: the same padding, the same lead square and the same two-line identity stack, so the
-   placeholder's height is produced the same way the real row's is instead of being guessed. */
+/* #region Node list — mirrors the submissions drill-down `DataTable`: the header strip above (shared
+   with the list), then rows at the live fixed row height (`NODE_ROW_HEIGHT`, passed as
+   `--pj-skel-row`) with the table cell's inline padding, holding the live row's lead square and
+   two-line identity stack. */
 .pj-skel__nodelist {
 	display: flex;
 	flex-direction: column;
 }
 
 .pj-skel__noderow {
+	box-sizing: border-box;
 	display: flex;
 	align-items: center;
 	gap: var(--space-3);
 	inline-size: 100%;
-	padding: var(--space-2) var(--space-3);
-	border-block-end: var(--hairline);
+	block-size: var(--pj-skel-row, 3.5rem);
+	padding-inline: var(--space-2);
+	border-block-end: 1px solid var(--hairline-color);
 }
 
 .pj-skel__nodelead {
@@ -151,8 +164,10 @@
 }
 /* #endregion */
 
-/* #region Board — mirrors the Kanban lane: fixed-width columns on the shared surface step, a header
-   band at the live column-header height, then ticket placeholders. */
+/* #region Board — mirrors the Kanban lane (`kanban.css`): fixed-width columns on the shared surface
+   step, a header band at the live column-header height holding the live `.brd-colhead` parts, a body
+   at the live column-body inset and gap, then ticket placeholders on the live card's surface, radius
+   and resting elevation, each built from the live `.tkt` parts (`board.css`). */
 .pj-skel__board {
 	display: flex;
 	align-items: stretch;
@@ -162,6 +177,9 @@
 }
 
 .pj-skel__col {
+	/* The real column's --surface-1 ground: skeletons step one tone up, as in .ui-kanban__column. */
+	--skeleton-ground: var(--surface-2);
+	--skeleton-band: var(--surface-3);
 	flex: 0 0 var(--kanban-col-w, 17.5rem);
 	inline-size: var(--kanban-col-w, 17.5rem);
 	display: flex;
@@ -184,16 +202,15 @@
 	display: flex;
 	flex-direction: column;
 	gap: var(--space-2);
-	padding: var(--space-3);
+	padding: var(--space-2);
 }
 
 .pj-skel__ticket {
 	display: flex;
-	flex-direction: column;
-	gap: var(--space-2);
-	padding: var(--space-3);
+	align-items: stretch;
+	background: var(--surface);
 	border-radius: var(--radius-base);
-	background: var(--surface-2);
+	box-shadow: var(--elevation-low);
 }
 /* #endregion */
 

@@ -1,8 +1,15 @@
 import type { ComponentChildren, JSX } from "preact";
-import { Avatar } from "@projective/ui/display";
+import { Avatar, MetaLine } from "@projective/ui/display";
 import { Tooltip } from "@projective/ui/feedback";
-import { Icon } from "@projective/ui/icons";
+import { Icon, type IconName } from "@projective/ui/icons";
 import { newestFirst } from "./tab-shared.tsx";
+import {
+	certificationDates as credentialDates,
+	educationDates as qualificationDates,
+	monthSortKey,
+	roleDates,
+	roleSortKey,
+} from "../../core/role-dates.ts";
 import type {
 	CertificationEntry,
 	EducationEntry,
@@ -23,26 +30,52 @@ export interface ExperienceTabProps {
 /** One ledger row as a visitor reads it; `actions` is the owner's per-row controls (Decision #439). */
 export interface LedgerRowProps {
 	logo?: string;
+	/** What stands in for a missing logo: the ledger's own mark (Decision #694). */
+	icon?: IconName;
 	org: string;
 	title: ComponentChildren;
 	dates: string;
 	summary?: string;
 	link?: string;
+	/** The issuer's credential ID, read beside the issuer. */
+	credentialId?: string;
 	actions?: ComponentChildren;
 	/** The owner's handle on the row, for focus to return to its controls. */
 	rowKey?: string;
 }
 
-/** A ledger row: the logo, what and where, the dates — and, for the owner, its controls. */
+/** The mark each ledger shows when a row has no logo. */
+export const LEDGER_ICON = {
+	experience: "building",
+	education: "graduation-cap",
+	certifications: "award",
+} as const satisfies Record<string, IconName>;
+
+/**
+ * A ledger row: the logo, what and where, the dates — and, for the owner, its controls. The logo is
+ * decorative (the name sits beside it), so it carries no accessible name of its own.
+ */
 export function LedgerRow(
-	{ logo, org, title, dates, summary, link, actions, rowKey }: LedgerRowProps,
+	{ logo, icon = "building", org, title, dates, summary, link, credentialId, actions, rowKey }:
+		LedgerRowProps,
 ): JSX.Element {
 	return (
 		<li class={actions ? "pf-tl pf-ownerblock" : "pf-tl"} data-row={rowKey}>
-			<Avatar image={logo} label={org} size={40} shape="square" class="pf-tl__logo" />
+			<Avatar
+				image={logo}
+				icon={<Icon name={icon} />}
+				size={28}
+				shape="square"
+				loading="lazy"
+				class="pf-tl__logo"
+			/>
 			<div class="pf-tl__body">
 				<span class="pf-tl__title">{title}</span>
-				<span class="pf-tl__org">{org}</span>
+				<MetaLine
+					as="span"
+					class="pf-tl__org"
+					items={[org, credentialId && `Credential ID ${credentialId}`]}
+				/>
 				{summary ? <p class="pf-tl__summary">{summary}</p> : null}
 				{link
 					? (
@@ -71,20 +104,24 @@ function Section(
 // #endregion
 
 // #region Entry shapes
-/** "2019 – Present". */
+/** "Mar 2019 – Present", or "2019 – 2023" for a year-only role (`roleDates`). */
 export function experienceDates(e: ExperienceEntry): string {
-	const end = e.current ? "Present" : e.end ?? "Present";
-	return `${e.start} – ${end}`;
+	return roleDates(e);
 }
 
-/** "2014 – 2018". */
+/** "Sep 2018 – Jun 2021", or "2014 – 2018" for a year-only qualification (`qualificationDates`). */
 export function educationDates(e: EducationEntry): string {
-	return `${e.start} – ${e.end ?? "Present"}`;
+	return qualificationDates(e);
 }
 
-/** "2021 – 2024", or the issue year alone. */
+/** "Mar 2022 – Mar 2025", or the issue date alone (`credentialDates`). */
 export function certificationDates(c: CertificationEntry): string {
-	return c.expires ? `${c.issued} – ${c.expires}` : c.issued;
+	return credentialDates(c);
+}
+
+/** A qualification's title: "BSc · Computer Science", or the credential alone when no field is given. */
+export function educationTitle(e: Pick<EducationEntry, "credential" | "field">): string {
+	return [e.credential, e.field].filter(Boolean).join(" · ");
 }
 
 /** A certification's name, with the platform's verified crest where it holds. */
@@ -104,9 +141,12 @@ export function certificationTitle(c: CertificationEntry): ComponentChildren {
 // #endregion
 
 export function ExperienceTab({ payload }: ExperienceTabProps): JSX.Element {
-	const experience = newestFirst(payload.experience, (e) => e.start);
-	const education = newestFirst(payload.education, (e) => e.start);
-	const certifications = newestFirst(payload.certifications, (c) => c.issued);
+	const experience = newestFirst(payload.experience, roleSortKey);
+	const education = newestFirst(payload.education, (e) => monthSortKey(e.start, e.startMonth));
+	const certifications = newestFirst(
+		payload.certifications,
+		(c) => monthSortKey(c.issued, c.issuedMonth),
+	);
 
 	return (
 		<div class="pf-exp">
@@ -133,8 +173,9 @@ export function ExperienceTab({ payload }: ExperienceTabProps): JSX.Element {
 							<LedgerRow
 								key={e.id}
 								logo={e.logo}
+								icon={LEDGER_ICON.education}
 								org={e.school}
-								title={`${e.credential} · ${e.field}`}
+								title={educationTitle(e)}
 								dates={educationDates(e)}
 							/>
 						))}
@@ -148,10 +189,12 @@ export function ExperienceTab({ payload }: ExperienceTabProps): JSX.Element {
 							<LedgerRow
 								key={c.id}
 								logo={c.logo}
+								icon={LEDGER_ICON.certifications}
 								org={c.issuer}
 								title={certificationTitle(c)}
 								dates={certificationDates(c)}
 								link={c.credentialUrl}
+								credentialId={c.credentialId}
 							/>
 						))}
 					</Section>

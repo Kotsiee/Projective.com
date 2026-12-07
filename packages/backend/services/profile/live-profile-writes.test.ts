@@ -1,6 +1,6 @@
 import { assertEquals } from "@std/assert";
-import { SavePortfolioPieceSchema } from "@projective/types/profile";
-import { portfolioPayload, refusalFrom } from "./live-profile-writes.ts";
+import { ProfileSavePatchSchema, SavePortfolioPieceSchema } from "@projective/types/profile";
+import { portfolioPayload, refusalFrom, savePayload } from "./live-profile-writes.ts";
 
 /**
  * live-profile-writes_test — the snake_case piece `org.save_portfolio_piece` reads (Decisions #439,
@@ -62,6 +62,125 @@ Deno.test("clearing the cover sends an explicit null", () => {
 	assertEquals(portfolioPayload(input, undefined, null).cover_file_id, null);
 	assertEquals("cover_file_id" in portfolioPayload(input, undefined, null), true);
 });
+
+// #region Role months
+Deno.test("a role's months travel as start_month / end_month; a year-only role sends nulls", () => {
+	const patch = ProfileSavePatchSchema.parse({
+		experience: [
+			{
+				orgName: "Atelier",
+				role: "Lead",
+				startYear: "2019",
+				startMonth: 3,
+				isCurrent: true,
+				summary: "",
+			},
+			{
+				orgName: "Nova",
+				role: "Designer",
+				startYear: "2016",
+				startMonth: 1,
+				endYear: "2019",
+				endMonth: 2,
+				isCurrent: false,
+				summary: "",
+			},
+			{
+				orgName: "Fern",
+				role: "Intern",
+				startYear: "2014",
+				endYear: "2015",
+				isCurrent: false,
+				summary: "",
+			},
+		],
+	});
+	const rows = savePayload(patch).experience as Array<Record<string, unknown>>;
+	assertEquals(
+		rows.map((r) => [r.org_name, r.start_year, r.start_month, r.end_year, r.end_month]),
+		[
+			["Atelier", "2019", 3, null, null],
+			["Nova", "2016", 1, "2019", 2],
+			["Fern", "2014", null, "2015", null],
+		],
+	);
+});
+
+Deno.test("refusalFrom: a month refusal lands on the role's row", () => {
+	assertEquals(
+		refusalFrom({ code: "22023", message: "experience.1: an end month needs an end year" }).errors,
+		{ "experience.1": "An end month needs an end year" },
+	);
+});
+// #endregion
+
+// #region Qualification and certification months (Decision #695)
+Deno.test("a qualification's months travel; an end month without an end year never does", () => {
+	const patch = ProfileSavePatchSchema.parse({
+		education: [
+			{
+				school: "ENSAD",
+				credential: "MA",
+				field: "Design",
+				startYear: "2018",
+				startMonth: 9,
+				endYear: "2021",
+				endMonth: 6,
+			},
+			{ school: "UCL", credential: "BSc", field: "Maths", startYear: "2024", startMonth: 9 },
+			{ school: "Fern", credential: "Cert", field: "", startYear: "2014", endYear: "2015" },
+		],
+	});
+	const rows = savePayload(patch).education as Array<Record<string, unknown>>;
+	assertEquals(
+		rows.map((r) => [r.school, r.start_year, r.start_month, r.end_year, r.end_month]),
+		[
+			["ENSAD", "2018", 9, "2021", 6],
+			["UCL", "2024", 9, null, null],
+			["Fern", "2014", null, "2015", null],
+		],
+	);
+});
+
+Deno.test("a certification's months travel; no expiry year sends no expiry month", () => {
+	const patch = ProfileSavePatchSchema.parse({
+		certifications: [
+			{
+				name: "AWS SA",
+				issuer: "AWS",
+				issuedYear: "2022",
+				issuedMonth: 3,
+				expiresYear: "2025",
+				expiresMonth: 3,
+			},
+			{ name: "Swift", issuer: "Apple", issuedYear: "2023", issuedMonth: 11 },
+		],
+	});
+	const rows = savePayload(patch).certifications as Array<Record<string, unknown>>;
+	assertEquals(
+		rows.map((r) => [r.name, r.issued_year, r.issued_month, r.expires_year, r.expires_month]),
+		[
+			["AWS SA", "2022", 3, "2025", 3],
+			["Swift", "2023", 11, null, null],
+		],
+	);
+});
+
+Deno.test("refusalFrom: a qualification's or certification's month refusal lands on its row", () => {
+	assertEquals(
+		refusalFrom({ code: "22023", message: "education.0: an end month needs an end year" }).errors,
+		{ "education.0": "An end month needs an end year" },
+	);
+	assertEquals(
+		refusalFrom({
+			code: "22023",
+			message: "certifications.2: it can't expire before it was issued",
+		})
+			.errors,
+		{ "certifications.2": "It can't expire before it was issued" },
+	);
+});
+// #endregion
 
 // #region Public copy (T&S P2a, #634)
 Deno.test("refusalFrom: public copy in the story is a 422 on story, the field the editor shows", () => {

@@ -19,7 +19,12 @@ export const handler = define.handlers({
 		const context = ctx.state.userContext ?? resolveRequestContext(ctx.req);
 		const accessToken = ctx.state.accessToken ?? readCookies(ctx.req)[SB_ACCESS_COOKIE];
 
-		const result = await UserBackendService.setup({ context, accessToken });
+		// `verified` lets a verified session's read refresh the shell snapshot (write-through).
+		const result = await UserBackendService.setup({
+			context,
+			accessToken,
+			verified: ctx.state.isAuthenticated === true,
+		});
 		return Response.json(
 			{ ok: result.ok, message: result.message, errors: result.errors, ...(result.data ?? {}) },
 			{ status: result.status },

@@ -408,12 +408,15 @@ The score is `setup_points`, plus `growth_points` once setup is complete — so 
 finished setup on one 4-point first offer is in growth at 31 setup points, and a first offer
 skipped then still adds its points when it is done.
 
-- **`search.fn_discovery_step(id, title, subtitle, points, earned, href, unlocks DEFAULT NULL, parts DEFAULT '[]', group DEFAULT NULL)`**
+- **`search.fn_discovery_step(id, title, subtitle, points, earned, href, unlocks DEFAULT NULL, parts DEFAULT '[]', group DEFAULT NULL, stage DEFAULT NULL)`**
   — one checklist step `{ id, title, subtitle, points, earned, completed, href, unlocks, parts,
-  group }`; `earned` clamped to `0..points`, `completed` = `earned = points`; `parts` is the step's
-  atomic parts when it is scored part by part, else `[]` (Decision #687); `group` names a set of
-  ALTERNATIVE steps, any one of which completes setup, else `NULL` for a step setup always needs
-  (Decision #689). Only the freelancer's `first_offer` group exists today.
+  group, stage }`; `earned` clamped to `0..points`, `completed` = `earned = points`; `parts` is the
+  step's atomic parts when it is scored part by part, else `[]` (Decision #687); `group` names a set
+  of ALTERNATIVE steps, any one of which completes setup, else `NULL` for a step setup always needs
+  (Decision #689). Only the freelancer's `first_offer` group exists today. `stage` is the journey
+  phase the owner meets the step in (Decision #690): `account` (Phase 1), `trust` (Phase 2, Profile &
+  trust), `go_live` (Phase 3). Every step either score function emits carries one. It orders and
+  reveals steps only, and never changes what a step earns or when setup is complete.
 - **`search.fn_discovery_part(id, title, points, done, href)`** — one atomic part of a composite
   step `{ id, title, points, done, href }`: a single thing to do and the address that opens its one
   editor (Decision #687). Only the freelancer's `setup_profile` carries parts today.
@@ -431,16 +434,20 @@ skipped then still adds its points when it is done.
 
 | Step                | Points | Earned                                                                                                    |
 | :------------------ | -----: | :-------------------------------------------------------------------------------------------------------- |
-| `setup_account`     |      5 | 3 for a verified `org.user_emails` row, 2 for a full name and a date of birth                            |
-| `setup_payouts`     |     12 | 6 for KYC verified, 6 for `payout_ready`; `unlocks: 'explore'`                                           |
-| `setup_profile`     |     10 | 2 each: photo, headline, bio (`org.fn_bio_has_text`), a skill, published working hours                   |
-| `setup_first_service`  |   5 | a published `service` listing of the person's own; group `first_offer`; href `/catalogue?create=service` (once done `/catalogue?type=service`) |
-| `setup_first_product`  |   4 | a published `product` listing of the person's own; group `first_offer`; href `/catalogue?create=product` (once done `/catalogue?type=product`) |
-| `setup_first_proposal` |   4 | a sent `projects.project_applications` row (`applicant_type = 'freelancer'`); group `first_offer`; href `/explore?category=projects` |
-
-The three first offers replaced one 13-point `setup_first_offer` step (Decision #689): 5 + 4 + 4 is
-the 13 it carried, so setup's maximum stays 40. Any one completes setup; the others stay open for
-their points.
+| `setup_account`     |      5 | 3 for a verified `org.user_emails` row, 2 for a full name and a date of birth; stage `account`           |
+| `setup_profile`     |     10 | 2 each: photo, headline, bio (`org.fn_bio_has_text`), a skill, published working hours; stage `trust`    |
+| `setup_identity`    |      6 | KYC verified; `unlocks: 'explore'`; stage `trust`; href `/settings/verification#identity-check` (once done `/settings/verification`) |
+| `setup_payout`      |      6 | `payout_ready`; `unlocks: 'explore'`; stage `trust`; href `/settings/verification#payouts` (once done `/settings/verification`) |
+| `setup_first_service`  |   5 | a published `service` listing of the person's own; group `first_offer`; stage `go_live`; href `/catalogue?create=service` (once done `/catalogue?type=service`) |
+| `setup_first_product`  |   4 | a published `product` listing of the person's own; group `first_offer`; stage `go_live`; href `/catalogue?create=product` (once done `/catalogue?type=product`) |
+| `setup_first_proposal` |   4 | a sent `projects.project_applications` row (`applicant_type = 'freelancer'`); group `first_offer`; stage `go_live`; href `/explore?category=projects` |
+
+The steps are emitted in the journey's order (Decision #690). `setup_identity` and `setup_payout`
+replaced one 12-point `setup_payouts` step (6 for KYC, 6 for `payout_ready`). The split keeps the
+same points and the same gate, and gives each half its own row and its own link. The three first
+offers replaced one 13-point `setup_first_offer` step (Decision #689): 5 + 4 + 4 is the 13 it
+carried, so setup's maximum stays 40. Any one completes setup; the others stay open for their
+points.
 
 The account and profile facts are `org.fn_compute_profile_setup_progress`'s own, so a step done for
 one counts for the other.
@@ -472,10 +479,12 @@ passes `finance.fn_freelancer_payout_ready`. **Gate**: `inactive` (team not `act
 
 | Step                  | Points | Earned                                                                                 |
 | :-------------------- | -----: | :------------------------------------------------------------------------------------- |
-| `setup_team_profile`  |      5 | **3 for a headline and story, 2 for active and public** (five points do not halve)      |
-| `setup_roster`        |     12 | 4 per ready member up to two, 4 for two distinct roles; `unlocks: 'explore'`           |
-| `setup_team_identity` |     10 | 3 for a cover, **`round(1.5 × min(pieces, 2))` for the showcase: 2 for one, 3 for two**, 4 for an active `finance.split_rules` row |
-| `setup_first_offer`   |     13 | a published team listing, or a team proposal (one step, no `group`: Decision #689 (b)) |
+| `setup_team_profile`  |      5 | **3 for a headline and story, 2 for active and public** (five points do not halve); stage `trust` |
+| `setup_roster`        |     12 | 4 per ready member up to two, 4 for two distinct roles; `unlocks: 'explore'`; stage `trust` |
+| `setup_team_identity` |     10 | 3 for a cover, **`round(1.5 × min(pieces, 2))` for the showcase: 2 for one, 3 for two**, 4 for an active `finance.split_rules` row; stage `trust` |
+| `setup_first_offer`   |     13 | a published team listing, or a team proposal (one step, no `group`: Decision #689 (b)); stage `go_live` |
+
+A team has no `account` stage: its journey starts at Profile & trust (Decision #690).
 
 The same three shared factors (the team's listings, its showcase as the work), and its own search
 factor, scored as a freelancer's: `search_skills` catalogue skills across the team,

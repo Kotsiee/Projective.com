@@ -137,6 +137,16 @@
 	inline-size: 100%;
 	min-inline-size: 0;
 }
+
+/*
+ * The roster read again over the cards or rows on screen (after an archive, a restore or an answered
+ * invitation): they stay where they are, and the inks an archived card steps down — the name and the
+ * figure, the row's name — step down to the secondary ink until the answer lands. Never an opacity,
+ * which would drop every label under 4.5:1 (§B.12); the money ledger's busy state does the same.
+ */
+.wsp-roster__body[aria-busy="true"] :is(.wsp-card__name, .wsp-card__figure-value, .wsp-rtable__name-text) {
+	color: var(--text-secondary);
+}
 /* #endregion */
 
 /* #region The first run's points (BU1) */
@@ -543,6 +553,33 @@ a pointer. */
 .wsp-card__setup-text {
 	flex: none;
 	font-variant-numeric: tabular-nums;
+}
+/* #endregion */
+
+/*
+ * #region Placeholder cards (`RosterSkeleton`)
+ *
+ * The card's own elements, so its padding, gaps and registers are the real card's. It takes no
+ * pointer, so it never lifts on hover or compresses on press. The card's ground is `--surface-1`,
+ * so its shimmer steps one tone up through the Skeleton's ground and band hooks (Decision #697). The
+ * faces are the ui AvatarStack's `sm` face, three overlapping.
+ */
+.wsp-card.wsp-card--skeleton {
+	--skeleton-ground: var(--surface-2);
+	--skeleton-band: var(--surface-3);
+	--wsp-skel-face: 1.75rem;
+	--wsp-skel-faces: calc(var(--wsp-skel-face) * 2.4);
+	pointer-events: none;
+}
+
+/*
+ * A placeholder line sits in the real line box: inline, on the line's middle, `1em` tall — so the
+ * name, handle, facts, tagline and figure keep the heights their text gives them. Two classes, so the
+ * Skeleton's own `display: block` never wins on bundle order.
+ */
+.wsp-card--skeleton .wsp-skel__line {
+	display: inline-block;
+	vertical-align: middle;
 }
 /* #endregion */
 

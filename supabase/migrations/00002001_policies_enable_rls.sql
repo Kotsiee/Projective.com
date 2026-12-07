@@ -130,6 +130,18 @@ ALTER TABLE org.profile_links ENABLE ROW LEVEL SECURITY;
 
 ALTER TABLE org.skills ENABLE ROW LEVEL SECURITY;
 
+-- The profile directories (Decision #694): public reference data, read by everyone (00002010) and
+-- written only by the seed and the service role.
+ALTER TABLE org.directory_universities ENABLE ROW LEVEL SECURITY;
+
+ALTER TABLE org.directory_organizations ENABLE ROW LEVEL SECURITY;
+
+ALTER TABLE org.directory_cert_issuers ENABLE ROW LEVEL SECURITY;
+
+ALTER TABLE org.certification_catalog ENABLE ROW LEVEL SECURITY;
+
+ALTER TABLE org.directory_terms ENABLE ROW LEVEL SECURITY;
+
 ALTER TABLE org.team_members ENABLE ROW LEVEL SECURITY;
 
 ALTER TABLE org.team_roles ENABLE ROW LEVEL SECURITY;

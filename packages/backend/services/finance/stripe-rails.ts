@@ -592,6 +592,72 @@ export async function createIdentitySession(
 		status: session.status,
 	};
 }
+
+/** A decision Stripe has reached on a verification session, in the webhook's own vocabulary. */
+export interface IdentityDecision {
+	eventType:
+		| "identity.verification_session.verified"
+		| "identity.verification_session.requires_input"
+		| "identity.verification_session.canceled";
+	/** Stripe's error CODE on a failed check (never its message or anything it extracted). */
+	errorCode: string | null;
+	livemode: boolean;
+}
+
+/**
+ * The decision a retrieved verification session carries, or `null` while there is none to apply.
+ *
+ * `requires_input` is ALSO the state of a session nobody has submitted yet — the person opened the
+ * hosted flow and left. Only a `last_error` makes it a failed check (exactly when Stripe sends the
+ * `requires_input` webhook), so a session without one is still waiting on the person, not decided.
+ * `processing` is Stripe still checking. Pure, so every state is testable without Stripe.
+ */
+export function identityDecisionOf(session: unknown): IdentityDecision | null {
+	const s = session as {
+		status?: unknown;
+		last_error?: { code?: unknown } | null;
+		livemode?: unknown;
+	};
+	const livemode = s?.livemode === true;
+	switch (s?.status) {
+		case "verified":
+			return { eventType: "identity.verification_session.verified", errorCode: null, livemode };
+		case "canceled":
+			return { eventType: "identity.verification_session.canceled", errorCode: null, livemode };
+		case "requires_input": {
+			const code = s.last_error?.code;
+			if (typeof code !== "string" || code.length === 0) return null;
+			return {
+				eventType: "identity.verification_session.requires_input",
+				errorCode: code,
+				livemode,
+			};
+		}
+		default:
+			return null;
+	}
+}
+
+/**
+ * The event id a PULLED decision is applied under (`finance.apply_identity_event` claims it once).
+ * Deterministic per session and outcome, so re-reading the same decision replays instead of applying
+ * twice, and shaped to the door's `^evt_[A-Za-z0-9_]{1,250}$` — a real webhook for the same decision
+ * still arrives under Stripe's own id and finds the case already decided.
+ */
+export function identityPullEventId(sessionId: string, decision: IdentityDecision): string {
+	const outcome = decision.eventType.slice("identity.verification_session.".length);
+	const raw = `pull_${sessionId}_${outcome}${decision.errorCode ? `_${decision.errorCode}` : ""}`;
+	return `evt_${raw.replace(/[^A-Za-z0-9_]/g, "_").slice(0, 250)}`;
+}
+
+/** Re-read a verification session from Stripe: the decision it carries, if any. */
+export async function retrieveIdentityDecision(
+	stripe: Stripe,
+	sessionId: string,
+): Promise<{ status: string; decision: IdentityDecision | null }> {
+	const session = await stripe.identity.verificationSessions.retrieve(sessionId);
+	return { status: session.status, decision: identityDecisionOf(session) };
+}
 // #endregion
 
 // #region Transfers (money out, Decision #126)

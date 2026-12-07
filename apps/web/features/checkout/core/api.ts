@@ -1,3 +1,4 @@
+import { invalidateWalletCache } from "@features/wallet/core/wallet-invalidate.ts";
 import type { CheckoutResponse } from "../types/results.ts";
 import { apiFetch } from "@web/utils/api-client.ts";
 import { BACKGROUND_HEADER } from "@web/utils/offline.ts";
@@ -60,7 +61,11 @@ export async function sendCheckout<T>(
 			body: JSON.stringify(payload),
 		});
 		const body = await res.json().catch(() => null);
-		if (body && typeof body.ok === "boolean") return body as CheckoutResponse<T>;
+		if (body && typeof body.ok === "boolean") {
+			// A checkout write may move money: the wallet's cached reads are re-read next time.
+			if (body.ok) invalidateWalletCache();
+			return body as CheckoutResponse<T>;
+		}
 		return { ok: false, message: "Unexpected response from the basket service." };
 	} catch {
 		return { ok: false, message: "Network error — please try again." };

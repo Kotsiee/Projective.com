@@ -1,0 +1,127 @@
+/*
+ * MonthPicker — a month-and-year field. The trigger is a plain `.ui-field` (styles/field.css): a
+ * typed entry and a calendar glyph. The popover sets the twelve months as a 3 × 4 grid beside a year
+ * drum, the `TumblerColumn` `.ui-tumbler` draws (styles/time-tumbler.css), so the year turns the way
+ * a time does elsewhere in the taxonomy.
+ *
+ * Token-only (DESIGN_SYSTEM.md §A). Positioning follows `.ui-datepicker__panel` exactly; the reasons
+ * for each of those declarations are written there and hold here unchanged.
+ */
+
+.ui-monthpicker {
+	position: relative;
+	display: inline-block;
+}
+.ui-monthpicker--fluid {
+	display: block;
+}
+
+/* #region Trigger */
+.ui-monthpicker__entry {
+	font-variant-numeric: tabular-nums;
+}
+.ui-monthpicker__icon {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	padding: 0;
+	margin-inline-start: calc(-1 * var(--space-1));
+	background: transparent;
+	border: none;
+	color: var(--text-secondary);
+	cursor: pointer;
+	font-size: var(--icon-sm);
+	line-height: 0;
+}
+.ui-monthpicker__icon:hover:not(:disabled) {
+	color: var(--on-surface);
+}
+.ui-monthpicker__icon:focus-visible {
+	outline: none;
+}
+.ui-monthpicker__icon:disabled {
+	cursor: not-allowed;
+}
+/* #endregion */
+
+/* #region Panel */
+.ui-monthpicker__panel {
+	position: fixed;
+	/* Parked off-screen until the positioner has measured (see `.ui-datepicker__panel`). */
+	inset-block-start: var(--float-top, -9999px);
+	/* Physical `left` on purpose: `--float-left` is a viewport-left measurement already. */
+	left: var(--float-left, -9999px);
+	z-index: var(--z-portal, var(--z-popover));
+	display: flex;
+	align-items: center;
+	gap: var(--space-4);
+	padding: var(--space-3);
+}
+
+.ui-monthpicker__months {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: var(--space-1);
+	inline-size: calc(var(--fld-h-sm) * 5);
+}
+
+.ui-monthpicker__month {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	block-size: var(--fld-h-sm);
+	padding: 0;
+	font-family: var(--font-sans);
+	font-size: var(--fld-fs-sm);
+	color: var(--on-surface);
+	background: transparent;
+	border: none;
+	border-radius: var(--radius-sm);
+	cursor: pointer;
+	transition:
+		background-color var(--dur-fast) var(--ease-standard),
+		color var(--dur-fast) var(--ease-standard),
+		transform var(--dur-fast) var(--ease-standard);
+}
+.ui-monthpicker__month:hover:not(:disabled):not(.ui-monthpicker__month--selected) {
+	background: color-mix(in srgb, var(--primary) var(--tint-subtle), transparent);
+}
+/* The roving tab stop wears the hover tint, as `.ui-datepicker__day` does; the app's overlay ring
+   (Decision #171) still draws over it. A selected month keeps its fill while it holds focus. */
+.ui-monthpicker__month:focus-visible {
+	outline: none;
+}
+.ui-monthpicker__month:focus-visible:not(.ui-monthpicker__month--selected) {
+	background: color-mix(in srgb, var(--primary) var(--tint-subtle), transparent);
+}
+.ui-monthpicker__month:active:not(:disabled) {
+	transform: scale(var(--btn-press-scale));
+}
+.ui-monthpicker__month--selected {
+	background: var(--primary);
+	color: var(--on-primary);
+	font-weight: var(--fw-semibold);
+}
+/* Out of range: the disabled ink, never an opacity that would compound below legibility. */
+.ui-monthpicker__month:disabled {
+	color: color-mix(in srgb, var(--on-surface) var(--fld-disabled-mix), var(--surface));
+	cursor: not-allowed;
+}
+
+/* The year drum sits on the panel's surface, separated from the grid by spacing alone. */
+.ui-monthpicker__years {
+	flex: none;
+}
+/* #endregion */
+
+/* Reduced motion (§A.5): both channels, and `transform: none` so the press does not jump either. */
+@media (prefers-reduced-motion: reduce) {
+	.ui-monthpicker__month,
+	.ui-monthpicker__month:active:not(:disabled) {
+		transform: none !important;
+	}
+}
+:root[data-motion="reduced"] .ui-monthpicker__month,
+:root[data-motion="reduced"] .ui-monthpicker__month:active:not(:disabled) {
+	transform: none !important;
+}

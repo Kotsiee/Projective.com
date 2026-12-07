@@ -1,10 +1,10 @@
 /**
  * Skeleton — a content placeholder shown while real content loads. Purely decorative (`aria-hidden`)
- * — pair it with a `Loader`/`aria-busy` region, or a visually-hidden "Loading…" label, so assistive
- * tech has something to announce. `lines` renders a stack of `text`-shape rows with the last one
+ * — wrap a set of them in {@link SkeletonRegion}, which supplies the `aria-busy` container and the
+ * visually-hidden "Loading…" status. `lines` renders a stack of `text`-shape rows with the last one
  * narrower, mimicking a paragraph's ragged final line.
  */
-import type { JSX } from "preact";
+import type { ComponentChildren, JSX } from "preact";
 import "../styles/skeleton.css";
 import { cx } from "../../core/cx.ts";
 import { styleVars } from "../../core/style.ts";
@@ -95,3 +95,39 @@ export function Skeleton(props: SkeletonProps): JSX.Element {
 
 	return block(shape, width, height, radius, animation, { id, class: className });
 }
+
+// #region Region
+/** Props for {@link SkeletonRegion}. */
+export interface SkeletonRegionProps {
+	/** What is loading, announced to assistive tech (default `Loading…`). Name the surface. */
+	label?: string;
+	/**
+	 * Render the region's own `role="status"` announcement (default `true`). Pass `false` when the
+	 * surface keeps a permanently mounted live region of its own: a region mounted with its text already
+	 * set is often not announced on a client-side swap, so a surface that swaps placeholders in after
+	 * load should announce through one that was in the tree first.
+	 */
+	announce?: boolean;
+	/** Layout class for the region — the placeholders are laid out as its direct children. */
+	class?: string;
+	id?: string;
+	/** The geometry-matched placeholders (`Skeleton` blocks in the populated surface's own layout). */
+	children: ComponentChildren;
+}
+
+/**
+ * SkeletonRegion — the accessible frame around a set of placeholders: an `aria-busy="true"`
+ * container, a visually-hidden `role="status"` "Loading…" announcement, and the placeholders in an
+ * `aria-hidden` body that lays out as if it were the region itself (`display: contents`), so a
+ * surface's own grid or list class on `class` places them exactly where the real rows will land.
+ */
+export function SkeletonRegion(props: SkeletonRegionProps): JSX.Element {
+	const { label = "Loading…", announce = true, id, class: className, children } = props;
+	return (
+		<div id={id} class={cx("ui-skeleton-region", className)} aria-busy="true">
+			{announce && <span class="ui-visually-hidden" role="status">{label}</span>}
+			<div class="ui-skeleton-region__body" aria-hidden="true">{children}</div>
+		</div>
+	);
+}
+// #endregion

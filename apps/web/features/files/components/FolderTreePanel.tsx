@@ -10,6 +10,7 @@ import {
 	goTo,
 	loading,
 	narrowed,
+	readPaint,
 	seeded,
 	tree,
 	treeRevision,
@@ -90,8 +91,9 @@ export function FolderTreePanel(props: FolderTreePanelProps): JSX.Element {
 		if (treeRevision.value > 0) reread();
 	});
 
+	// A place painted with placeholders has no listing to compare: its rows came off unread.
 	useSignalEffect(() => {
-		if (!seeded.value || loading.value || narrowed.value) return;
+		if (!seeded.value || loading.value || narrowed.value || readPaint.value !== null) return;
 		const signature = `${currentPath.value.join("/")}|${
 			folders.value.map((f) => `${f.id}:${f.name}`).join(",")
 		}`;

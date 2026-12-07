@@ -10,7 +10,9 @@ import {
 	certificationDates,
 	certificationTitle,
 	educationDates,
+	educationTitle,
 	experienceDates,
+	LEDGER_ICON,
 	LedgerRow,
 } from "../components/tabs/ExperienceTab.tsx";
 import { newestFirst } from "../components/tabs/tab-shared.tsx";
@@ -32,6 +34,7 @@ import {
 	removeRowPatch,
 } from "../core/owner-experience.ts";
 import { liveProfile, saveOwnerPatch } from "../core/owner-store.ts";
+import { monthSortKey, roleSortKey } from "../core/role-dates.ts";
 import type { OwnerEdit } from "../core/owner-edit.ts";
 import { isOwnerPreview } from "../core/profile-state.ts";
 import { useOwnerAnchor } from "../hooks/useOwnerAnchor.ts";
@@ -205,7 +208,7 @@ export default function OwnerExperience(props: OwnerExperienceProps): JSX.Elemen
 		);
 	}
 
-	const experience = newestFirst(entries.experience, (e) => e.start).map((e) =>
+	const experience = newestFirst(entries.experience, roleSortKey).map((e) =>
 		row(
 			"experience",
 			e.id,
@@ -223,7 +226,10 @@ export default function OwnerExperience(props: OwnerExperienceProps): JSX.Elemen
 			),
 		)
 	);
-	const education = newestFirst(entries.education, (d) => d.start).map((d) =>
+	const education = newestFirst(
+		entries.education,
+		(d) => monthSortKey(d.start, d.startMonth),
+	).map((d) =>
 		row(
 			"education",
 			d.id,
@@ -232,15 +238,19 @@ export default function OwnerExperience(props: OwnerExperienceProps): JSX.Elemen
 					key={key}
 					rowKey={key}
 					logo={d.logo}
+					icon={LEDGER_ICON.education}
 					org={d.school}
-					title={`${d.credential} · ${d.field}`}
+					title={educationTitle(d)}
 					dates={educationDates(d)}
 					actions={rowActions("education", d.id)}
 				/>
 			),
 		)
 	);
-	const certifications = newestFirst(entries.certifications, (c) => c.issued).map((c) =>
+	const certifications = newestFirst(
+		entries.certifications,
+		(c) => monthSortKey(c.issued, c.issuedMonth),
+	).map((c) =>
 		row(
 			"certifications",
 			c.id,
@@ -249,10 +259,12 @@ export default function OwnerExperience(props: OwnerExperienceProps): JSX.Elemen
 					key={key}
 					rowKey={key}
 					logo={c.logo}
+					icon={LEDGER_ICON.certifications}
 					org={c.issuer}
 					title={certificationTitle(c)}
 					dates={certificationDates(c)}
 					link={c.credentialUrl}
+					credentialId={c.credentialId}
 					actions={rowActions("certifications", c.id)}
 				/>
 			),

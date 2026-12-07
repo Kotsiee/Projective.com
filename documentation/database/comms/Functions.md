@@ -635,7 +635,8 @@ nothing.
 
 `AFTER INSERT ON comms.dm_messages` (`trg_dm_messages_auto_reply`). For a human message in a two-person
 thread whose recipient has `auto_responses_enabled`, it posts the recipient's best matching enabled
-rule as the recipient, marked with `auto_response_id`. Most specific first: a keyword in the body → a
+rule as the recipient, marked with `auto_response_id` and carrying the rule's `message_delta` as its
+`body_delta` (Decision #691; the mask trigger below keeps it only while it spells the body). Most specific first: a keyword in the body → a
 named service → a pending hiring invitation from the sender (`project_invitation`) → any service
 inquiry (the thread is a `service_inquiry` or the message names a service) → a `status` → `any`
 (only while the recipient has never replied in the thread). Each rule fires at most once per thread

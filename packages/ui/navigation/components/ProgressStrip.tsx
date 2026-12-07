@@ -1,4 +1,4 @@
-import type { ComponentChildren, JSX } from "preact";
+import type { ComponentChildren, JSX, Ref } from "preact";
 import "../styles/progress-strip.css";
 import { cx } from "../../core/cx.ts";
 import { MetaLine } from "../../display/components/MetaLine.tsx";
@@ -46,12 +46,113 @@ export interface ProgressStripProps {
 	 * (the `/[handle]` owner bar, Decision #687); `default` fills its row.
 	 */
 	density?: "default" | "compact";
+	/**
+	 * `row` (default) is one control with the next step raised above it. `split` (Decision #690) is
+	 * two segments side by side behind one hairline divider: segment A — the ring, the measure and its
+	 * facts — is ONE button (the anchor an overlay opens from), segment B is the next step's link.
+	 * Each segment lifts on its own; the strip as a whole does not.
+	 */
+	layout?: "row" | "split";
+	/**
+	 * `split` only: the ref of segment A's button, for an anchored overlay that wires its own toggle
+	 * (a `Popover`'s `targetRef`). Without `onOpen` the button's press is that overlay's to handle.
+	 */
+	openRef?: Ref<HTMLButtonElement>;
+	/** Called when the next step's link is followed, before the browser navigates. */
+	onNext?: (event: MouseEvent) => void;
 	/** Trailing content in place of `next` (e.g. a sentence when there is no step left). */
 	end?: ComponentChildren;
 	id?: string;
 	class?: string;
 }
 // #endregion
+
+/** The next step's words and worth, with its arrow: shared by both layouts. */
+function NextText({ next }: { next: ProgressStripNext }): JSX.Element {
+	return (
+		<>
+			<MetaLine
+				as="span"
+				class="ui-progress-strip__next-text"
+				items={[
+					{
+						text: `Next: ${next.label}`,
+						node: (
+							<span class="ui-progress-strip__next-label">
+								<span class="ui-progress-strip__next-lead">Next:</span> {next.label}
+							</span>
+						),
+					},
+					next.meta ? { text: next.meta, tabular: true } : null,
+				]}
+			/>
+			<Icon name="arrow-right" size="xs" class="ui-progress-strip__arrow" aria-hidden="true" />
+		</>
+	);
+}
+
+/**
+ * The split layout (Decision #690): segment A, the measure, is one button — `Discovery Score · 13 /
+ * 100 · Phase 2` beside the ring — and segment B, after a hairline, is the next step's link. Both
+ * are full-height, so each is its own pointer target with its own tonal lift, and neither nests in
+ * the other.
+ */
+function SplitStrip(props: ProgressStripProps & { facts: string[] }): JSX.Element {
+	const { value, title, figure, facts, next, end, onOpen, openLabel, expanded, openRef, onNext } =
+		props;
+	return (
+		<div
+			id={props.id}
+			class={cx(
+				"ui-progress-strip",
+				"ui-progress-strip--split",
+				props.density === "compact" && "ui-progress-strip--compact",
+				props.class,
+			)}
+		>
+			<button
+				type="button"
+				ref={openRef}
+				class="ui-progress-strip__segment ui-progress-strip__segment--open"
+				aria-haspopup="dialog"
+				aria-expanded={expanded ? "true" : "false"}
+				onClick={onOpen}
+			>
+				<span class="ui-progress-strip__ring" aria-hidden="true">
+					<ProgressRing value={value} size={28} strokeWidth={3} />
+				</span>
+				<MetaLine
+					as="span"
+					class="ui-progress-strip__measure"
+					items={[
+						{ text: title, node: <span class="ui-progress-strip__title">{title}</span> },
+						figure
+							? {
+								text: figure,
+								node: <span class="ui-progress-strip__figure">{figure}</span>,
+							}
+							: null,
+						...facts,
+					]}
+				/>
+				{openLabel ? <span class="ui-visually-hidden">{`. ${openLabel}`}</span> : null}
+			</button>
+			{next
+				? (
+					<a
+						class="ui-progress-strip__segment ui-progress-strip__segment--next"
+						href={next.href}
+						onClick={onNext}
+					>
+						<NextText next={next} />
+					</a>
+				)
+				: end
+				? <span class="ui-progress-strip__segment ui-progress-strip__segment--end">{end}</span>
+				: null}
+		</div>
+	);
+}
 
 /**
  * ProgressStrip — a one-line progress summary that opens its full breakdown (DESIGN_SYSTEM §C.1,
@@ -85,6 +186,7 @@ export function ProgressStrip(props: ProgressStripProps): JSX.Element {
 		class: className,
 	} = props;
 	const facts = meta.filter((m): m is string => typeof m === "string" && m.length > 0);
+	if (props.layout === "split") return <SplitStrip {...props} facts={facts} />;
 	const heading = (
 		<>
 			<span class="ui-progress-strip__title">{title}</span>
@@ -125,28 +227,8 @@ export function ProgressStrip(props: ProgressStripProps): JSX.Element {
 			</span>
 			{next
 				? (
-					<a class="ui-progress-strip__next" href={next.href}>
-						<MetaLine
-							as="span"
-							class="ui-progress-strip__next-text"
-							items={[
-								{
-									text: `Next: ${next.label}`,
-									node: (
-										<span class="ui-progress-strip__next-label">
-											<span class="ui-progress-strip__next-lead">Next:</span> {next.label}
-										</span>
-									),
-								},
-								next.meta ? { text: next.meta, tabular: true } : null,
-							]}
-						/>
-						<Icon
-							name="arrow-right"
-							size="xs"
-							class="ui-progress-strip__arrow"
-							aria-hidden="true"
-						/>
+					<a class="ui-progress-strip__next" href={next.href} onClick={props.onNext}>
+						<NextText next={next} />
 					</a>
 				)
 				: end

@@ -316,37 +316,52 @@
 	display: none;
 }
 
-.ex-skel {
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-3);
-	inline-size: 100%;
-	padding: var(--space-2);
+/* #region Card placeholders (`CardSkeleton.tsx`) */
+/*
+ * A placeholder card IS the card's markup with `Skeleton` blocks where its content goes — the card,
+ * body, row and type-register classes are the populated card's own (explore.css), so every box,
+ * padding, gap and line box is the real one. These rules only adapt the `Skeleton` blocks to the
+ * slots they fill; each is two classes deep so it wins over the library's single-class
+ * `.ui-skeleton` sizing whichever sheet loads last.
+ *
+ * A placeholder is not a target: it takes no hover wash and no press.
+ */
+.ex-card.ex-skel {
+	pointer-events: none;
 }
 
+/* The media frames take their card's declared ratio — the 16:10 media tile, the 16:7 cover banner. */
 .ex-skel .ex-skel__media {
 	block-size: auto;
 	aspect-ratio: 16 / 10;
 }
 
-.ex-skel__body {
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-2);
-	padding: var(--space-2);
+.ex-skel .ex-skel__banner {
+	block-size: auto;
+	aspect-ratio: 16 / 7;
 }
 
-.ex-skel__foot {
-	display: flex;
-	justify-content: space-between;
-	padding-block-start: var(--space-3);
+/* A text line sits IN the line box of the typography element around it, so the line keeps its
+   real height and the swap to text moves nothing. */
+.ex-skel .ex-skel__line {
+	display: inline-block;
+	vertical-align: middle;
 }
 
-.ex-skelgrid {
-	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
-	gap: var(--space-5);
+/* The avatar slots, at the library Avatar's `sm` (1.75rem) and `xl` (4.5rem) — `--avatar-size` is
+   the Avatar's own property, so the profile card's half-height overlap rule reads it unchanged. */
+.ex-skel .ex-skel__avatar {
+	flex: none;
 }
+
+.ex-skel .ex-skel__avatar--sm {
+	--avatar-size: calc(var(--space-6) - var(--space-1));
+}
+
+.ex-skel .ex-skel__avatar--xl {
+	--avatar-size: calc(var(--space-8) + var(--space-2));
+}
+/* #endregion */
 
 /*
  * The inline section search — currently the Articles section only — as a GHOST field (Decision #669).

@@ -11,13 +11,46 @@ Deno.test("scoreStrip — the ring is the score's share of 100, the facts are ti
 	assertEquals(strip.meta, ["Established", "+2 pts this week"]);
 });
 
-Deno.test("stripNext — in setup, the step that unlocks Explore comes first, linked to its row", () => {
+Deno.test("scoreStrip — segment A names the phase the owner stands in (Decision #690)", () => {
+	const phase = (position: Parameters<typeof simulatedScore>[0]) =>
+		scoreStrip(scoreCardModel(simulatedScore(position, "freelancer", "ren")!)).phase;
+	assertEquals(
+		[phase("account"), phase("gated"), phase("setup"), phase("emerging")],
+		["Phase 1", "Phase 2", "Phase 3", "Phase 4"],
+	);
+});
+
+Deno.test("stripNext — in setup, the active phase's first open step in the journey's order", () => {
 	const model = scoreCardModel(simulatedScore("gated", "freelancer", "ren")!);
-	assertEquals(stripNext(model), {
-		label: model.rows.find((r) => r.id === "setup_payouts")!.title,
-		href: "/settings/verification#identity-check",
-		meta: "+12 pts",
+	// Phase 2 leads with the profile, part by part: the simulation's first open part.
+	assertEquals(stripNext(model), { label: "Add skills", href: "/@ren#skills", meta: "+2 pts" });
+	const live = scoreCardModel(simulatedScore("setup", "freelancer", "ren")!);
+	assertEquals(stripNext(live), {
+		label: "Publish a service",
+		href: "/catalogue?create=service",
+		meta: "+5 pts",
 	});
+});
+
+Deno.test("stripNext — each page offers the step done there (Decision #690)", () => {
+	const model = scoreCardModel(simulatedScore("gated", "freelancer", "ren")!);
+	assertEquals(stripNext(model, "settings"), {
+		label: "Verify your identity",
+		href: "/settings/verification#identity-check",
+		meta: "+6 pts",
+	});
+	assertEquals(stripNext(model, "profile")?.href, "/@ren#skills");
+	// With nothing of its own left, a page falls back to the active phase's step.
+	const verified = scoreCardModel({
+		...simulatedScore("gated", "freelancer", "ren")!,
+		checklist: simulatedScore("setup", "freelancer", "ren")!.checklist.map((i) =>
+			i.id === "setup_profile" ? simulatedScore("gated", "freelancer", "ren")!.checklist[1] : i
+		),
+	});
+	assertEquals(stripNext(verified, "settings")?.href, "/@ren#skills");
+	// In growth, the profile page offers its own growth action first.
+	const grown = scoreCardModel(simulatedScore("emerging", "freelancer", "ren")!);
+	assert(stripNext(grown, "profile")!.href.startsWith("/@ren#"));
 });
 
 Deno.test("stripNext — the gate's way forward outranks a growth action", () => {

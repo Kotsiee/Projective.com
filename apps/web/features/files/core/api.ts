@@ -1,5 +1,6 @@
 import type { FilesResult } from "../types/results.ts";
 import { apiFetch } from "@web/utils/api-client.ts";
+import { invalidateFilesCache } from "./files-cache.ts";
 
 /**
  * Files transport primitives — the `fetch` helpers the thin {@link FilesService} composes over. Reads
@@ -16,7 +17,19 @@ import { apiFetch } from "@web/utils/api-client.ts";
  *
  * Neither helper re-implements the 401 dance; {@link apiFetch} already shares a single in-flight
  * refresh across concurrent calls, which is exactly the case a multi-file drop produces.
+ *
+ * **A POST is a write unless it says otherwise.** Once one settles, whatever its outcome (a write
+ * that timed out may still have landed), the hub's cached listings are dropped (`files-cache.ts`), so
+ * no surface can repaint a folder from before the change. A recorded download counts: a row carries
+ * its download count and whether the viewer already holds a copy. A POST that only reads (the
+ * duplicate pre-flight) passes `{ write: false }`.
  */
+
+/** How a POST bears on the hub's cached listings. */
+export interface PostFilesOptions {
+	/** Whether the request can change a listing (default `true`): a read-only POST passes `false`. */
+	write?: boolean;
+}
 
 /** GET a files endpoint, folding the response into a soft {@link FilesResult}. */
 export async function getFiles<T>(path: string): Promise<FilesResult<T>> {
@@ -30,10 +43,14 @@ export async function getFiles<T>(path: string): Promise<FilesResult<T>> {
 	}
 }
 
-/** POST JSON to a files endpoint, folding the response into a soft {@link FilesResult}. */
+/**
+ * POST JSON to a files endpoint, folding the response into a soft {@link FilesResult}. Unless
+ * `options.write` is `false`, the hub's cached listings are dropped before the caller hears back.
+ */
 export async function postFiles<T>(
 	path: string,
 	payload: unknown,
+	options: PostFilesOptions = {},
 ): Promise<FilesResult<T>> {
 	try {
 		const res = await apiFetch(path, {
@@ -46,5 +63,7 @@ export async function postFiles<T>(
 		return { ok: false, message: "Unexpected response from the files service." };
 	} catch {
 		return { ok: false, message: "Network error — please try again." };
+	} finally {
+		if (options.write !== false) invalidateFilesCache();
 	}
 }

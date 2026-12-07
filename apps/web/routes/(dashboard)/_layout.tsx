@@ -4,6 +4,7 @@ import { readActor } from "@web/utils/api-session.ts";
 import { asAuthenticatedContext, type UserContext } from "@projective/types/auth";
 import { NavItem, type ShellChrome } from "@projective/ui/navigation";
 import { UserShell } from "@web/features/shell/components/UserShell.tsx";
+import { resolveShellIdentity } from "@web/features/shell/core/shell-identity-ssr.ts";
 import { NavIcon } from "@web/features/shell/core/nav-icons.tsx";
 import { resolveProjectsFeed } from "@web/features/projects/core/feed-ssr.ts";
 import { resolveProjectDetail } from "@web/features/projects/core/detail-ssr.ts";
@@ -68,7 +69,7 @@ import ChatPopoutHost from "@web/features/messaging/islands/ChatPopoutHost.islan
 import TicketDeepLinkHost from "@web/features/projects/islands/TicketDeepLinkHost.island.tsx";
 import FeedbackHost from "@web/features/feedback/islands/FeedbackHost.island.tsx";
 import { MoneyFlowMount } from "@web/features/checkout/components/MoneyFlowMount.tsx";
-import { settingsLaneFor } from "@web/features/settings/core/settings-slots.tsx";
+import { settingsHeaderFor, settingsLaneFor } from "@web/features/settings/core/settings-slots.tsx";
 import { notificationsLaneFor } from "@web/features/notifications/core/notifications-lane.tsx";
 import { savedLaneFor } from "@web/features/saved/core/saved-lane.tsx";
 import type { ReadActor } from "@server/services/read-actor.ts";
@@ -162,8 +163,9 @@ async function middleNavFooterFor(
  * Resolve the middle-nav header band: the project channel header on a channel route, the engagement's
  * Overview header or the owner's Details ⇄ Preview header on the engagement's own pages, the File
  * and Submissions explorers' title + toolbar on the project's own Files and Submissions routes (Decision
- * #317), or the global-inbox conversation header on a `/messages/[conversationId]` route. Exactly one
- * owns the single header slot per URL.
+ * #317), the global-inbox conversation header on a `/messages/[conversationId]` route, or the Settings
+ * band (trail · compact Discovery Score, Decision #691) on every `/settings*` page. Exactly one owns
+ * the single header slot per URL.
  */
 async function middleNavHeaderFor(
 	url: URL,
@@ -178,7 +180,8 @@ async function middleNavHeaderFor(
 		(await catalogueHeaderFor(url, context, actor)) ??
 		(await workspaceHeaderFor(url, actor)) ??
 		filesHeaderFor(url, context) ?? (await basketHeaderFor(url, context, actor)) ??
-		(await calendarHeaderFor(url, context, actor));
+		(await calendarHeaderFor(url, context, actor)) ??
+		(await settingsHeaderFor(url, context, actor));
 }
 
 /**
@@ -342,16 +345,18 @@ export default define.page(async function DashboardLayout(ctx) {
 
 	// Resolved together rather than in series: the four slots are independent, and awaiting each
 	// behind the last would add all four latencies to every dashboard navigation. A `bare` page
-	// renders none of them, so none is read.
+	// renders none of them, so none is read. The header's shell identity is read beside them (and
+	// time-boxed, so it never holds the page up); `focus` and `bare` chrome draw no header tray.
 	const focus = chrome === "focus";
-	const [lane, middleNavHeader, middleNavFooter, middleNavPanel] = chrome === "bare"
-		? [null, null, null, null]
-		: await Promise.all([
+	const [[lane, middleNavHeader, middleNavFooter, middleNavPanel], identity] = await Promise.all([
+		chrome === "bare" ? [null, null, null, null] : Promise.all([
 			focus ? null : laneFor(ctx.url, context, actor, ctx.state, ctx.req),
 			middleNavHeaderFor(ctx.url, context, actor, ctx.state),
 			middleNavFooterFor(ctx.url, context, actor, ctx.state),
 			focus ? null : middleNavPanelFor(ctx.url, context, actor, ctx.state),
-		]);
+		]),
+		chrome === "full" ? resolveShellIdentity(ctx) : null,
+	]);
 
 	return (
 		<UserShell
@@ -361,6 +366,8 @@ export default define.page(async function DashboardLayout(ctx) {
 			chrome={chrome}
 			focusTrail={focus ? checkoutTrailFor(ctx.url, context) : null}
 			lane={lane}
+			laneWidth={ctx.state.laneWidth}
+			identity={identity}
 			middleNavHeader={middleNavHeader}
 			middleNavFooter={middleNavFooter}
 			middleNavPanel={middleNavPanel}

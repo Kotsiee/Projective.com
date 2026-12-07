@@ -82,6 +82,132 @@ Deno.test("a current role drops its end year, and verification never travels", (
 	assertEquals(patch.certifications?.[0].name, "Cert II");
 });
 
+// #region Months
+Deno.test("an unset month is no edit, whether the row omits it or holds null", () => {
+	const stored = model();
+	stored.experience = stored.experience.map((e) => ({ ...e, startMonth: null, endMonth: null }));
+	const base = draftOf(stored);
+	const omitted = {
+		...base,
+		experience: base.experience.map(({ startMonth: _s, endMonth: _e, ...row }) => row),
+	};
+	assertEquals(patchOf(base, omitted, SECTIONS, true), {});
+	assertEquals(isDirty(base, omitted, SECTIONS, true), false);
+	const reordered = {
+		...base,
+		experience: base.experience.map(({ startMonth, endMonth, ...row }) => ({
+			endMonth,
+			startMonth,
+			...row,
+		})),
+	};
+	assertEquals(isDirty(base, reordered, SECTIONS, true), false);
+});
+
+Deno.test("a month change travels with the whole list", () => {
+	const base = draftOf(model());
+	const draft = { ...base, experience: base.experience.map((e) => ({ ...e, startMonth: 3 })) };
+	const patch = patchOf(base, draft, SECTIONS, true);
+	assertEquals(patch.experience?.[0].startMonth, 3);
+	assertEquals(patch.experience?.[0].endMonth, null);
+});
+
+Deno.test("a current role drops its end month with its end year", () => {
+	const base = draftOf(model());
+	const draft = {
+		...base,
+		experience: base.experience.map((e) => ({ ...e, startMonth: 3, endYear: "1843", endMonth: 6 })),
+	};
+	const sent = patchOf(base, draft, SECTIONS, true).experience?.[0];
+	assertEquals([sent?.startMonth, sent?.endYear, sent?.endMonth], [3, null, null]);
+});
+
+Deno.test("an ended role keeps its end month; with no end year it sends none", () => {
+	const base = draftOf(model());
+	const ended = {
+		...base,
+		experience: base.experience.map((e) => ({
+			...e,
+			isCurrent: false,
+			endYear: "1843",
+			endMonth: 6,
+		})),
+	};
+	assertEquals(patchOf(base, ended, SECTIONS, true).experience?.[0].endMonth, 6);
+	const open = {
+		...base,
+		experience: base.experience.map((e) => ({ ...e, isCurrent: false, endYear: "", endMonth: 6 })),
+	};
+	const sent = patchOf(base, open, SECTIONS, true).experience?.[0];
+	assertEquals([sent?.endYear, sent?.endMonth], [null, null]);
+});
+
+Deno.test("a certification stored without months is untouched by a draft that holds nulls", () => {
+	const base = draftOf(model());
+	const nulls = {
+		...base,
+		certifications: base.certifications.map((c) => ({
+			...c,
+			issuedMonth: null,
+			expiresMonth: null,
+		})),
+	};
+	assertEquals(patchOf(base, nulls, SECTIONS, true), {});
+	assertEquals(isDirty(base, nulls, SECTIONS, true), false);
+});
+
+Deno.test("a certification's issue month travels; an expiry month with no expiry year does not", () => {
+	const base = draftOf(model());
+	const draft = {
+		...base,
+		certifications: base.certifications.map((c) => ({
+			...c,
+			issuedMonth: 3,
+			expiresYear: "",
+			expiresMonth: 6,
+		})),
+	};
+	const sent = patchOf(base, draft, SECTIONS, true).certifications?.[0];
+	assertEquals([sent?.issuedMonth, sent?.expiresYear, sent?.expiresMonth], [3, null, null]);
+	const expiring = {
+		...base,
+		certifications: base.certifications.map((c) => ({
+			...c,
+			expiresYear: "2024",
+			expiresMonth: 6,
+		})),
+	};
+	const kept = patchOf(base, expiring, SECTIONS, true).certifications?.[0];
+	assertEquals([kept?.expiresYear, kept?.expiresMonth], ["2024", 6]);
+});
+
+Deno.test("a qualification's months travel; an end month with no end year does not", () => {
+	const stored = model();
+	stored.education = [{
+		id: "2c1d0e9f-8a7b-4c6d-9e5f-4a3b2c1d0e9f",
+		school: "ENSAD",
+		credential: "MA",
+		field: "Design",
+		startYear: "2018",
+		endYear: "2021",
+	}];
+	const base = draftOf(stored);
+	assertEquals(patchOf(base, draftOf(stored), SECTIONS, true), {});
+	const dated = {
+		...base,
+		education: base.education.map((d) => ({ ...d, startMonth: 9, endMonth: 6 })),
+	};
+	const sent = patchOf(base, dated, SECTIONS, true).education?.[0];
+	assertEquals([sent?.startMonth, sent?.endYear, sent?.endMonth], [9, "2021", 6]);
+	const open = {
+		...base,
+		education: base.education.map((d) => ({ ...d, endYear: "", endMonth: 6 })),
+	};
+	const opened = patchOf(base, open, SECTIONS, true).education?.[0];
+	assertEquals([opened?.endYear, opened?.endMonth], [null, null]);
+});
+// #endregion
+
 Deno.test("an entity edits its name, never first/last", () => {
 	const base = draftOf({ ...model(), ownerType: "team", name: "Crew" });
 	const draft = { ...base, name: "Crew Two", firstName: "Ignored" };

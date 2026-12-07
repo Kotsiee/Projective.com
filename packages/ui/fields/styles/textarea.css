@@ -2,23 +2,37 @@
  * Textarea — multiline control built on `.ui-field`. The shared geometry sets a fixed row height for
  * single-line inputs; a textarea grows vertically, so height is relaxed to `auto` with a floor of the
  * base field height and stretch alignment. Token-only (DESIGN_SYSTEM.md §A).
+ *
+ * The properties `.ui-field` and `.ui-field__input` also set (the shell's block-size and alignment,
+ * the input's block-size and the line-height its `font: inherit` resets) sit on the two-class
+ * selectors below, so they win on specificity rather than on load order. A production build ships
+ * `field.css` in several CSS chunks, and a copy that loads after this file would otherwise pin the
+ * shell back to one row, centred, while the taller textarea spills out over its own label. Only those
+ * properties are raised: the rest stay single-class, so a consumer's two-class override of the
+ * padding (`.ui-textarea.pf-prosefield`) still wins.
  */
 
 .ui-textarea {
 	--resize-radius: var(--field-radius);
 	position: relative;
-	block-size: auto;
-	align-items: stretch;
 	min-block-size: var(--field-height);
 	padding-block: var(--space-2);
 }
 
-.ui-textarea__input {
+.ui-field.ui-textarea {
 	block-size: auto;
+	align-items: stretch;
+}
+
+.ui-textarea__input {
 	min-block-size: calc(var(--field-height) - 2 * var(--space-2));
 	resize: vertical;
-	line-height: 1.5;
 	overflow-y: auto;
+}
+
+.ui-field__input.ui-textarea__input {
+	block-size: auto;
+	line-height: 1.5;
 }
 
 /* The native grip stays until the `ResizeGrip` replacing it has mounted (styles/resize.css). */

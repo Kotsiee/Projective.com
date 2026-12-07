@@ -66,6 +66,16 @@ GRANT SELECT ON org.skills, org.supported_locales, org.profile_follows, org.educ
     org.profile_settings, org.legal_document_versions
     TO anon, authenticated;
 
+-- The profile directories (Decision #694): read by everyone, written by the seed and the service
+-- role's logo resolver only, so no client role holds a write verb on them.
+GRANT SELECT ON org.directory_universities, org.directory_organizations, org.directory_cert_issuers,
+    org.certification_catalog, org.directory_terms
+    TO anon, authenticated;
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON org.directory_universities, org.directory_organizations,
+    org.directory_cert_issuers, org.certification_catalog, org.directory_terms
+    TO service_role;
+
 -- A follow is the caller's own edge ("Users follow as themselves" / "unfollow their own"); there is
 -- no UPDATE, because a follow has no mutable column.
 GRANT INSERT, DELETE ON org.profile_follows TO authenticated;

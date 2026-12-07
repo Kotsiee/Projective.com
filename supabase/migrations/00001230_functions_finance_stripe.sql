@@ -1415,6 +1415,15 @@ BEGIN
             'outcome', CASE WHEN p_event_type = 'identity.verification_session.verified' THEN 'replayed' ELSE 'ignored' END,
             'detail', 'the case is already verified', 'case_id', v_case.id));
     END IF;
+    -- The same failure arriving twice — a decision the settings page PULLED from Stripe (Decision
+    -- #691) and then the webhook for it, under different event ids — is one decision: the person is
+    -- told once.
+    IF p_event_type = 'identity.verification_session.requires_input'
+       AND v_case.status = 'rejected'::finance.kyc_status
+       AND v_case.notes IS NOT DISTINCT FROM 'Stripe Identity: ' || COALESCE(v_code, 'more information is needed') THEN
+        RETURN finance.fn_complete_stripe_event(p_event_id, pg_catalog.jsonb_build_object(
+            'outcome', 'replayed', 'detail', 'the case already records this failure', 'case_id', v_case.id));
+    END IF;
 
     IF p_event_type = 'identity.verification_session.verified' THEN
         UPDATE finance.verification_cases

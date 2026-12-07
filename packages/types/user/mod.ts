@@ -4,8 +4,9 @@
  * `auth.users` + `org.users_public` records; no DB table of its own, so it lands with no migration.
  * Also the one avatar-resolution rule every person picture follows ({@link avatar}), and the
  * profile-completeness rule behind the popover's completion ring ({@link profile-setup}), and the
- * "Become a Partner" freelancer unlock ({@link freelancer-conversion}), and the rail's right-click
- * previews ({@link nav-preview}).
+ * "Become a Partner" freelancer unlock ({@link freelancer-conversion}), the rail's right-click
+ * previews ({@link nav-preview}), and the shell identity snapshot the header paints its first byte
+ * from ({@link shell-identity}).
  */
 export {
 	type AvatarSources,
@@ -42,6 +43,16 @@ export {
 	StarterSkillOptionSchema,
 } from "./freelancer-conversion.ts";
 export { type AccountSetup, AccountSetupSchema } from "./profile-setup.ts";
+export {
+	discoveryScoreSubjectOf,
+	profileRingPercent,
+	type ShellAccount,
+	ShellAccountSchema,
+	shellContextKey,
+	type ShellIdentity,
+	shellIdentityOf,
+	ShellIdentitySchema,
+} from "./shell-identity.ts";
 export {
 	NAV_PREVIEW_LIMIT,
 	type NavPreview,

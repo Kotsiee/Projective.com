@@ -13,6 +13,8 @@ import {
 } from "@projective/types/org";
 import { apiFetch } from "@web/utils/api-client.ts";
 import { readDevSeam } from "@web/utils/dev-seam.ts";
+import { invalidateCache } from "@web/utils/query-cache.ts";
+import { SAVED_CACHE_PREFIX } from "./saved-cache.ts";
 import {
 	simCollection,
 	simCollections,
@@ -27,7 +29,8 @@ import {
 /**
  * SavedService — the THIN client for `/api/saved/*` (served by `SavedBackendService`, Decision #180).
  * Every star, save and favourite control and the `/saved` page call this, never Supabase. While the
- * Dev Context Switcher's `saved` axis is set, every call is answered by `saved-sim` instead.
+ * Dev Context Switcher's `saved` axis is set, every call is answered by `saved-sim` instead. Every
+ * successful write drops `/saved`'s client cache slice (`saved-cache.ts`), whichever surface made it.
  */
 
 /** An outcome: the data and the server's sentence, or the sentence to show and roll back on. */
@@ -59,6 +62,7 @@ async function call<T>(
 		const body = await res.json().catch(() => null);
 		if (!res.ok) return { ok: false, message: body?.message ?? fallback };
 		const data = parse(body);
+		if (data !== null && (init.method ?? "GET") !== "GET") invalidateCache(SAVED_CACHE_PREFIX);
 		return data === null
 			? { ok: false, message: fallback }
 			: { ok: true, data, message: body?.message ?? "" };

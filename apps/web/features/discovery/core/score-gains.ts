@@ -1,4 +1,8 @@
-import type { DiscoveryScore, DiscoverySubjectType } from "@projective/types/explore";
+import {
+	type DiscoveryScore,
+	discoveryStageComplete,
+	type DiscoverySubjectType,
+} from "@projective/types/explore";
 import { ptsLabel, scoreFigure } from "./score-model.ts";
 
 /**
@@ -25,6 +29,11 @@ export interface ScoreSnapshot {
 	parts: Record<string, boolean>;
 	/** Earned points per Phase 2 signal. */
 	signals: Record<string, number>;
+	/**
+	 * Whether every Profile & trust step was complete (Decision #690). Absent from a snapshot kept
+	 * before the field existed; {@link trustDoneOf} then reads it from the old step ids.
+	 */
+	trustDone?: boolean;
 }
 
 /** A score's snapshot. */
@@ -48,7 +57,22 @@ export function snapshotOf(s: DiscoveryScore): ScoreSnapshot {
 		steps,
 		parts,
 		signals,
+		trustDone: discoveryStageComplete("trust", s.checklist),
 	};
+}
+
+/**
+ * Whether a kept snapshot had Profile & trust complete: its own `trustDone`, else — a freelancer's
+ * snapshot from before the identity and payout step was split — the old 12-point `setup_payouts` and
+ * 10-point `setup_profile` both full. `null` when it cannot be told, so nothing is celebrated on a
+ * guess.
+ */
+export function trustDoneOf(snap: ScoreSnapshot): boolean | null {
+	if (typeof snap.trustDone === "boolean") return snap.trustDone;
+	const payouts = snap.steps.setup_payouts;
+	const profile = snap.steps.setup_profile;
+	if (typeof payouts !== "number" || typeof profile !== "number") return null;
+	return payouts >= 12 && profile >= 10;
 }
 
 /** Whether a stored value is a snapshot this build can compare (a corrupt or old one is dropped). */
@@ -75,7 +99,8 @@ const PART_DONE: Readonly<Record<string, string>> = {
 /** What a finished step is called once it is complete. */
 const STEP_DONE: Readonly<Record<string, string>> = {
 	setup_account: "Account details complete",
-	setup_payouts: "Identity and payouts verified",
+	setup_identity: "Identity verified",
+	setup_payout: "Payout account added",
 	setup_profile: "Profile complete",
 	setup_first_offer: "First offer is live",
 	setup_first_service: "First service is live",
@@ -86,12 +111,16 @@ const STEP_DONE: Readonly<Record<string, string>> = {
 	setup_team_identity: "Team identity complete",
 };
 
-/** The two milestones that get their own toast. */
-export type ScoreMilestone = "setup_complete" | "explore_rails";
+/** The milestones that get their own words. */
+export type ScoreMilestone = "trust_complete" | "setup_complete" | "explore_rails";
 
 /** Each milestone's toast. */
 export const MILESTONE_COPY: Readonly<Record<ScoreMilestone, { summary: string; detail: string }>> =
 	{
+		trust_complete: {
+			summary: "Phase 2 complete",
+			detail: "Phase 3 is unlocked: publish your first offer.",
+		},
 		setup_complete: {
 			summary: "Setup complete",
 			detail: "Every growth point now counts toward your score.",
@@ -116,8 +145,14 @@ export interface ScoreGain {
 /** Everything one rise says. */
 export interface ScoreCelebration {
 	gains: ScoreGain[];
-	/** The milestone crossed, the rails first when both were. */
+	/** The milestone crossed, the furthest first: the rails, then setup, then Phase 2. */
 	milestone: ScoreMilestone | null;
+	/**
+	 * Whether THIS reading is the one that finished Profile & trust (Decision #690) — the moment the
+	 * Phase 2 modal opens, whatever else was crossed with it. Only a freelancer's: a team has no
+	 * profile visibility to choose.
+	 */
+	trustComplete: boolean;
 	/** The score's own change (`+2`), which can differ from the gains' sum once Phase 2 counts. */
 	delta: number;
 	/** The toast's first line: `+2 pts · Profile photo added`. */
@@ -166,10 +201,14 @@ export function scoreCelebration(
 		}
 	}
 
+	const trustComplete = now.subjectType === "freelancer" && trustDoneOf(prev) === false &&
+		now.trustDone === true;
 	const milestone: ScoreMilestone | null = !prev.railEligible && now.railEligible
 		? "explore_rails"
 		: prev.phase === "setup" && now.phase === "growth"
 		? "setup_complete"
+		: trustComplete
+		? "trust_complete"
 		: null;
 	const delta = now.score - prev.score;
 	if (gains.length === 0 && milestone === null) return null;
@@ -189,6 +228,6 @@ export function scoreCelebration(
 	const detail = milestone
 		? [lead, MILESTONE_COPY[milestone].detail].filter((t): t is string => !!t).join(" · ")
 		: `Discovery Score ${scoreFigure(now.score)}`;
-	return { gains, milestone, delta, summary, detail };
+	return { gains, milestone, trustComplete, delta, summary, detail };
 }
 // #endregion

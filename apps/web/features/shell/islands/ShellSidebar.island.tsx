@@ -19,6 +19,7 @@ import { Tooltip } from "@projective/ui/feedback";
 // (same pattern as the footer's NewsletterForm island — see storage/footer decisions).
 import "@web/features/shell/styles/user-shell.css";
 import { LocalKeys, readStored, writeStored } from "@web/utils/storage-keys.ts";
+import { installLinkIntentPrefetch } from "@web/utils/link-prefetch.ts";
 import { NavIcon, SidebarToggleIcon } from "@web/features/shell/core/nav-icons.tsx";
 import {
 	globalNav,
@@ -117,6 +118,13 @@ export default function ShellSidebarIsland(
 		};
 		globalThis.addEventListener("keydown", onKey);
 		return () => globalThis.removeEventListener("keydown", onKey);
+	}, []);
+
+	// Link-intent prefetch: a rail link rested on (or focused) for ~80ms starts its next document and,
+	// for a client-read page, its first data (`link-prefetch.ts`). One delegated listener set.
+	useEffect(() => {
+		const rail = railEl();
+		return rail ? installLinkIntentPrefetch(rail) : undefined;
 	}, []);
 
 	// #region Right-click menu

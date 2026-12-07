@@ -523,7 +523,11 @@ export function DataTable<T>(props: DataTableProps<T>): JSX.Element {
 				{selectable ? <div class="ui-dt__cell ui-dt__lead" /> : null}
 				{visible.map((column, c) => (
 					<div key={column.id} class="ui-dt__cell" data-align={aligns[column.id]}>
-						<Skeleton shape="text" width={`${55 + ((index * 7 + c * 13) % 35)}%`} />
+						<Skeleton
+							shape="text"
+							animation="shimmer"
+							width={`${55 + ((index * 7 + c * 13) % 35)}%`}
+						/>
 					</div>
 				))}
 			</div>

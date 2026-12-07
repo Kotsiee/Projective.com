@@ -19,6 +19,8 @@ import {
 	liveSubject,
 	registerDiscoveryHost,
 } from "../core/score-live.ts";
+import { takeTargetFlash } from "../core/target-flash.ts";
+import { DiscoveryPhase2Modal } from "./DiscoveryPhase2Modal.tsx";
 import { DiscoveryScoreModal } from "./DiscoveryScoreModal.tsx";
 import { ScoreSparks, sparkOrigin } from "./ScoreSparks.tsx";
 
@@ -46,14 +48,18 @@ export interface DiscoveryScoreHostProps {
 	 * trigger, since its Discovery Score row unmounts with the popover.
 	 */
 	fallbackFocusRef?: RefObject<HTMLElement | null>;
+	/** An under-18 account (Decision #208): the Phase 2 modal offers no Public visibility. */
+	restricted?: boolean;
 }
 
 /** How long the spark burst stays mounted — past its longest spark. */
 const SPARKS_MS = 1100;
 
 export function DiscoveryScoreHost(
-	{ subject, simulated, fallbackFocusRef }: DiscoveryScoreHostProps,
+	{ subject, simulated, fallbackFocusRef, restricted = false }: DiscoveryScoreHostProps,
 ): JSX.Element {
+	const phase2Open = useSignal(false);
+	const phase2Handle = useSignal<string | null>(null);
 	const toast = useToast();
 	const returnFocusRef = useMemo<RefObject<HTMLElement | null>>(
 		() => ({
@@ -67,6 +73,9 @@ export function DiscoveryScoreHost(
 	const sparks = useSignal<{ x: number; y: number; seq: number } | null>(null);
 
 	useEffect(() => registerDiscoveryHost(), []);
+
+	// A step followed on another page lands here: flash its target (Decision #690).
+	useEffect(() => takeTargetFlash(), []);
 
 	// Opening reads the score afresh — the popover's summary carries no steps.
 	useSignalEffect(() => {
@@ -91,6 +100,15 @@ export function DiscoveryScoreHost(
 		const rise = celebration.value;
 		if (!rise) return;
 		untracked(() => {
+			// Finishing Profile & trust is the Phase 2 modal's moment (Decision #690): the modal is the
+			// celebration, so neither a toast nor the burst repeats it — unless a bigger milestone was
+			// crossed in the same reading, which keeps its own toast too.
+			const handle = liveScore.peek()?.handle.replace(/^@+/, "") ?? null;
+			if (rise.value.trustComplete && handle) {
+				phase2Handle.value = handle;
+				phase2Open.value = true;
+				if (rise.value.milestone === "trust_complete") return;
+			}
 			if (!toastMounted.peek() && !document.querySelector(".ui-toast")) toastMounted.value = true;
 			toast.show({
 				id: "discovery-score-rise",
@@ -122,6 +140,15 @@ export function DiscoveryScoreHost(
 				note={read.busy ? null : read.note}
 				returnFocusRef={returnFocusRef}
 			/>
+			{phase2Handle.value
+				? (
+					<DiscoveryPhase2Modal
+						visible={phase2Open}
+						handle={phase2Handle.value}
+						restricted={restricted}
+					/>
+				)
+				: null}
 			{sparks.value ? <ScoreSparks {...sparks.value} /> : null}
 			{toastMounted.value ? <Toast position="bottom-center" /> : null}
 		</>

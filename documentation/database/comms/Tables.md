@@ -441,6 +441,7 @@ while `comms.notification_prefs.auto_responses_enabled` is on. Zod: `AutoRespons
 | `keyword`          | text        | Required for `keyword`, otherwise `NULL`.                                                                                                |
 | `status_condition` | text        | `away` · `busy` · `out_of_hours` · `holiday`; required for `status`, otherwise `NULL`. `auto_responses_scope_check` pins every column to its trigger. |
 | `starts_at` · `ends_at` | timestamptz | Optional live window (`auto_responses_window_check`: ends after it starts); a `holiday` rule needs both (`auto_responses_holiday_window_check`). |
+| `message_delta`    | jsonb       | The reply's inline marks as a normalised message Delta (the four marks of `projects/message-rich.ts`) that spells `message` exactly, or `NULL` for plain text (Decision #691). `object` CHECK. `comms.tg_dm_auto_reply` copies it onto the sent `dm_messages.body_delta`, whose mask trigger keeps it only while it spells the body; the reader drops one that does not, and the writer refuses one that does not. |
 | `ai_assist`        | boolean     | The plug-in point for a future drafter; inert.                                                                                          |
 | `created_at` · `updated_at` | timestamptz |                                                                                                                                  |
 

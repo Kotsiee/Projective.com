@@ -10,6 +10,10 @@ import type {
 import type { SettingsSectionDataOf } from "@projective/types/settings";
 import { ProfileService } from "@features/profile/core/ProfileService.ts";
 import {
+	VISIBILITY_DEFINITIONS,
+	VisibilityHelp,
+} from "@features/profile/components/VisibilityHelp.tsx";
+import {
 	IDLE,
 	OutLink,
 	type SaveState,
@@ -35,11 +39,8 @@ const VISIBILITY_OPTIONS = [
 	{ label: "Private", value: "private" },
 ];
 
-const VISIBILITY_COPY: Readonly<Record<ProfileVisibility, string>> = {
-	public: "Listed in Explore and search. Anyone can open it.",
-	unlisted: "Hidden from Explore and search; anyone with your link can open it.",
-	private: "Only you can see your profile.",
-};
+/** What each visibility means: the same sentences its `?` explains (Decision #690). */
+const VISIBILITY_COPY = VISIBILITY_DEFINITIONS;
 
 function Switch(
 	props: {
@@ -122,7 +123,11 @@ export function ProfileSection(props: ProfileSectionProps): JSX.Element {
 				<SettingsRow
 					label="Who can find you"
 					descId="stg-visibility-desc"
-					description={VISIBILITY_COPY[visibility.value]}
+					description={
+						<>
+							{VISIBILITY_COPY[visibility.value]} <VisibilityHelp />
+						</>
+					}
 					control={
 						<SelectButton
 							options={props.restricted

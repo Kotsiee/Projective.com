@@ -16,10 +16,10 @@ export interface ShowcaseSlotsProps {
 	onReorder: (from: number, to: number) => void;
 	/** Edit a slot's alt text in the host's own UI; absent, the picker reopens seeded with it. */
 	onEditAlt?: (position: number) => void;
-	/** Slot 1's label, e.g. "1 · Thumbnail". */
-	coverLabel?: string;
-	/** What slot 1 is called in sentences, e.g. "thumbnail". */
-	coverName?: string;
+	/** What slot 1 is called on its label (default "Cover"), e.g. "Thumbnail" — "1 · Thumbnail". */
+	coverTitle?: string;
+	/** Files dragged from the desktop were dropped on a slot (its position) or on the grid's gaps. */
+	onFiles?: (files: File[], position: number | null) => void;
 	/** The cover spans 2×2 from `--bp-lg` up. */
 	hero?: boolean;
 	disabled?: boolean;
@@ -47,8 +47,8 @@ export function ShowcaseSlots(props: ShowcaseSlotsProps): JSX.Element {
 		<>
 			<ShowcaseGrid
 				slots={props.slots}
-				coverLabel={props.coverLabel}
-				coverName={props.coverName}
+				coverTitle={props.coverTitle}
+				onFiles={props.onFiles}
 				hero={props.hero}
 				disabled={props.disabled}
 				onAdd={(positions) => pick(positions)}

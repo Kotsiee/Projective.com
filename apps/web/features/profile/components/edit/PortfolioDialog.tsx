@@ -1,7 +1,7 @@
-import type { JSX } from "preact";
+import type { JSX, RefObject } from "preact";
 import { type Signal, useSignal } from "@preact/signals";
-import { useEffect, useRef } from "preact/hooks";
-import { DndContext, DropIndicator, useSortable } from "@projective/ui/dnd";
+import { useEffect, useMemo, useRef } from "preact/hooks";
+import { denseCells, MediaSlotAction, MediaSlotGrid } from "@projective/ui/display";
 import { Dialog } from "@projective/ui/feedback";
 import {
 	AutoComplete,
@@ -13,15 +13,13 @@ import {
 } from "@projective/ui/fields";
 import { Icon } from "@projective/ui/icons";
 import { styleVars } from "@ui/core/style.ts";
+import type { AssetItem } from "@projective/types/files";
 import {
 	PORTFOLIO_CATEGORIES,
 	PORTFOLIO_LIMITS,
 	SavePortfolioPieceSchema,
 	type WorkPiece,
 } from "@projective/types/profile";
-import type { AssetItem } from "@projective/types/files";
-import { MediaCropPicker } from "@web/features/files/components/media-crop/MediaCropPicker.tsx";
-import AssetPicker from "@web/features/files/islands/AssetPicker.island.tsx";
 import { errorsFromIssues } from "../../core/edit-model.ts";
 import {
 	categorySuggestions,
@@ -36,19 +34,25 @@ import {
 	uploadError,
 	uploading,
 } from "../../core/owner-portfolio.ts";
-import { sortDrop, uploadPortfolioFile } from "../../core/portfolio-upload.ts";
+import { sortDrop, sortPicks, uploadPortfolioFile } from "../../core/portfolio-upload.ts";
 import { ProfileService } from "../../core/ProfileService.ts";
+import AssetPicker from "@web/features/files/islands/AssetPicker.island.tsx";
 
 /**
  * PortfolioDialog — one portfolio piece, added or edited from the owner's Selected work (Decisions
- * #439, #688).
+ * #439, #688, #693).
  *
- * **Media.** A piece is one to five items — pictures, videos and glTF 3D models, mixed — in a tray
- * the owner reorders by dragging an item's grip (or with the keyboard through the same grip), captions
- * one by one, and removes. Items come from the File Picker (a picture or a video, cropped or as
- * uploaded), from the library's 3D models, or as files dropped on the tray — or on Selected work
- * itself, which opens this dialog with them already uploading (`initialFiles`). The first item is the
- * tile unless the owner picks a still as the cover.
+ * **Media.** A piece is one to five items — pictures, videos and glTF 3D models, mixed — laid out as
+ * five equal 4:3 cards, three over two, centred (`MediaSlotGrid`). Slot 1 is ALWAYS the tile: there
+ * is no separate cover still, so whatever sits in slot 1 — a picture, a video, a model — is what the
+ * grid shows, and dragging any card into slot 1 makes it the cover the moment it lands. Cards reorder
+ * by the Kanban drag every media grid shares (or from the keyboard through a card's grip), each takes
+ * a caption, and Remove sits in its corner. As on the showcase, an empty slot opens the File Picker —
+ * ONE picker for every kind, never one per kind — where the owner picks from their library or uploads
+ * into it; desktop files dropped anywhere on the grid, or on Selected work itself (which opens this
+ * dialog with them already uploading, `initialFiles`), go straight into the library on the way. Either
+ * way they fill the next empty slots in order. A piece that still carries a cover still from before
+ * opens set to retire it.
  *
  * **Facts.** A title, the client, a Category (a searchable list of disciplines that also takes the
  * owner's own words), what the piece is about, and whether visitors see it. A save answers with the
@@ -66,29 +70,48 @@ export interface PortfolioDialogProps {
 	onSaved: (pieces: WorkPiece[], added: boolean) => void;
 }
 
-const itemId = (i: number) => `pf-piece-item:${i}`;
-const indexOf = (id: string | number) => Number(String(id).split(":")[1]);
+/** The sentence a piece with a stored cover still opens on (Decision #693). */
+const COVER_NOTE = "Slot 1 is this piece's cover now. Save to show it on the tile.";
+
+const KIND_WORD: Record<DraftItem["kind"], string> = {
+	image: "Picture",
+	video: "Video",
+	model: "3D model",
+};
 
 export function PortfolioDialog(props: PortfolioDialogProps): JSX.Element {
 	const { open, handle, piece, onSaved } = props;
 	const initial = useRef<PieceDraft>(pieceDraftOf(piece)).current;
 	const draft = useSignal<PieceDraft>(initial);
 	const errors = useSignal<Record<string, string>>({});
-	const message = useSignal("");
+	const message = useSignal(initial.clearCover ? COVER_NOTE : "");
 	const busy = useSignal(false);
-	const coverOpen = useSignal(false);
-	const mediaOpen = useSignal(false);
-	const modelOpen = useSignal(false);
-	const dropping = useSignal(false);
 	const categories = useSignal<string[]>(PORTFOLIO_CATEGORIES.slice(0, 8));
-	const dragIndex = useSignal<number | null>(null);
-	const overIndex = useSignal<number | null>(null);
 	const scope = useRef<HTMLDivElement>(null);
+	const libraryOpen = useSignal(false);
+	/** Where the last pick's items begin, for the focus the picker gives back. */
+	const firstPicked = useRef<number | null>(null);
+	/**
+	 * Where the picker hands focus back, resolved as its trap lets go: by then the pick has rendered
+	 * and the dialog is no longer inert. The slot that opened the picker has just been filled, so focus
+	 * goes to the next empty slot, to keep adding, or with the piece full to the first picked card's
+	 * caption. With nothing picked it resolves to nothing, and the opener keeps the focus.
+	 */
+	const libraryReturn = useMemo<RefObject<HTMLElement | null>>(() => ({
+		get current() {
+			const body = scope.current;
+			const picked = firstPicked.current;
+			if (!body || picked === null) return null;
+			return body.querySelector<HTMLElement>(".ui-mediagrid__empty:not(:disabled)") ??
+				body.querySelector<HTMLElement>(
+					`input[aria-label="Caption for item ${picked + 1} of ${draft.peek().items.length}"]`,
+				);
+		},
+	}), []);
 	const blobs = useRef<string[]>([]);
 	const d = draft.value;
 	const err = errors.value;
 	const adding = piece === null;
-	const room = roomFor(d);
 	const pending = uploading(d);
 	const dirty = pieceDirty(initial, d);
 	const canSave = dirty && !pending && d.items.length > 0 && !busy.value;
@@ -103,6 +126,32 @@ export function PortfolioDialog(props: PortfolioDialogProps): JSX.Element {
 		return () => blobs.current.forEach((url) => URL.revokeObjectURL(url));
 	}, []);
 
+	/** Rows picked in the File Picker: already in the library, into the next empty slots in order. */
+	function addPicks(assets: readonly AssetItem[]): void {
+		const { take, refused } = sortPicks(assets, roomFor(draft.peek()));
+		message.value = refused ?? "";
+		if (!take.length) return;
+		firstPicked.current = draft.peek().items.length;
+		setItems([
+			...draft.peek().items,
+			...take.map((pick): DraftItem => ({
+				key: newItemKey(),
+				kind: pick.kind,
+				source: { sourceAssetId: pick.sourceAssetId },
+				preview: pick.preview,
+				videoSrc: pick.videoSrc,
+				label: pick.label,
+				caption: "",
+			})),
+		]);
+	}
+
+	function openLibrary(): void {
+		firstPicked.current = null;
+		libraryOpen.value = true;
+	}
+
+	/** Files dropped from the desktop: into the next empty slots, each uploading into the library. */
 	function addFiles(files: readonly File[]): void {
 		const { take, refused } = sortDrop(files, roomFor(draft.peek()));
 		message.value = refused ?? "";
@@ -141,28 +190,6 @@ export function PortfolioDialog(props: PortfolioDialogProps): JSX.Element {
 		});
 	}
 
-	function addModel(assets: AssetItem[]): void {
-		const asset = assets[0];
-		modelOpen.value = false;
-		if (!asset) return;
-		if (!/\.(glb|gltf)$/i.test(asset.name)) {
-			message.value = "Choose a glTF model (.glb or .gltf).";
-			return;
-		}
-		if (roomFor(draft.peek()) < 1) return;
-		setItems([
-			...draft.peek().items,
-			{
-				key: newItemKey(),
-				kind: "model",
-				source: { sourceAssetId: asset.assetId ?? asset.id },
-				preview: null,
-				label: asset.name,
-				caption: "",
-			},
-		]);
-	}
-
 	async function save(): Promise<void> {
 		if (!canSave) return;
 		const parsed = SavePortfolioPieceSchema.safeParse(
@@ -186,12 +213,9 @@ export function PortfolioDialog(props: PortfolioDialogProps): JSX.Element {
 		onSaved(res.data.pieces, adding);
 	}
 
-	const from = dragIndex.value;
-	const over = overIndex.value;
-	const seamBefore = from !== null && over !== null && from > over ? over : null;
-	const seamAfter = from !== null && over !== null && from < over ? over : null;
 	const stopped = uploadError(d);
-	const tileItem = d.items[0];
+	const count = d.items.length;
+	const nameOf = (index: number) => `item ${index + 1} of ${count}`;
 
 	return (
 		<>
@@ -201,6 +225,7 @@ export function PortfolioDialog(props: PortfolioDialogProps): JSX.Element {
 				width="min(52rem, calc(100vw - var(--space-6)))"
 				class="pf-piece-dialog"
 				initialFocusRef={scope}
+				initialFocus={adding ? "first" : "title"}
 				footer={
 					<div class="pf-modal__actions">
 						<p class="pf-inline__status" role="status" aria-live="polite">
@@ -234,146 +259,53 @@ export function PortfolioDialog(props: PortfolioDialogProps): JSX.Element {
 							<p class="pf-edit__fieldname" id="pf-piece-media">Media</p>
 							<p class="pf-edit__hint">
 								Up to {PORTFOLIO_LIMITS.items}{" "}
-								pictures, videos or 3D models (.glb). Drag to reorder.
+								pictures, videos or 3D models (.glb or .gltf) from your library, or drop files here.
+								Slot 1 is the cover — drag any card there.
 							</p>
 						</div>
-						<div
-							class="pf-piece__tray"
-							data-dropping={dropping.value || undefined}
-							onDragOver={(e) => {
-								if (!e.dataTransfer?.types.includes("Files") || room < 1) return;
-								e.preventDefault();
-								dropping.value = true;
-							}}
-							onDragLeave={(e) => {
-								if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
-									dropping.value = false;
-								}
-							}}
-							onDrop={(e) => {
-								dropping.value = false;
-								const files = [...(e.dataTransfer?.files ?? [])];
-								if (!files.length) return;
-								e.preventDefault();
-								addFiles(files);
-							}}
-						>
-							<DndContext
-								onDragStart={(e) => (dragIndex.value = indexOf(e.active.id))}
-								onDragOver={(e) => (overIndex.value = e.over === null ? null : indexOf(e.over))}
-								onDragEnd={(e) => {
-									const start = dragIndex.value;
-									const target = e.over === null ? null : indexOf(e.over);
-									dragIndex.value = null;
-									overIndex.value = null;
-									if (e.canceled || start === null || target === null) return;
-									setItems(moveItem(draft.peek().items, start, target));
-								}}
-							>
-								<ol class="pf-piece__items" aria-label="Items in this piece">
-									{d.items.map((item, i) => (
-										<li key={item.key} class="pf-piece__slot">
-											<DropIndicator orientation="horizontal" active={seamBefore === i} />
-											<TrayItem
-												item={item}
-												index={i}
-												count={d.items.length}
-												isTile={i === 0 && !d.coverPreview}
-												onCaption={(caption) => patchItem(item.key, { caption })}
-												onRemove={() =>
-													setItems(draft.peek().items.filter((x) => x.key !== item.key))}
-											/>
-											<DropIndicator orientation="horizontal" active={seamAfter === i} />
-										</li>
-									))}
-									{room > 0 && (
-										<li class="pf-piece__slot pf-piece__slot--add">
-											<div class="pf-piece__add">
-												<Icon name="upload" size="md" aria-hidden />
-												<span class="pf-piece__addtext">
-													{d.items.length ? "Add more, or drop files here" : "Drop files here, or"}
-												</span>
-												<div class="pf-piece__addactions">
-													<Button
-														size="sm"
-														variant="outlined"
-														severity="neutral"
-														aria-haspopup="dialog"
-														icon={<Icon name="image" size="sm" />}
-														onClick={() => (mediaOpen.value = true)}
-													>
-														Picture or video
-													</Button>
-													<Button
-														size="sm"
-														variant="outlined"
-														severity="neutral"
-														aria-haspopup="dialog"
-														icon={<Icon name="cube-3d" size="sm" />}
-														onClick={() => (modelOpen.value = true)}
-													>
-														3D model
-													</Button>
-												</div>
-											</div>
-										</li>
+						<MediaSlotGrid
+							cells={denseCells(d.items, PORTFOLIO_LIMITS.items)}
+							layout="centered"
+							ratio="4:3"
+							coverTitle="Cover"
+							class="pf-piece__grid"
+							aria-label="Media in this piece"
+							disabled={busy.value}
+							kindLabel={(item) => KIND_WORD[item.kind]}
+							addLabel={(i) =>
+								i === 0
+									? "Add the cover from your library"
+									: `Add to slot ${i + 1} from your library`}
+							onAdd={openLibrary}
+							onFiles={(files) => addFiles(files)}
+							onMove={(from, to) => setItems(moveItem(draft.peek().items, from, to))}
+							renderMedia={(item, ctx) => <PieceMedia item={item} overlay={ctx.overlay} />}
+							renderActions={(item, index) => (
+								<MediaSlotAction
+									icon="close"
+									label={`Remove ${nameOf(index)}`}
+									tip="Remove"
+									onClick={() => setItems(draft.peek().items.filter((x) => x.key !== item.key))}
+								/>
+							)}
+							renderFooter={(item, index) =>
+								item.upload?.error
+									? <p class="pf-edit__error pf-piece__err" role="alert">{item.upload.error}</p>
+									: (
+										<InputText
+											size="sm"
+											value={item.caption}
+											maxLength={PORTFOLIO_LIMITS.caption}
+											placeholder="Caption (optional)"
+											aria-label={`Caption for ${nameOf(index)}`}
+											fluid
+											onValueChange={(caption) => patchItem(item.key, { caption })}
+										/>
 									)}
-								</ol>
-							</DndContext>
-						</div>
+						/>
 						{err.media && <p class="pf-edit__error" role="alert">{err.media}</p>}
+						{err.cover && <p class="pf-edit__error" role="alert">{err.cover}</p>}
 					</section>
-
-					<div class="pf-piece__cover">
-						<div class="pf-piece__coverframe" data-empty={d.coverPreview ? undefined : "true"}>
-							{d.coverPreview
-								? <img class="pf-piece__coverimg" src={d.coverPreview} alt="" />
-								: tileItem?.preview
-								? <img class="pf-piece__coverimg" src={tileItem.preview} alt="" />
-								: (
-									<Icon
-										name={tileItem?.kind === "model" ? "cube-3d" : "image"}
-										size="md"
-										aria-hidden
-									/>
-								)}
-						</div>
-						<div class="pf-piece__covertext">
-							<p class="pf-edit__fieldname">Tile cover</p>
-							<p class="pf-edit__hint">
-								{d.coverPreview
-									? "This still shows on the tile."
-									: "The first item shows on the tile. Choose a still to show instead."}
-							</p>
-							<div class="pf-piece__coveractions">
-								<Button
-									size="sm"
-									severity="neutral"
-									variant="outlined"
-									aria-haspopup="dialog"
-									icon={<Icon name="image" size="sm" />}
-									onClick={() => (coverOpen.value = true)}
-								>
-									{d.coverPreview ? "Replace still" : "Choose a still"}
-								</Button>
-								{d.coverPreview && (
-									<Button
-										size="sm"
-										variant="text"
-										class="pf-edit__ghost"
-										onClick={() =>
-											set({
-												cover: initial.coverPreview ? { mode: "clear" } : { mode: "keep" },
-												coverPreview: null,
-											})}
-									>
-										Use the first item
-									</Button>
-								)}
-							</div>
-							{err.cover && <p class="pf-edit__error" role="alert">{err.cover}</p>}
-						</div>
-					</div>
 
 					<FormControl
 						label="Title"
@@ -389,6 +321,7 @@ export function PortfolioDialog(props: PortfolioDialogProps): JSX.Element {
 								required={required}
 								value={d.title}
 								maxLength={PORTFOLIO_LIMITS.title}
+								placeholder="Checkout redesign for a fintech app"
 								fluid
 								onValueChange={(v) => set({ title: v })}
 							/>
@@ -465,6 +398,7 @@ export function PortfolioDialog(props: PortfolioDialogProps): JSX.Element {
 								autoResize
 								maxRows={10}
 								fluid
+								placeholder="The brief, your part in it, and what it changed."
 								onValueChange={(v) => set({ description: v })}
 							/>
 						)}
@@ -476,174 +410,72 @@ export function PortfolioDialog(props: PortfolioDialogProps): JSX.Element {
 					/>
 				</div>
 			</Dialog>
-			<MediaCropPicker
-				open={coverOpen}
-				requesterId="profile-portfolio-cover"
-				target="showcase"
-				title="Choose a cover still"
-				saveLabel="Use this still"
-				onSave={(choices) => {
-					const choice = choices[0];
-					if (!choice) return Promise.resolve("Choose a picture first.");
-					set({
-						cover: {
-							mode: "set",
-							value: { sourceAssetId: choice.sourceAssetId, crop: choice.crop },
-						},
-						coverPreview: choice.previewUrl,
-					});
-					return Promise.resolve(null);
-				}}
-			/>
-			<MediaCropPicker
-				open={mediaOpen}
-				requesterId="profile-portfolio-items"
-				target="showcase"
-				positions={Array.from({ length: Math.max(1, room) }, (_, i) => i + 2)}
-				title="Add to this piece"
-				saveLabel="Add to piece"
-				onSave={(choices) => {
-					const space = roomFor(draft.peek());
-					if (!choices.length) return Promise.resolve("Choose a picture or a video first.");
-					const added: DraftItem[] = choices.slice(0, space).map((choice) => {
-						const still = choice.crop !== undefined;
-						return {
-							key: newItemKey(),
-							kind: still ? "image" : "video",
-							source: {
-								sourceAssetId: choice.sourceAssetId,
-								...(still ? { crop: choice.crop } : {}),
-							},
-							preview: still ? choice.previewUrl : null,
-							videoSrc: still ? undefined : choice.previewUrl,
-							label: choice.alt || (still ? "Picture" : "Video"),
-							caption: "",
-						};
-					});
-					setItems([...draft.peek().items, ...added]);
-					return Promise.resolve(null);
-				}}
-			/>
 			<AssetPicker
-				requesterId="profile-portfolio-model"
-				open={modelOpen.value}
-				onClose={() => (modelOpen.value = false)}
-				onPick={addModel}
-				accept={["3D"]}
-				mode="single"
-				title="Choose a 3D model"
+				requesterId="profile-portfolio-media"
+				open={libraryOpen.value}
+				onClose={() => (libraryOpen.value = false)}
+				returnFocusRef={libraryReturn}
+				onPick={addPicks}
+				mode="multi"
+				max={Math.max(1, roomFor(d))}
+				accept={["Image", "Video", "3D"]}
+				title="Add to this piece"
+				confirmLabel="Add to piece"
 			/>
 		</>
 	);
 }
 
-interface TrayItemProps {
-	item: DraftItem;
-	index: number;
-	count: number;
-	/** The item the grid draws as the tile. */
-	isTile: boolean;
-	onCaption: (caption: string) => void;
-	onRemove: () => void;
-}
-
-/** One item in the tray: its picture, a grip to reorder it, a remove control and its caption. */
-function TrayItem({ item, index, count, isTile, onCaption, onRemove }: TrayItemProps): JSX.Element {
-	const sortable = useSortable({
-		id: itemId(index),
-		data: { type: "portfolio-item", accepts: ["portfolio-item"] },
-		roleDescription: "item",
-	});
-	const name = `item ${index + 1} of ${count}`;
-	const upload = item.upload;
+/**
+ * One card's media: a picture, a video's first frame (muted, never playing here), or a model's
+ * glyph until its poster is cut; an upload's progress, or its failure, over the foot. The kind is
+ * said in the card's label, so only a video carries a mark on the picture.
+ */
+function PieceMedia({ item, overlay }: { item: DraftItem; overlay: boolean }): JSX.Element {
+	const upload = overlay ? undefined : item.upload;
 	return (
-		<div
-			// deno-lint-ignore no-explicit-any
-			ref={sortable.setNodeRef as any}
-			class="pf-piece__item"
-			data-dragging={sortable.isDragging.value || undefined}
-			data-failed={upload?.error ? "true" : undefined}
-		>
-			<div class="pf-piece__thumb">
-				{item.preview
-					? <img class="pf-piece__thumbimg" src={item.preview} alt="" draggable={false} />
-					: item.videoSrc
-					? (
-						<video
-							class="pf-piece__thumbimg"
-							src={item.videoSrc}
-							muted
-							preload="metadata"
-							aria-hidden="true"
-						/>
-					)
-					: (
-						<span class="pf-piece__glyph" aria-hidden="true">
-							<Icon
-								name={item.kind === "model" ? "cube-3d" : item.kind === "video" ? "video" : "image"}
-								size="lg"
-							/>
-						</span>
-					)}
-				{item.kind !== "image" && item.preview && (
-					<span class="pf-piece__kind" aria-hidden="true">
-						<Icon name={item.kind === "model" ? "cube-3d" : "play"} size="xs" />
-					</span>
-				)}
-				{upload && (
-					<span class="pf-piece__upload" data-error={upload.error ? "true" : undefined}>
-						{upload.error ? <Icon name="alert-circle" size="sm" aria-hidden /> : (
-							<span
-								class="pf-piece__progress"
-								role="progressbar"
-								aria-label={`Uploading ${item.label}`}
-								aria-valuemin={0}
-								aria-valuemax={100}
-								aria-valuenow={Math.round(upload.progress * 100)}
-								style={styleVars({ "--pf-progress": `${Math.round(upload.progress * 100)}%` })}
-							/>
-						)}
-					</span>
-				)}
-			</div>
-			<div class="pf-piece__itembar">
-				<button
-					type="button"
-					class="pf-piece__grip"
-					aria-label={`Reorder ${name}`}
-					aria-roledescription={sortable.attributes["aria-roledescription"]}
-					tabIndex={sortable.attributes.tabIndex}
-					onPointerDown={sortable.listeners.onPointerDown}
-					onKeyDown={sortable.listeners.onKeyDown}
-				>
-					<Icon name="grip" size="xs" />
-				</button>
-				<span class="pf-piece__pos">
-					{index + 1}
-					{isTile ? " · Tile" : ""}
-				</span>
-				<button
-					type="button"
-					class="pf-piece__remove"
-					aria-label={`Remove ${name}`}
-					onClick={onRemove}
-				>
-					<Icon name="close" size="2xs" />
-				</button>
-			</div>
-			{upload?.error
-				? <p class="pf-edit__error pf-piece__err" role="alert">{upload.error}</p>
-				: (
-					<InputText
-						size="sm"
-						value={item.caption}
-						maxLength={PORTFOLIO_LIMITS.caption}
-						placeholder="Caption (optional)"
-						aria-label={`Caption for ${name}`}
-						fluid
-						onValueChange={onCaption}
+		<span class="pf-piece__thumb" data-failed={upload?.error ? "true" : undefined}>
+			{item.preview
+				? <img class="pf-piece__thumbimg" src={item.preview} alt="" draggable={false} />
+				: item.videoSrc
+				? (
+					<video
+						class="pf-piece__thumbimg"
+						src={item.videoSrc}
+						muted
+						playsInline
+						preload="metadata"
+						aria-hidden="true"
 					/>
+				)
+				: (
+					<span class="pf-piece__glyph" aria-hidden="true">
+						<Icon
+							name={item.kind === "model" ? "cube-3d" : item.kind === "video" ? "video" : "image"}
+							size="lg"
+						/>
+					</span>
 				)}
-		</div>
+			{item.kind === "video" && (item.preview || item.videoSrc) && (
+				<span class="pf-piece__kind" aria-hidden="true">
+					<Icon name="play" size="xs" filled />
+				</span>
+			)}
+			{upload && (
+				<span class="pf-piece__upload" data-error={upload.error ? "true" : undefined}>
+					{upload.error ? <Icon name="alert-circle" size="sm" aria-hidden /> : (
+						<span
+							class="pf-piece__progress"
+							role="progressbar"
+							aria-label={`Uploading ${item.label}`}
+							aria-valuemin={0}
+							aria-valuemax={100}
+							aria-valuenow={Math.round(upload.progress * 100)}
+							style={styleVars({ "--pf-progress": `${Math.round(upload.progress * 100)}%` })}
+						/>
+					)}
+				</span>
+			)}
+		</span>
 	);
 }

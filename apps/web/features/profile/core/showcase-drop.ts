@@ -64,10 +64,3 @@ export function planShowcaseDrop(
 	if (over) notes.push(`Your showcase holds ${SHOWCASE_SLOTS}; ${over} didn't fit.`);
 	return { drops, refused: notes.length ? notes.join(" ") : null };
 }
-
-/** The slot a drag is over: the nearest `[data-position]` ancestor of the event's target. */
-export function slotUnder(target: EventTarget | null): number | null {
-	const el = (target as Element | null)?.closest?.("[data-position]");
-	const n = Number(el?.getAttribute("data-position"));
-	return Number.isInteger(n) && n >= 1 && n <= SHOWCASE_SLOTS ? n : null;
-}

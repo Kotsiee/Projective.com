@@ -192,6 +192,32 @@
 	gap: var(--space-2);
 	padding: var(--space-3) var(--space-2);
 }
+
+/* The loading cards (`ProjectCardPlaceholders`), drawn only while the lane reads a param set it has no
+   answer for and no card is on screen. The region stacks its cards in the list's own rhythm (the gap is
+   the list's, inherited), and each card is built from the real `.proj-card` parts below. */
+.proj-lane__placeholders {
+	display: flex;
+	flex-direction: column;
+	gap: inherit;
+}
+
+/* A placeholder is not a link: no hover tint, nothing to press. */
+.proj-card--placeholder {
+	pointer-events: none;
+}
+
+/* Each line element fills its row, so a line skeleton's percentage width resolves against the line
+   rather than against an empty, shrink-wrapped span. Inline only: no block size changes. */
+.proj-card--placeholder :is(.proj-card__title, .proj-card__owner-name, .proj-card__team, .proj-card__team-name) {
+	flex: 1 1 auto;
+}
+
+/* The line skeleton sits IN the real line box at `1em`, so each line keeps its type register's height. */
+.proj-card .proj-card__ph-line {
+	display: inline-block;
+	vertical-align: middle;
+}
 /* #endregion */
 
 /* #region Card */

@@ -7,6 +7,7 @@ import { DISCOVERY_SCORE_MAX, DISCOVERY_SETUP_POINTS } from "@projective/types/e
 import {
 	DISCOVERY_SCORE_TITLE,
 	INSIGHTS_TITLE,
+	RULES_TITLE,
 	SCORE_COMPLETE_LINE,
 	type ScoreCardModel,
 	type ScoreRow,
@@ -55,6 +56,8 @@ export interface DiscoveryScoreCardProps {
 	onNavigate?: () => void;
 	/** The id of the composite step to open on first paint (the strip's next step's group). */
 	openGroup?: string | null;
+	/** Draw the four phases under the scale (the full modal, Decision #690). */
+	journey?: boolean;
 	class?: string;
 }
 
@@ -112,6 +115,7 @@ export function DiscoveryScoreCard(props: DiscoveryScoreCardProps): JSX.Element 
 							<span>{DISCOVERY_SCORE_MAX}</span>
 						</span>
 					</p>
+					{props.journey ? <JourneyList model={model} /> : null}
 					{model.unlock ? <p class="discovery-score__unlock">{model.unlock}</p> : null}
 					{model.gate && (
 						<div class="discovery-score__gate" role="note">
@@ -161,22 +165,72 @@ export function DiscoveryScoreCard(props: DiscoveryScoreCardProps): JSX.Element 
 											))}
 										</ol>
 									)}
-								<details class="discovery-score__factors">
-									<summary class="discovery-score__summary">How your score is built</summary>
-									<ul class="discovery-score__factor-list">
-										{model.factors.map((factor) => (
-											<li key={factor.id} class="discovery-score__factor">
-												<span>{factor.title}</span>
-												<span class="discovery-score__factor-figure">{factor.figure}</span>
-											</li>
-										))}
-									</ul>
-								</details>
 							</div>
 						)}
+					<ScoringRules model={model} />
 				</>
 			)}
 		</section>
+	);
+}
+
+/**
+ * The four phases (Decision #690), in the full view only: `Phase 2 · Profile & trust`, then its state
+ * as meta text (`1 of 3 done`, `Opens after Phase 2`). Read-only, so never boxed — a marker, the
+ * phase in the body register, its note in the meta register; the current phase is the one
+ * `aria-current="step"`.
+ */
+function JourneyList({ model }: { model: ScoreCardModel }): JSX.Element {
+	return (
+		<ol class="discovery-journey" aria-label="Your phases">
+			{model.journey.map((step) => (
+				<li
+					key={step.id}
+					class="discovery-journey__phase"
+					data-state={step.state}
+					aria-current={step.state === "current" ? "step" : undefined}
+				>
+					<span class="discovery-journey__marker" aria-hidden="true">
+						{step.state === "done"
+							? <Icon name="check" size="xs" />
+							: step.state === "locked"
+							? <Icon name="lock" size="xs" />
+							: null}
+					</span>
+					<span class="discovery-journey__name">
+						<span class="discovery-journey__n">{step.phase}</span> {step.label}
+					</span>
+					<span class="discovery-journey__note">{step.note}</span>
+				</li>
+			))}
+		</ol>
+	);
+}
+
+/**
+ * `How scoring works` (Decision #690): the rules, one sentence each, then what each growth factor
+ * earns — behind one disclosure, in both phases, so the score is never a mystery and never in the way.
+ */
+function ScoringRules({ model }: { model: ScoreCardModel }): JSX.Element {
+	return (
+		<details class="discovery-score__factors">
+			<summary class="discovery-score__summary">{RULES_TITLE}</summary>
+			<ul class="discovery-score__rules">
+				{model.rules.map((rule) => <li key={rule} class="discovery-score__rule">{rule}</li>)}
+			</ul>
+			{model.factors.length > 0
+				? (
+					<ul class="discovery-score__factor-list" aria-label="What each factor earns">
+						{model.factors.map((factor) => (
+							<li key={factor.id} class="discovery-score__factor">
+								<span>{factor.title}</span>
+								<span class="discovery-score__factor-figure">{factor.figure}</span>
+							</li>
+						))}
+					</ul>
+				)
+				: null}
+		</details>
 	);
 }
 

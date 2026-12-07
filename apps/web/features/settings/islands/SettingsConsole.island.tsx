@@ -7,7 +7,6 @@ import { useEffectiveContext } from "@features/shell/core/effective-context.ts";
 import { entryByAnchor, settingsHref } from "../core/settings-registry.ts";
 import { SETTINGS_FOCUS_EVENT, type SettingsFocusDetail } from "../core/settings-bridge.ts";
 import { SettingsSectionView } from "../components/SettingsSectionView.tsx";
-import { SettingsBreadcrumb } from "../components/SettingsBreadcrumb.tsx";
 
 // #region Stylesheet carrier
 import "../styles/settings.css";
@@ -53,7 +52,6 @@ export default function SettingsConsole(props: SettingsConsoleProps): JSX.Elemen
 
 	return (
 		<div class="stg-console">
-			<SettingsBreadcrumb section={props.section} />
 			<SettingsSectionView
 				section={props.section}
 				mode="page"

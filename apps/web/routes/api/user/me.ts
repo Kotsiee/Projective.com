@@ -15,7 +15,12 @@ import { UserBackendService } from "@server/services/user/UserBackendService.ts"
  */
 export const handler = define.handlers({
 	async GET(ctx) {
-		const result = await UserBackendService.me(readUserSession(ctx));
+		// `verified`: the middleware set `isAuthenticated` from a verified JWT, so this read may refresh
+		// the shell snapshot the next page paints (write-through).
+		const result = await UserBackendService.me({
+			...readUserSession(ctx),
+			verified: ctx.state.isAuthenticated === true,
+		});
 		return Response.json(
 			{ ok: result.ok, message: result.message, errors: result.errors, ...(result.data ?? {}) },
 			{ status: result.status },

@@ -2,6 +2,7 @@ import { define } from "@web/utils/state.ts";
 import { readCookies, SB_ACCESS_COOKIE, sessionClearCookies } from "@web/utils/auth-cookies.ts";
 import { AuthBackendService } from "@server/services/auth/AuthBackendService.ts";
 import { authSubject, refuseIfThrottled } from "@features/auth/core/throttle.ts";
+import { UserBackendService } from "@server/services/user/UserBackendService.ts";
 
 /**
  * `POST /api/auth/logout` — end the session.
@@ -20,6 +21,10 @@ export const handler = define.handlers({
 		if (!refuseIfThrottled(ctx.req, "logout", authSubject(ctx.req, ctx.info.remoteAddr))) {
 			await AuthBackendService.signOut({ accessToken });
 		}
+
+		// The server's remembered header identity goes too (only a verified session names a user).
+		const userId = ctx.state.isAuthenticated ? ctx.state.userContext?.userId : null;
+		if (userId) UserBackendService.forgetShellIdentity(userId);
 
 		const res = Response.json({ ok: true }, { status: 200 });
 		for (const cookie of sessionClearCookies(ctx.req)) res.headers.append("set-cookie", cookie);

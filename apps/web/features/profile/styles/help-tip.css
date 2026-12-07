@@ -1,0 +1,84 @@
+/*
+ * HelpTip (Decision #690) — the inline `?`: an 18px circled `help` glyph on a 24px round hit area,
+ * `--text-secondary` at rest and `--on-surface` on hover, focus or while its tooltip is pinned. No
+ * fill and no border at rest (it is an affordance beside a label, not a control bar); the tonal
+ * `--surface-2` disc on hover is its lift. The press is a scale only, removed under both
+ * reduced-motion channels. The tooltip body is a short text or definition list at the meta size.
+ */
+
+/* #region Trigger */
+.help-tip {
+	display: inline-grid;
+	place-items: center;
+	flex: none;
+	inline-size: 24px;
+	block-size: 24px;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	border-radius: var(--radius-full);
+	background: transparent;
+	color: var(--text-secondary);
+	font: inherit;
+	vertical-align: middle;
+	cursor: pointer;
+	outline: none;
+	transition:
+		background-color var(--dur-fast) var(--ease-standard),
+		color var(--dur-fast) var(--ease-standard),
+		transform var(--dur-fast) var(--ease-standard);
+}
+
+.help-tip:hover,
+.help-tip:focus-visible,
+.help-tip[aria-expanded="true"] {
+	background: var(--surface-2);
+	color: var(--on-surface);
+}
+
+.help-tip:active {
+	transform: scale(var(--btn-press-scale));
+	transition-duration: var(--dur-press);
+}
+
+.help-tip__icon {
+	font-size: 1.125rem;
+}
+/* #endregion */
+
+/* #region Body */
+.help-tip__body {
+	display: block;
+	max-inline-size: 18rem;
+	font-size: var(--text-sm);
+	line-height: var(--leading-normal);
+	text-align: start;
+}
+
+.help-tip__defs {
+	display: grid;
+	gap: var(--space-2);
+	margin: 0;
+}
+
+.help-tip__defs dt {
+	font-weight: var(--fw-medium);
+	color: var(--on-surface);
+}
+
+.help-tip__defs dd {
+	margin: 0;
+	color: var(--text-secondary);
+}
+/* #endregion */
+
+/* #region Reduced motion — both channels */
+@media (prefers-reduced-motion: reduce) {
+	.help-tip:active {
+		transform: none;
+	}
+}
+:root[data-motion="reduced"] .help-tip:active {
+	transform: none;
+}
+/* #endregion */

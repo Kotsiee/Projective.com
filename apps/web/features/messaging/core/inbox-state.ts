@@ -88,8 +88,15 @@ export const inboxAll = signal<ConversationSummary[]>([]);
  */
 export const inboxSeeded = signal(false);
 
-/** A refine/refetch is in flight. */
+/** A refine/refetch is in flight — including a quiet re-read behind rows already on screen. */
 export const inboxLoading = signal(false);
+
+/**
+ * The body's placeholder is up: nothing for the current query is on screen (no server rows, no cache
+ * entry) and its read has outlasted the delay. The ONE state that is a "loading" state to a viewer —
+ * a re-read behind painted rows is not — so the header band says "Loading…" exactly while it holds.
+ */
+export const inboxPlaceholder = signal(false);
 
 /** The last transport failure, or null. Rendered by the body; never swallowed. */
 export const inboxError = signal<string | null>(null);

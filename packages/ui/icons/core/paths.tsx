@@ -559,6 +559,27 @@ const PEOPLE = {
 			<path d="M7 9.5v.01M7 13v.01M7 16.5v.01" />
 		</>
 	),
+	/**
+	 * A school, college or university — a mortarboard with its tassel. The institution, not the
+	 * Educate category (`category-educate`, no tassel); the Education rows' stand-in logo.
+	 */
+	"graduation-cap": () => (
+		<>
+			<path d="M3 9.5 12 5l9 4.5-9 4.5z" />
+			<path d="M7 11.5v3.8c0 1.3 2.2 2.7 5 2.7s5-1.4 5-2.7v-3.8M19 10.5v4" />
+			<circle cx="19" cy="15.8" r="1" />
+		</>
+	),
+	/**
+	 * An award — a rosette on two ribbon tails: a certification or a prize someone holds. Not a
+	 * verification: the platform's checks are `seal-check` and its kin.
+	 */
+	"award": () => (
+		<>
+			<circle cx="12" cy="9" r="5.5" />
+			<path d="M8.6 13.3 7 20.5l5-2.4 5 2.4-1.6-7.2" />
+		</>
+	),
 	/** A smiling face — an emoji or an expression, not `user`, a person. */
 	"smile": () => (
 		<>

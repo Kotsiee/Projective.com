@@ -127,8 +127,27 @@ export function ListingsCanvas({ state, page, error }: ListingsCanvasProps): JSX
 	const empty = items.length === 0;
 	const grid = viewMode.value === "grid";
 
+	/** The list at the current sort; `firstLoad` draws its placeholder rows in place of listings. */
+	const table = (rows: ListingSummary[], firstLoad: boolean) => (
+		<ListingsTable
+			items={rows}
+			sort={state.sort}
+			dir={state.dir}
+			selection={selection}
+			selectionAnchor={selectionAnchor}
+			onSort={onSort}
+			onAction={requestAction}
+			onReachEnd={() => void loadMore()}
+			loading={listingsLoadingMore.value}
+			firstLoad={firstLoad}
+			team={state.team}
+		/>
+	);
+
+	// With nothing on hand, a read in flight draws the placeholders of the view it will fill — never
+	// the empty state. With listings on hand, they stay, receded under the canvas's `aria-busy`.
 	let body: JSX.Element | null;
-	if (busy && empty) body = <ConsoleSkeleton grid={grid} />;
+	if (busy && empty) body = grid ? <ConsoleSkeleton /> : table([], true);
 	else if (empty) {
 		body = error ? null : (
 			<ConsoleEmpty
@@ -150,22 +169,7 @@ export function ListingsCanvas({ state, page, error }: ListingsCanvasProps): JSX
 				team={state.team}
 			/>
 		);
-	} else {
-		body = (
-			<ListingsTable
-				items={items}
-				sort={state.sort}
-				dir={state.dir}
-				selection={selection}
-				selectionAnchor={selectionAnchor}
-				onSort={onSort}
-				onAction={requestAction}
-				onReachEnd={() => void loadMore()}
-				loading={listingsLoadingMore.value}
-				team={state.team}
-			/>
-		);
-	}
+	} else body = table(items, false);
 
 	return (
 		<div
