@@ -511,9 +511,13 @@ All three tables are definer-only: RLS on, no policy, no client grant. A person 
 ### `scheduling.rooms`
 
 One row per meeting at a provider, whatever it belongs to: exactly one of `event_id`,
-`session_event_id` or `call_id` (`ck_room_one_anchor`, each UNIQUE). It is the mint queue, the record
-of whose meeting is whose, and the key attendance is matched on. It holds no URL: a join link stays in
-the column its owner already withholds from clients, so a bearer link has one home.
+`session_event_id` or `call_id` (`ck_room_one_anchor`). `session_event_id` and `call_id` are each
+UNIQUE. `event_id` is not, since Decision #700: a host who regenerates an entry's link retires the old
+row and opens a new one, so an entry has at most one LIVE room (`uq_rooms_live_event`, partial on
+`status NOT IN ('closing','closed')`) and keeps its retired ones, whose `/meet` addresses then answer
+`replaced`. It is the mint queue, the record of whose meeting is whose, and the key attendance is
+matched on. It holds no URL: a join link stays in the column its owner already withholds from
+clients, so a bearer link has one home.
 
 | Column                | Type        | Notes                                                                                   |
 | :-------------------- | :---------- | :-------------------------------------------------------------------------------------- |
@@ -527,6 +531,7 @@ the column its owner already withholds from clients, so a bearer link has one ho
 | `status`              | text        | `pending → minting → ready`; `failed`; `closing → closed`. A manual link is born `ready`. |
 | `attempts` · `last_error` | smallint · text | Mint tries, capped by `room_mint_max_attempts`.                                     |
 | `moved_at`            | timestamptz | The time changed after minting, so the provider's copy needs updating.                  |
+| `regenerated`         | boolean     | NOT NULL DEFAULT false. Opened by `regenerate_entry_room` in place of a retired room (Decision #700); what its limits count. |
 | `reconciled_at`       | timestamptz | The provider's own attendance record was read back. A failed read leaves this empty.    |
 
 ### `scheduling.room_registrants`

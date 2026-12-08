@@ -2500,7 +2500,18 @@ REVOKE ALL ON FUNCTION scheduling.fn_room_connection (uuid, text) FROM public, a
 
 REVOKE ALL ON FUNCTION scheduling.fn_room_facts (scheduling.rooms) FROM public, anon, authenticated;
 
-REVOKE ALL ON FUNCTION scheduling.claim_rooms_to_mint (integer) FROM public, anon, authenticated;
+REVOKE ALL ON FUNCTION scheduling.claim_rooms_to_mint (integer, uuid[]) FROM public, anon, authenticated;
+
+-- Regenerate (Decision #700): the host's door, its internal clock, and the development-only queue.
+REVOKE ALL ON FUNCTION scheduling.fn_room_regenerate_after (uuid) FROM public, anon, authenticated;
+
+REVOKE ALL ON FUNCTION scheduling.regenerate_entry_room (uuid) FROM public, anon;
+
+GRANT EXECUTE ON FUNCTION scheduling.regenerate_entry_room (uuid) TO authenticated, service_role;
+
+REVOKE ALL ON FUNCTION scheduling.dev_queue_entry_room (uuid, uuid, text) FROM public, anon, authenticated;
+
+GRANT EXECUTE ON FUNCTION scheduling.dev_queue_entry_room (uuid, uuid, text) TO service_role;
 
 REVOKE ALL ON FUNCTION scheduling.attach_room (uuid, uuid, text, text, text, text, boolean, boolean) FROM public, anon,
 authenticated;
@@ -2511,7 +2522,7 @@ REVOKE ALL ON FUNCTION scheduling.claim_rooms_to_sync (integer) FROM public, ano
 
 REVOKE ALL ON FUNCTION scheduling.room_synced (uuid, text) FROM public, anon, authenticated;
 
-GRANT EXECUTE ON FUNCTION scheduling.claim_rooms_to_mint (integer) TO service_role;
+GRANT EXECUTE ON FUNCTION scheduling.claim_rooms_to_mint (integer, uuid[]) TO service_role;
 
 GRANT EXECUTE ON FUNCTION scheduling.attach_room (uuid, uuid, text, text, text, text, boolean, boolean) TO service_role;
 

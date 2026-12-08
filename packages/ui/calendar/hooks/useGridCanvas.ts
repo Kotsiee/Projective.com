@@ -344,6 +344,9 @@ function readPalette(probe: HTMLElement): ScenePalette | null {
 		// where the calendar's token layer lives so that body-portalled surfaces resolve it too.
 		pinWidthFrac: pin ? parseFloat(pin.getPropertyValue("--cal-pin-width-frac")) || 1 : 1,
 		avatarSize: avatar ? len(avatar.inlineSize || avatar.width) : 0,
+		// The meeting mark's disc and glyph ink, read as the custom properties they are (`:root`).
+		markGround: card ? toCanvasColor(card.getPropertyValue("--cal-mark-ground")) : "",
+		markInk: card ? toCanvasColor(card.getPropertyValue("--on-cal-mark-ground")) : "",
 		badgeText: text("avatar"),
 		badgeMinW: badge ? len(badge.inlineSize || badge.width) : 0,
 		badgeH: badge ? len(badge.blockSize || badge.height) : 0,

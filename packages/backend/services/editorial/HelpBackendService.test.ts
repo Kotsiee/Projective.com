@@ -25,14 +25,15 @@ const seeded = {
 	help_categories: HELP_CATEGORY_CONTENT.rows(),
 	help_articles: HELP_ARTICLE_CONTENT.rows(),
 };
-const NOW = new Date("2026-10-20T12:00:00Z");
+/** After the newest article's publication (the `integrations` topic, 2026-12-08), so all are shown. */
+const NOW = new Date("2026-12-09T12:00:00Z");
 
 Deno.test("fixture road: every published article is organised into its topic", async () => {
 	const result = await HelpBackendService.snapshot({ source: "fixture", now: NOW });
 	assert(result.ok && result.data);
 	assertEquals(result.data.source, "fixture");
 	assertEquals(result.data.library.articles.length, HELP_ARTICLES.length);
-	assertEquals(result.data.library.topics.length, 8);
+	assertEquals(result.data.library.topics.length, 9);
 });
 
 Deno.test("live road: the seeded rows organise and search exactly as the fixture road", async () => {

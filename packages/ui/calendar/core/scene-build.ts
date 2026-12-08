@@ -23,7 +23,8 @@ import type {
 	SceneRecede,
 } from "./grid-paint.ts";
 import { columnGeometry } from "./grid-paint.ts";
-import { CALENDAR_KIND_PATH, CALENDAR_KIND_SINGULAR, effectiveAccent, maskLabel } from "./kinds.ts";
+import { CALENDAR_KIND_PATH, calendarKindName, effectiveAccent, maskLabel } from "./kinds.ts";
+import { meetingMarkSpoken } from "./meeting-mark.ts";
 import { joystickVelocity } from "./chrome.ts";
 import { packDayEvents } from "./layout.ts";
 import { DAY, fmtRange, MIN, minutesFromDayStart } from "./time.ts";
@@ -294,7 +295,7 @@ export function buildSceneEvents(
 				attendees: masked || typeof event.attendees !== "number"
 					? ""
 					: `${event.attendees}${typeof event.capacity === "number" ? ` / ${event.capacity}` : ""}`,
-				kindLabel: masked ? maskLabel(event.status) : CALENDAR_KIND_SINGULAR[shown],
+				kindLabel: masked ? maskLabel(event.status) : calendarKindName(event),
 				masked,
 				passive: !masked && event.availabilityBehavior === "passive",
 				ghost: !masked && event.ghost === true,
@@ -304,6 +305,9 @@ export function buildSceneEvents(
 				// calendars a private appointment lives on is not one of the facts §Part 1.4 allows it,
 				// and `/[handle]/availability` is guest-reachable.
 				sources: masked ? 0 : (event.sources?.length ?? 0),
+				meeting: masked || !event.meetingMark
+					? null
+					: { label: event.meetingMark.label, imageUrl: event.meetingMark.imageUrl },
 			});
 		}
 	}
@@ -361,6 +365,8 @@ export function eventAccessibleName(ev: SceneEvent, dayLabel: string): string {
 	// aloud — and "on 3 calendars" is the fact the reader is after: that this is already synced. The
 	// DOM card says exactly this, from the same threshold.
 	if (ev.sources > 1) parts.push(`on ${ev.sources} calendars`);
+	// The meeting mark is visual-only; its words carry the provider.
+	if (ev.meeting) parts.push(meetingMarkSpoken(ev.meeting));
 	// The hatch's words: a texture says nothing to a listener.
 	if (ev.passive) parts.push("open to bookings");
 	if (ev.ghost) parts.push("waiting for your answer");

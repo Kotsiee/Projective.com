@@ -3,6 +3,11 @@
 CREATE INDEX IF NOT EXISTS idx_schedules_owner ON scheduling.schedules (owner_type, owner_id);
 CREATE INDEX IF NOT EXISTS idx_rooms_due ON scheduling.rooms (status, created_at)
     WHERE status IN ('pending', 'minting', 'closing') OR moved_at IS NOT NULL;
+-- One live room per entry; an entry's rooms by age, for the Regenerate limit (Decision #700).
+CREATE UNIQUE INDEX IF NOT EXISTS uq_rooms_live_event ON scheduling.rooms (event_id)
+    WHERE status NOT IN ('closing', 'closed');
+CREATE INDEX IF NOT EXISTS idx_rooms_event ON scheduling.rooms (event_id, created_at)
+    WHERE event_id IS NOT NULL;
 -- One seat for an address on an entry. Partial, because a seat with an account has no address, and
 -- it keeps archived seats so that inviting a withdrawn address restores the row.
 CREATE UNIQUE INDEX IF NOT EXISTS uq_event_attendee_email ON scheduling.event_attendees (event_id, lower(email))

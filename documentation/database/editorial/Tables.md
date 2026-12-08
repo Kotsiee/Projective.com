@@ -54,7 +54,8 @@ Each surface owns one region of every SQL file it adds to and one heading below:
 
 ## Help
 
-The help centre at `/help` (P2): eight categories, each a list of articles, and the hub's FAQ.
+The help centre at `/help` (P2): nine categories, each a list of articles, and the hub's FAQ. The
+ninth, `integrations` ("Calendars & integrations", icon `calendar`), came with Decision #700.
 Authored in `services/editorial/content/help.ts` (+ one module per category under `content/help/`,
 each article's JSDoc citing the PRODUCT_SPEC section or decision it explains) and generated into
 `00005071_seed_editorial_help.sql`; read by `HelpBackendService`. Zod SSOT:

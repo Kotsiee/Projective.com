@@ -9,6 +9,7 @@ import type {
 	EntryReminder,
 	EntryRoom,
 	EventClashVerdict,
+	MeetingLinkVerdict,
 	OrganiseEntryInput,
 	PresetListResult,
 	RescheduleInput,
@@ -170,6 +171,19 @@ export const ScheduleService = {
 	/** Organise an entry and its whole series; resolves with every row that changed. */
 	organise(input: OrganiseEntryInput): Promise<CalendarResult<{ events: CalendarEvent[] }>> {
 		return postScheduling<{ events: CalendarEvent[] }>("/api/scheduling/routines", input, "PUT");
+	},
+
+	/**
+	 * Replace the generated meeting link on one of the caller's own entries (Decision #700). A press
+	 * inside the limit is refused with `details.regenerateAfter` (epoch ms).
+	 */
+	regenerateRoom(eventId: string): Promise<CalendarResult<{ event: CalendarEvent }>> {
+		return postScheduling<{ event: CalendarEvent }>("/api/scheduling/rooms", { eventId });
+	},
+
+	/** Vet a pasted meeting link, the live-stream check included, before it is saved. */
+	checkMeetingLink(link: string): Promise<CalendarResult<MeetingLinkVerdict>> {
+		return postScheduling<MeetingLinkVerdict>("/api/scheduling/meeting-link", { link });
 	},
 
 	/** Take one of the caller's own entries off the calendar. */

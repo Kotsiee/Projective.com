@@ -24,13 +24,29 @@ import { withSettingsParam } from "./settings-url.ts";
 /** The blocks of the section, each the anchor a trigger opens it on. */
 export type IntegrationGroupKey = "storage" | "calendars" | "conferencing" | "other-services";
 
+/**
+ * A block's "?" beside its lede: the few facts that would otherwise make the lede a paragraph, and
+ * the help article that tells the rest.
+ */
+export interface IntegrationGroupHelp {
+	/** The trigger's accessible name, and the panel's. */
+	label: string;
+	/** Short points, one fact each, in reading order. */
+	points: readonly string[];
+	/** Where the whole story is: a help centre path and the words that link it. */
+	link: { href: string; text: string };
+}
+
 /** One block: which capability it lists, and the words above it. */
 export interface IntegrationGroup {
 	key: IntegrationGroupKey;
 	/** The capability that places a provider here; `null` is every provider no other block lists. */
 	kind: ProviderKind | null;
 	title: string;
+	/** One line. Anything longer belongs in {@link help}. */
 	description: string;
+	/** What a reader may want before connecting, behind a "?" beside the description. */
+	help?: IntegrationGroupHelp;
 	/** What the block says when the catalogue offers nothing for it. */
 	empty: string;
 }
@@ -48,8 +64,17 @@ export const INTEGRATION_GROUPS: readonly IntegrationGroup[] = [
 		key: "calendars",
 		kind: "calendar",
 		title: "Calendars",
-		description:
-			"We read your main calendar and keep each event's title, times, repeat pattern, location, notes and meeting link, never its guests. Only you see those details, and they stay read-only here; anyone else who can see your calendar sees Busy. Turn on publishing and your Projective events also go to a separate Projective calendar there, which disconnecting removes, along with those details. Your own calendars are never changed, and an edit made on the Projective calendar is replaced by the next change here.",
+		description: "Two-way sync with your external calendar while keeping private details hidden.",
+		help: {
+			label: "How calendar sync works",
+			points: [
+				"Events on your main calendar block bookings. Only you see their titles and details; everyone else sees Busy.",
+				"Guests are never read, and your own calendars are never changed.",
+				"Publishing copies your Projective events to a separate Projective calendar with a title, a time and a join link, nothing else. Keep this on Projective only holds an entry back.",
+				"Disconnecting removes the busy times from Projective and deletes the Projective calendar there.",
+			],
+			link: { href: "/help/integrations", text: "Learn more in Help" },
+		},
 		empty: "No calendar can be connected yet.",
 	},
 	{

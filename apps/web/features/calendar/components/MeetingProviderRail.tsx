@@ -13,15 +13,22 @@ import { GoogleMark, MicrosoftMark } from "@features/shell/components/brand-mark
  *
  * Zoom has no brand artwork in `brand-marks.tsx`, so it draws the registry's video glyph; Teams
  * draws the Microsoft mark and Meet the Google mark, which name the vendor rather than the product.
+ *
+ * **None comes first and is a word, not a mark** (Decision #700): a meeting is opt-in, so "no video
+ * meeting" is the rail's resting answer and has to read as one at a glance.
  */
 export interface MeetingProviderRailProps {
-	value: MeetingProvider;
-	onChange: (provider: MeetingProvider) => void;
+	/** The provider picked, or `null` for no video meeting. */
+	value: MeetingProvider | null;
+	onChange: (provider: MeetingProvider | null) => void;
 	/** The id of the visible label this group is named by. */
 	labelledBy: string;
 }
 
-const RAIL: { value: MeetingProvider; mark: () => JSX.Element }[] = [
+const NONE_LABEL = "No video meeting";
+
+const RAIL: { value: MeetingProvider | null; mark: () => JSX.Element }[] = [
+	{ value: null, mark: () => <span class="evm-providers__word">None</span> },
 	{ value: "google", mark: () => <GoogleMark class="evm-providers__mark" /> },
 	{ value: "zoom", mark: () => <Icon name="video-camera" size="sm" class="evm-providers__mark" /> },
 	{ value: "microsoft_teams", mark: () => <MicrosoftMark class="evm-providers__mark" /> },
@@ -53,14 +60,15 @@ export function MeetingProviderRail(props: MeetingProviderRailProps): JSX.Elemen
 	return (
 		<div class="evm-providers" role="radiogroup" aria-labelledby={props.labelledBy}>
 			{RAIL.map((r, i) => {
-				const label = MEETING_PROVIDER_LABEL[r.value];
+				const label = r.value ? MEETING_PROVIDER_LABEL[r.value] : NONE_LABEL;
 				const on = i === checked;
 				return (
-					<Tooltip key={r.value} content={label} density="compact">
+					<Tooltip key={r.value ?? "none"} content={label} density="compact">
 						<button
 							type="button"
 							role="radio"
 							class="evm-providers__opt"
+							data-word={r.value ? undefined : "true"}
 							aria-checked={on ? "true" : "false"}
 							aria-label={label}
 							tabIndex={on || (checked < 0 && i === 0) ? 0 : -1}

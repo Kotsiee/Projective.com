@@ -11,6 +11,7 @@ import type {
 	CreateRoutineInput,
 	EventClashVerdict,
 	InviteInput,
+	MeetingLinkVerdict,
 	OrganiseEntryInput,
 	PersonalCalendarParams,
 	RemoveEntryInput,
@@ -29,7 +30,9 @@ import type {
 } from "@projective/types/scheduling";
 import {
 	ANONYMOUS_VIEWER,
+	checkMeetingLink,
 	findSlot,
+	type LiveStreamRef,
 	redactEventForViewer,
 	redactEventsForViewer,
 	RESCHEDULE_REFUSAL_COPY,
@@ -54,10 +57,13 @@ import { writeReschedule, writeRsvp } from "./live-coordination-writes.ts";
 import {
 	createEntries,
 	type EntryDeps,
+	regenerateRoom,
 	removeEntry,
 	setEntryReminders,
 	updateEntry,
 } from "./live-entries.ts";
+import { type LiveStreamVerdict, verifyLiveStream } from "./live-stream-check.ts";
+import { RoomBackendService } from "../integrations/RoomBackendService.ts";
 import { createRoutine, organiseEntry, updateRoutine } from "./live-routines.ts";
 import { GuestBackendService } from "./GuestBackendService.ts";
 import { inviteToEvent, readClashes, withdrawInvitation } from "./live-invitations.ts";
@@ -168,6 +174,25 @@ async function asOwner<T>(
 	}
 }
 
+/** Ask YouTube or Twitch whether a pasted stream is on, with the app's Twitch credentials if set. */
+function verifyStream(stream: LiveStreamRef): Promise<LiveStreamVerdict> {
+	const env = serverEnv();
+	const twitch = env.twitchClientId && env.twitchClientSecret
+		? { clientId: env.twitchClientId, clientSecret: env.twitchClientSecret }
+		: null;
+	return verifyLiveStream(stream, { twitch });
+}
+
+/** The room doors behind the service role, for the entry writes (Decision #700). */
+function entryRooms(): NonNullable<EntryDeps["rooms"]> {
+	return {
+		queueDev: RoomBackendService.devRooms()
+			? (ids, hostId, provider) => RoomBackendService.queueDevRooms(ids, hostId, provider)
+			: undefined,
+		mint: (ids) => RoomBackendService.mintFor(ids),
+	};
+}
+
 /**
  * Run a write on the caller's OWN entries as the caller (`live-entries.ts`): `401` without a
  * session, `503` when the database could not answer.
@@ -185,6 +210,8 @@ async function asHost<T>(
 			db: deps.db ?? getUserClient(actor.accessToken),
 			reread: deps.reread ?? ((ids) => readEntries(actor, ids, now)),
 			now,
+			rooms: deps.rooms ?? entryRooms(),
+			verifyStream: deps.verifyStream ?? verifyStream,
 		});
 	} catch (err) {
 		console.error(`[scheduling:${label}]`, err instanceof Error ? err.message : err);
@@ -457,6 +484,46 @@ export class ScheduleBackendService {
 		deps: Partial<EntryDeps> = {},
 	): Promise<ServiceResult<{ event: CalendarEvent; series: CalendarEvent[] }>> {
 		return asHost("update-entry", actor, deps, (a, d) => updateEntry(input, a, d));
+	}
+
+	/**
+	 * Replace the generated room on one of the caller's own entries (Decision #700). `429` inside the
+	 * limit, with `details.regenerateAfter`; `409` for an entry with no generated room or one that ended.
+	 */
+	static regenerateEntryRoom(
+		eventId: string,
+		actor: ReadActor,
+		deps: Partial<EntryDeps> = {},
+	): Promise<ServiceResult<{ event: CalendarEvent }>> {
+		return asHost("regenerate-room", actor, deps, (_, d) => regenerateRoom(eventId, d));
+	}
+
+	/**
+	 * Vet a link a host is about to paste as a room (Decision #700): the allow-list first, then, for a
+	 * YouTube or Twitch link, whether the stream is live or scheduled. Signed-in only, since the stream
+	 * check reaches out to the platform.
+	 */
+	static async checkMeetingLink(
+		link: string,
+		actor: ReadActor,
+		verify: (stream: LiveStreamRef) => Promise<LiveStreamVerdict> = verifyStream,
+	): Promise<ServiceResult<MeetingLinkVerdict>> {
+		if (!canReadLive(actor)) return signInRequired("check a meeting link");
+		const check = checkMeetingLink(link);
+		if (!check.ok) return fail(422, { message: check.message, errors: { link: check.message } });
+		let stream: MeetingLinkVerdict["stream"] = null;
+		if (check.stream) {
+			const live = await verify(check.stream);
+			if (!live.ok) return fail(422, { message: live.message, errors: { link: live.message } });
+			stream = live.state;
+		}
+		return ok({
+			url: check.url,
+			provider: check.provider,
+			platform: check.platform,
+			label: check.label,
+			stream,
+		});
 	}
 
 	/** Take one of the caller's own entries off the calendar — archived, never deleted. */

@@ -119,12 +119,16 @@ export function SectionHead(
 // #endregion
 
 // #region Block
-/** One block of a section — the unit a registry anchor points at. */
+/**
+ * One block of a section — the unit a registry anchor points at. `hint` sits at the end of the
+ * description's line: a `HintPopover` holding what would otherwise turn that line into a paragraph.
+ */
 export function SettingsBlock(
 	props: {
 		anchor: string;
 		title: string;
 		description?: string;
+		hint?: ComponentChildren;
 		children: ComponentChildren;
 		class?: string;
 	},
@@ -143,7 +147,7 @@ export function SettingsBlock(
 		>
 			<div class="stg-block__head">
 				<Tag id={titleId} class="stg-block__title">{props.title}</Tag>
-				{props.description ? <p class="stg-block__lede">{props.description}</p> : null}
+				{props.description ? <p class="stg-block__lede">{props.description}{props.hint}</p> : null}
 			</div>
 			<div class="stg-block__body">{props.children}</div>
 		</section>

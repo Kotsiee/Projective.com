@@ -291,6 +291,8 @@ const PALETTE: ScenePalette = {
 	pinInk: "rgba(90, 90, 90, 1)",
 	pinRadius: 999,
 	avatarSize: 20,
+	markGround: "rgba(255, 255, 255, 1)",
+	markInk: "rgba(61, 74, 76, 1)",
 	badgeText: text("700 9px x", "rgba(80, 80, 80, 1)", 9),
 	badgeMinW: 18,
 	badgeH: 18,
@@ -645,17 +647,50 @@ Deno.test("paintScene — a cancelled card fades by the palette's alpha, never a
 	);
 });
 
-Deno.test("paintScene — the provenance count is drawn, and a masked card's is not", () => {
+Deno.test("paintScene — provenance draws no blank dots; faces and the meeting mark are drawn", () => {
 	// A ROOMY card, deliberately: the identity stack is metadata, and metadata is now drawn whole or
 	// omitted (see the omit-not-clip suite). On a one-hour card at the default zoom the stack no
 	// longer fits beside the time and there is no room below it for a row of its own, so the honest
 	// answer there is nothing at all — which says something about the ladder, not about provenance.
 	const synced = cards(96).map((c) => ({ ...c, sources: 3 }));
-	const hidden = cards(96).map((c) => ({ ...c, sources: 0, masked: true }));
-	const dots = (evs: typeof synced) =>
+	const faced = cards(96).map((c) => ({
+		...c,
+		faces: [
+			{ id: "a", initials: "AB", isHost: true },
+			{ id: "b", initials: "CD", isHost: false },
+		],
+	}));
+	const met = cards(96).map((c) => ({ ...c, meeting: { label: "Zoom" } }));
+	const circles = (evs: typeof synced) =>
 		paint(scene({ events: evs })).ops.filter((o) => o.op === "arc").length;
-	assertEquals(dots(synced), 3);
-	assertEquals(dots(hidden), 0);
+	// A blank dot per synced calendar read as an empty face (Decision #700): it is spoken, not drawn.
+	assertEquals(circles(synced), 0);
+	assertEquals(circles(faced), 2);
+	// The meeting mark sits on one white disc (Decision #700, amended).
+	assertEquals(circles(met), 1);
+});
+
+Deno.test("paintScene — the meeting mark has a white disc on a line of its own under the time", () => {
+	const met = cards(96).map((c) => ({
+		...c,
+		faces: [{ id: "a", initials: "AB", isHost: true }, { id: "b", initials: "CD", isHost: false }],
+		meeting: { label: "Zoom" },
+	}));
+	const { ops } = paint(scene({ events: met }));
+	const time = ops.find((o) => o.op.startsWith("text:02:00"));
+	assert(time, "the time is drawn");
+	const discAt = ops.findIndex((o, i) =>
+		o.op === "fill" && o.fill === PALETTE.markGround && ops[i - 1]?.op === "arc"
+	);
+	assert(discAt > 0, "the mark's disc is filled with the ground token");
+	const disc = ops[discAt - 1];
+	assert(
+		disc.args[1] > time.args[1],
+		`the disc sits below the time (${disc.args[1]} > ${time.args[1]})`,
+	);
+	// The faces keep the time's trailing edge, so the disc is the only circle on its line.
+	const faces = ops.filter((o) => o.op === "arc" && o !== disc);
+	assert(faces.every((f) => f.args[1] !== disc.args[1]), "no face shares the mark's line");
 });
 // #endregion
 
@@ -737,11 +772,15 @@ Deno.test("stickyLadderTop — at rest, sliding under the top edge, and stopping
 });
 
 Deno.test("ladderHeight — counts only the rungs that fit, never more than the painter can draw", () => {
-	const ev = { time: "09:00 – 17:00", location: "Studio", faces: [], sources: 0 };
+	const ev = { time: "09:00 – 17:00", location: "Studio", faces: [], meeting: null };
 	assertEquals(ladderHeight(ev, 0, 400, 14, 12, 18), 14 + 1 + 12 + 1 + 12);
 	// Room for the title and the time only.
 	assertEquals(ladderHeight(ev, 0, 28, 14, 12, 18), 14 + 1 + 12);
 	assertEquals(ladderHeight({ ...ev, time: "", location: "" }, 0, 400, 14, 12, 18), 14);
+	// The meeting mark's line comes straight after the time, before the location.
+	const met = { ...ev, meeting: { label: "Zoom" } };
+	assertEquals(ladderHeight(met, 0, 400, 14, 12, 18), 14 + 1 + 12 + 1 + 18 + 1 + 12);
+	assertEquals(ladderHeight(met, 0, 46, 14, 12, 18), 14 + 1 + 12 + 1 + 18);
 });
 
 Deno.test("paintScene — a tall card scrolled past keeps its title and time on screen", () => {

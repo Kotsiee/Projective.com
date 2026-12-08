@@ -872,6 +872,16 @@
 	padding: var(--space-4);
 }
 
+/*
+ * The docked inspector is its own region (Decision #700): the frame's solid `--surface-1` (§B.9.8),
+ * set apart from the grid by one hairline rather than a box. The drawer below `--bp-lg` is a sheet
+ * with its own edge, so it takes neither.
+ */
+.cal-panel:not(.cal-panel--drawer) {
+	background: var(--surface-1);
+	border-inline-start: var(--hairline);
+}
+
 .cal-panel__tabs {
 	flex: none;
 	margin-block-end: var(--space-3);
@@ -999,56 +1009,17 @@
 	margin-block-start: var(--space-2);
 }
 
-/*
- * The agenda edits in place. The toolbar floats over the heading above it, the frame sits exactly on
- * `InlineEdit`'s resting box, and the editor takes the resting text's type (`.evm-rich`), margins
- * included, with no minimum height of its own: Quill's are what would move the words.
- */
-.cal-sum__editor .ui-rte {
-	--rte-h-default: 0px;
-
-	overflow: visible;
-	margin-inline: calc(var(--ui-ie-inset) * -1);
-	inline-size: auto;
-	max-inline-size: none;
+/* A section's heading and its one edit control share a line; the control never moves the words. */
+.cal-sum__head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-2);
 }
 
-.cal-sum__editor .ui-rte__toolbar {
-	position: absolute;
-	inset-block-end: 100%;
-	inset-inline: 0;
-	z-index: 1;
-	border: var(--hairline);
-	border-radius: var(--radius-base);
-}
-
-.cal-sum__editor .ui-rte .ql-container,
-.cal-sum__editor .ui-rte__editor {
-	font-size: var(--text-sm);
-}
-
-.cal-sum__editor .ui-rte .ql-editor {
-	padding: var(--ui-ie-py) var(--ui-ie-px);
-	line-height: var(--leading-relaxed);
-}
-
-.cal-sum__editor .ui-rte .ql-editor :is(h1, h2, h3) {
-	margin-block: var(--space-4) var(--space-2);
-	font-size: var(--text-base);
-	font-weight: var(--fw-semibold);
-	line-height: var(--leading-tight);
-}
-
-.cal-sum__editor .ui-rte .ql-editor :is(p, ol, ul) {
-	margin-block: var(--space-2);
-}
-
-.cal-sum__editor .ui-rte .ql-editor > :first-child {
-	margin-block-start: 0;
-}
-
-.cal-sum__editor .ui-rte .ql-editor > :last-child {
-	margin-block-end: 0;
+/* "Add an agenda" sits where the agenda's first line would, flush with the text column. */
+.cal-sum__add {
+	align-self: flex-start;
 }
 
 .cal-sum__answer {

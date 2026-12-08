@@ -1,7 +1,7 @@
 import type { JSX } from "preact";
 import { useContext, useEffect } from "preact/hooks";
 import { useSignal } from "@preact/signals";
-import { InlineNotice } from "@projective/ui/feedback";
+import { HintPopover, InlineNotice } from "@projective/ui/feedback";
 import type {
 	ConnectionsView,
 	S3ConnectionStart,
@@ -14,6 +14,7 @@ import {
 	consentReturnPath,
 	INTEGRATION_GROUPS,
 	type IntegrationGroup,
+	type IntegrationGroupHelp,
 	type IntegrationGroupKey,
 	integrationRows,
 	type S3Draft,
@@ -78,6 +79,23 @@ function simulatedCalendar(state: Exclude<DevCalendarConnection, "auto">): UserC
 
 function currentHref(): string {
 	return `${location.pathname}${location.search}${location.hash}`;
+}
+
+/** A block's "?" beside its one-line lede: its points, then the help article that tells the rest. */
+function GroupHint(props: { help: IntegrationGroupHelp }): JSX.Element {
+	const { label, points, link } = props.help;
+	return (
+		<HintPopover label={label} placement="bottom-start">
+			<ul class="stg-hint__points">
+				{points.map((point) => <li key={point}>{point}</li>)}
+			</ul>
+			<p class="stg-hint__more">
+				<a href={link.href}>
+					{link.text} <span aria-hidden="true">→</span>
+				</a>
+			</p>
+		</HintPopover>
+	);
 }
 
 /**
@@ -272,6 +290,7 @@ export function IntegrationsSection(props: IntegrationsSectionProps): JSX.Elemen
 				anchor={group.key}
 				title={group.title}
 				description={group.description}
+				hint={group.help ? <GroupHint help={group.help} /> : null}
 			>
 				{rows.length > 0
 					? (

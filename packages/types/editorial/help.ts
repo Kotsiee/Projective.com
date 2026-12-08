@@ -55,6 +55,7 @@ export const HELP_CENTRE_CATEGORY_ICONS = [
 	"arrow-up-right",
 	"members",
 	"lock",
+	"calendar",
 ] as const;
 
 /** One category's glyph (see {@link HELP_CENTRE_CATEGORY_ICONS}). */

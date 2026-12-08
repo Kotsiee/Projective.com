@@ -1,9 +1,8 @@
 import type { JSX } from "preact";
 import { useSignal } from "@preact/signals";
-import { useEffect, useRef } from "preact/hooks";
+import { useEffect } from "preact/hooks";
 import "../styles/event-modal.css";
 import { calendarEntryName, calendarTime, maskLabel } from "@projective/ui/calendar";
-import { RichTextEditor } from "@projective/ui/editor";
 import {
 	Button,
 	DateTimePicker,
@@ -12,7 +11,7 @@ import {
 	SwatchPicker,
 } from "@projective/ui/fields";
 import { ConfirmPopup, Tooltip } from "@projective/ui/feedback";
-import { Icon, type IconName } from "@projective/ui/icons";
+import { Icon } from "@projective/ui/icons";
 import {
 	type CalendarEvent,
 	DEFAULT_ENTRY_REMINDERS,
@@ -37,15 +36,15 @@ import { repeatSentence, seriesMasterOf } from "../core/event-recurrence.ts";
 import { canInvite, durationLabel, entryEditable, timesMovable } from "../core/event-view.ts";
 import { fromPickerDate, toPickerDate } from "../core/picker-time.ts";
 import { entryOrganisable } from "../core/routine-actions.ts";
+import { hasMeeting, ROOMLESS } from "../core/meeting-link.ts";
+import { meetingMarkOf } from "../core/grid-marks.ts";
+import { CopyButton } from "./CopyButton.tsx";
 import { EventAttendeePanel } from "./EventAttendeePanel.tsx";
 import { EventClashNote } from "./EventClashNote.tsx";
 import { EventGuestList } from "./EventGuestList.tsx";
 import { EventInvitationActions } from "./EventInvitationActions.tsx";
 import { EventOrganiseFields } from "./EventOrganiseFields.tsx";
 import { EventRemindersField } from "./EventRemindersField.tsx";
-
-/** How long a copy button says what it did. */
-const COPIED_MS = 1_800;
 
 /** The personal agenda prints a 12-hour clock, as its grid and its modal do. */
 const HOUR12 = true;
@@ -56,52 +55,6 @@ export interface EventSummaryProps {
 	tz: string;
 	/** Where an answer to the entry is addressed (`answerTargetFor`); default the agenda itself. */
 	answerTarget?: Omit<SchedulingTarget, "eventId"> | null;
-}
-
-/**
- * An icon-only copy with the outcome in its own tooltip and glyph, and in a live region for a reader
- * who sees neither. A failed copy says so: the clipboard is refused on an insecure origin. Each names
- * what it copies in its glyph, because two buttons with one mark can only be told apart by hovering.
- */
-function CopyButton(
-	props: { text: string; label: string; done: string; icon: IconName },
-): JSX.Element {
-	const state = useSignal<"idle" | "copied" | "failed">("idle");
-	const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-	async function copy(): Promise<void> {
-		try {
-			await globalThis.navigator.clipboard.writeText(props.text);
-			state.value = "copied";
-		} catch {
-			state.value = "failed";
-		}
-		if (timer.current !== null) clearTimeout(timer.current);
-		timer.current = setTimeout(() => (state.value = "idle"), COPIED_MS);
-	}
-
-	const said = state.value === "copied"
-		? props.done
-		: state.value === "failed"
-		? "Couldn’t reach the clipboard"
-		: props.label;
-
-	return (
-		<>
-			<Tooltip content={said} density="compact">
-				<Button
-					variant="outlined"
-					severity="neutral"
-					size="sm"
-					iconOnly
-					icon={<Icon name={state.value === "copied" ? "check" : props.icon} size="sm" />}
-					aria-label={props.label}
-					onClick={() => void copy()}
-				/>
-			</Tooltip>
-			<span class="ui-visually-hidden" role="status">{state.value === "idle" ? "" : said}</span>
-		</>
-	);
 }
 
 /** One instant, editing in place: a picker that stages, and saves once when its panel closes. */
@@ -166,52 +119,49 @@ function TimeRow(
 	);
 }
 
-/** The agenda as sanitized HTML, and for its host the same editor the modal has, where it sits. */
+/**
+ * The agenda as sanitized HTML. Its host edits it in the modal, where the editor has room
+ * (Decision #700): the pencil opens Details with the caret at the end of what is written.
+ */
 function Agenda(
-	props: { agenda: string; editable: boolean; onCommit: (html: string) => void },
+	props: { agenda: string; editable: boolean; onEdit: () => void },
 ): JSX.Element | null {
 	const { agenda, editable } = props;
+	// The read path sanitises again, so a row written any other way (a seed, a service-role job, a
+	// call's agenda) cannot reach the DOM as markup.
 	const html = sanitizeRichText(agenda);
 	const written = hasRichTextProse(html);
 	if (!written && !editable) return null;
 	return (
 		<section class="evm-doc__sec cal-sum__agenda" aria-label="Agenda">
-			<h3 class="evm-h">Agenda</h3>
-			<InlineEdit
-				as="block"
-				value={agenda}
-				editable={editable}
-				label="Edit the agenda"
-				placeholder="Add an agenda"
-				// The read path sanitises again, so a row written any other way (a seed, a service-role
-				// job, a call's agenda) cannot reach the DOM as markup.
-				display={written
-					? <div class="evm-rich" dangerouslySetInnerHTML={{ __html: html }} />
-					: undefined}
-				onCommit={props.onCommit}
-				renderField={(field) => (
-					<div
-						class="cal-sum__editor"
-						onFocusOut={(e) => {
-							if (!e.currentTarget.contains(e.relatedTarget as Node | null)) field.commit();
-						}}
-						onKeyDown={(e) => {
-							if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey)) return;
-							e.preventDefault();
-							field.commit();
-						}}
-					>
-						<RichTextEditor
-							autoFocus
-							value={field.draft.peek()}
-							minRows={3}
-							aria-label="Event agenda"
-							placeholder="What is this session for? What should people bring?"
-							onValueChange={(next: string) => (field.draft.value = next)}
-						/>
-					</div>
-				)}
-			/>
+			<div class="cal-sum__head">
+				<h3 class="evm-h">Agenda</h3>
+				{editable && written
+					? (
+						<Tooltip content="Edit the agenda" density="compact">
+							<Button
+								variant="text"
+								severity="secondary"
+								size="sm"
+								iconOnly
+								icon={<Icon name="edit" size="sm" />}
+								aria-label="Edit the agenda"
+								onClick={props.onEdit}
+							/>
+						</Tooltip>
+					)
+					: null}
+			</div>
+			{written ? <div class="evm-rich" dangerouslySetInnerHTML={{ __html: html }} /> : (
+				<Button
+					variant="text"
+					size="sm"
+					class="cal-sum__add"
+					icon={<Icon name="edit" size="sm" />}
+					label="Add an agenda"
+					onClick={props.onEdit}
+				/>
+			)}
 		</section>
 	);
 }
@@ -276,8 +226,12 @@ export function EventSummary({ event, tz, answerTarget }: EventSummaryProps): JS
 	const joinUrl = event.meeting?.joinUrl ?? event.meetingUrl ?? null;
 	const joinHref = joinUrl ? normalizeLink(joinUrl) : null;
 	const passcode = event.meeting?.passcode ?? null;
-	const named = calendarEntryName(event);
 	const classed = ENTRY_CLASS_LABEL[entryClassOf(event)];
+	// A meeting is opt-in (Decision #700): an Event reads "Event · Meeting" only once it has a provider
+	// or a link that passes the allow-list, and plain "Event" until then.
+	const named = calendarEntryName({ ...event, meetingMark: meetingMarkOf(event) });
+	const meetable = canEdit && !event.masked && !reminder && !ROOMLESS.has(event.kind);
+	const editMeeting = () => openEventModal(event.id, "details", "meeting");
 	const facts = [
 		event.masked ? null : classed,
 		event.masked || named === classed ? null : named,
@@ -403,6 +357,42 @@ export function EventSummary({ event, tz, answerTarget }: EventSummaryProps): JS
 								/>
 							)
 							: null}
+						{meetable
+							? (
+								<Tooltip content="Edit the meeting" density="compact">
+									<Button
+										variant="outlined"
+										severity="neutral"
+										size="sm"
+										iconOnly
+										icon={<Icon name="edit" size="sm" />}
+										aria-label="Edit the meeting"
+										onClick={editMeeting}
+									/>
+								</Tooltip>
+							)
+							: null}
+					</div>
+				)
+				: meetable
+				? (
+					<div class="cal-sum__rig">
+						{hasMeeting(event)
+							? (
+								// A room on its way: made when the host saved, its link not back yet.
+								<p class="cal-sum__meta">
+									{event.meeting?.providerLabel ?? "Meeting"} link on its way
+								</p>
+							)
+							: null}
+						<Button
+							variant="outlined"
+							severity="neutral"
+							size="sm"
+							icon={<Icon name={hasMeeting(event) ? "edit" : "video-camera"} size="sm" />}
+							label={hasMeeting(event) ? "Edit meeting" : "Add meeting"}
+							onClick={editMeeting}
+						/>
 					</div>
 				)
 				: null}
@@ -417,7 +407,7 @@ export function EventSummary({ event, tz, answerTarget }: EventSummaryProps): JS
 				<Agenda
 					agenda={agenda}
 					editable={canEdit}
-					onCommit={(description) => requestUpdate({ ...event, description })}
+					onEdit={() => openEventModal(event.id, "details", "agenda")}
 				/>
 			)}
 

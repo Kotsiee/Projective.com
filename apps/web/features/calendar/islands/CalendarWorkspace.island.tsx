@@ -37,6 +37,7 @@ import {
 	subscribeDevSeam,
 } from "../core/event-access.ts";
 import { ScheduleService } from "../core/ScheduleService.ts";
+import { gridEvents } from "../core/grid-marks.ts";
 import { frameProbe } from "../core/frame-cost.ts";
 import type { CalendarAddress } from "../core/calendar-address.ts";
 import { kindOfHidden } from "../core/calendar-address.ts";
@@ -551,7 +552,7 @@ export default function CalendarWorkspace(props: CalendarWorkspaceProps): JSX.El
 				: null}
 			<Calendar
 				onFrame={frameProbe()}
-				events={shown}
+				events={gridEvents(shown)}
 				// "Hide availability" withdraws the working-hours shading with the open slots.
 				availability={calendarPreset.value === "events" ? undefined : p.availability}
 				spotlight={gridSpotlight}
@@ -641,6 +642,7 @@ export default function CalendarWorkspace(props: CalendarWorkspaceProps): JSX.El
 						uid={open.uid}
 						mode={(open.input?.mode ?? "view") as EventMode}
 						initialTab={open.input?.tab}
+						initialFocus={open.input?.focus}
 						event={framed}
 						tz={p.timezone}
 						hour12

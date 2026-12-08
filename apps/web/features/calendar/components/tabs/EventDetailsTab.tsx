@@ -1,35 +1,21 @@
 import type { ComponentChildren, JSX } from "preact";
-import { useSignal } from "@preact/signals";
+import { type Signal, useSignal } from "@preact/signals";
 import { useEffect } from "preact/hooks";
 import { RichTextEditor } from "@projective/ui/editor";
-import { Accordion, AccordionTab } from "@projective/ui/display";
-import { InputText, SwatchPicker, ToggleSwitch } from "@projective/ui/fields";
+import { SwatchPicker, ToggleSwitch } from "@projective/ui/fields";
 import { Icon } from "@projective/ui/icons";
 import { Tooltip } from "@projective/ui/feedback";
 import { calendarTime } from "@projective/ui/calendar";
-import type { CalendarEvent, EntryReminder, EventMeeting } from "@projective/types/scheduling";
-import {
-	DEFAULT_ENTRY_REMINDERS,
-	entryClassOf,
-	isRoomAddress,
-	MEETING_PROVIDER_LABEL,
-	swatchOf,
-} from "@projective/types/scheduling";
+import type { CalendarEvent, EntryReminder } from "@projective/types/scheduling";
+import { DEFAULT_ENTRY_REMINDERS, entryClassOf, swatchOf } from "@projective/types/scheduling";
 import { normalizeLink } from "@projective/types/links";
 import { sanitizeRichText } from "@projective/types/richtext";
 import { calendarPage } from "../../core/calendar-state.ts";
 import { repeatSentence, seriesMasterOf } from "../../core/event-recurrence.ts";
 import { durationLabel, type EventMode } from "../../core/event-view.ts";
-import {
-	checkJoinLink,
-	GENERATED_PROVIDERS,
-	meetingOf,
-	rememberProvider,
-	ROOMLESS,
-} from "../../core/meeting-link.ts";
+import { meetingOf, ROOMLESS } from "../../core/meeting-link.ts";
 import { type EntryOrganisation, organisedPatch } from "../../core/routine-view.ts";
-import { roomAccount } from "../../hooks/room-accounts.ts";
-import { MeetingProviderRail } from "../MeetingProviderRail.tsx";
+import { MeetingRoomField, type StreamVerdict } from "../MeetingRoomField.tsx";
 import { EventOrganiseFields } from "../EventOrganiseFields.tsx";
 import { EventRecurrenceField } from "../EventRecurrenceField.tsx";
 import { EventRemindersField } from "../EventRemindersField.tsx";
@@ -49,9 +35,10 @@ import { EventRemindersField } from "../EventRemindersField.tsx";
  * existing entry's repeat reads as a sentence: a series is laid down when it is created, and a rule
  * edited here would reach no write path.
  *
- * **Only a meeting has a room.** A Reminder or a Deadline is a moment, not a gathering, so neither
- * shows the room at all (Decision #378). Meet, Zoom and Teams rooms are CREATED for the host through
- * their integration, so those three take no link field; a pasted room sits behind Custom / Advanced.
+ * **Only a meeting has a room, and a meeting is opt-in** (Decision #700). A Reminder or a Deadline is a
+ * moment, not a gathering, so neither shows the room at all (Decision #378). An Event starts with none;
+ * its host adds one in {@link MeetingRoomField}: a room made on Meet, Zoom or Teams, shown read-only with
+ * Copy and Regenerate, or a link of their own that passes the allow-list.
  *
  * **A seat that cannot change something sees the ANSWER, never a disabled control.** The host writes
  * the agenda in a real editor; everybody else reads prose. The join details are the same fact drawn
@@ -81,7 +68,15 @@ export interface EventDetailsTabProps {
 	onRecolour?: (accent: string | null) => void;
 	/** Write its routine and behaviour straight away rather than stage them, as {@link onRecolour}. */
 	onOrganise?: (change: EntryOrganisation) => void;
+	/** Replace the generated meeting link now (Decision #700). Absent on a new entry. */
+	onRegenerate?: () => Promise<void>;
+	/** A write from the modal is in flight. */
+	regenerating?: boolean;
+	/** A pasted stream's live check, which the modal's footer waits on. */
+	stream?: Signal<StreamVerdict | null>;
 }
+
+export type { StreamVerdict };
 
 export function EventDetailsTab(props: EventDetailsTabProps): JSX.Element {
 	const { event, tz, hour12, canEdit } = props;
@@ -91,54 +86,14 @@ export function EventDetailsTab(props: EventDetailsTabProps): JSX.Element {
 	// A series' later occurrences leave an agenda they share with their master to it.
 	const agendaText = event.description ?? seriesMasterOf(event, page)?.description;
 	// Only an http(s) address becomes a link — a `javascript:` "room" would run in this origin.
-	const joinHref = meeting.joinUrl ? normalizeLink(meeting.joinUrl) : null;
-	const linkCheck = meeting.joinUrl ? checkJoinLink(meeting.joinUrl) : null;
-	const linkError = linkCheck && !linkCheck.ok ? linkCheck.message : null;
+	const joinHref = meeting?.joinUrl ? normalizeLink(meeting.joinUrl) : null;
 	const creating = props.mode === "create";
+	// A moment has no room; nor, for a reader, does an entry its host gave none.
 	const roomless = ROOMLESS.has(event.kind) && !event.meeting;
-	const generated = GENERATED_PROVIDERS.includes(meeting.provider);
-	const account = canEdit && !roomless && generated ? roomAccount(meeting.provider) : "unknown";
-	const minted = meeting.joinUrl ? isRoomAddress(meeting.joinUrl) : false;
-	// With no account to make it on, a host can still paste a room of their own (ruling R2).
-	const pasteable = !generated || (account === "missing" && !minted);
-	const railLabelId = `evm-provider-${event.id}`;
-	const linkErrorId = `evm-joinlink-${event.id}`;
-	// Open where the fields are the point: a custom room, no account to make one on, or one already set.
-	const roomOpen = meeting.provider === "custom" || account === "missing" ||
-		!!meeting.joinUrl || !!meeting.passcode;
-	const advanced = useSignal<number | number[]>(roomOpen ? 0 : -1);
-	useEffect(() => {
-		if (roomOpen) advanced.value = 0;
-	}, [roomOpen]);
-
-	function patchMeeting(next: Partial<EventMeeting>): void {
-		const merged: EventMeeting = { ...meeting, ...next };
-		props.onPatch({
-			meeting: {
-				...merged,
-				// The label follows the provider; only a room that was already custom keeps the name its
-				// host gave it ("Studio, 2nd floor") when an older composer still offered one.
-				providerLabel: merged.provider === "custom" && meeting.provider === "custom"
-					? merged.providerLabel
-					: MEETING_PROVIDER_LABEL[merged.provider],
-			},
-		});
-	}
-
-	/** A pasted link names its own provider (`meeting-link.ts`); one that fails the check keeps the rail. */
-	function patchJoinLink(raw: string): void {
-		const joinUrl = raw.trim() || null;
-		const check = joinUrl ? checkJoinLink(joinUrl) : null;
-		patchMeeting({
-			joinUrl,
-			pending: !joinUrl,
-			...(check?.ok ? { provider: check.provider } : {}),
-		});
-	}
 
 	// #region Agenda
 	const agenda = (
-		<section class="evm-doc__sec">
+		<section class="evm-doc__sec evm-agenda">
 			<h3 class="evm-h">Agenda</h3>
 			{canEdit
 				? (
@@ -170,171 +125,74 @@ export function EventDetailsTab(props: EventDetailsTabProps): JSX.Element {
 	// #endregion
 
 	// #region The room
-	const room = roomless ? null : (
-		<section class="evm-doc__sec">
-			{canEdit
-				? (
-					<>
-						<h3 class="evm-h" id={railLabelId}>Meeting provider</h3>
-						<div class="evm-form">
-							<div class="evm-field evm-field--wide">
-								<MeetingProviderRail
-									value={meeting.provider}
-									labelledBy={railLabelId}
-									onChange={(provider) => {
-										rememberProvider(provider);
-										patchMeeting({ provider });
-									}}
-								/>
-							</div>
-
-							{!pasteable
+	const room = roomless ? null : canEdit
+		? (
+			<MeetingRoomField
+				event={event}
+				creating={creating}
+				tz={tz}
+				hour12={hour12}
+				onPatch={props.onPatch}
+				onRegenerate={props.onRegenerate}
+				regenerating={props.regenerating}
+				stream={props.stream}
+			/>
+		)
+		: !meeting
+		? null
+		: (
+			<section class="evm-doc__sec">
+				<h3 class="evm-h">Meeting</h3>
+				<dl class="evm-facts">
+					<div class="evm-facts__row">
+						<dt>Provider</dt>
+						<dd>{meeting.providerLabel}</dd>
+					</div>
+					<div class="evm-facts__row">
+						<dt>Join link</dt>
+						<dd>
+							{joinHref
 								? (
-									<p class="evm-field evm-field--wide evm-room__note">
-										{meeting.joinUrl && joinHref
-											? (
-												<a
-													class="evm-link"
-													href={joinHref}
-													target="_blank"
-													rel="noopener noreferrer"
-												>
-													{meeting.joinUrl}
-													<Icon name="external-link" size="2xs" />
-												</a>
-											)
-											: account === "connected"
-											? `The ${
-												MEETING_PROVIDER_LABEL[meeting.provider]
-											} link is created from your connected account and shared with everyone invited.`
-											: `A ${MEETING_PROVIDER_LABEL[meeting.provider]} link is created if your account is connected.`}
-									</p>
+									<a
+										class="evm-link"
+										href={joinHref}
+										target="_blank"
+										rel="noopener noreferrer"
+									>
+										{meeting.joinUrl}
+										<Icon name="external-link" size="2xs" />
+									</a>
 								)
-								: (
-									<>
-										{account === "missing"
-											? (
-												<p class="evm-field evm-field--wide evm-room__note">
-													<span>
-														{MEETING_PROVIDER_LABEL[meeting.provider]} isn't connected.{" "}
-														<a
-															class="evm-link"
-															href="/settings/integrations#conferencing"
-															target="_blank"
-															rel="noopener"
-														>
-															Connect it in Settings
-														</a>
-														, or paste a link.
-													</span>
-												</p>
-											)
-											: null}
-										<div class="evm-field evm-field--wide">
-											<Accordion variant="flush" activeIndex={advanced}>
-												<AccordionTab header="Custom / Advanced">
-													<div class="evm-form">
-														<label class="evm-field evm-field--wide">
-															<span class="evm-field__label">Join link</span>
-															<InputText
-																size="sm"
-																value={meeting.joinUrl ?? ""}
-																maxLength={600}
-																placeholder="https://… — the provider is read from the link"
-																aria-label="Join link"
-																status={linkError ? "invalid" : "default"}
-																aria-describedby={linkError ? linkErrorId : undefined}
-																onValueChange={patchJoinLink}
-															/>
-															{linkError
-																? <p class="evm-refuse" id={linkErrorId}>{linkError}</p>
-																: null}
-														</label>
-
-														<label class="evm-field">
-															<span class="evm-field__label">Passcode</span>
-															<InputText
-																size="sm"
-																value={meeting.passcode ?? ""}
-																maxLength={120}
-																placeholder="Optional"
-																aria-label="Meeting passcode"
-																onValueChange={(passcode: string) =>
-																	patchMeeting({ passcode: passcode.trim() || null })}
-															/>
-														</label>
-													</div>
-												</AccordionTab>
-											</Accordion>
-										</div>
-									</>
-								)}
-							{meeting.provider === "microsoft_teams"
+								: meeting.joinUrl
+								? <span class="evm-facts__note">{meeting.joinUrl}</span>
+								: meeting.pending
 								? (
-									<p class="evm-field evm-field--wide evm-room__note">
-										Teams rooms need a work or school Microsoft account.
-									</p>
+									<span class="evm-facts__note">
+										Not created yet — it appears here once the session is confirmed.
+									</span>
 								)
-								: null}
-							{/* A physical place (a project room, an internal space) returns here as Location once rooms exist; until then a room is online only. */}
-						</div>
-					</>
-				)
-				: (
-					<>
-						<h3 class="evm-h">Meeting</h3>
-						<dl class="evm-facts">
+								: <span class="evm-facts__note">Not shared with you.</span>}
+						</dd>
+					</div>
+					{meeting.passcode
+						? (
 							<div class="evm-facts__row">
-								<dt>Provider</dt>
-								<dd>{meeting.providerLabel}</dd>
+								<dt>Passcode</dt>
+								<dd class="evm-facts__code">{meeting.passcode}</dd>
 							</div>
+						)
+						: null}
+					{meeting.details
+						? (
 							<div class="evm-facts__row">
-								<dt>Join link</dt>
-								<dd>
-									{joinHref
-										? (
-											<a
-												class="evm-link"
-												href={joinHref}
-												target="_blank"
-												rel="noopener noreferrer"
-											>
-												{meeting.joinUrl}
-												<Icon name="external-link" size="2xs" />
-											</a>
-										)
-										: meeting.joinUrl
-										? <span class="evm-facts__note">{meeting.joinUrl}</span>
-										: meeting.pending
-										? (
-											<span class="evm-facts__note">
-												Not created yet — it appears here once the session is confirmed.
-											</span>
-										)
-										: <span class="evm-facts__note">Not shared with you.</span>}
-								</dd>
+								<dt>Details</dt>
+								<dd>{meeting.details}</dd>
 							</div>
-							{meeting.passcode
-								? (
-									<div class="evm-facts__row">
-										<dt>Passcode</dt>
-										<dd class="evm-facts__code">{meeting.passcode}</dd>
-									</div>
-								)
-								: null}
-							{meeting.details
-								? (
-									<div class="evm-facts__row">
-										<dt>Details</dt>
-										<dd>{meeting.details}</dd>
-									</div>
-								)
-								: null}
-						</dl>
-					</>
-				)}
-		</section>
-	);
+						)
+						: null}
+				</dl>
+			</section>
+		);
 	// #endregion
 
 	// #region Connected calendars

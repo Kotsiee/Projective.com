@@ -3,6 +3,7 @@ import type { MeetingProvider } from "@projective/types/scheduling";
 import type { ConnectionsView } from "@projective/types/integrations";
 import { IntegrationsService } from "@web/features/files/core/IntegrationsService.ts";
 import { readDevSeam } from "@web/utils/dev-seam.ts";
+import { onSettingsClosed } from "@features/settings/core/settings-bridge.ts";
 import { canMintOn } from "../core/meeting-link.ts";
 
 /** Read on the first room section that asks. */
@@ -25,8 +26,10 @@ export function roomAccount(provider: MeetingProvider): "unknown" | "connected" 
 	if (!asked && globalThis.document) {
 		asked = true;
 		read();
-		// A person connects in Settings, in another tab, so coming back has to notice.
+		// A person connects in Settings, in another tab, so coming back has to notice; or in the Settings
+		// modal opened over the event (Decision #700), so its closing has to as well.
 		globalThis.addEventListener("focus", read);
+		onSettingsClosed(read);
 	}
 	const known = view.value;
 	return !known ? "unknown" : canMintOn(provider, known) ? "connected" : "missing";

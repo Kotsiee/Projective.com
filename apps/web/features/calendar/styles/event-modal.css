@@ -60,12 +60,6 @@
 	transform: none;
 }
 
-/* Composing is a workspace, not a reading: narrower than an open event, and only as tall as the form. */
-.evm__panel[data-mode="create"] {
-	inline-size: var(--overlay-w-xl);
-	block-size: var(--overlay-h-md);
-}
-
 /* #region Header */
 .evm__top {
 	flex: none;
@@ -73,12 +67,6 @@
 	align-items: center;
 	gap: var(--space-4);
 	padding: var(--space-4) var(--space-4) var(--space-3);
-}
-
-/* With no meta bar beneath it while composing, the header carries the chrome's one hairline itself. */
-.evm__panel[data-mode="create"] .evm__top {
-	padding-block: var(--space-5);
-	border-block-end: var(--hairline);
 }
 
 /*
@@ -455,10 +443,10 @@ label.evm-meta__k {
 	box-shadow: none;
 }
 
-/* The roster is told apart by one hairline and a tonal step. No box. */
+/* The side panel is told apart by one hairline. No box, no tonal step — the ticket modal's rail. */
 .evm__side {
 	border-inline-start: var(--hairline);
-	background: var(--surface-1);
+	background: transparent;
 	overflow-y: auto;
 }
 /* #endregion */
@@ -765,6 +753,39 @@ label.evm-meta__k {
 
 .evm-providers__opt:not([aria-checked="true"]) .evm-providers__mark {
 	filter: grayscale(1);
+}
+
+/* "None" is a word rather than a mark (Decision #700), so its segment sizes to the word. */
+.evm-providers__opt[data-word="true"] {
+	inline-size: auto;
+	padding-inline: var(--space-3);
+}
+
+.evm-providers__word {
+	font-size: var(--text-sm);
+	font-weight: var(--fw-medium);
+	line-height: 1;
+}
+/* #endregion */
+
+/* #region Meeting link — read-only, with its Copy and Regenerate beside it */
+.evm-meeting__row {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+}
+
+.evm-meeting__link {
+	flex: 1 1 auto;
+	min-inline-size: 0;
+}
+
+/* No account to make the room on: the reason, then the two ways forward, on one wrapping line. */
+.evm-meeting__connect {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-2) var(--space-3);
 }
 /* #endregion */
 
@@ -1408,7 +1429,6 @@ label.evm-meta__k {
 	gap: var(--space-4);
 	padding: var(--space-3) var(--space-4);
 	border-block-start: var(--hairline);
-	background: var(--surface-1);
 }
 
 .evm-money {

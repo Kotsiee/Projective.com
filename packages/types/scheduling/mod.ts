@@ -13,6 +13,7 @@
  *   answers "may this person see it".
  * - {@link ./meeting.ts} — the CONFERENCING axis (which tool mints the room), kept physically apart
  *   from the calendar-sync chip vocabulary per root CLAUDE.md §8 Decision #56.
+ *   {@link ./meeting-links.ts} is the allow-list a pasted room link must pass (Decision #700).
  * - {@link ./reminders.ts} — the reader's two classes of entry (Event · Reminder, derived from a
  *   row's shape), the alerts they set on them, and their calendar preferences.
  * - {@link ./routines.ts} — a person's named groups of recurring entries and the words for whether
@@ -53,6 +54,7 @@ export * from "./invitations.ts";
 export * from "./coordination.ts";
 export * from "./privacy.ts";
 export * from "./meeting.ts";
+export * from "./meeting-links.ts";
 export * from "./rows.ts";
 export * from "./calls.ts";
 export * from "./rooms.ts";

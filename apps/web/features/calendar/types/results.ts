@@ -8,4 +8,6 @@ export interface CalendarResult<T> {
 	message?: string;
 	errors?: Record<string, string>;
 	data?: T;
+	/** Structured facts about a refusal, e.g. `regenerateAfter` on a `429` (Decision #700). */
+	details?: Record<string, string | number | boolean | null>;
 }

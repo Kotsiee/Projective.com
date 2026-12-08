@@ -565,7 +565,7 @@ time changes, and close it when the sitting or call is cancelled.
 
 | Door (service role only)                                      | What it does                                                                                     |
 | :------------------------------------------------------------ | :----------------------------------------------------------------------------------------------- |
-| `claim_rooms_to_mint(limit) → TABLE(...)`                     | Takes due rooms `FOR UPDATE SKIP LOCKED` and counts an attempt. A mint left `minting` for ten minutes is taken again. Says whether a room is `paid` (`fn_room_facts`: every sitting, and a paid consultation, though none can be booked yet) and carries the connection's `granted_scopes`, which together decide how the provider keeps out whoever merely holds its link (Decision #392). |
+| `claim_rooms_to_mint(limit, event_ids?) → TABLE(...)`         | `event_ids` narrows the claim to those entries' rooms, for the inline mint after a save (Decision #700). Takes due rooms `FOR UPDATE SKIP LOCKED` and counts an attempt. A mint left `minting` for ten minutes is taken again. Says whether a room is `paid` (`fn_room_facts`: every sitting, and a paid consultation, though none can be booked yet) and carries the connection's `granted_scopes`, which together decide how the provider keeps out whoever merely holds its link (Decision #392). |
 | `attach_room(room, connection, meeting, host, url, passcode, registration, guarded)` | Writes the room and the column its owner withholds. `guarded` records what the provider's answer confirmed, for an operator's case. A second attach is a no-op. |
 | `fail_room(room, error, final = false)`                       | Back in the queue up to `room_mint_max_attempts`, then `failed`, telling the host (`room.failed`). |
 | `claim_rooms_to_sync(limit)` · `room_synced(room, error?)`    | Moved or closing rooms; best effort, and never blocks a booking.                                 |
@@ -589,7 +589,34 @@ provider with an account behind it queues a room, a pasted link makes a `custom`
 at once, and anything else leaves no room, so a pick with nothing behind it is not a failure. The same
 provider again is a no-op. A room that changes keeps its row and its `/meet` address, which its
 attendees already hold. Another person's entry, a sitting's mirror and a project's event are skipped.
-`trg_entry_room` then follows the entry: moved, the room is marked; cancelled, it is closed.
+`trg_entry_room` then follows the entry: moved, the room is marked; cancelled, it is closed. Since
+Decision #700 it reads and writes only the entry's LIVE room (`ON CONFLICT (event_id) WHERE status NOT
+IN ('closing','closed')`). The save door (`ScheduleBackendService`) first refuses a pasted link that
+fails the meeting-platform allow-list, and a Twitch or YouTube link that is not live or scheduled, with
+a `422` naming `room`; an unchanged link is not checked again.
+
+### `scheduling.regenerate_entry_room(event uuid) → jsonb`
+
+A host replacing their own entry's generated link (Decision #700), `authenticated`; anyone else is
+`42501`. Refuses with `{ ok: false, reason }`: `ended` (the entry is over), `no_room`, or
+`cooldown` with `after`, the moment it may run again. Otherwise the live room is retired (`closing`
+if it was `ready`, so the provider's copy is ended, else `closed`), a new `pending` room with
+`regenerated = true` takes its place with a new `rom-…` address, the entry's `meeting_url` and
+`meeting_passcode` are cleared and `meeting_pending` set, and it answers `{ ok: true, after }`. The
+old address answers `replaced` from `room_join` from then on. The limits are held here, not in the client:
+`fn_room_regenerate_after(event)` (STABLE, definers only) returns the earliest next run, one per
+`room_regenerate_cooldown_minutes` (15) and `room_regenerate_hourly_max` (3) per rolling hour,
+counted over the entry's `regenerated` rooms (`projects.fn_session_param`; the client's copy is
+`ROOM_REGENERATE_*` in `@projective/types/scheduling`). `POST /api/scheduling/rooms`.
+
+### `scheduling.dev_queue_entry_room(event uuid, host uuid, provider text) → void`
+
+`service_role` only, and called only by the app in local development (`DENO_ENV=development` with the
+database live) for Google Meet, Zoom or Teams (Decision #700). With no provider account behind it, the
+entry's room is queued all the same, and the inline mint makes it a real Jitsi room
+(`https://meet.jit.si/projective-dev-…`, meeting id `dev-…`, `rooms/dev-room.ts`) so a developer
+gets a link that opens. It checks the host made the entry and that the entry is the host's own,
+unarchived and not over; the same provider again is a no-op.
 
 ### `scheduling.get_call_rooms(call_ids uuid[]) → TABLE(call_id, room_slug)`
 
@@ -851,7 +878,10 @@ out, and it answers the owner alone, a platform admin included. Definer, `authen
 `service_role`. `readPersonalCalendar` folds it in after assembly (`connected-details.ts`), where a
 series' first occurrence on the page stands as its master.
 
-### `scheduling.get_event_rooms(event_ids uuid[]) → TABLE(event_id, meeting_url, meeting_passcode, meeting_details, room_slug)`
+### `scheduling.get_event_rooms(event_ids uuid[]) → TABLE(event_id, meeting_url, meeting_passcode, meeting_details, room_slug, regenerate_after)`
+
+`regenerate_after` (Decision #700) is filled for the entry's host alone: when Regenerate opens again,
+from `fn_room_regenerate_after`; NULL when it is open now, and for everyone else.
 
 The meeting room for the events the caller is a **party** to — their creator, or seated on them and
 having `accepted` or answered `tentative` — and nothing for any other id in the list (added

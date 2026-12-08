@@ -17,6 +17,7 @@ import {
 	subscribeDevSeam,
 } from "../core/event-access.ts";
 import { ScheduleService } from "../core/ScheduleService.ts";
+import { gridEvents } from "../core/grid-marks.ts";
 import { type CalendarAddress, dateFocus } from "../core/calendar-address.ts";
 import { authoringFor } from "../core/calendar-authoring.ts";
 import { useCalendarComposer } from "../hooks/useCalendarComposer.ts";
@@ -180,7 +181,7 @@ export default function ScheduleView(props: ScheduleViewProps): JSX.Element {
 				)
 				: null}
 			<Calendar
-				events={events.value}
+				events={gridEvents(events.value)}
 				availability={p.availability}
 				timezone={p.timezone}
 				view={address.view ?? "week"}

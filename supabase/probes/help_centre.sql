@@ -6,7 +6,7 @@
 --      UPDATE or DELETE, and SELECT-only policies); community.help_feedback has NO policy and NO
 --      client privilege; community.submit_help_feedback is executable by anon and authenticated;
 --      both slug guards are attached.
---   2. The generated seed (00005071): eight categories, at least thirty articles, FAQ ranks 1–8.
+--   2. The generated seed (00005071): nine categories, at least thirty articles, FAQ ranks 1–8.
 --   3. Visibility: anon reads every published article and none dated in the future or archived.
 --   4. Permanent slugs: a slug UPDATE is refused (23514); a title edit and a by-slug upsert keep it.
 --      4b. The order keys are DEFERRABLE INITIALLY DEFERRED: a regenerated seed's upsert that swaps
@@ -108,7 +108,7 @@ BEGIN
     SELECT count(*) INTO v_categories FROM editorial.help_categories;
     SELECT count(*) INTO v_articles FROM editorial.help_articles;
     SELECT array_agg(faq_rank ORDER BY faq_rank) INTO v_ranks FROM editorial.help_articles WHERE faq_rank IS NOT NULL;
-    IF v_categories <> 8 OR v_articles < 30 OR v_ranks <> ARRAY[1, 2, 3, 4, 5, 6, 7, 8]::smallint[] THEN
+    IF v_categories <> 9 OR v_articles < 30 OR v_ranks <> ARRAY[1, 2, 3, 4, 5, 6, 7, 8]::smallint[] THEN
         RAISE EXCEPTION 'FAIL seed: % categories, % articles, FAQ ranks %', v_categories, v_articles, v_ranks;
     END IF;
     PERFORM set_config('probe.articles', v_articles::text, true);
@@ -139,7 +139,7 @@ BEGIN
     IF EXISTS (SELECT 1 FROM editorial.help_articles WHERE slug IN ('probe-future', 'probe-archived')) THEN
         RAISE EXCEPTION 'FAIL anon sees a future or archived article';
     END IF;
-    IF (SELECT count(*) FROM editorial.help_categories) <> 8 THEN
+    IF (SELECT count(*) FROM editorial.help_categories) <> 9 THEN
         RAISE EXCEPTION 'FAIL anon does not see every category';
     END IF;
     RAISE NOTICE 'PASS visibility: anon reads % published articles, no future or archived one', v_seen;

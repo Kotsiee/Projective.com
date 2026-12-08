@@ -104,7 +104,7 @@ DECLARE
     v_company_sizes constant text[] := ARRAY['not-say', '1-10', '11-50', '51-200', '201-1000', '1000-plus'];
     v_budgets constant text[] := ARRAY['not-sure', 'under-5k', '5k-25k', '25k-100k', '100k-plus'];
     -- One support topic per help-centre category (editorial.help_categories, permanent slugs), then 'other'.
-    v_topics constant text[] := ARRAY['getting-started', 'projects-and-stages', 'escrow-and-payments', 'revisions-and-approvals', 'disputes-and-fair-exit', 'payouts-and-verification', 'teams-and-businesses', 'account-and-security', 'other'];
+    v_topics constant text[] := ARRAY['getting-started', 'projects-and-stages', 'escrow-and-payments', 'revisions-and-approvals', 'disputes-and-fair-exit', 'payouts-and-verification', 'teams-and-businesses', 'account-and-security', 'integrations', 'other'];
     v_reports constant text[] := ARRAY['vulnerability', 'abuse', 'whistleblower'];
     v_formats constant text[] := ARRAY['one_off', 'pipeline', 'session'];
     v_engagement jsonb;

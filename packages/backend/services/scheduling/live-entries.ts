@@ -11,10 +11,17 @@ import type {
 	SetEntryRemindersInput,
 	UpdateEntryInput,
 } from "@projective/types/scheduling";
-import { normalizeReminders, takesReminders, uuid } from "@projective/types/scheduling";
+import {
+	checkMeetingLink,
+	type LiveStreamRef,
+	normalizeReminders,
+	takesReminders,
+	uuid,
+} from "@projective/types/scheduling";
 import { hasRichTextProse, sanitizeRichText } from "@projective/types/richtext";
 import { fail, ok, type ServiceResult } from "../ServiceResult.ts";
 import type { ReadActor } from "../read-actor.ts";
+import type { LiveStreamVerdict } from "./live-stream-check.ts";
 
 /**
  * live-entries — a host creating, editing and removing their OWN `/calendar` entries (Decision #328
@@ -38,6 +45,11 @@ import type { ReadActor } from "../read-actor.ts";
  * (which takes it off every reader), never deleted. A rostered entry can do neither through a client
  * role — `trg_guard_rostered_event` refuses it `55000`, answered as a `409` — except that removing
  * a host's own entry first withdraws its invitations (`scheduling.withdraw_invitation`).
+ *
+ * **A room is opt-in, and a pasted link is vetted before anything is written** (Decision #700): it must
+ * be a meeting room on an allowed platform (`checkMeetingLink`), or a YouTube or Twitch stream that is
+ * live or scheduled ({@link EntryDeps.verifyStream}). A room on a provider is minted as the save ends
+ * ({@link EntryRooms}), so the answer already carries its link.
  */
 
 // #region Plumbing
@@ -48,6 +60,21 @@ export interface EntryDeps {
 	/** The written entries as the caller's agenda draws them (`readEntries`). */
 	reread: (ids: readonly string[]) => Promise<CalendarEvent[]>;
 	now: number;
+	/** Room work the caller's own client cannot do. Left out, a queued room waits for the sweep. */
+	rooms?: EntryRooms;
+	/** Whether a pasted stream is live or scheduled. Left out, a stream link is refused. */
+	verifyStream?: (stream: LiveStreamRef) => Promise<LiveStreamVerdict>;
+}
+
+/** The room doors behind the service role (`RoomBackendService`), injected so tests need none. */
+export interface EntryRooms {
+	/**
+	 * Under `DENO_ENV=development` only: queue a room on a provider the host has no account on, in
+	 * place of `set_entry_room`, which would leave none (Decision #700).
+	 */
+	queueDev?: (ids: readonly string[], hostId: string, provider: string) => Promise<void>;
+	/** Mint the rooms a save just queued. Never throws. */
+	mint: (ids: readonly string[]) => Promise<void>;
 }
 
 type Caller = ReadActor & { accessToken: string };
@@ -68,6 +95,12 @@ const BACKWARDS = "An entry can’t end before it starts.";
 const NO_ALERTS = "This entry’s reminders are set where it comes from.";
 const NOT_ON_IT = "You can set reminders only on entries you’re part of.";
 const NO_ROUTINE = "That routine is no longer on your calendar.";
+const NO_STREAM_CHECK = "We couldn't check that stream just now. Try again in a moment.";
+const NO_ROOM = "This entry has no generated link to replace.";
+const ROOM_ENDED = "This entry has ended, so its link can’t be replaced.";
+
+/** The providers a room is minted on. Any other room is a link its host pasted. */
+const MINTED = new Set(["google", "zoom", "microsoft_teams"]);
 
 export function sched(db: SupabaseClient): SupabaseClient {
 	return db.schema("scheduling") as unknown as SupabaseClient;
@@ -106,22 +139,71 @@ export function writeRefusal(error: { code?: string; message?: string }): Servic
 }
 
 /**
- * Set these entries' room (Decision #383 (f)). The entry is already saved, so a refused room is logged
- * and the re-read tells the truth, rather than the entry being reported as lost.
+ * Set these entries' room (Decision #383 (f)), then mint a provider's room at once (Decision #700). The
+ * entry is already saved, so a refused room is logged and the re-read tells the truth, rather than the
+ * entry being reported as lost.
  */
 async function setRoom(
-	db: SupabaseClient,
+	deps: EntryDeps,
+	hostId: string,
 	ids: readonly string[],
 	room: EntryRoom | null | undefined,
 ): Promise<void> {
 	if (room === undefined) return;
-	const { error } = await sched(db).rpc("set_entry_room", {
-		p_events: ids,
-		p_provider: room?.provider ?? null,
-		p_link: room?.link ?? null,
-		p_passcode: room?.passcode ?? null,
-	});
-	if (error) console.error("[scheduling:entries] room not set", error.code, error.message);
+	const minted = room !== null && !room.link && MINTED.has(room.provider);
+	try {
+		if (minted && deps.rooms?.queueDev) {
+			await deps.rooms.queueDev(ids, hostId, room.provider);
+		} else {
+			const { error } = await sched(deps.db).rpc("set_entry_room", {
+				p_events: ids,
+				p_provider: room?.provider ?? null,
+				p_link: room?.link ?? null,
+				p_passcode: room?.passcode ?? null,
+			});
+			if (error) {
+				console.error("[scheduling:entries] room not set", error.code, error.message);
+				return;
+			}
+		}
+		if (minted) await deps.rooms?.mint(ids);
+	} catch (err) {
+		console.error("[scheduling:entries] room not set", err instanceof Error ? err.message : err);
+	}
+}
+
+/** A refused room link, answered on the room's field. */
+function roomRefusal(message: string): ServiceResult<never> {
+	return fail(422, { message, errors: { room: message } });
+}
+
+/**
+ * The room as it is to be written, or why it cannot be (Decision #700). A pasted link is rewritten as
+ * the validator read it, and named by its platform's provider so a pasted Meet link reads as Meet. A
+ * stream is asked whether it is on, unless `unchanged` says the entry already holds this very link.
+ */
+export async function vetRoom(
+	room: EntryRoom | null | undefined,
+	deps: Pick<EntryDeps, "verifyStream">,
+	unchanged = false,
+): Promise<{ room: EntryRoom | null | undefined } | { refused: ServiceResult<never> }> {
+	if (!room?.link || unchanged) return { room };
+	const check = checkMeetingLink(room.link);
+	if (!check.ok) return { refused: roomRefusal(check.message) };
+	if (check.stream) {
+		const live = deps.verifyStream
+			? await deps.verifyStream(check.stream)
+			: { ok: false as const, message: NO_STREAM_CHECK };
+		if (!live.ok) return { refused: roomRefusal(live.message) };
+	}
+	return { room: { ...room, provider: check.provider, link: check.url } };
+}
+
+/** The link the host pasted on this entry now, read through the door that guards it. */
+async function currentLink(db: SupabaseClient, eventId: string): Promise<string | null> {
+	const { data, error } = await sched(db).rpc("get_event_rooms", { p_event_ids: [eventId] });
+	if (error) throw new Error(`scheduling.get_event_rooms failed: ${error.message}`);
+	return ((data ?? []) as { meeting_url: string | null }[])[0]?.meeting_url ?? null;
 }
 
 /**
@@ -264,6 +346,8 @@ export async function createEntries(
 		const refused = fieldsRefusal(fields);
 		if (refused) return refused;
 	}
+	const vetted = await vetRoom(input.room, deps);
+	if ("refused" in vetted) return vetted.refused;
 	const scheduleId = await openSchedule(deps.db, actor.userId);
 	const rule = input.entries[0].recurrenceRule ?? null;
 	const masterId = crypto.randomUUID();
@@ -283,7 +367,7 @@ export async function createEntries(
 	).select("id");
 	if (error) return writeRefusal(error);
 	const ids = ((data ?? []) as { id: string }[]).map((r) => r.id);
-	await setRoom(deps.db, ids, input.room);
+	await setRoom(deps, actor.userId, ids, vetted.room);
 	// As with the room, the entry is already saved, so a refused list is logged rather than reported as
 	// a lost entry; the re-read says what stands.
 	if (input.reminders) {
@@ -309,6 +393,11 @@ export async function updateEntry(
 		input;
 	const refused = fieldsRefusal(fields) ?? await judge(deps.db, actor, eventId);
 	if (refused) return refused;
+	// A link the entry already holds is not asked about again: a stream that has since ended must not
+	// stop its host renaming the entry.
+	const unchanged = !!room?.link && room.link === await currentLink(deps.db, eventId);
+	const vetted = await vetRoom(room, deps, unchanged);
+	if ("refused" in vetted) return vetted.refused;
 	const changes = organiseChanges(routineId, availabilityBehavior);
 	const moved = changes ? await organise(deps.db, eventId, changes) : null;
 	if (moved?.error) return writeRefusal(moved.error);
@@ -316,13 +405,45 @@ export async function updateEntry(
 		.eq("id", eventId).is("archived_at", null).select("id");
 	if (error) return writeRefusal(error);
 	if (!data?.length) return fail(403, { message: NOT_HOST });
-	await setRoom(deps.db, [eventId], room);
+	await setRoom(deps, actor.userId, [eventId], vetted.room);
 	const others = ((moved?.data ?? []) as string[]).filter((id) => id !== eventId);
 	const rows = await deps.reread([eventId, ...others]);
 	const event = rows.find((e) => e.id === eventId);
 	return event
 		? ok({ event, series: rows.filter((e) => e.id !== eventId) })
 		: fail(500, { message: "The entry was saved but could not be re-read." });
+}
+
+/**
+ * Give one of the caller's own entries a new generated room (Decision #700): the old link stops working
+ * and a new one is minted on the same provider. `scheduling.regenerate_entry_room` holds the limit, and
+ * a press inside it is a `429` whose `details.regenerateAfter` (epoch ms) says when it opens. `deps.db`
+ * is already the caller's own client, and the door itself refuses anyone but the host.
+ */
+export async function regenerateRoom(
+	eventId: string,
+	deps: EntryDeps,
+): Promise<ServiceResult<{ event: CalendarEvent }>> {
+	if (!uuid.safeParse(eventId).success) return fail(403, { message: NOT_HOST });
+	const { data, error } = await sched(deps.db).rpc("regenerate_entry_room", { p_event: eventId });
+	if (error) return writeRefusal(error);
+	const answer = (data ?? {}) as { ok?: boolean; reason?: string; after?: string | null };
+	if (!answer.ok) {
+		if (answer.reason === "cooldown" && answer.after) {
+			const at = Date.parse(answer.after);
+			const minutes = Math.max(1, Math.ceil((at - deps.now) / 60_000));
+			return fail(429, {
+				message: `You can make a new link again in ${minutes} minute${minutes === 1 ? "" : "s"}.`,
+				details: { regenerateAfter: at },
+			});
+		}
+		return fail(409, { message: answer.reason === "ended" ? ROOM_ENDED : NO_ROOM });
+	}
+	await deps.rooms?.mint([eventId]);
+	const [event] = await deps.reread([eventId]);
+	return event
+		? ok({ event })
+		: fail(500, { message: "The link was replaced but the entry could not be re-read." });
 }
 
 /** Take one of the caller's own entries off the calendar: cancelled and archived, never deleted. */

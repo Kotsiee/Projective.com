@@ -216,6 +216,13 @@
 	--cal-line: #e5e7eb;
 	/* The live current-time rule and its dot — one high-visibility amber, the sharpest thing on the grid. */
 	--cal-now: #f19c13;
+	/*
+	* The disc a card's meeting mark sits on, and the ink of the generic video glyph drawn on it
+	* (Decision #700, amended). Declared here alone, never per mode or contrast: a provider's artwork is
+	* drawn for a white ground, so the disc is white on every fill. Glyph on disc 9.6:1.
+	*/
+	--cal-mark-ground: #ffffff;
+	--on-cal-mark-ground: #3d4a4c;
 }
 
 :root[data-theme="dark"] {

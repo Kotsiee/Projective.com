@@ -12,6 +12,7 @@ export function toSchedulingResponse<T>(result: ServiceResult<T>): Response {
 		message: result.message,
 		errors: result.errors,
 		data: result.data,
+		...(result.details ? { details: result.details } : {}),
 	};
 	return Response.json(body, { status: result.status });
 }

@@ -47,6 +47,10 @@ const WHY_NOT: Record<Exclude<RoomJoinState, "open">, { title: string; body: str
 		title: "The room isn't ready",
 		body: "The host's meeting room hasn't been created yet. Check back shortly.",
 	},
+	replaced: {
+		title: "This link was replaced",
+		body: "The host made a new link for this meeting. Use the one on your calendar, or ask them for it.",
+	},
 };
 
 const NO_STORE = { "cache-control": "no-store", "referrer-policy": "no-referrer" };

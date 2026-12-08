@@ -5,6 +5,7 @@ import {
 	SaveS3ConnectionSchema,
 	type UserConnection,
 } from "@projective/types/integrations";
+import { HELP_CENTRE_CATEGORY_SLUGS } from "@projective/types/editorial";
 import {
 	consentFor,
 	consentReturnPath,
@@ -113,6 +114,15 @@ Deno.test("every registry anchor of the section is a block, in the registry's or
 		INTEGRATION_GROUPS.map((g) => g.key),
 		["storage", "calendars", "conferencing", "other-services"],
 	);
+});
+
+Deno.test("a block's lede is one sentence; the calendars block keeps the rest behind its help topic", () => {
+	for (const g of INTEGRATION_GROUPS) assert(!/\.\s+\S/.test(g.description), g.key);
+	const help = group("calendars").help;
+	assert(help, "the calendars block has a hint");
+	assert(help.points.length >= 3 && help.points.length <= 4, `${help.points.length} points`);
+	const topics = HELP_CENTRE_CATEGORY_SLUGS.map((slug) => `/help/${slug}`);
+	assert(topics.includes(help.link.href), help.link.href);
 });
 
 Deno.test("a block offers only enabled providers with its capability, by the catalogue's order", () => {

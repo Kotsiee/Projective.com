@@ -438,11 +438,29 @@ MS Teams or Google Calendar, but with integrated financial protection.
   narrows by the same two.
 - **Reading an entry is not leaving the calendar.** Picking one opens it in an inspector beside the
   grid: what, when, where, who and the agenda, with Join and copy buttons for the link and passcode. Its
-  host changes the title, a time or the agenda where they read it, one field at a time, and anything
-  deeper is one press away in the full editor, which is the same dialog an entry is created in.
+  host changes the title or a time where they read it, one field at a time. The agenda and the
+  meeting each have their own Edit, and an entry with no meeting has Add meeting: each opens the full
+  editor, the same dialog an entry is created in, on Details with that section in focus (the agenda
+  with the cursor at the end). Anything else is one press away in that editor (Decision #700). The
+  editor's Reschedule tab appears only once someone besides the host is on the entry, since until
+  then there is no one to agree a new time with.
   Someone who prefers a lighter touch can set events to open in a small popover instead (Settings →
   Scheduling & calls), and step up from there. Below a laptop's width the inspector slides in as a
   drawer. An entry's address names it, so a reload or a shared link lands on it.
+- **A meeting is opt-in** (Decision #700). A new Event has no meeting: its provider reads None, and
+  it reads "Event", not "Event · Meeting", until it has one. Its host adds one in the editor's Video
+  meeting section: a room Projective makes on Google Meet, Zoom or Microsoft Teams through a connected
+  account, or a link of their own. A pasted link must be on a supported video service (the allow-list
+  in Help → Calendars & integrations), and a Twitch or YouTube link only while that stream is live or
+  scheduled, which the server checks against the platform; the save refuses anything else, whatever
+  the client sent. A made room's link shows read-only with Copy and Regenerate. Regenerate makes a new
+  room and the old link stops working for everyone who holds it; the server allows it once every 15
+  minutes and three times in an hour, and until then the button is disabled and says when it opens.
+  With no account to make the room on, the host is offered Connect, which opens Settings → Integrations
+  → Video calls over the editor without losing the draft, or a link of their own. In local
+  development a made room is a real Jitsi room, so a developer's link opens. On the grid, a card shows
+  the faces of who else is on it only when someone else is, and its meeting's provider as a small mark
+  in a white circle on its own line under the time.
 - **Reminders are each person's own.** Everyone on an entry hears about it when they chose to: up to
   five alerts, up to a week ahead, in the app or by email. Everyone has a default (ten minutes before,
   in the app, until they change it) and can set any entry differently, whichever seat they hold, and
@@ -5736,7 +5754,7 @@ Who can open a file in the modal is exactly who can read it, as on the inspector
 |               |                           | `rss.xml`                | The changelog as RSS 2.0 (`application/rss+xml`), one item per release with its canonical URL |
 |               | `/feedback`               | `index`                  | The feedback board & roadmap — suggest an idea, vote, follow it from Planned to Shipped. Ideas store unified-machine states (Under review = Backlog, visible to its author and operators until accepted; Planned · In progress · Shipped public), Decision #272. The same board opens over any page as a drawer with `?feedback=open` (`idea=` · `compose=1` · `status=` · `sort=`) |
 |               | `/inspect/[file]`         |                          | The File Inspector — one stored file full-window with no app chrome, the canvas that suits its type and a details panel (§Assets & Attachments → The File Inspector). Readable by exactly who can read the file, or with `?share=` by a share-link holder; every refusal is one identical not-found page; never indexed |
-|               | `/help/[...article path]` | `index`                  | The help centre (P2): the hub (search · Start here by role · the eight Topics · the FAQ · Still stuck?), `/help/<category>` and `/help/<category>/<article>` — readable, permanent slugs (Decision #274 (k)); a guessed or moved address redirects to the canonical one. Articles are platform-authored `editorial` rows; "Was this helpful?" votes are `community.help_feedback`. Search at `?q=` (an overlay; a server-rendered results list without JavaScript) |
+|               | `/help/[...article path]` | `index`                  | The help centre (P2): the hub (search · Start here by role · the nine Topics, the ninth Calendars & integrations since Decision #700 · the FAQ · Still stuck?), `/help/<category>` and `/help/<category>/<article>` — readable, permanent slugs (Decision #274 (k)); a guessed or moved address redirects to the canonical one. Articles are platform-authored `editorial` rows; "Was this helpful?" votes are `community.help_feedback`. Search at `?q=` (an overlay; a server-rendered results list without JavaScript) |
 |               | `/view/[entity]`          | `index`                  | Public entity viewer — the evaluation & purchase surface. One page, six bodies (Pipeline · One-Off · Session · Cohort · Digital Product · Project) resolved from the listing's delivery model. The transaction lives in the contextual lane, never a third column (§The Entity View; DESIGN_SYSTEM §D.7–§D.8) |
 |               |                           | `schedule`               | Bookable availability leaf for Session / Group-Session archetypes — fills the content region itself (no lane) |
 |               | `/articles`               | `index`                  | Projective's own articles (Decision #271): a lead story, two features and the rest, filtered by topic (`?topic=`, repeatable, any of) and paged (`?page=`) |

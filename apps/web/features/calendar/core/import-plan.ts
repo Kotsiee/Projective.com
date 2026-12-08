@@ -60,7 +60,7 @@ export interface ImportItem {
 	rrule: string | null;
 	/** A join link the file named. */
 	url: string | null;
-	/** The file marks its time free (`TRANSP:TRANSPARENT`), so it is imported Passive. */
+	/** The file marks its time free (`TRANSP:TRANSPARENT`), so it is imported Available (`passive`). */
 	transparent: boolean;
 }
 
@@ -515,18 +515,22 @@ const URL_IN_TEXT = /https:\/\/[^\s<>"')]+/gi;
 /** The longest join link the event door stores (`EntryRoomSchema.link`). */
 const LINK_MAX = 600;
 
-/** A link the door can store as a room, with the provider it belongs to, or `null`. */
+/**
+ * A link the door can store as a room, with the provider it belongs to, or `null`. Only an allowed
+ * meeting platform (Decision #700): a live stream needs the server's live check, which an import does
+ * not wait on, so a stream link stays in the entry's text and is not made its room.
+ */
 function roomLink(raw: string, knownOnly: boolean): EntryRoom | null {
 	const link = raw.trim();
 	if (link.length > LINK_MAX || !/^https:\/\/\S+$/.test(link)) return null;
 	const check = checkJoinLink(link);
-	if (!check.ok || (knownOnly && check.provider === "custom")) return null;
+	if (!check.ok || check.stream || (knownOnly && check.provider === "custom")) return null;
 	return { provider: check.provider, link, passcode: null };
 }
 
 /**
  * The room a file's entry names: its own join link (`URL`, Google's conference field, or a location
- * that is a bare link) on any https host, else the first link in its location or agenda on a known
+ * that is a bare link) on an allowed meeting platform, else the first link in its location or agenda on a known
  * meeting provider. A link that names no provider is not guessed at from prose.
  */
 export function importRoomOf(

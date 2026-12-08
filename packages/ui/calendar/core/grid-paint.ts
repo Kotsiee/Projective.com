@@ -156,8 +156,8 @@ export interface SceneMarker {
 
 /**
  * One face on a card's avatar stack (§Part 2 Avatars) — generic (photo-or-initials), unlike the
- * BRAND {@link SceneEvent.sources} count, which stays a consumer-owned VNode in the DOM card and a
- * neutral dot count here for the same reason.
+ * BRAND {@link SceneEvent.sources}, which stays a consumer-owned VNode in the DOM card and only a
+ * spoken count here for the same reason.
  */
 export interface SceneFace {
 	id: string;
@@ -363,13 +363,19 @@ export interface SceneEvent {
 	 * How many calendars this occurrence is on — the provenance channel, as a COUNT.
 	 *
 	 * The DOM card asks {@link CalendarProps.renderSource} for one consumer-supplied brand mark per
-	 * source; a canvas cannot host a VNode, so this pass draws one neutral dot each and the card's
-	 * accessible name says "on N calendars" — which is the fact a reader is actually after, and the
-	 * only half of the channel that survives being read aloud in the DOM card either. Always `0` on a
+	 * source; a canvas cannot host a VNode, and a blank dot per source read as an empty face (Decision
+	 * #700), so this pass draws none and the card's accessible name says "on N calendars" — the fact a
+	 * reader is after, and the half of the channel that survives being read aloud. Always `0` on a
 	 * MASKED card: §Part 1.4 allows it exactly one fact, and which calendars an appointment lives on
 	 * is not that fact.
 	 */
 	sources: number;
+	/**
+	 * The entry's video meeting (`CalendarEvent.meetingMark`), drawn on a white disc on its own line
+	 * under the time: the consumer's artwork once it has loaded, else the generic video glyph in the
+	 * disc's ink. `null` with none, and always on a MASKED card.
+	 */
+	meeting: { label: string; imageUrl?: string } | null;
 }
 
 /** The current-time rule. */
@@ -790,6 +796,13 @@ export interface ScenePalette extends GridPalette {
 	 * step the card's meta line uses, sized down by the paint routine to fit inside the circle.
 	 */
 	avatarSize: number;
+	/**
+	 * The disc a meeting mark sits on and the generic glyph's ink on it (Decision #700), read as the
+	 * `--cal-mark-ground` / `--on-cal-mark-ground` custom properties: one white in every mode and
+	 * contrast state, because a provider's artwork is drawn for a white ground.
+	 */
+	markGround: string;
+	markInk: string;
 	badgeText: TextStyle;
 	/** Per-accent-token card paints, keyed by the authored custom-property name. */
 	accents: Record<string, AccentPaint>;

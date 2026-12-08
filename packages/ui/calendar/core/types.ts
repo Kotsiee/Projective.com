@@ -157,6 +157,13 @@ export interface CalendarEvent {
 	 * kind glyph or provenance dots.
 	 */
 	attendeeFaces?: CalendarAttendee[];
+	/**
+	 * The entry's video meeting, when it has one (Decision #700): a small mark in the card's identity
+	 * row after the faces, and the provider in its accessible name. A meeting is opt-in, so an entry
+	 * with none carries none, and a `sync` entry names itself a Meeting only while it has one
+	 * (`calendarKindName`). A masked block draws and announces none of it (§Part 1.4).
+	 */
+	meetingMark?: CalendarMeetingMark;
 	/** Where opening the block navigates (optional — otherwise {@link CalendarProps.onOpenEvent}). */
 	href?: string;
 	/**
@@ -189,6 +196,21 @@ export interface CalendarAttendee {
 	avatarUrl?: string;
 	/** Hosting, not merely attending — drawn first in the stack, with its own ring treatment. */
 	isHost?: boolean;
+}
+
+/**
+ * One entry's video meeting, as the card draws it. The artwork is the consumer's, as a source's is
+ * ({@link CalendarProps.renderSource}): the engine holds no provider vocabulary and no brand art.
+ */
+export interface CalendarMeetingMark {
+	/** The provider, spoken: "Google Meet", "Zoom". The accessible half of the mark. */
+	label: string;
+	/**
+	 * The provider's own mark as an image URL — a `data:` SVG, never a hotlink. Drawn by the DOM card
+	 * and the canvas alike, on the mark's white disc; absent (a link of the host's own, a provider with
+	 * no artwork) draws the engine's generic video glyph in the disc's ink instead.
+	 */
+	imageUrl?: string;
 }
 // #endregion
 

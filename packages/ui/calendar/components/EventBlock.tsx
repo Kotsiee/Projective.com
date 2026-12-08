@@ -29,14 +29,15 @@ import { fmtRange, fmtTime } from "../core/time.ts";
 import {
 	accentFor,
 	CALENDAR_KIND_PATH,
-	CALENDAR_KIND_SINGULAR,
 	CALENDAR_KIND_STROKE,
 	CALENDAR_KIND_VIEWBOX,
+	calendarKindName,
 	edgeFor,
 	effectiveAccent,
 	maskLabel,
 	onAccentFor,
 } from "../core/kinds.ts";
+import { CALENDAR_MEETING_PATH, meetingMarkSpoken } from "../core/meeting-mark.ts";
 import { initialsOf } from "../core/scene-build.ts";
 import { AttendeesIcon } from "./glyphs.tsx";
 
@@ -111,6 +112,36 @@ function FaceCircle({ face }: { face: CalendarAttendee }): JSX.Element {
 				)
 				: null}
 			<span class="cal-event__faceinitials" aria-hidden="true">{initials}</span>
+		</span>
+	);
+}
+
+/**
+ * The meeting mark (Decision #700) on its white disc, on a line of its own under the time (the
+ * owner's amendment): the consumer's artwork where it gave one, else the generic video glyph in the
+ * disc's ink, the same geometry the canvas strokes. Visual-only; the card's name says it.
+ */
+function MeetingMark({ imageUrl }: { imageUrl?: string }): JSX.Element {
+	return (
+		<span class="cal-event__meeting" aria-hidden="true">
+			{imageUrl
+				? <img class="cal-event__meetingart" src={imageUrl} alt="" width="10" height="10" />
+				: (
+					<svg
+						class="cal-event__meetingart"
+						viewBox={`0 0 ${CALENDAR_KIND_VIEWBOX} ${CALENDAR_KIND_VIEWBOX}`}
+						width="10"
+						height="10"
+						fill="none"
+						stroke="currentColor"
+						stroke-width={CALENDAR_KIND_STROKE}
+						stroke-linecap="round"
+						stroke-linejoin="round"
+						focusable="false"
+					>
+						<path d={CALENDAR_MEETING_PATH} vector-effect="non-scaling-stroke" />
+					</svg>
+				)}
 		</span>
 	);
 }
@@ -235,6 +266,7 @@ export function EventBlock(
 	}
 
 	const faces = masked ? [] : (event.attendeeFaces ?? []);
+	const meeting = masked ? null : (event.meetingMark ?? null);
 	const showFaceRow = !compact && roomy && (faces.length > 0 || sourceMarks.length > 0);
 
 	/*
@@ -250,7 +282,18 @@ export function EventBlock(
 				<KindIcon kind={shownKind} />
 				<span class="cal-event__titletext">{title}</span>
 			</span>
-			{compact ? null : <span class="cal-event__time">{timeLabel}</span>}
+			{compact ? null : (
+				<span class="cal-event__time">
+					{!masked && event.timeNote ? `${timeLabel} · ${event.timeNote}` : timeLabel}
+				</span>
+			)}
+			{!compact && roomy && meeting
+				? (
+					<span class="cal-event__meetingrow">
+						<MeetingMark imageUrl={meeting.imageUrl} />
+					</span>
+				)
+				: null}
 			{!compact && roomy && event.location && !masked
 				? <span class="cal-event__loc">{event.location}</span>
 				: null}
@@ -345,7 +388,8 @@ export function EventBlock(
 		style,
 	);
 	// A masked block must not leak its real kind — its privacy-safe status label is the whole story.
-	const kindLabel = masked ? maskLabel(event.status) : CALENDAR_KIND_SINGULAR[shownKind];
+	const kindLabel = masked ? maskLabel(event.status) : calendarKindName(event);
+	const meetingLabel = meeting ? `, ${meetingMarkSpoken(meeting)}` : "";
 	/*
 	 * The stack is a COUNT here, not a list of names. The engine holds no provider vocabulary — the
 	 * marks come from the consumer — so naming them would mean announcing raw slugs; and "on 3
@@ -357,9 +401,9 @@ export function EventBlock(
 	const facesLabel = faces.length > 0
 		? `, with ${faces.map((f) => f.isHost ? `${f.name} (host)` : f.name).join(", ")}`
 		: "";
-	const label = `${kindLabel}: ${
-		masked ? maskLabel(event.status) : event.title
-	}, ${timeLabel}${facesLabel}${syncedLabel}${ghost ? ", waiting for your answer" : ""}${
+	const label = `${kindLabel}: ${masked ? maskLabel(event.status) : event.title}, ${timeLabel}${
+		!masked && event.timeNote ? `, ${event.timeNote}` : ""
+	}${facesLabel}${meetingLabel}${syncedLabel}${ghost ? ", waiting for your answer" : ""}${
 		event.status === "cancelled" ? ", cancelled" : ""
 	}`;
 

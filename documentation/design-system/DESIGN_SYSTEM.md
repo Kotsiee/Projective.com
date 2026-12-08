@@ -5203,14 +5203,22 @@ The panel opens on Month and has no Event tab: a pick replaces the view with the
 the pick covered and lets the entry go (`leaveInspector`). On a team's or business's Calendar module
 the panel carries Month · Events (`LaneTabs`), Events being the agenda list the `/calendar` lane holds
 (`PanelAgenda` over the shared `AgendaFilters` and `AgendaRow`), since that console's lane is its
-rail. Nothing is boxed (§B.4): the title, then Meta text (`Event · Meeting`, repeat, place), the times
+rail. The docked panel is `.cal-panel` on solid `--surface-1` with one `--hairline` at its leading edge
+(Decision #700). Nothing is boxed (§B.4): the title, then Meta text (`Event`, or `Event · Meeting` only
+once the entry has a provider or an allow-listed link (`hasMeeting`); repeat, place), the times
 as a list of one-line facts each exactly `--fld-h-sm` tall, the host, then the rig: one filled
 `primary` **Join Meeting** and an `iconOnly` `neutral` `outlined` copy per secret (`link`, `lock`), each
-saying the outcome in its glyph, its portal `Tooltip` and a live region. Then attendees
-(`EventAttendeePanel`), the agenda, reminders, and **Edit in Modal**. The agenda is stored HTML through
-`sanitizeRichText`, never a live editor. A host's title, times and agenda are `InlineEdit`s; **the
-swap moves nothing, measured to 0px**: a time's picker fills its row, and the agenda's `RichTextEditor`
-takes `.evm-rich`'s type and margins, has no minimum height, and floats its toolbar over the heading.
+saying the outcome in its glyph, its portal `Tooltip` and a live region (the shared `CopyButton`,
+`components/CopyButton.tsx`). A host's rig ends with an `iconOnly` `edit` (Edit the meeting); an
+entry with no meeting gets an `outlined` `neutral` **Add meeting** (`video-camera`) in its place, and a
+made room whose link is not back yet reads "… link on its way" with **Edit meeting** (Decision #700).
+Then attendees (`EventAttendeePanel`), the agenda, reminders, and **Edit in Modal**. The agenda is
+stored HTML through `sanitizeRichText`, never a live editor. Its heading row (`.cal-sum__head`)
+carries a host's `text` `secondary` `iconOnly` `edit`, or a `text` **Add an agenda** where there is
+none. The meeting's and the agenda's edits open the modal on Details through
+`openEventModal(id, "details", focus)`, which focuses the Video meeting section's checked provider or
+the agenda's editor with the caret at the end. A host's title and times are `InlineEdit`s; **the swap
+moves nothing, measured to 0px**: a time's picker fills its row.
 Each field saves alone, on commit, so a tumbler spin is one write. A seat that cannot edit reads the
 same words with no affordance. A host also gets **Colour** (`SwatchPicker`) under the agenda. A pick
 fills the panel only while the panel is open (Decision #441): with it closed, or with
@@ -5226,28 +5234,43 @@ last saved value back and says why.
 
 **The event composer (`features/calendar/components/`, `EventModal` in `create` mode, and for an
 entry's host in `view` mode, so editing an entry is composing it, with its other tabs beside Details).**
-A calendar entry is written in a two-column workspace (`--overlay-w-xl` × `--overlay-h-md`). The header
-(`--space-5` block padding, one `--hairline` below) holds the title field and, on the right, the
+A calendar entry is written in the ticket modal's chrome (Decision #700): the same panel
+(`--overlay-w-full` × `--overlay-h-lg`) and header (`--space-4` padding) whether composing or open,
+the tab strip in the one-hairline bar from creation (Details · Attachments; Reschedule joins them
+once anyone besides the host is on the entry or a time is under negotiation, `hasInvitedAnyone`, and
+reads an empty state until there is a proposal), the side rail told apart
+by one `--hairline` with no tonal step (`.evm__side` transparent), and a footer with no tint of its
+own. The header holds the title field and, on the right, the
 entry type as a `SelectButton` radiogroup over the host's `createKinds` (on `/calendar`: Event ·
 Reminder) on a solid `--surface-2` track. Choosing a kind marked `instant` collapses the range to one
 instant (`end === start`) and takes the room off the form, and the When row shows a single **When**
-(or, on a deadline, **Due**) picker. No meta bar is drawn while composing or for a host. The left
+(or, on a deadline, **Due**) picker. A host's bar draws no meta line, only the tabs. The left
 column (`.evm-compose__main`) is When (`EventMetaBar timesOnly`), the agenda, then **Colour**
 (`SwatchPicker`; staged on a new entry, written as picked on one that exists, Decision #441). The
 right column (`__side`) is the room, Availability and Routine (`EventOrganiseFields`, likewise written
 as picked on an entry that exists), then **Repeats**, then **Reminders** (`EventRemindersField`),
 separated by spacing alone and stacking below 900px. An existing entry's Repeats is a sentence: a
 series is laid down on create. **Ctrl+S / Cmd+S** presses Create or Save changes while the modal is
-on top, and holds back the browser's Save page while it is open. The room's provider is `MeetingProviderRail`, a radiogroup of marks
-(Google Meet · Zoom · Microsoft Teams · Custom link). Each segment is named by `aria-label` plus a
-portal `Tooltip`, and the checked one carries a `--primary` contour while the rest are greyscale.
-What the section promises follows `roomAccount` (`hooks/room-accounts.ts`): connected, the link is
-made for the host; not connected, it says so with a link to Settings and shows the join link field
-(Decision #383, ruling R2); unknown, it promises nothing. Teams says it needs a work or school
-account (ruling R4). What the modal showed is what is saved (`roomOf`). A
-pasted join link names its own provider (`core/meeting-link.ts`: https only, matched on the
-provider's own domain or a subdomain of it); a refused link is `aria-invalid` with its reason beside
-the field, and Create stays disabled. `EventRecurrenceField` (Decision #403) is one `Checkbox`,
+on top, and holds back the browser's Save page while it is open. The room is `MeetingRoomField`
+(`components/MeetingRoomField.tsx`, Decision #700), a **Video meeting** section. Its provider is
+`MeetingProviderRail`, a radiogroup led by the word **None** (`.evm-providers__word`, `data-word`,
+"No video meeting"; a new entry rests on it) and then marks (Google Meet · Zoom · Microsoft Teams ·
+Custom link). Each segment is named by `aria-label` plus a portal `Tooltip`, and the checked one
+carries a `--primary` contour while the rest are greyscale. A made room's link is a read-only
+`InputText` (`.evm-meeting__row`: "Created when you save", "Being created…" until it lands) with the
+shared `CopyButton` and **Regenerate** (`refresh`, `iconOnly` `outlined` `neutral`), confirmed by a
+`ConfirmPopup` ("the current one stops working for everyone who has it"). While the server's cooldown
+holds (`EventMeeting.regenerateAfter`), Regenerate is `aria-disabled` rather than `disabled`, so its
+portal `Tooltip` still says when it opens. With no account to make the room on (`roomAccount`,
+`hooks/room-accounts.ts`), `.evm-meeting__connect` says so beside an `outlined` `neutral` **Connect**
+that opens Settings → Integrations → Video calls over the modal (`openSettings`; the draft stays, and
+`SETTINGS_CLOSED_EVENT` re-reads the accounts when it closes) and a `text` **Use a link instead**.
+Teams says it needs a work or school account (ruling R4). What the modal showed is what is saved
+(`roomOf`). A pasted link passes the shared allow-list (`apps/web/utils/meeting-link-validator.ts`) and
+names its own provider; a Twitch or YouTube link is checked live by the server, and Save waits on that
+check. A refused link is `aria-invalid` with its reason beside the field, and Create stays disabled.
+The Attachments tab's Agenda pack offers **From library** (`folder`, the Asset Picker over the modal, picks joined
+once each) beside **Add attachment**, as the ticket's does. `EventRecurrenceField` (Decision #403) is one `Checkbox`,
 **Do not repeat**, checked by default; unchecked, it lays the rule out as the availability rule
 editor does: `Every [NumberInput] [Day · Week · Month · Year]`, for a weekly rule **On** as a
 `WeekdayRail` (Monday first, at least one day, click or drag across the days), then an end (Never ·
@@ -8101,6 +8124,10 @@ frame's **header band**.
   own. The `?settings=` **modal** keeps the flat rhythm: the dialog is an elevated panel, and a card
   inside one is the §B.4.2 violation. This amends the separation ladder for settings pages only — a
   static group of controls on a page reads as one unit, and the rim is its one hairline.
+- **A block's one line can carry a hint** (Decision #700). `SettingsBlock`'s `hint` sits at the end
+  of its description's line: a `HintPopover` holding what would otherwise make the line a paragraph,
+  as a short list (`.stg-hint__points`) and one link on to Help (`.stg-hint__more`). Integrations →
+  Calendars uses it ("How calendar sync works", linking `/help/integrations`).
 - **The Unsaved-changes pill.** `FormFooter` in page mode renders `SaveBar`: a pill floating at the
   bottom centre (sticky, `inset-block-end: --space-5`, zero layout height so it never pushes the
   page) — `--surface-1`, a `--hairline-strong` rim, `--radius-full`, `--elevation-medium` —

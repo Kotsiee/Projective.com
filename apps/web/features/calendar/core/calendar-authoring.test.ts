@@ -15,6 +15,7 @@ import {
 	type CalendarHost,
 	type EntryMenuExtras,
 	entryEditable,
+	hasInvitedAnyone,
 	type LaneMenuActions,
 	laneRows,
 	timesMovable,
@@ -139,6 +140,19 @@ Deno.test("a time moves at the host's say only until somebody who can vote is on
 	assert(timesMovable(entry({ roster: [seat("host"), seat("participant", true)] })), "guests");
 	assert(!timesMovable(entry({ roster: [seat("host"), seat("participant")] })), "a voter");
 	assert(!timesMovable(entry({ projectId: "prj-a" })));
+});
+
+Deno.test("an entry has someone to agree a time with once anyone besides its host is on it", () => {
+	assert(!hasInvitedAnyone(entry()), "nobody on it");
+	assert(!hasInvitedAnyone(entry({ roster: [seat("host")] })), "only its host");
+	assert(
+		hasInvitedAnyone(entry({ roster: [seat("host"), seat("participant")] })),
+		"an unanswered invite",
+	);
+	assert(
+		hasInvitedAnyone(entry({ roster: [seat("host"), seat("optional", true)] })),
+		"a guest by email",
+	);
 });
 // #endregion
 

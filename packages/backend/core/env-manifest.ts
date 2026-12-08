@@ -261,6 +261,8 @@ export const ENV_MANIFEST: readonly EnvEntry[] = [
 	app("ZOOM_CLIENT_ID", "config"),
 	app("ZOOM_CLIENT_SECRET", "secret"),
 	app("ZOOM_WEBHOOK_SECRET", "secret"),
+	app("TWITCH_CLIENT_ID", "config"),
+	app("TWITCH_CLIENT_SECRET", "secret"),
 	app("DROPBOX_CLIENT_ID", "config"),
 	app("DROPBOX_CLIENT_SECRET", "secret"),
 	app("FRAMEIO_CLIENT_ID", "config"),

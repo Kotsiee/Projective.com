@@ -249,11 +249,16 @@ Deno.test("agendaHtml — plain text becomes escaped paragraphs; HTML passes to 
 	assert((agendaHtml("x".repeat(9000)) ?? "").length <= 8000);
 });
 
-Deno.test("importRoomOf — a named link on any host, a known provider in prose, nothing guessed", () => {
+Deno.test("importRoomOf — a named link on an allowed platform, a known provider in prose, nothing guessed", () => {
 	assertEquals(
-		importRoomOf({ url: null, location: "https://meet.example.com/x", description: null })
+		importRoomOf({ url: null, location: "https://whereby.com/team-room", description: null })
 			?.provider,
 		"custom",
+	);
+	// Decision #700: an arbitrary site is no room, however it is named.
+	assertEquals(
+		importRoomOf({ url: null, location: "https://meet.example.com/x", description: null }),
+		null,
 	);
 	assertEquals(
 		importRoomOf({ url: null, location: null, description: "Join: https://zoom.us/j/1 thanks" })

@@ -17,6 +17,9 @@
 --  10  a host adds their own link to a sitting that has no room; nobody else can, and the attendee's
 --      way in is the room's address, never the provider's link
 --  11  connecting an account queues the rooms that were waiting for one, and only that host's
+--  12  a host regenerates their entry's link: a new room at a new address, the old one retired and
+--      answering `replaced`; nobody else can; one per 15 minutes and three an hour, held here; an
+--      entry that is over cannot (Decision #700)
 --
 -- Rollback-safe: one transaction, ends in ROLLBACK, writes nothing. Run against a migrated local DB:
 --   docker exec -i supabase_db_Projective psql -U postgres -d postgres -v ON_ERROR_STOP=1 \

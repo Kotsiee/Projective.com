@@ -524,6 +524,14 @@ export interface ServerEnv {
 	zoomClientId: string | undefined;
 	/** The secret half of {@link ServerEnv.zoomClientId}. */
 	zoomClientSecret: string | undefined;
+	/**
+	 * Twitch app credentials, from `TWITCH_CLIENT_ID` / `TWITCH_CLIENT_SECRET`. Optional: with them a
+	 * pasted Twitch room is accepted while live OR scheduled (Helix); without them, only while live
+	 * (Decision #700, `live-stream-check.ts`). Never a user grant: an app token for public reads.
+	 */
+	twitchClientId: string | undefined;
+	/** The secret half of {@link ServerEnv.twitchClientId}. */
+	twitchClientSecret: string | undefined;
 	/** The Dropbox app's OAuth client, from `DROPBOX_CLIENT_ID` / `DROPBOX_CLIENT_SECRET`. */
 	dropboxClientId: string | undefined;
 	/** The secret half of {@link ServerEnv.dropboxClientId}. */
@@ -700,6 +708,8 @@ export function serverEnv(): ServerEnv {
 		microsoftIntegrationTenant: firstEnv("MICROSOFT_INTEGRATION_TENANT") ?? "common",
 		zoomClientId: firstEnv("ZOOM_CLIENT_ID"),
 		zoomClientSecret: firstEnv("ZOOM_CLIENT_SECRET"),
+		twitchClientId: firstEnv("TWITCH_CLIENT_ID"),
+		twitchClientSecret: firstEnv("TWITCH_CLIENT_SECRET"),
 		dropboxClientId: firstEnv("DROPBOX_CLIENT_ID"),
 		dropboxClientSecret: firstEnv("DROPBOX_CLIENT_SECRET"),
 		frameioClientId: firstEnv("FRAMEIO_CLIENT_ID"),

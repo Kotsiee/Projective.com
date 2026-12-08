@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, RefObject } from "preact";
 import { useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
 /*
@@ -28,7 +28,7 @@ import type {
 	RsvpResponse,
 	SchedulingTarget,
 } from "@projective/types/scheduling";
-import { type CallActionInput, eventLiveStatus } from "@projective/types/scheduling";
+import { type CallActionInput, eventLiveStatus, isRoomAddress } from "@projective/types/scheduling";
 import { readDevSeam } from "@web/utils/dev-seam.ts";
 import { callViewOf } from "../core/call-view.ts";
 import { ScheduleService } from "../core/ScheduleService.ts";
@@ -41,6 +41,7 @@ import {
 	durationLabel,
 	entryEditable,
 	eventFingerprint,
+	type EventFocus,
 	type EventMode,
 	eventMoney,
 	eventStack,
@@ -57,7 +58,7 @@ import { EventLiveBadge, EventMetaBar } from "./EventMetaBar.tsx";
 import { EventAttendeePanel } from "./EventAttendeePanel.tsx";
 import { EventClashWarning } from "./EventClashNote.tsx";
 import { CallActionBar, CallProposePanel } from "./CallActionBar.tsx";
-import { EventDetailsTab } from "./tabs/EventDetailsTab.tsx";
+import { EventDetailsTab, type StreamVerdict } from "./tabs/EventDetailsTab.tsx";
 import { EventRescheduleTab } from "./tabs/EventRescheduleTab.tsx";
 import { EventAttachmentsTab } from "./tabs/EventAttachmentsTab.tsx";
 import { EventFinanceTab } from "./tabs/EventFinanceTab.tsx";
@@ -108,6 +109,11 @@ export interface EventModalProps {
 	mode: EventMode;
 	/** The tab to open on, when the press that opened the modal was asking for one. */
 	initialTab?: EventTab;
+	/**
+	 * The field the press was aimed at (Decision #700): the inspector's Agenda edit opens on the agenda
+	 * with the caret at its end, and its meeting Edit or Add meeting on the Meeting section.
+	 */
+	initialFocus?: EventFocus;
 	event: CalendarEvent;
 	/** IANA display zone — every instant on this surface renders in the schedule's own zone. */
 	tz: string;
@@ -241,7 +247,16 @@ export function EventModal(props: EventModalProps): JSX.Element {
 	const stack = useOverlayStack({ active: true, lockScroll: true, layer: "modal" });
 	const panelRef = useRef<HTMLDivElement>(null);
 	const bodyRef = useRef<HTMLDivElement>(null);
-	useFocusTrap({ active: true, containerRef: panelRef });
+	// A press aimed at one field opens with focus there rather than on the first control (Decision
+	// #700). The trap resolves this ref when it places focus, so the two never race for it.
+	const aim = props.initialFocus;
+	const aimRef = useRef<RefObject<HTMLElement>>({
+		get current() {
+			const panel = panelRef.current;
+			return panel && aim && !creating ? fieldFor(panel, aim) : null;
+		},
+	}).current;
+	useFocusTrap({ active: true, containerRef: panelRef, initialFocusRef: aimRef });
 	// An entry being composed has unsaved work in it by definition, so a stray backdrop click cannot
 	// dismiss it. Escape and Cancel still do. The backdrop is the only outside-click channel: it sits
 	// beneath anything stacked above, so a click there can only ever belong to this modal.
@@ -312,10 +327,21 @@ export function EventModal(props: EventModalProps): JSX.Element {
 	const moment = composesAsMoment(event, props.event, props.createKinds);
 	/** An Event that no longer ends after it starts; the End field says why beside itself. */
 	const backwards = canEdit && !moment && !event.allDay && event.end <= event.start;
-	// The field states why beside itself; here it only holds Create and Save back.
-	const linkCheck = canEdit && event.meeting?.joinUrl ? checkJoinLink(event.meeting.joinUrl) : null;
+	// The field states why beside itself; here it only holds Create and Save back. Only a link the host
+	// pasted is judged, never the room's own `/meet` address, and only once it is changed: a link saved
+	// before the allow-list (Decision #700) must not hold back a rename.
+	const pasted = event.meeting?.joinUrl && !isRoomAddress(event.meeting.joinUrl)
+		? event.meeting.joinUrl
+		: null;
+	const linkCheck = canEdit && pasted && pasted !== props.event.meeting?.joinUrl
+		? checkJoinLink(pasted)
+		: null;
 	const linkRefused = !!linkCheck && !linkCheck.ok;
-	const unsaveable = !event.title.trim() || linkRefused || backwards;
+	/** A pasted stream's live check, which the Details tab runs and the footer waits on. */
+	const stream = useSignal<StreamVerdict | null>(null);
+	const streamHeld = !!linkCheck?.ok && !!linkCheck.stream &&
+		(stream.value?.url !== linkCheck.url || stream.value.state !== "ok");
+	const unsaveable = !event.title.trim() || linkRefused || streamHeld || backwards;
 
 	/** Where a discovery call stands for this viewer, and what they may do about it. */
 	const callView = callViewOf(event, readDevSeam()?.discoveryCall ?? "auto", nowMs);
@@ -332,6 +358,19 @@ export function EventModal(props: EventModalProps): JSX.Element {
 		if (!creating) return;
 		panelRef.current?.querySelector<HTMLInputElement>(".evm__titlefield input")?.focus();
 	}, [creating]);
+
+	// The agenda's editor loads after the modal paints, so the trap may find nothing to aim at: this
+	// waits for the field a moment, then puts the caret in it.
+	useEffect(() => {
+		if (creating || !aim) return;
+		let tries = 0;
+		const id = setInterval(() => {
+			const panel = panelRef.current;
+			const done = panel ? focusField(panel, aim) : false;
+			if (done || ++tries > 40) clearInterval(id);
+		}, 50);
+		return () => clearInterval(id);
+	}, []);
 
 	/** Apply a patch to the working copy. Nothing derives from these fields, so it is a plain merge. */
 	function patch(next: Partial<CalendarEvent>): void {
@@ -379,7 +418,9 @@ export function EventModal(props: EventModalProps): JSX.Element {
 	};
 	useEffect(() => {
 		const onKeyDown = (e: KeyboardEvent) => {
-			if (e.key.toLowerCase() !== "s" || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return;
+			if (e.key.toLowerCase() !== "s" || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) {
+				return;
+			}
 			e.preventDefault();
 			saveKey.current();
 		};
@@ -397,6 +438,33 @@ export function EventModal(props: EventModalProps): JSX.Element {
 	function organise(change: EntryOrganisation): void {
 		patch(organisedPatch(change));
 		props.onOrganise?.(event, change);
+	}
+
+	/**
+	 * Replace the entry's generated link (Decision #700). Not staged: the old link stops working the
+	 * moment the server says so, so the working copy takes the new room whatever else is unsaved. A press
+	 * inside the limit comes back with when it opens, which the button then shows.
+	 */
+	async function regenerate(): Promise<void> {
+		if (busy.value) return;
+		busy.value = true;
+		refusal.value = null;
+		const res = await ScheduleService.regenerateRoom(event.id);
+		busy.value = false;
+		if (res.ok && res.data) {
+			const next = res.data.event;
+			const stale = eventFingerprint(draft.value) !== baseline.value;
+			draft.value = stale ? { ...draft.value, meeting: next.meeting } : next;
+			if (!stale) baseline.value = eventFingerprint(next);
+			props.onServerUpdate(next);
+			return;
+		}
+		const after = res.details?.regenerateAfter;
+		const meeting = draft.value.meeting;
+		if (typeof after === "number" && meeting) {
+			draft.value = { ...draft.value, meeting: { ...meeting, regenerateAfter: after } };
+		}
+		refusal.value = res.message ?? "A new link couldn't be made just now.";
 	}
 
 	/**
@@ -621,7 +689,7 @@ export function EventModal(props: EventModalProps): JSX.Element {
 					{/* #endregion */}
 
 					{/* #region Meta bar + tab strip — a host's times are the Details tab's, as when composing */}
-					{creating || (canEdit && tabs.length < 2) ? null : (
+					{canEdit && tabs.length < 2 ? null : (
 						<div class="evm__bar">
 							{canEdit ? null : (
 								<EventMetaBar
@@ -748,10 +816,14 @@ export function EventModal(props: EventModalProps): JSX.Element {
 													: undefined}
 												onRecolour={!creating && props.onRecolour ? recolour : undefined}
 												onOrganise={!creating && props.onOrganise ? organise : undefined}
+												onRegenerate={!creating && canEdit ? regenerate : undefined}
+												regenerating={busy.value}
+												stream={stream}
 											/>
 										)
 										: null}
-									{activeTab === "reschedule"
+									{activeTab === "reschedule" && !event.reschedule ? <RescheduleEmpty /> : null}
+									{activeTab === "reschedule" && event.reschedule
 										? (
 											<EventRescheduleTab
 												event={event}
@@ -1012,5 +1084,54 @@ export function EventModal(props: EventModalProps): JSX.Element {
  * yet" is a real move the service accepts, but as a CONTROL it reads as a fourth opinion rather than
  * the withdrawal of one, and there is nowhere on a three-way group for it to sit honestly.
  */
+/**
+ * The Reschedule tab of a host's entry with people on it and no negotiation open (Decision #700). The
+ * tab is not there at all until someone is invited (`eventTabs`), so this only ever says there is
+ * nothing being discussed.
+ */
+function RescheduleEmpty(): JSX.Element {
+	return (
+		<section class="evm-doc__sec" aria-label="Reschedule">
+			<h3 class="evm-h">Reschedule</h3>
+			<p class="evm-empty evm-empty--inline">No new time is being discussed for this event.</p>
+		</section>
+	);
+}
+
+/**
+ * The control a press was aimed at: the agenda's editor, or the meeting section's checked provider
+ * (else its link field, else its first provider). `null` while it is not there yet.
+ */
+function fieldFor(panel: HTMLElement, aim: EventFocus): HTMLElement | null {
+	if (aim === "agenda") {
+		return panel.querySelector<HTMLElement>(".evm-agenda [contenteditable='true']");
+	}
+	// One lookup at a time: a selector list answers in document order, which is always "None".
+	const section = panel.querySelector<HTMLElement>(".evm-meeting");
+	return section?.querySelector<HTMLElement>("[role='radio'][aria-checked='true']") ??
+		section?.querySelector<HTMLElement>(".evm-meeting__field input") ??
+		section?.querySelector<HTMLElement>("[role='radio']") ?? null;
+}
+
+/**
+ * Put the caret where a press was aimed: the end of the agenda, or the meeting section's control
+ * ({@link fieldFor}). `false` while the field is not there yet.
+ */
+function focusField(panel: HTMLElement, aim: EventFocus): boolean {
+	const target = fieldFor(panel, aim);
+	if (!target) return false;
+	target.focus();
+	(target.closest<HTMLElement>(".evm-meeting") ?? target).scrollIntoView({ block: "nearest" });
+	if (aim === "agenda") {
+		const range = document.createRange();
+		range.selectNodeContents(target);
+		range.collapse(false);
+		const selection = globalThis.getSelection();
+		selection?.removeAllRanges();
+		selection?.addRange(range);
+	}
+	return true;
+}
+
 /** `Omit` that keeps a union a union, so each move keeps its own fields. */
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;

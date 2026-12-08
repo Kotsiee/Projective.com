@@ -98,9 +98,9 @@ Deno.test("every record passes its table's row schema and maps back unchanged", 
 	assertEquals(HELP_CATEGORY_CONTENT.rows().length, HELP_CATEGORIES.length);
 });
 
-Deno.test("about thirty articles across the eight topics, each topic with at least three", () => {
+Deno.test("about thirty articles across the nine topics, each topic with at least three", () => {
 	assert(HELP_ARTICLES.length >= 30, `${HELP_ARTICLES.length} articles`);
-	assertEquals(HELP_CATEGORIES.length, 8);
+	assertEquals(HELP_CATEGORIES.length, 9);
 	for (const category of HELP_CATEGORIES) {
 		const count = HELP_ARTICLES.filter((a) => a.category === category.slug).length;
 		assert(count >= 3, `${category.slug} has ${count}`);

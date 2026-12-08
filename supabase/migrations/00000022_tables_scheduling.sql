@@ -727,7 +727,10 @@ CREATE TABLE scheduling.rooms (
     id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
     -- The opaque address a join goes through (Decision #88), filled by fn_slug_guard('rom').
     slug text NOT NULL,
-    event_id uuid UNIQUE REFERENCES scheduling.events (id) ON DELETE CASCADE,
+    -- One LIVE room per entry (uq_rooms_live_event, 00004007): a host's Regenerate closes the room and
+    -- opens another (Decision #700), so an entry keeps the rooms it had and an old /meet address stops
+    -- answering.
+    event_id uuid REFERENCES scheduling.events (id) ON DELETE CASCADE,
     session_event_id uuid UNIQUE REFERENCES projects.session_events (id) ON DELETE CASCADE,
     call_id uuid UNIQUE REFERENCES scheduling.discovery_calls (id) ON DELETE CASCADE,
     -- The meeting vocabulary, as on events.meeting_provider.
@@ -746,6 +749,8 @@ CREATE TABLE scheduling.rooms (
     -- manual link is never guarded. A record and nothing more: no join and no money reads it, so a
     -- provider's answer can neither lock out somebody who paid nor switch a protection off.
     guarded boolean NOT NULL DEFAULT false,
+    -- Opened by its host's Regenerate (Decision #700); scheduling.fn_room_regenerate_after counts these.
+    regenerated boolean NOT NULL DEFAULT false,
     status text NOT NULL DEFAULT 'pending',
     attempts smallint NOT NULL DEFAULT 0 CHECK (attempts >= 0),
     last_error text CHECK (char_length(last_error) <= 200),

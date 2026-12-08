@@ -5162,6 +5162,10 @@ MICROSOFT_INTEGRATION_TENANT=common
 ZOOM_CLIENT_ID=XXXX-XXXX
 ZOOM_CLIENT_SECRET=XXXX-XXXX
 ZOOM_WEBHOOK_SECRET=XXXX-XXXX
+# Optional Twitch app (public reads only): with it a pasted Twitch room is accepted while scheduled,
+# not only while live (Decision #700). Unset, live channels only.
+TWITCH_CLIENT_ID=XXXX-XXXX
+TWITCH_CLIENT_SECRET=XXXX-XXXX
 
 # Storage connectors (asset management) — each is a SEPARATE consent from sign-in and from the
 # calendar/conferencing grants above. Google Drive reuses GOOGLE_INTEGRATION_* (one client, two

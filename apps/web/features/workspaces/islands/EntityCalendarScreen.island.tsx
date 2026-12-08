@@ -17,6 +17,7 @@ import {
 	subscribeDevSeam,
 } from "@features/calendar/core/event-access.ts";
 import { deepLinkedEvent, invitationsFiltered } from "@features/calendar/core/event-deep-link.ts";
+import { gridEvents } from "@features/calendar/core/grid-marks.ts";
 import {
 	calendarFocus,
 	calendarPage,
@@ -159,7 +160,7 @@ export default function EntityCalendarScreen(props: EntityCalendarScreenProps): 
 				)
 				: null}
 			<Calendar
-				events={shown}
+				events={gridEvents(shown)}
 				spotlight={gridSpotlight}
 				present={calendarPresent}
 				// The entry opens in the panel beside the grid, so the engine's popover would repeat it.

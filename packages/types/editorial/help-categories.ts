@@ -19,6 +19,7 @@ export const HELP_CENTRE_CATEGORY_SLUGS = [
 	"payouts-and-verification",
 	"teams-and-businesses",
 	"account-and-security",
+	"integrations",
 ] as const;
 
 /** One help category's slug. */

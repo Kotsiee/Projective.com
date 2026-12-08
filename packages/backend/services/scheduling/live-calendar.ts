@@ -184,6 +184,8 @@ interface EventRow {
 	meeting_url?: string | null;
 	meeting_passcode?: string | null;
 	meeting_details?: string | null;
+	/** From `get_event_rooms` too, for the host only: when Regenerate opens again (Decision #700). */
+	regenerate_after?: string | null;
 	meeting_pending: boolean;
 	meta: string | null;
 	attendee_count: number | null;
@@ -431,17 +433,18 @@ async function mergeRooms(
 			db(actor, "scheduling").rpc("get_event_rooms", { p_event_ids: chunk })
 		),
 	);
-	const rooms = new Map<string, {
+	type RoomAnswer = {
+		event_id: string;
 		meeting_url: string | null;
 		meeting_passcode: string | null;
 		meeting_details: string | null;
 		room_slug: string | null;
-	}>();
+		regenerate_after: string | null;
+	};
+	const rooms = new Map<string, RoomAnswer>();
 	for (const answer of answers) {
 		if (answer.error) throw new Error(`scheduling.get_event_rooms failed: ${answer.error.message}`);
-		for (const r of (answer.data ?? []) as Array<{ event_id: string; meeting_url: string | null; meeting_passcode: string | null; meeting_details: string | null; room_slug: string | null }>) {
-			rooms.set(r.event_id, r);
-		}
+		for (const r of (answer.data ?? []) as RoomAnswer[]) rooms.set(r.event_id, r);
 	}
 	return rows.map((row) => {
 		const room = rooms.get(row.id);
@@ -453,6 +456,7 @@ async function mergeRooms(
 				meeting_url: room.room_slug ? meetPath(room.room_slug) : room.meeting_url,
 				meeting_passcode: room.meeting_passcode,
 				meeting_details: room.meeting_details,
+				regenerate_after: room.regenerate_after,
 			}
 			: { ...row, meeting_url: null, meeting_passcode: null, meeting_details: null };
 	});
@@ -992,6 +996,7 @@ function toMeeting(row: EventRow): EventMeeting | undefined {
 		passcode: row.meeting_passcode ? clamp(row.meeting_passcode, 120) : null,
 		details: row.meeting_details ? clamp(row.meeting_details, 600) : null,
 		pending: row.meeting_pending,
+		...(row.regenerate_after ? { regenerateAfter: ms(row.regenerate_after) } : {}),
 	};
 }
 

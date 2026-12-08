@@ -21,6 +21,7 @@ import { DISPUTES_AND_FAIR_EXIT_ARTICLES } from "./help/disputes-and-fair-exit.t
 import { PAYOUTS_AND_VERIFICATION_ARTICLES } from "./help/payouts-and-verification.ts";
 import { TEAMS_AND_BUSINESSES_ARTICLES } from "./help/teams-and-businesses.ts";
 import { ACCOUNT_AND_SECURITY_ARTICLES } from "./help/account-and-security.ts";
+import { INTEGRATIONS_ARTICLES } from "./help/integrations.ts";
 
 /**
  * The help centre's content source (P2, Decision #274) — every help category and article, authored
@@ -123,6 +124,7 @@ export const HELP_ARTICLES: readonly HelpCentreArticle[] = [
 	...PAYOUTS_AND_VERIFICATION_ARTICLES,
 	...TEAMS_AND_BUSINESSES_ARTICLES,
 	...ACCOUNT_AND_SECURITY_ARTICLES,
+	...INTEGRATIONS_ARTICLES,
 ];
 
 export { HELP_CATEGORIES };

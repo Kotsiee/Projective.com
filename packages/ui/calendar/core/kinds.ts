@@ -112,15 +112,28 @@ export const CALENDAR_KIND_SINGULAR: Record<CalendarEventKind, string> = {
 };
 
 /**
+ * The kind's name for one entry. A `sync` is the composer's plain Event, and a meeting is opt-in
+ * (Decision #700), so it names itself a Meeting only while it carries a
+ * {@link CalendarEvent.meetingMark}.
+ */
+export function calendarKindName(
+	event: { kind: CalendarEventKind; meetingMark?: unknown },
+): string {
+	return event.kind === "sync" && !event.meetingMark
+		? CALENDAR_KIND_SINGULAR.general
+		: CALENDAR_KIND_SINGULAR[event.kind];
+}
+
+/**
  * The name of one entry. A kind alone cannot say it for a `general` entry: with a length it is an
  * Event, and with none it is a Reminder, a moment the reader asked to be told about.
  */
 export function calendarEntryName(
-	event: { kind: CalendarEventKind; start: number; end: number },
+	event: { kind: CalendarEventKind; start: number; end: number; meetingMark?: unknown },
 ): string {
 	return event.kind === "general" && event.end <= event.start
 		? "Reminder"
-		: CALENDAR_KIND_SINGULAR[event.kind];
+		: calendarKindName(event);
 }
 
 /**

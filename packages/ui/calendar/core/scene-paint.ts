@@ -40,6 +40,7 @@ import type {
 } from "./grid-paint.ts";
 import { columnGeometry, paintGrid } from "./grid-paint.ts";
 import { CALENDAR_KIND_VIEWBOX } from "./kinds.ts";
+import { CALENDAR_MEETING_PATH } from "./meeting-mark.ts";
 import { resolveAvatar } from "./avatar-cache.ts";
 import type { Rect } from "./scene-build.ts";
 import {
@@ -665,15 +666,15 @@ function padBlockFor(h: number, titleH: number): number {
 
 /**
  * How tall a card's text ladder is (px), counting only the rungs that fit VERTICALLY between `top`
- * and `bottom`, in the order the painter offers them: the title, then the time, the location and the
- * identity row, each a `rowGap` below the last.
+ * and `bottom`, in the order the painter offers them: the title, then the time, the meeting mark, the
+ * location and the faces, each a `rowGap` below the last.
  *
  * Widths are not consulted, so this is an UPPER bound on what the painter draws — a rung that later
  * fails its horizontal fit only makes the drawn ladder shorter. That is the direction
  * {@link stickyLadderTop} needs: a ladder slid down by this much can never be pushed past the card.
  */
 export function ladderHeight(
-	ev: Pick<SceneEvent, "time" | "location" | "faces" | "sources">,
+	ev: Pick<SceneEvent, "time" | "location" | "faces" | "meeting">,
 	top: number,
 	bottom: number,
 	titleH: number,
@@ -683,8 +684,9 @@ export function ladderHeight(
 	let h = titleH;
 	const rows: number[] = [];
 	if (ev.time) rows.push(metaH);
+	if (ev.meeting && avatarH > 0) rows.push(avatarH);
 	if (ev.location) rows.push(metaH);
-	if ((ev.faces.length > 0 || ev.sources > 0) && avatarH > 0) rows.push(avatarH);
+	if (ev.faces.length > 0 && avatarH > 0) rows.push(avatarH);
 	for (const row of rows) {
 		if (top + h + CARD.rowGap + row <= bottom) h += CARD.rowGap + row;
 	}
@@ -1004,11 +1006,11 @@ function paintCard(
 		return top + h > contentBottom ? null : top;
 	};
 
-	const hasIdentity = ev.faces.length > 0 || ev.sources > 0;
+	const hasIdentity = ev.faces.length > 0;
 	const stackW = hasIdentity ? identityStackWidth(ev, palette) : 0;
 	let identityDrawn = false;
 
-	// Rung 2 — the time, the attendee counter beside it, and the identity stack on the trailing edge.
+	// Rung 2 — the time, the attendee counter beside it, and the faces on the trailing edge.
 	// Three separate metadata ITEMS sharing one row, each admitted or omitted on its own.
 	const timeTop = ev.time ? takeRow(metaH) : null;
 	if (timeTop !== null) {
@@ -1052,7 +1054,25 @@ function paintCard(
 		rowTop = timeTop + metaH;
 	}
 
-	// Rung 3 — the location.
+	// Rung 3 — the meeting mark on its disc, on a line of its own under the time (Decision #700, as
+	// the owner amended it): it no longer competes with the faces for the time's trailing edge.
+	if (ev.meeting && palette.avatarSize > 0) {
+		const top = takeRow(palette.avatarSize);
+		if (top !== null && palette.avatarSize <= rowW(top)) {
+			paintMeetingMark(
+				ctx,
+				ev.meeting,
+				contentX,
+				top + palette.avatarSize / 2,
+				ink || accent.accent,
+				palette,
+				box,
+			);
+			rowTop = top + palette.avatarSize;
+		}
+	}
+
+	// Rung 4 — the location.
 	const locTop = ev.location ? takeRow(metaH) : null;
 	if (locTop !== null) {
 		useText(ctx, metaStyle);
@@ -1061,7 +1081,7 @@ function paintCard(
 		}
 	}
 
-	// Rung 4 — the identity row: host + participants leading, synced-calendar provenance trailing.
+	// Rung 5 — the faces, on a row of their own when they did not fit beside the time.
 	if (hasIdentity && !identityDrawn && palette.avatarSize > 0) {
 		const top = takeRow(palette.avatarSize);
 		if (top !== null && stackW > 0 && stackW <= rowW(top)) {
@@ -1119,8 +1139,9 @@ export function hoverExpansionFor(ev: SceneEvent, palette: ScenePalette): number
 	// gets AFTER the expansion, and a card tall enough to want another row is tall enough to breathe.
 	let wanted = CARD.padBlock * 2 + titleH;
 	if (ev.time) wanted += CARD.rowGap + metaH;
+	if (ev.meeting) wanted += CARD.rowGap + palette.avatarSize;
 	if (ev.location) wanted += CARD.rowGap + metaH;
-	if (ev.faces.length > 0 || ev.sources > 0) wanted += CARD.rowGap + palette.avatarSize;
+	if (ev.faces.length > 0) wanted += CARD.rowGap + palette.avatarSize;
 	// The RESTING drawn height, with the inter-card gutter already taken off — the same subtraction
 	// `eventRect` makes. It deliberately excludes `hoverExpandPx`: measuring against the box as it is
 	// currently drawn would shrink the target as the spring approached it, and the card would creep
@@ -1251,30 +1272,25 @@ function paintPin(
 }
 
 /**
- * The width (px) {@link paintIdentityStack} needs for `ev`'s faces + provenance — what a caller
- * reserves out of a text line's own width before drawing it, the same way the pre-2026-08-20 card
- * reserved room for its provenance dots on the title line.
+ * The width (px) {@link paintIdentityStack} needs for `ev`'s faces — what a caller reserves out of a
+ * text line's own width before drawing it.
  */
 function identityStackWidth(ev: SceneEvent, palette: ScenePalette): number {
 	const d = palette.avatarSize;
-	if (d <= 0) return 0;
+	const count = ev.faces.length;
+	if (d <= 0 || count <= 0) return 0;
 	const step = d * (1 - CARD.faceOverlap);
-	const stackW = (count: number) => {
-		if (count <= 0) return 0;
-		const shown = Math.min(count, AVATAR_MAX);
-		return d + (shown - 1) * step + (count > shown ? step + CARD.gap : 0);
-	};
-	const facesW = stackW(ev.faces.length);
-	const sourcesW = stackW(ev.sources);
-	return facesW + sourcesW + (facesW > 0 && sourcesW > 0 ? CARD.gap : 0);
+	const shown = Math.min(count, AVATAR_MAX);
+	return d + (shown - 1) * step + (count > shown ? step + CARD.gap : 0);
 }
 
 /**
- * The identity row: host + participants, then synced-calendar provenance, drawn left to right from
- * `x` — the SAME "overlapping circles, max {@link AVATAR_MAX}, then a `+N` chip" convention for both,
- * because a face and a provider dot are both answering "who/what else is on this", just on different
- * axes. One function for both call sites in `paintCard` (the dedicated bottom row on a spacious card,
- * and the trailing share of the meta line on an ordinary one), so the two can never draw it two ways.
+ * The identity row: host + participants as overlapping circles (max {@link AVATAR_MAX}, then a `+N`
+ * chip), drawn left to right from `x`. One function for both call sites in `paintCard` (the
+ * dedicated bottom row on a spacious card, and the trailing share of the meta line on an ordinary
+ * one), so the two can never draw it two ways. The meeting mark is not here: it has a line of its
+ * own under the time. Synced-calendar provenance is not drawn either: a blank dot per source read as
+ * an empty face (Decision #700), so it is spoken instead.
  */
 function paintIdentityStack(
 	ctx: CanvasRenderingContext2D,
@@ -1286,14 +1302,7 @@ function paintIdentityStack(
 	palette: ScenePalette,
 	box: GridBox,
 ): void {
-	let cursor = x;
-	if (ev.faces.length > 0) {
-		cursor = paintFaceStack(ctx, ev.faces, cursor, cy, accent, ink, palette, box);
-	}
-	if (ev.sources > 0) {
-		if (ev.faces.length > 0) cursor += CARD.gap;
-		paintProviderStack(ctx, ev.sources, cursor, cy, accent, ink, palette, box);
-	}
+	if (ev.faces.length > 0) paintFaceStack(ctx, ev.faces, x, cy, accent, ink, palette, box);
 }
 
 /**
@@ -1335,30 +1344,52 @@ function paintFaceStack(
 	return cx - step + d / 2;
 }
 
-/** The provider stack — the same overlapping-circle convention, drawing a COUNT (canvas has no brand
- *  artwork of its own; see `SceneEvent.sources`'s own doc for why). */
-function paintProviderStack(
+/**
+ * The meeting mark (Decision #700) on a white disc of the face diameter `d` from `x` (the owner's
+ * amendment: brand artwork is drawn for a white ground, so it reads the same on every fill). On it,
+ * the consumer's artwork once {@link resolveAvatar}'s cache has it decoded (the same never-blocking
+ * read a photo face uses), else the generic video glyph in the disc's own ink, so a frame painted
+ * before the image lands still says "this has a meeting". With no ground declared, the glyph falls
+ * back to the card's ink and no disc is drawn.
+ */
+function paintMeetingMark(
 	ctx: CanvasRenderingContext2D,
-	count: number,
+	mark: { label: string; imageUrl?: string },
 	x: number,
 	cy: number,
-	accent: AccentPaint,
-	ring: string,
+	ink: string,
 	palette: ScenePalette,
 	box: GridBox,
 ): void {
 	const d = palette.avatarSize;
-	if (d <= 0 || count <= 0) return;
-	const step = d * (1 - CARD.faceOverlap);
-	const shown = Math.min(count, AVATAR_MAX);
-	let cx = x + d / 2;
-	for (let i = 0; i < shown; i++) {
-		paintCircle(ctx, cx, cy, d, undefined, "", accent, ring, palette, box);
-		cx += step;
+	if (d <= 0) return;
+	if (palette.markGround) {
+		ctx.save();
+		ctx.beginPath();
+		ctx.arc(mapX(x + d / 2, 0, box), cy, d / 2, 0, Math.PI * 2);
+		ctx.fillStyle = palette.markGround;
+		ctx.fill();
+		ctx.restore();
 	}
-	if (count > shown) {
-		paintBadgeChip(ctx, `+${count - shown}`, cx - step + d / 2 + CARD.gap, cy, ring, palette, box);
+	// Inset well inside the disc, so the artwork has a white margin all round.
+	const size = d * 0.62;
+	const img = resolveAvatar(mark.imageUrl);
+	if (img) {
+		// Brand art keeps its own colours and proportions: never clipped or tinted.
+		ctx.drawImage(img, mapX(x + (d - size) / 2, size, box), cy - size / 2, size, size);
+		return;
 	}
+	const glyphInk = palette.markGround ? palette.markInk || ink : ink;
+	drawGlyph(
+		ctx,
+		CALENDAR_MEETING_PATH,
+		x + (d - size) / 2,
+		cy - size / 2,
+		size,
+		palette.glyphStroke,
+		glyphInk,
+		box,
+	);
 }
 
 /** One circle: a decoded photo if {@link resolveAvatar} already has one, else a ring + initials. */

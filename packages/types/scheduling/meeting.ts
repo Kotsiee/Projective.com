@@ -126,6 +126,22 @@ export const EventMeetingSchema = z.object({
 	 * a provider and an intent but no URL — which reads very differently from "you cannot see it".
 	 */
 	pending: z.boolean().default(false),
+	/**
+	 * For the HOST of a generated room only: the instant (epoch ms) Regenerate may next be pressed, or
+	 * `null` when it may be pressed now. Absent for every other seat and for a pasted link. The door
+	 * (`scheduling.regenerate_entry_room`) holds the rule; this is its answer, so the button can say
+	 * when rather than fail (Decision #700).
+	 */
+	regenerateAfter: z.number().int().nullable().optional(),
 });
 export type EventMeeting = z.infer<typeof EventMeetingSchema>;
+
+/**
+ * How often a host may swap a generated room for a new one: once per
+ * {@link ROOM_REGENERATE_COOLDOWN_MINUTES}, and at most {@link ROOM_REGENERATE_HOURLY_MAX} times in
+ * any hour. The door's defaults (`scheduling.fn_room_regenerate_after`); stated here for the words the
+ * composer and Help use.
+ */
+export const ROOM_REGENERATE_COOLDOWN_MINUTES = 15;
+export const ROOM_REGENERATE_HOURLY_MAX = 3;
 // #endregion

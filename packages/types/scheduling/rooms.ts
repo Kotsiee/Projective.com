@@ -23,6 +23,8 @@ export const RoomJoinState = z.enum([
 	"unfunded",
 	"unconfirmed",
 	"no_room",
+	/** The address of a room its host regenerated: the entry has a new link (Decision #700). */
+	"replaced",
 ]);
 export type RoomJoinState = z.infer<typeof RoomJoinState>;
 

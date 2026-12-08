@@ -2,7 +2,7 @@ import { calendarTime } from "@projective/ui/calendar";
 import { createModalStack } from "@projective/ui/overlay";
 import type { IconName } from "@projective/ui/icons";
 import type { MoneyView } from "@projective/types/finance";
-import { entryEditable } from "./calendar-authoring.ts";
+import { entryEditable, hasInvitedAnyone } from "./calendar-authoring.ts";
 import type {
 	CalendarEvent,
 	CalendarEventKind,
@@ -81,7 +81,12 @@ export interface EventFrameInput {
 	mode?: EventMode;
 	/** The tab to open on, when the press that opened it was asking for one. */
 	tab?: EventTab;
+	/** The field to put the caret in once it opens: the agenda, or the meeting section (#700). */
+	focus?: EventFocus;
 }
+
+/** A field the inspector can open the modal on (Decision #700): its Agenda, or its Meeting. */
+export type EventFocus = "agenda" | "meeting";
 
 /**
  * Module-level, because the calendar body and the modal are the same hydration root but different
@@ -114,8 +119,11 @@ export interface EventTabSpec {
  *
  * Three rules, each an absence rather than a disabled control:
  *
- *  - **Composing shows Details alone.** An empty archive and an empty pack on a thing that does not
- *    exist yet invite the reader to wonder what they missed.
+ *  - **The host's own entry has Details and Attachments from the start** (Decision #700), while
+ *    composing and with nobody invited yet. Reschedule joins them once there is someone to agree a
+ *    time with ({@link hasInvitedAnyone}: anyone besides the host, whatever they answered) or a
+ *    negotiation is open; until then the time is the host's to change on Details (owner ruling, #700
+ *    amended). The archive (History) still waits for something to have happened.
  *  - **Finances is provider-side.** It is the HOST's earnings from an occurrence, so a buyer has no
  *    business in it — what a seat costs THEM is in the footer, where a buyer's money belongs. A seat
  *    without the right does not see the tab, because a locked tab advertises a capability and then
@@ -128,25 +136,33 @@ export function eventTabs(
 	mode: EventMode,
 	access: EventAccess,
 ): EventTabSpec[] {
-	if (mode === "create") {
-		return [{ key: "details", label: "Details", icon: "document", count: null, iconOnly: false }];
-	}
-
-	const party = isEventPartyView(event);
+	const own = mode === "create" || entryEditable(event);
+	const party = mode !== "create" && isEventPartyView(event);
 	const tabs: EventTabSpec[] = [
 		{ key: "details", label: "Details", icon: "document", count: null, iconOnly: false },
 	];
 
-	if (party && event.reschedule) {
+	const reschedulable = mode !== "create" && (!!event.reschedule || hasInvitedAnyone(event));
+	if ((party && event.reschedule) || (own && reschedulable)) {
 		tabs.push({
 			key: "reschedule",
 			label: "Reschedule",
 			icon: "clock",
-			count: ballotProposals(event.reschedule.proposals).length || null,
+			count: event.reschedule ? ballotProposals(event.reschedule.proposals).length || null : null,
 			iconOnly: false,
 		});
 	}
-	if (party) {
+	if (mode === "create") {
+		tabs.push({
+			key: "attachments",
+			label: "Attachments",
+			icon: "attachment",
+			count: event.attachments?.length || null,
+			iconOnly: false,
+		});
+		return tabs;
+	}
+	if (party || own) {
 		tabs.push({
 			key: "attachments",
 			label: "Attachments",

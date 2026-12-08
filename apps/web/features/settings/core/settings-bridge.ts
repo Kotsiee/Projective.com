@@ -43,6 +43,27 @@ export function openSettings(section: SettingsSectionKey, anchor?: string | null
 }
 
 /**
+ * Fired when the contextual modal closes (Decision #700), so a surface it was opened OVER — the event
+ * modal's "Connect" — can re-read what may have changed in it, such as a newly connected account.
+ */
+export const SETTINGS_CLOSED_EVENT = "pj:settings-closed";
+
+/** Tell the page the contextual modal has closed. Called by {@link SettingsModalHost} alone. */
+export function announceSettingsClosed(): void {
+	try {
+		globalThis.dispatchEvent(new CustomEvent(SETTINGS_CLOSED_EVENT));
+	} catch {
+		/* no window — non-fatal */
+	}
+}
+
+/** Subscribe to the modal closing. Returns an unsubscribe. */
+export function onSettingsClosed(listener: () => void): () => void {
+	globalThis.addEventListener(SETTINGS_CLOSED_EVENT, listener);
+	return () => globalThis.removeEventListener(SETTINGS_CLOSED_EVENT, listener);
+}
+
+/**
  * On the console, the lane and the page body are two islands: the lane asks the page to bring an
  * anchor into view — and, after Enter in the search, to move focus into it — with this event.
  */

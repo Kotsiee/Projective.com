@@ -16,6 +16,7 @@ import {
 	subscribeDevSeam,
 } from "../core/event-access.ts";
 import { ScheduleService } from "../core/ScheduleService.ts";
+import { gridEvents } from "../core/grid-marks.ts";
 import { type CalendarAddress, dateFocus } from "../core/calendar-address.ts";
 import { authoringFor } from "../core/calendar-authoring.ts";
 import { useCalendarComposer } from "../hooks/useCalendarComposer.ts";
@@ -174,7 +175,7 @@ export default function ProjectCalendar(props: ProjectCalendarProps): JSX.Elemen
 				)
 				: null}
 			<Calendar
-				events={events.value}
+				events={gridEvents(events.value)}
 				timezone={p.timezone}
 				view={address.view ?? "week"}
 				focus={opening.value}

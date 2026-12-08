@@ -37,7 +37,8 @@ import {
 	timelineScaleOf,
 } from "./calendar-address.ts";
 import { withEventParam, withInvitationsFilter, withRoutineParam } from "./event-deep-link.ts";
-import { eventStack, type EventTab } from "./event-view.ts";
+import { type EventFocus, eventStack, type EventTab } from "./event-view.ts";
+import { gridEvents } from "./grid-marks.ts";
 import type { EntryOrganisation } from "./routine-view.ts";
 import type { CalendarImportPreview } from "./calendar-import.ts";
 
@@ -708,7 +709,9 @@ export function selectEvent(
 	}
 	const popover = calendarInspectMode.peek() === "popover" || !untracked(() => rightPanelOpen());
 	if (anchor && popover) {
-		inspectPopover.value = { kind: "event", event, anchor };
+		// The grid's own copy, so a pick from the list reads as the card it points at (its faces and
+		// meeting mark, Decision #700), not as the bare entry.
+		inspectPopover.value = { kind: "event", event: gridEvents([event])[0], anchor };
 	} else {
 		inspectPopover.value = null;
 		inspectInPanel(event);
@@ -721,10 +724,13 @@ export function deselectEvent(): void {
 	writeEventParam(null);
 }
 
-/** Open an entry in the event modal (`.evm__panel`), for what the inspector has no room for. */
-export function openEventModal(id: string, tab?: EventTab): void {
+/**
+ * Open an entry in the event modal (`.evm__panel`), for what the inspector has no room for. `focus`
+ * puts the caret where the press was aimed: the Agenda's edit, or the Meeting's (Decision #700).
+ */
+export function openEventModal(id: string, tab?: EventTab, focus?: EventFocus): void {
 	contextDrawerOpen.value = false;
-	eventStack.open("event", id, { mode: "view", tab });
+	eventStack.open("event", id, { mode: "view", tab, focus });
 }
 
 /**

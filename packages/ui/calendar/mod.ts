@@ -113,6 +113,7 @@ export type {
 	CalendarEvent,
 	CalendarEventKind,
 	CalendarEventStatus,
+	CalendarMeetingMark,
 	CalendarProps,
 	CalendarRange,
 	CalendarViewMode,
@@ -206,10 +207,12 @@ export {
 	CALENDAR_KIND_SINGULAR,
 	calendarEntryName,
 	calendarKindLabel,
+	calendarKindName,
 	effectiveAccent,
 	maskLabel,
 	onAccentFor,
 } from "./core/kinds.ts";
+export { CALENDAR_MEETING_PATH, meetingMarkSpoken } from "./core/meeting-mark.ts";
 export * as calendarTime from "./core/time.ts";
 export {
 	CALENDAR_STOPS,

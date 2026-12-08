@@ -14,6 +14,8 @@ import {
 import { canReadLive, type ReadActor } from "../read-actor.ts";
 import { IntegrationsBackendService } from "./IntegrationsBackendService.ts";
 import { ROOM_ADAPTERS, type RoomFacts, RoomProviderError } from "./rooms/adapters.ts";
+import { isDevMeeting, mintDevRoom } from "./rooms/dev-room.ts";
+import { serverEnv } from "../../core/env.ts";
 
 /**
  * RoomBackendService — meetings at a provider (Decision #343, ruling C4; Decision #383).
@@ -26,6 +28,11 @@ import { ROOM_ADAPTERS, type RoomFacts, RoomProviderError } from "./rooms/adapte
  * {@link RoomBackendService.syncDue} follows moves and cancellations as a best effort that never blocks
  * a booking, and {@link RoomBackendService.reconcileDue} reads each provider's own record after a
  * meeting. The sweeps act through service-role doors in `00001510`, and a token never leaves this layer.
+ *
+ * A save that queues a room mints it at once ({@link RoomBackendService.mintFor}), so its host sees the
+ * link before the sweep would come round; the sweep still makes any the save could not. Under
+ * `DENO_ENV=development` a room with no account behind it is minted by `rooms/dev-room.ts`
+ * (Decision #700).
  */
 
 const NOT_YOURS: RoomJoinAnswer = { state: "not_party", url: null };
@@ -103,15 +110,24 @@ async function tokenFor(connectionId: string | null | undefined): Promise<string
 	return token;
 }
 
+/** A local build, where a room with no account behind it is minted by `rooms/dev-room.ts`. */
+function devRooms(): boolean {
+	return serverEnv().appEnv === "development" && !useMocks();
+}
+
 async function sweep(
 	label: string,
 	claimDoor: string,
 	limit: number,
 	run: (room: RoomClaim) => Promise<boolean>,
+	eventIds?: readonly string[],
 ): Promise<ServiceResult<RoomSweep>> {
-	if (!isIntegrationsBackendLive()) return fail(503, { message: NOT_LIVE });
+	if (!isIntegrationsBackendLive() && !(eventIds && devRooms())) {
+		return fail(503, { message: NOT_LIVE });
+	}
 	try {
-		const rooms = (await door(claimDoor, { p_limit: limit }) ?? []) as RoomClaim[];
+		const args = eventIds ? { p_limit: limit, p_event_ids: eventIds } : { p_limit: limit };
+		const rooms = (await door(claimDoor, args) ?? []) as RoomClaim[];
 		let done = 0;
 		for (const room of rooms) if (await run(room)) done++;
 		return ok({ claimed: rooms.length, done, failed: rooms.length - done });
@@ -125,6 +141,20 @@ async function sweep(
 // #region One room
 async function mintOne(room: RoomClaim): Promise<boolean> {
 	const adapter = ROOM_ADAPTERS[room.provider];
+	if (adapter && !room.connection_id && devRooms()) {
+		const minted = mintDevRoom();
+		await door("attach_room", {
+			p_room: room.room_id,
+			p_connection: null,
+			p_meeting_id: minted.meetingId,
+			p_host_id: null,
+			p_join_url: minted.joinUrl,
+			p_passcode: null,
+			p_registration: false,
+			p_guarded: false,
+		});
+		return true;
+	}
 	if (!adapter || !room.connection_id) {
 		await door("fail_room", { p_room: room.room_id, p_error: "no_connection", p_final: true });
 		return false;
@@ -155,7 +185,11 @@ async function mintOne(room: RoomClaim): Promise<boolean> {
 async function syncOne(room: RoomClaim): Promise<boolean> {
 	const adapter = ROOM_ADAPTERS[room.provider];
 	try {
-		if (room.provider_meeting_id && (room.closing ? adapter?.close : adapter?.move)) {
+		// A development room has no provider to tell.
+		if (
+			room.provider_meeting_id && !isDevMeeting(room.provider_meeting_id) &&
+			(room.closing ? adapter?.close : adapter?.move)
+		) {
 			const token = await tokenFor(room.connection_id);
 			if (room.closing) await adapter.close?.(token, room.provider_meeting_id);
 			else await adapter.move?.(token, room.provider_meeting_id, factsOf(room));
@@ -212,7 +246,7 @@ async function reconcileOne(room: RoomClaim): Promise<boolean> {
 async function betterLink(raw: RawJoin): Promise<string | null> {
 	const adapter = raw.provider ? ROOM_ADAPTERS[raw.provider] : undefined;
 	const meetingId = raw.provider_meeting_id;
-	if (!adapter || !meetingId) return null;
+	if (!adapter || !meetingId || isDevMeeting(meetingId)) return null;
 	try {
 		if (raw.role === "host" && adapter.hostLink) {
 			return await adapter.hostLink(await tokenFor(raw.connection_id), meetingId);
@@ -297,6 +331,37 @@ export class RoomBackendService {
 	/** Make every room the queue is waiting for (job `integrations-mint-rooms`). */
 	static mintDue(limit = 25): Promise<ServiceResult<RoomSweep>> {
 		return sweep("mint", "claim_rooms_to_mint", limit, mintOne);
+	}
+
+	/**
+	 * Make the rooms just queued for these entries, now, so the host who saved sees the link in the
+	 * answer. Best effort and never thrown: a room this cannot make stays queued for the sweep.
+	 */
+	static async mintFor(eventIds: readonly string[]): Promise<void> {
+		if (eventIds.length === 0) return;
+		const res = await sweep("mint-now", "claim_rooms_to_mint", eventIds.length, mintOne, eventIds);
+		if (!res.ok && res.status !== 503) console.error("[rooms:mint-now]", res.status);
+	}
+
+	/**
+	 * Queue a development room on these entries, in place of `set_entry_room`, for a host who picked a
+	 * provider they have no account on (Decision #700). A no-op outside `DENO_ENV=development`, which
+	 * the caller checks with {@link RoomBackendService.devRooms} first.
+	 */
+	static async queueDevRooms(
+		eventIds: readonly string[],
+		hostId: string,
+		provider: string,
+	): Promise<void> {
+		if (!devRooms()) return;
+		for (const id of eventIds) {
+			await door("dev_queue_entry_room", { p_event: id, p_host: hostId, p_provider: provider });
+		}
+	}
+
+	/** Whether this build mints development rooms (`DENO_ENV=development`, a real database). */
+	static devRooms(): boolean {
+		return devRooms();
 	}
 
 	/** Follow moved and cancelled rooms at their providers (same job). */

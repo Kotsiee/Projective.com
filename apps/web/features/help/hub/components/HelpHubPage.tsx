@@ -27,7 +27,7 @@ export interface HelpHubPageProps {
 
 /**
  * HelpHubPage — `/help` (P2 §2): the display title and the omnibar, "Start here by role" as four text
- * lists, the eight topics as link rows with their article counts, the eight most-asked questions as
+ * lists, the topics (nine) as link rows with their article counts, the eight most-asked questions as
  * native disclosures whose answers link to the full article, and the "Still stuck?" band. Fully
  * server-rendered; only the search is an island.
  */

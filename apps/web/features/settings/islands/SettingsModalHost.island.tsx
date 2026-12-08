@@ -5,7 +5,7 @@ import { Dialog } from "@projective/ui/feedback";
 import type { UserContext } from "@projective/types/auth";
 import { isSettingsSectionKey, type SettingsSectionKey } from "@projective/types/settings";
 import { useEffectiveContext } from "@features/shell/core/effective-context.ts";
-import { onOpenSettings } from "../core/settings-bridge.ts";
+import { announceSettingsClosed, onOpenSettings } from "../core/settings-bridge.ts";
 import { settingsHref } from "../core/settings-registry.ts";
 import {
 	readSettingsParam,
@@ -74,6 +74,12 @@ export default function SettingsModalHost(props: SettingsModalHostProps): JSX.El
 	const effective = useEffectiveContext(props.context);
 	const open = useSignal(false);
 	const where = useSignal<SettingsLocation>({ section: "account", anchor: null });
+	// Whatever closed it — Escape, the scrim, Back, a section's own link — the page beneath is told once.
+	const wasOpen = useRef(false);
+	useEffect(() => {
+		if (wasOpen.current && !open.value) announceSettingsClosed();
+		wasOpen.current = open.value;
+	}, [open.value]);
 	const focusRequest = useSignal(0);
 	const body = useSignal<{ Body: Body; Header: Header } | null>(null);
 	const searchRef = useRef<HTMLDivElement | null>(null);

@@ -7,6 +7,8 @@ import { ViewZoomRig } from "@web/features/shell/components/ViewZoomRig.tsx";
 import { useCtrlWheelZoom } from "@web/features/shell/hooks/useCtrlWheelZoom.ts";
 import type { AssetItem, FileSortDir, FileSortKey } from "@projective/types/files";
 import type { CalendarEvent } from "@projective/types/scheduling";
+import AssetPicker from "@web/features/files/islands/AssetPicker.island.tsx";
+import { openPicker } from "@web/features/files/core/files-state.ts";
 import { FileCard } from "@features/projects/components/FileCard.tsx";
 import { FileTable } from "@features/projects/components/FileTable.tsx";
 import { GridIcon, ListIcon } from "@features/projects/components/file-glyphs.tsx";
@@ -35,6 +37,11 @@ import "@features/projects/styles/file-card.css";
  *
  * Only the HOST attaches. An attendee reads and downloads — the pack is the material the arranger
  * hands out, and an attendee's own work belongs in the project it is for, not stapled to a meeting.
+ *
+ * The host attaches two ways, as on the ticket (Decision #700): **From library** opens the Asset
+ * Picker over the modal for files they already hold, and **Add attachment** takes new ones from the
+ * device. A library pick is an asset already, so it joins the pack as itself; picking one the pack
+ * already carries adds nothing.
  */
 export interface EventAttachmentsTabProps {
 	event: CalendarEvent;
@@ -57,6 +64,22 @@ export function EventAttachmentsTab(props: EventAttachmentsTabProps): JSX.Elemen
 
 	const attachments = event.attachments ?? [];
 	const items = sortAssets(attachments, sortKey.value as FileSortKey, sortDir.value);
+	// One picker answers one requester; the event's id keeps two open modals' answers apart.
+	const pickerId = `event-attachments:${event.id}`;
+
+	/** Join library picks to the pack, once each. */
+	function attachPicked(picked: AssetItem[]): void {
+		const held = new Set(attachments.map((a) => a.id));
+		const fresh = picked.filter((a) => !held.has(a.id));
+		if (picked.length > 0 && fresh.length === 0) {
+			notice.value = picked.length === 1
+				? `“${picked[0].name}” is already in the pack.`
+				: "Those files are already in the pack.";
+			return;
+		}
+		notice.value = null;
+		if (fresh.length > 0) props.onPatch({ attachments: [...attachments, ...fresh] });
+	}
 
 	/**
 	 * Staged by NAME only, matching every other write on this surface. Real upload lands with the
@@ -124,6 +147,19 @@ export function EventAttachmentsTab(props: EventAttachmentsTabProps): JSX.Elemen
 							<button
 								type="button"
 								class="evm-addfile"
+								onClick={() =>
+									openPicker({
+										requesterId: pickerId,
+										title: "Attach from your files",
+										multiple: true,
+									})}
+							>
+								<Icon name="folder" size="xs" />
+								From library
+							</button>
+							<button
+								type="button"
+								class="evm-addfile"
 								onClick={() => inputRef.current?.click()}
 							>
 								<Icon name="upload" size="xs" />
@@ -178,6 +214,8 @@ export function EventAttachmentsTab(props: EventAttachmentsTabProps): JSX.Elemen
 
 			{/* `.evm-files` is a flex column with a gap, so this needs no rule of its own. */}
 			{notice.value ? <Message severity="info" size="sm">{notice.value}</Message> : null}
+
+			{canUpload ? <AssetPicker requesterId={pickerId} onPick={attachPicked} /> : null}
 
 			{!canUpload
 				? (

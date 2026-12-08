@@ -27,7 +27,7 @@
 -- =============================================================================================
 
 -- #region [help] Help centre — categories, articles, FAQs (P2)
--- The help centre at /help (P2): eight categories, each a list of articles, and the hub's FAQ — an
+-- The help centre at /help (P2): nine categories, each a list of articles, and the hub's FAQ — an
 -- article's own FAQ entry (faq_rank + faq_question), answered by its summary. Every row is authored in
 -- packages/backend/services/editorial/content/help.ts (+ content/help/*.ts) and generated into
 -- 00005071; the Zod SSOT is packages/types/editorial/help.ts, which mirrors every CHECK below.
@@ -55,7 +55,7 @@ CREATE TABLE editorial.help_categories (
     CONSTRAINT help_categories_title_length CHECK (char_length(title) BETWEEN 1 AND 60),
     CONSTRAINT help_categories_description_length CHECK (char_length(description) BETWEEN 1 AND 200),
     CONSTRAINT help_categories_icon_check CHECK (
-        icon IN ('flag', 'stages', 'wallet', 'submission', 'shield', 'arrow-up-right', 'members', 'lock')
+        icon IN ('flag', 'stages', 'wallet', 'submission', 'shield', 'arrow-up-right', 'members', 'lock', 'calendar')
     )
 );
 

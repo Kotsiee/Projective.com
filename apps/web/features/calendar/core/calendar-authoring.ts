@@ -82,6 +82,15 @@ export function entryEditable(event: CalendarEvent): boolean {
 export function timesMovable(event: CalendarEvent): boolean {
 	return entryEditable(event) && eligibleVoterCount(event.roster ?? []) === 0;
 }
+
+/**
+ * Whether anyone besides its host is on an entry, invited by account or by email, whatever they
+ * answered: whether there is anyone to agree a new time with (owner ruling, Decision #700 amended).
+ * Until then its time is the host's to change on Details, and the modal has no Reschedule tab.
+ */
+export function hasInvitedAnyone(event: Pick<CalendarEvent, "roster">): boolean {
+	return (event.roster ?? []).some((a) => a.role !== "host");
+}
 // #endregion
 
 // #region The agenda's right-click rows

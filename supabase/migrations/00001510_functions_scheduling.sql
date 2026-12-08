@@ -271,6 +271,33 @@ AS $$
     );
 $$;
 
+-- When a host may next swap an entry's generated room for a new one (Decision #700); NULL when they
+-- may now. room_regenerate_cooldown_minutes after the last swap, and no more than
+-- room_regenerate_hourly_max swaps in any hour, both counted from the rooms a swap opened.
+CREATE OR REPLACE FUNCTION scheduling.fn_room_regenerate_after(p_event uuid)
+RETURNS timestamptz
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    WITH recent AS (
+        SELECT r.created_at
+          FROM scheduling.rooms r
+         WHERE r.event_id = p_event AND r.regenerated
+           AND r.created_at > pg_catalog.now() - interval '1 hour'
+    ), gates AS (
+        SELECT (SELECT pg_catalog.max(x.created_at) FROM recent x)
+                   + pg_catalog.make_interval(
+                       mins => projects.fn_session_param('room_regenerate_cooldown_minutes', 15)) AS cooled,
+               (SELECT x.created_at FROM recent x ORDER BY x.created_at DESC
+                 OFFSET GREATEST(projects.fn_session_param('room_regenerate_hourly_max', 3), 1) - 1 LIMIT 1)
+                   + interval '1 hour' AS capped
+    )
+    SELECT CASE WHEN GREATEST(g.cooled, g.capped) > pg_catalog.now() THEN GREATEST(g.cooled, g.capped) END
+      FROM gates g;
+$$;
+
 -- The meeting room — join URL, passcode, dial-in details — for the events the caller is a PARTY to
 -- (their creator, or seated and not having declined or left it unanswered: a link reaches only
 -- somebody who is coming), and nothing for any other. These three columns are withheld from every
@@ -280,7 +307,8 @@ $$;
 -- here, so the projection and the database can no longer disagree about who holds a link.
 CREATE OR REPLACE FUNCTION scheduling.get_event_rooms (p_event_ids uuid[])
 RETURNS TABLE (
-    event_id uuid, meeting_url text, meeting_passcode text, meeting_details text, room_slug text
+    event_id uuid, meeting_url text, meeting_passcode text, meeting_details text, room_slug text,
+    regenerate_after timestamptz
 )
 LANGUAGE sql
 STABLE
@@ -292,7 +320,9 @@ AS $$
              WHERE r.status = 'ready'
                AND (r.session_event_id = e.source_session_event_id
                     OR (r.event_id = e.id AND r.provider <> 'custom'))
-             LIMIT 1)
+             LIMIT 1),
+           -- When its host may next press Regenerate (Decision #700); nobody else is told.
+           CASE WHEN e.created_by = auth.uid () THEN scheduling.fn_room_regenerate_after(e.id) END
       FROM scheduling.events e
      WHERE e.id = ANY (p_event_ids)
        AND auth.uid () IS NOT NULL
@@ -2185,7 +2215,9 @@ SECURITY DEFINER
 SET search_path = ''
 AS $$
     SELECT CASE
-        WHEN NOT EXISTS (SELECT 1 FROM scheduling.rooms r WHERE r.event_id = e.id) THEN NULL
+        WHEN NOT EXISTS (
+            SELECT 1 FROM scheduling.rooms r WHERE r.event_id = e.id AND r.status NOT IN ('closing', 'closed')
+        ) THEN NULL
         WHEN a.response = 'pending'::scheduling.rsvp_response THEN 'needs_rsvp'
         WHEN a.response = 'rejected'::scheduling.rsvp_response THEN 'not_party'
         WHEN pg_catalog.now() < e.starts_at - pg_catalog.make_interval(
@@ -2558,7 +2590,8 @@ BEGIN
         RETURN pg_catalog.jsonb_build_object('state', COALESCE(v_state, 'no_room'));
     END IF;
 
-    SELECT * INTO r FROM scheduling.rooms x WHERE x.event_id = e.id;
+    SELECT * INTO r FROM scheduling.rooms x
+     WHERE x.event_id = e.id AND x.status NOT IN ('closing', 'closed');
     SELECT g.join_url INTO v_personal
       FROM scheduling.room_registrants g WHERE g.room_id = r.id AND g.attendee_id = a.id;
     IF v_personal IS NULL AND r.registration THEN
@@ -3827,7 +3860,11 @@ $$;
 -- Take the rooms due to be minted. A mint a crashed run left behind is taken again after ten minutes;
 -- a stray duplicate at the provider is harmless, because only the attached id is ever used. `paid` and
 -- the connection's scopes decide how a room keeps out whoever merely holds its link (Decision #392).
-CREATE OR REPLACE FUNCTION scheduling.claim_rooms_to_mint(p_limit integer DEFAULT 50)
+-- p_event_ids narrows the claim to those entries' rooms, for the save that just queued them (#700).
+CREATE OR REPLACE FUNCTION scheduling.claim_rooms_to_mint(
+    p_limit integer DEFAULT 50,
+    p_event_ids uuid[] DEFAULT NULL
+)
 RETURNS TABLE (
     room_id uuid, provider text, connection_id uuid, host_user_id uuid, host_account text, title text,
     starts_at timestamptz, ends_at timestamptz, paid boolean, granted_scopes text[]
@@ -3846,8 +3883,9 @@ BEGIN
            SET status = 'minting', attempts = u.attempts + 1
          WHERE u.id IN (
              SELECT x.id FROM scheduling.rooms x
-              WHERE x.status = 'pending'
-                 OR (x.status = 'minting' AND x.updated_at < pg_catalog.now() - interval '10 minutes')
+              WHERE (x.status = 'pending'
+                     OR (x.status = 'minting' AND x.updated_at < pg_catalog.now() - interval '10 minutes'))
+                AND (p_event_ids IS NULL OR x.event_id = ANY (p_event_ids))
               ORDER BY x.created_at, x.id
               LIMIT GREATEST(COALESCE(p_limit, 50), 1)
                 FOR UPDATE SKIP LOCKED
@@ -4005,7 +4043,9 @@ BEGIN
          ORDER BY x.id
            FOR UPDATE
     LOOP
-        SELECT * INTO r FROM scheduling.rooms x WHERE x.event_id = e.id FOR UPDATE;
+        SELECT * INTO r FROM scheduling.rooms x
+         WHERE x.event_id = e.id AND x.status NOT IN ('closing', 'closed')
+           FOR UPDATE;
         CONTINUE WHEN v_mint AND r.provider = p_provider AND r.status IN ('pending', 'minting', 'ready');
         -- Nobody can meet in the past, so an edit to an old entry mints nothing.
         CONTINUE WHEN v_mint AND e.ends_at <= pg_catalog.now();
@@ -4022,7 +4062,7 @@ BEGIN
             INSERT INTO scheduling.rooms (event_id, provider, status)
             VALUES (e.id, CASE WHEN v_mint THEN p_provider ELSE 'custom' END,
                     CASE WHEN v_mint THEN 'pending' ELSE 'ready' END)
-            ON CONFLICT (event_id) DO UPDATE
+            ON CONFLICT (event_id) WHERE status NOT IN ('closing', 'closed') DO UPDATE
                SET provider = EXCLUDED.provider, status = EXCLUDED.status, connection_id = NULL,
                    provider_meeting_id = NULL, provider_host_id = NULL, attempts = 0, last_error = NULL,
                    moved_at = NULL, reconciled_at = NULL;
@@ -4032,6 +4072,102 @@ BEGIN
              WHERE id = r.id AND status NOT IN ('closing', 'closed');
         END IF;
     END LOOP;
+END;
+$$;
+
+-- A host swapping their entry's generated room for a new one (Decision #700). The old room closes: its
+-- /meet address stops answering (room_join) and the sync sweep ends the meeting at its provider. A new
+-- room is queued with a new address and minted on the host's own account. A pasted link has nothing to
+-- regenerate, and the swap is limited by fn_room_regenerate_after, whose answer comes back either way.
+CREATE OR REPLACE FUNCTION scheduling.regenerate_entry_room(p_event uuid)
+RETURNS jsonb
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_uid uuid := auth.uid();
+    v_after timestamptz;
+    e scheduling.events;
+    r scheduling.rooms;
+BEGIN
+    IF v_uid IS NULL THEN
+        RAISE EXCEPTION 'Sign in first' USING ERRCODE = '42501';
+    END IF;
+    SELECT x.* INTO e FROM scheduling.events x
+     WHERE x.id = p_event AND x.created_by = v_uid AND x.project_id IS NULL
+       AND x.source_session_event_id IS NULL AND x.archived_at IS NULL
+       FOR UPDATE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Only the entry''s host can give it a new meeting link' USING ERRCODE = '42501';
+    END IF;
+    IF e.ends_at <= pg_catalog.now() THEN
+        RETURN pg_catalog.jsonb_build_object('ok', false, 'reason', 'ended');
+    END IF;
+    SELECT x.* INTO r FROM scheduling.rooms x
+     WHERE x.event_id = e.id AND x.status NOT IN ('closing', 'closed')
+       FOR UPDATE;
+    IF NOT FOUND OR r.provider = 'custom' THEN
+        RETURN pg_catalog.jsonb_build_object('ok', false, 'reason', 'no_room');
+    END IF;
+    v_after := scheduling.fn_room_regenerate_after(e.id);
+    IF v_after IS NOT NULL THEN
+        RETURN pg_catalog.jsonb_build_object('ok', false, 'reason', 'cooldown', 'after', v_after);
+    END IF;
+
+    UPDATE scheduling.rooms
+       SET status = CASE WHEN status = 'ready' THEN 'closing' ELSE 'closed' END
+     WHERE id = r.id;
+    INSERT INTO scheduling.rooms (event_id, provider, status, regenerated)
+    VALUES (e.id, r.provider, 'pending', true);
+    UPDATE scheduling.events
+       SET meeting_url = NULL, meeting_passcode = NULL, meeting_pending = true
+     WHERE id = e.id;
+    RETURN pg_catalog.jsonb_build_object('ok', true, 'after', scheduling.fn_room_regenerate_after(e.id));
+END;
+$$;
+
+-- DEVELOPMENT ONLY (Decision #700). The scheduling service calls this as service_role, and only when
+-- DENO_ENV is development, in place of set_entry_room for a generated provider: a host with no
+-- conferencing account still gets a room on the provider they picked, which the mint sweep makes with
+-- its development adapter (or on their account, when they have one). As set_entry_room does, the same
+-- provider again is a no-op and a changed one keeps the room's row and its /meet address. Production
+-- never calls it: no client role may execute it, and the service checks the environment first.
+CREATE OR REPLACE FUNCTION scheduling.dev_queue_entry_room(p_event uuid, p_host uuid, p_provider text)
+RETURNS void
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    e scheduling.events;
+BEGIN
+    IF p_provider IS NULL OR p_provider NOT IN ('google', 'zoom', 'microsoft_teams') THEN
+        RETURN;
+    END IF;
+    SELECT x.* INTO e FROM scheduling.events x
+     WHERE x.id = p_event AND x.created_by = p_host AND x.project_id IS NULL
+       AND x.source_session_event_id IS NULL AND x.archived_at IS NULL AND x.ends_at > pg_catalog.now()
+       FOR UPDATE;
+    IF NOT FOUND OR EXISTS (
+        SELECT 1 FROM scheduling.rooms r
+         WHERE r.event_id = e.id AND r.provider = p_provider
+           AND r.status IN ('pending', 'minting', 'ready')
+    ) THEN
+        RETURN;
+    END IF;
+    UPDATE scheduling.events
+       SET meeting_provider = p_provider, meeting_provider_label = NULL, meeting_url = NULL,
+           meeting_passcode = NULL, meeting_pending = true
+     WHERE id = e.id;
+    INSERT INTO scheduling.rooms (event_id, provider, status)
+    VALUES (e.id, p_provider, 'pending')
+    ON CONFLICT (event_id) WHERE status NOT IN ('closing', 'closed') DO UPDATE
+       SET provider = EXCLUDED.provider, status = EXCLUDED.status, connection_id = NULL,
+           provider_meeting_id = NULL, provider_host_id = NULL, attempts = 0, last_error = NULL,
+           moved_at = NULL, reconciled_at = NULL;
 END;
 $$;
 

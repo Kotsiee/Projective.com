@@ -448,6 +448,16 @@ button.cal-event:focus-visible {
 }
 
 /*
+ * The meeting mark's own line, under the time (Decision #700, as the owner amended it). Absent at
+ * rest like every row above, and declared here, before the omit tiers, for the same reason the
+ * identity row is: written after them it would out-cascade the tier that shows it.
+ */
+.cal-event__meetingrow {
+	display: none;
+	margin-block-start: var(--space-1);
+}
+
+/*
  * OMIT TIERS. Thresholds are the card's OWN inline size: a card is narrowed by a split lane or by
  * nesting inside another card, and a viewport media query would be reading a box several times the
  * size of the one that is actually too narrow. Custom properties are not permitted in a container
@@ -460,6 +470,10 @@ button.cal-event:focus-visible {
 @container cal-card (min-width: 88px) {
 	.cal-event__time {
 		display: block;
+	}
+
+	.cal-event__meetingrow {
+		display: flex;
 	}
 }
 
@@ -502,6 +516,28 @@ button.cal-event:focus-visible {
 	display: inline-flex;
 	align-items: center;
 	flex: none;
+}
+
+/*
+ * The meeting mark (Decision #700, as the owner amended it): a white disc the size of a face, on
+ * `.cal-event__meetingrow`. The disc is `--cal-mark-ground` in every mode, because a provider's
+ * artwork is drawn for a white ground; the generic glyph takes the disc's own ink.
+ */
+.cal-event__meeting {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: none;
+	inline-size: var(--icon-sm);
+	block-size: var(--icon-sm);
+	border-radius: var(--radius-full);
+	background: var(--cal-mark-ground);
+	color: var(--on-cal-mark-ground);
+}
+
+.cal-event__meetingart {
+	inline-size: 62%;
+	block-size: 62%;
 }
 
 .cal-event__sources {

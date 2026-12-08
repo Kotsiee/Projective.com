@@ -1,9 +1,9 @@
 import type { HelpCentreCategory } from "@projective/types/editorial";
 
 /**
- * The help centre's eight topics, in hub order (P2 work order §2 "Topics"). A slug is permanent once
- * seeded (Decision #274 (k)): retitle a category freely, never re-slug it. Each category's articles
- * live in `./<slug>.ts`.
+ * The help centre's nine topics, in hub order (P2 work order §2 "Topics"; the ninth, `integrations`,
+ * holds calendar sync and meeting links). A slug is permanent once seeded (Decision #274 (k)):
+ * retitle a category freely, never re-slug it. Each category's articles live in `./<slug>.ts`.
  */
 export const HELP_CATEGORIES: readonly HelpCentreCategory[] = [
 	{
@@ -65,5 +65,13 @@ export const HELP_CATEGORIES: readonly HelpCentreCategory[] = [
 		description:
 			"Signing in, age rules, your handle, privacy in messages and closing your account.",
 		icon: "lock",
+	},
+	{
+		slug: "integrations",
+		position: 8,
+		title: "Calendars & integrations",
+		description:
+			"Syncing your Google or Outlook calendar, what other people see, and the meeting links an event can carry.",
+		icon: "calendar",
 	},
 ];
