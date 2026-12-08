@@ -372,6 +372,7 @@ export function paintScene(
 
 	paintHours(ctx, scene, palette, box, geo.gutter);
 	paintEvents(ctx, scene, palette, box, geo);
+	paintSlots(ctx, scene, palette, box, geo);
 	paintNow(ctx, scene, palette, box, geo);
 	paintSelection(ctx, scene, palette, box, geo);
 	paintMarkers(ctx, scene, palette, box, geo);
@@ -381,6 +382,56 @@ export function paintScene(
 	// LAST, and around everything: the region ring must not be drawn under a card, and it is the only
 	// thing on screen telling a sighted keyboard reader they have landed on the control that scrolls.
 	paintRegionFocus(ctx, scene, palette, box);
+}
+
+/**
+ * "Preview bookable slots" (Decision #702): one capsule per slot at its column's TRAILING edge.
+ *
+ * Over the cards, because a slot is read against the span it falls in; under the now-line, the
+ * selection and the chrome, which stay the topmost facts. An OPEN slot is filled, a HELD one is the
+ * same capsule hollow, and both sit on the halo ring — so open and held differ in shape, and a
+ * capsule reads over any swatch. Nothing here animates: the layer appears and goes with the toggle,
+ * so there is no motion for a reduced-motion reader to be spared.
+ */
+function paintSlots(
+	ctx: CanvasRenderingContext2D,
+	scene: GridScene,
+	palette: ScenePalette,
+	box: GridBox,
+	geo: { gutter: number; colW: number },
+): void {
+	const slots = scene.slots;
+	if (!slots || slots.length === 0 || !palette.slotFill || palette.slotWidth <= 0) return;
+	const w = Math.min(palette.slotWidth, geo.colW - 2 * palette.slotInset);
+	if (w <= 0) return;
+	const halo = palette.slotHalo ? palette.slotHaloWidth : 0;
+	const k = palette.slotStrokeWidth;
+	ctx.setLineDash([]);
+	for (const slot of slots) {
+		const y = slot.y - scene.scrollTop;
+		// The gap keeps back-to-back slots two marks; a slot shorter than twice the gap keeps half its
+		// height rather than vanishing at a coarse zoom.
+		const h = Math.max(slot.h / 2, slot.h - palette.slotGap);
+		if (h <= 0 || y + h + halo < 0 || y - halo > box.height) continue;
+		// A held slot too small to draw hollow is not drawn at all: filled, it would claim to be open.
+		if (!slot.open && (k <= 0 || w <= 2 * k || h <= 2 * k)) continue;
+		const x = mapX(geo.gutter + (slot.column + 1) * geo.colW - palette.slotInset - w, w, box);
+		if (halo > 0) {
+			ctx.fillStyle = palette.slotHalo;
+			roundRect(ctx, x - halo, y - halo, w + 2 * halo, h + 2 * halo, palette.slotRadius + halo);
+			ctx.fill();
+		}
+		if (slot.open) {
+			ctx.fillStyle = palette.slotFill;
+			roundRect(ctx, x, y, w, h, palette.slotRadius);
+			ctx.fill();
+			continue;
+		}
+		ctx.strokeStyle = palette.slotFill;
+		ctx.lineWidth = k;
+		roundRect(ctx, x + k / 2, y + k / 2, w - k, h - k, Math.max(0, palette.slotRadius - k / 2));
+		ctx.stroke();
+	}
 }
 
 /**

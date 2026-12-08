@@ -87,7 +87,32 @@ import { archivePreset, listPresets, type PresetDeps, savePreset } from "./live-
 import { addBlackout, removeBlackout } from "./live-schedule-settings.ts";
 import { bindListing } from "./live-preset-binding.ts";
 import { compilePreset, extendPresetHorizons, type HorizonOutcome } from "./live-occurrences.ts";
-import { COMPILE_HORIZON_DAYS } from "./preset-model.ts";
+import { COMPILE_HORIZON_DAYS, hardIssues, issueErrors } from "./preset-model.ts";
+import {
+	dateInZone,
+	type SlotPreview,
+	type SlotPreviewInput,
+	type SlotPurpose,
+	validate,
+} from "@projective/types/scheduling";
+import type { GridSource } from "./slot-grid.ts";
+import { type PreviewContext, readPreviewContext } from "./live-slot-preview.ts";
+import {
+	callMinutesOf,
+	CALLS_WEEKLY_NOTE,
+	clipGrid,
+	draftGridSource,
+	followsTemplate,
+	NO_SCHEDULE_NOTE,
+	NO_SEATS_NOTE,
+	NOBODY_DEFAULT_NOTE,
+	NOBODY_LIBRARY_NOTE,
+	noGrid,
+	NOT_SCHEDULED_NOTE,
+	pickOption,
+	previewOptions,
+	UNPUBLISHED_NOTE,
+} from "./slot-preview.ts";
 
 /**
  * ScheduleBackendService — the FAT server-side service behind the Calendar & Schedule surfaces: an
@@ -705,6 +730,43 @@ export class ScheduleBackendService {
 		return ok({ slot: resolved.slot });
 	}
 
+	/**
+	 * **"Preview bookable slots"** (Decision #702): the grid a booker would be offered for the acting
+	 * owner's UNSAVED template — a dry run of {@link ScheduleBackendService.slots} that writes nothing.
+	 *
+	 * The owner's published schedule is read through the same reader a booker's grid is (bands,
+	 * public blackouts, booking guards, free/busy), only what saving the template would rewrite is
+	 * swapped in (`slot-preview.ts`: the default's weekly bands, a following service's compiled
+	 * occurrences), and the one `buildGrid` decides every slot. So the preview cannot drift from the
+	 * Book modal: it IS the Book modal's computation, over tomorrow's data.
+	 *
+	 * The template is judged as Save judges it: another zone, or a hard issue, is the same 422. Who
+	 * books comes from the owner's own data — the calls their public offer lists (default template
+	 * only) and every session service that follows the template — and a service's slot length, block
+	 * and seats come from `deps.listingGrid`, which the booking service supplies, as it does for the
+	 * Book modal. `401` without a session; `503` when the database could not answer.
+	 */
+	static async previewSlots(
+		input: SlotPreviewInput,
+		actor: ReadActor,
+		deps: Partial<SlotPreviewDeps> = {},
+	): Promise<ServiceResult<SlotPreview>> {
+		if (!canReadLive(actor)) return signInRequired("preview your availability");
+		try {
+			const context = deps.context
+				? await deps.context(actor)
+				: await readPreviewContext(actor, getUserClient(actor.accessToken));
+			return await previewFrom(input, context, {
+				now: deps.now ?? Date.now(),
+				source: deps.source ?? readGridSource,
+				listingGrid: deps.listingGrid ?? (() => Promise.resolve(null)),
+			});
+		} catch (err) {
+			console.error("[scheduling:preview-slots]", err instanceof Error ? err.message : err);
+			return fail(503, { message: "The preview could not be drawn just now. Please try again." });
+		}
+	}
+
 	// #region Availability presets (Decision #217)
 	/** The acting owner's live presets (library first, then service forks) and who follows each. */
 	static presets(
@@ -844,6 +906,109 @@ function gridWindow(query: SlotQuery, now: number): { from: number; to: number }
 	const start = Math.max(query.from ?? now, now);
 	return { from: start - 2 * DAY, to: start + (query.days + 3) * DAY };
 }
+
+// #region Slot preview (Decision #702)
+/** A following service's booking parameters, as the Book modal reads them from the listing. */
+export interface PreviewListingGrid {
+	purpose: SlotPurpose;
+	input: SlotGridRequest;
+}
+
+/** What {@link ScheduleBackendService.previewSlots} reads through; a test passes stubs. */
+export interface SlotPreviewDeps {
+	now: number;
+	/** The owner's schedule, call offer, services and live presets (`live-slot-preview.ts`). */
+	context: (actor: ReadActor & { accessToken: string }) => Promise<PreviewContext>;
+	/** The published schedule as a booker reads it (`readGridSource`). */
+	source: (
+		owner: ScheduleOwner,
+		kind: BandKind,
+		window: { from: number; to: number },
+	) => Promise<GridSource | undefined>;
+	/**
+	 * A service's booking parameters: `null` when it is not booked from a schedule, `undefined` when
+	 * it could not be read. Absent, no service can be previewed.
+	 */
+	listingGrid: (listingId: string) => Promise<PreviewListingGrid | null | undefined>;
+}
+
+/** The preview for a template once the owner's context is read. */
+async function previewFrom(
+	input: SlotPreviewInput,
+	context: PreviewContext,
+	deps: Pick<SlotPreviewDeps, "now" | "source" | "listingGrid">,
+): Promise<ServiceResult<SlotPreview>> {
+	const template = input.draft;
+	const schedule = context.schedule;
+	if (!schedule) return ok(noGrid([], NO_SCHEDULE_NOTE));
+	if (template.timezone !== schedule.timezone) {
+		const message = `Presets use your schedule's time zone (${schedule.timezone}).`;
+		return fail(422, { message, errors: { timezone: message } });
+	}
+	const today = dateInZone(deps.now, schedule.timezone);
+	const hard = hardIssues(
+		validate({ timezone: schedule.timezone, rules: template.rules }, { today }),
+	);
+	if (hard.length) {
+		return fail(422, { message: hard[0].message, errors: issueErrors(hard, template.rules) });
+	}
+
+	const following = context.services.filter((s) =>
+		followsTemplate(s, template, context.livePresetIds)
+	);
+	const options = previewOptions(template, context.offer, following);
+	if (!schedule.published) return ok(noGrid(options, UNPUBLISHED_NOTE));
+	const chosen = pickOption(options, input.booker);
+	if (!chosen) {
+		return ok(noGrid(options, template.isDefault ? NOBODY_DEFAULT_NOTE : NOBODY_LIBRARY_NOTE));
+	}
+
+	const booker = chosen.booker;
+	let purpose: SlotPurpose;
+	let request: SlotGridRequest;
+	if (booker.kind === "call") {
+		// A call option exists only beside the offer that listed it.
+		if (!context.offer) return ok(noGrid(options, NOBODY_DEFAULT_NOTE));
+		purpose = "discovery_call";
+		request = {
+			sessionCount: 1,
+			durationMinutes: callMinutesOf(context.offer, booker.callType),
+			seatsPerSession: null,
+		};
+	} else {
+		const listing = await deps.listingGrid(booker.listingId);
+		if (listing === undefined) return scheduleUnavailable();
+		if (!listing) return ok(noGrid(options, NOT_SCHEDULED_NOTE));
+		purpose = listing.purpose;
+		request = listing.input;
+	}
+	const query: SlotQuery = {
+		subjectId: booker.kind === "call" ? "discovery-call" : booker.listingId,
+		purpose,
+		timezone: input.timezone ?? schedule.timezone,
+		from: input.from,
+		days: input.days,
+		...(booker.kind === "call" ? { callType: booker.callType } : {}),
+	};
+	const read = await deps.source(schedule.owner, "working_hours", gridWindow(query, deps.now));
+	if (!read) return scheduleUnavailable();
+	const drafted = draftGridSource(read, template, booker.kind, deps.now);
+	return ok({
+		options,
+		chosen: chosen.key,
+		grid: clipGrid(
+			buildGrid(query, drafted.source, gridRequest(query, request, deps.now)),
+			input.from,
+			input.days,
+		),
+		note: booker.kind === "call" && !drafted.callsSeeAll
+			? CALLS_WEEKLY_NOTE
+			: request.seatsPerSession === 0
+			? NO_SEATS_NOTE
+			: null,
+	});
+}
+// #endregion
 
 /**
  * The owner a `@handle` names, through `org.get_profile_owner` (a private profile resolves to nobody).

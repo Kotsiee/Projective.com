@@ -216,6 +216,7 @@ function readPalette(probe: HTMLElement): ScenePalette | null {
 	const lift = optional("lift");
 	const pin = optional("pin");
 	const passive = optional("passive");
+	const slot = optional("slot");
 
 	return {
 		rule: toCanvasColor(decl(ruleCs, "border-block-start-color", "border-top-color")),
@@ -350,6 +351,16 @@ function readPalette(probe: HTMLElement): ScenePalette | null {
 		badgeText: text("avatar"),
 		badgeMinW: badge ? len(badge.inlineSize || badge.width) : 0,
 		badgeH: badge ? len(badge.blockSize || badge.height) : 0,
+		// The slot mark (Decision #702): fill on `color`, the halo on the outline, the held stroke on
+		// the block-start border, the geometry on the box — all against `--info` / `--on-info`.
+		slotFill: colour(slot, "color"),
+		slotHalo: colour(slot, "outline-color"),
+		slotHaloWidth: slot ? len(slot.outlineWidth) : 0,
+		slotStrokeWidth: slot ? len(decl(slot, "border-block-start-width", "border-top-width")) : 0,
+		slotWidth: slot ? len(slot.inlineSize || slot.width) : 0,
+		slotInset: slot ? len(decl(slot, "margin-inline-end", "margin-right")) : 0,
+		slotGap: slot ? len(decl(slot, "margin-block-end", "margin-bottom")) : 0,
+		slotRadius: slot ? len(decl(slot, "border-start-start-radius", "border-top-left-radius")) : 0,
 		accents: readAccents(probe),
 		accentFallback: NO_ACCENT,
 	};

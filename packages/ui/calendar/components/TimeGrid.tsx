@@ -65,6 +65,7 @@ import type {
 import type { HitMetrics, Rect, SceneColumnSpec } from "../core/scene-build.ts";
 import {
 	buildSceneEvents,
+	buildSceneSlots,
 	DRAFT_MIN_H,
 	draftRect,
 	eventAccessibleName,
@@ -243,6 +244,8 @@ export interface TimeGridProps {
 	hour12: boolean;
 	events: CalendarEvent[];
 	availability?: CalendarAvailability;
+	/** Slot marks drawn over the cards (`CalendarProps.slotMarks`, Decision #702). */
+	slotMarks?: CalendarProps["slotMarks"];
 	/** Zoom (px per hour), owned by the Calendar island. */
 	pxPerHour: Signal<number>;
 	/**
@@ -673,6 +676,12 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
 		],
 	);
 	const eventById = useMemo(() => new Map(props.events.map((e) => [e.id, e])), [props.events]);
+	// The slot marks move with the same inputs the cards do, so they are memoised on the same key.
+	const slots = useMemo(
+		() => buildSceneSlots(columnSpecs, props.slotMarks ?? [], pph),
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+		[blockKey, pph, props.slotMarks],
+	);
 
 	/** The accent tokens actually on screen — what the probe resolves card paints for. */
 	const cardKey = useMemo(
@@ -700,6 +709,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
 		blackouts,
 		markers,
 		events: cards,
+		slots,
 		eventsTotal: props.events.length,
 		// A gesture in flight always wins: while the reader is dragging the draft, the live shape of
 		// what their hand is doing is the only honest thing to draw. At rest the resting draft takes

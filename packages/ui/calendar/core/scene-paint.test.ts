@@ -11,6 +11,7 @@
  */
 import { assert, assertEquals } from "@std/assert";
 import type { GridBox, GridScene, SceneEvent, ScenePalette, TextStyle } from "./grid-paint.ts";
+import { columnGeometry } from "./grid-paint.ts";
 import type { BuildSceneEventsOptions } from "./scene-build.ts";
 import { badgeRect, buildSceneEvents, draftRect, eventRect, hitTest } from "./scene-build.ts";
 import {
@@ -296,6 +297,14 @@ const PALETTE: ScenePalette = {
 	badgeText: text("700 9px x", "rgba(80, 80, 80, 1)", 9),
 	badgeMinW: 18,
 	badgeH: 18,
+	slotFill: "rgba(100, 100, 100, 1)",
+	slotHalo: "rgba(101, 101, 101, 1)",
+	slotHaloWidth: 2,
+	slotStrokeWidth: 2,
+	slotWidth: 8,
+	slotInset: 4,
+	slotGap: 2,
+	slotRadius: 999,
 	accents: {
 		// The CONFIRMED group — what `effectiveAccent` resolves for a plain, settled meeting since the
 		// 2026-08-22 palette pass. The key has to be the token `buildSceneEvents` actually stamps, or
@@ -1415,4 +1424,93 @@ const METRICS_D = {
 	draftInsetStart: PALETTE.selectionInsetStart,
 	draftInsetEnd: PALETTE.selectionInsetEnd,
 };
+// #endregion
+
+// #region Slot marks (Decision #702)
+/** The ops that drew slot capsules — a fill or a stroke in the slot ink, never anything else. */
+function slotInk(ops: Op[]) {
+	return ops.filter((o) =>
+		(o.op === "fill" && o.fill === PALETTE.slotFill) ||
+		(o.op === "stroke" && o.stroke === PALETTE.slotFill)
+	);
+}
+
+Deno.test("paintScene — a slot is drawn OVER the cards and UNDER the now-line", () => {
+	const { ops } = paint(scene({
+		now: { y: 100, column: 0 },
+		slots: [{ column: 0, y: 96, h: 24, open: true }],
+	}));
+	const card = ops.findIndex((o) =>
+		o.op === "fill" && o.fill === PALETTE.accents["--cal-ev-confirmed"].fill
+	);
+	const slot = ops.findIndex((o) => o.op === "fill" && o.fill === PALETTE.slotFill);
+	const now = ops.findIndex((o) => o.op === "fillRect" && o.fill === PALETTE.now);
+	assert(card >= 0 && slot > card, `expected the slot after the card, got ${card} then ${slot}`);
+	assert(now > slot, `expected the now-line after the slot, got ${slot} then ${now}`);
+});
+
+Deno.test("paintScene — an open slot is FILLED and a held one is HOLLOW, both on the halo", () => {
+	const { ops } = paint(scene({
+		events: [],
+		slots: [{ column: 0, y: 0, h: 24, open: true }, { column: 1, y: 0, h: 24, open: false }],
+	}));
+	const ink = slotInk(ops);
+	assertEquals(ink.map((o) => o.op), ["fill", "stroke"]);
+	assertEquals(ink[1].lineWidth, PALETTE.slotStrokeWidth);
+	// One halo per capsule, each drawn before its own ink.
+	const halos = ops.filter((o) => o.op === "fill" && o.fill === PALETTE.slotHalo);
+	assertEquals(halos.length, 2);
+	assert(
+		ops.indexOf(halos[0]) < ops.indexOf(ink[0]) && ops.indexOf(halos[1]) < ops.indexOf(ink[1]),
+	);
+	// A held capsule is stroked solid even when a draft's dash was the last pattern in force.
+	assertEquals(ink[1].dash, []);
+});
+
+Deno.test("paintScene — a slot sits at its column's TRAILING edge, mirrored under rtl", () => {
+	const s = scene({ events: [], slots: [{ column: 2, y: 10, h: 24, open: true }] });
+	const geo = columnGeometry(s, BOX.width);
+	const startOf = (ops: Op[]) => {
+		const ink = ops.findIndex((o) => o.op === "fill" && o.fill === PALETTE.slotFill);
+		// The capsule's own path is the last moveTo before its fill: `roundRect` starts at x + radius.
+		const move = ops.slice(0, ink).reverse().find((o) => o.op === "moveTo");
+		assert(move);
+		return move.args;
+	};
+	const ltr = startOf(paint(s).ops);
+	const right = geo.gutter + 3 * geo.colW - PALETTE.slotInset;
+	const w = PALETTE.slotWidth;
+	// The radius is clamped to half the capsule's width, so the path starts at x + w/2.
+	assertEquals(ltr, [right - w + w / 2, 10]);
+	const rtl = startOf(paint(s, PALETTE, { ...BOX, rtl: true }).ops);
+	assertEquals(rtl, [BOX.width - right + w / 2, 10]);
+});
+
+Deno.test("paintScene — a slot scrolled off the viewport, or with no palette ink, is not drawn", () => {
+	const off = paint(
+		scene({ events: [], scrollTop: 100_000, slots: [{ column: 0, y: 0, h: 24, open: true }] }),
+	);
+	assertEquals(slotInk(off.ops).length, 0);
+	const blank = paint(
+		scene({ events: [], slots: [{ column: 0, y: 0, h: 24, open: true }] }),
+		{ ...PALETTE, slotFill: "" },
+	);
+	assertEquals(blank.ops.some((o) => o.fill === PALETTE.slotHalo), false);
+});
+
+Deno.test("paintScene — a held slot too small to hollow is left out rather than drawn as open", () => {
+	const { ops } = paint(scene({
+		events: [],
+		slots: [{ column: 0, y: 0, h: 5, open: false }, { column: 1, y: 0, h: 5, open: true }],
+	}));
+	// 5px less the 2px gap is 3px: too short to stroke hollow at 2px, still a mark when open.
+	assertEquals(slotInk(ops).map((o) => o.op), ["fill"]);
+});
+
+Deno.test("paintScene — slots draw nothing that animates: two paints of one scene are identical", () => {
+	const s = scene({
+		slots: [{ column: 0, y: 0, h: 24, open: true }, { column: 3, y: 48, h: 24, open: false }],
+	});
+	assertEquals(paint(s).ops, paint(s).ops);
+});
 // #endregion

@@ -257,6 +257,39 @@
 /* #endregion */
 
 /* #region Footer band */
+/* "Preview slots" (Decision #702): the leading edge — the switch, the booker, the count. */
+.cal-avfoot__preview {
+	grid-area: preset;
+	justify-self: start;
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	min-inline-size: 0;
+}
+
+.cal-avfoot__booker {
+	flex: none;
+	inline-size: 9rem;
+}
+
+.cal-avfoot__slots {
+	min-inline-size: 0;
+	max-inline-size: 16rem;
+	margin: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: var(--text-sm);
+	font-variant-numeric: tabular-nums;
+	color: var(--text-secondary);
+}
+
+@container calrig (max-width: 48rem) {
+	.cal-avfoot__slots {
+		display: none;
+	}
+}
+
 .cal-avfoot__status {
 	max-inline-size: 14rem;
 	margin: 0;

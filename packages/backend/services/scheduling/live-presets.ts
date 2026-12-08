@@ -156,22 +156,37 @@ export async function presetUsage(
 	const owner = OWNER_USER[schedule.owner_type] ?? "profile";
 	if (fallback) usage[fallback].push({ kind: owner, name: "" });
 
-	let query = db.schema("marketplace").from("service_blueprints")
-		.select("slug, title, availability_preset_id").in("delivery_model", ["session", "group_session"]);
-	query = owner === "profile"
-		? query.eq("freelancer_profile_id", schedule.owner_id).is("owner_team_id", null)
-		: query.eq("owner_team_id", schedule.owner_id);
-	const { data, error } = await query;
-	if (error) throw new Error(`service_blueprints read failed: ${error.message}`);
-	for (
-		const bp of (data ?? []) as Array<
-			{ slug: string; title: string; availability_preset_id: string | null }
-		>
-	) {
+	for (const bp of await sessionServicesOf(db, schedule)) {
 		const id = bp.availability_preset_id ?? fallback;
 		if (id && usage[id]) usage[id].push({ kind: "service", name: bp.title, listing: bp.slug });
 	}
 	return usage;
+}
+
+/** One timed service a schedule's owner sells, and the preset it is bound to (`null`: none). */
+export interface SessionServiceRow {
+	slug: string;
+	title: string;
+	availability_preset_id: string | null;
+}
+
+/**
+ * The Session and Group Session services a schedule's owner sells — a person's own, or the team's —
+ * with each one's preset binding. The one read behind the usage counts and the slot preview's
+ * bookers (Decision #702), so the two never list different services.
+ */
+export async function sessionServicesOf(
+	db: SupabaseClient,
+	schedule: Pick<ScheduleRow, "owner_type" | "owner_id">,
+): Promise<SessionServiceRow[]> {
+	let query = db.schema("marketplace").from("service_blueprints")
+		.select("slug, title, availability_preset_id").in("delivery_model", ["session", "group_session"]);
+	query = (OWNER_USER[schedule.owner_type] ?? "profile") === "profile"
+		? query.eq("freelancer_profile_id", schedule.owner_id).is("owner_team_id", null)
+		: query.eq("owner_team_id", schedule.owner_id);
+	const { data, error } = await query;
+	if (error) throw new Error(`service_blueprints read failed: ${error.message}`);
+	return (data ?? []) as SessionServiceRow[];
 }
 
 /**

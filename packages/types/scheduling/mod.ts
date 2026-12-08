@@ -39,7 +39,8 @@
  *   subset, the authored rule/preset shapes and the one pure evaluator that compiles a preset into
  *   absolute spans. {@link ./describe.ts} words a rule, {@link ./templates.ts} holds the starting
  *   presets and {@link ./presets.ts} the save / bind / occurrence payloads. Availability is one
- *   layer, working hours, inside which a call is booked (Decision #408).
+ *   layer, working hours, inside which a call is booked (Decision #408). {@link ./slot-preview.ts}
+ *   asks the slot engine what an unsaved template would offer a booker (Decision #702).
  * - {@link ./swatches.ts} — the twelve swatches a rule or an entry is drawn in, stored as token names.
  *
  * `coordination.ts` and `meeting.ts` are read+write PROJECTIONS over real tables, in
@@ -71,4 +72,5 @@ export * from "./evaluate.ts";
 export * from "./describe.ts";
 export * from "./templates.ts";
 export * from "./presets.ts";
+export * from "./slot-preview.ts";
 export * from "./swatches.ts";

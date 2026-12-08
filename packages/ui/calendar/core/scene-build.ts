@@ -13,7 +13,7 @@
  * says CANVAS space — the pill and the depth gauge, which are pinned to the viewport and do not
  * scroll.
  */
-import type { CalendarAttendee, CalendarEvent } from "./types.ts";
+import type { CalendarAttendee, CalendarEvent, CalendarSlotMark } from "./types.ts";
 import type {
 	ColumnGeometry,
 	GridBox,
@@ -21,6 +21,7 @@ import type {
 	SceneEvent,
 	SceneFace,
 	SceneRecede,
+	SceneSlot,
 } from "./grid-paint.ts";
 import { columnGeometry } from "./grid-paint.ts";
 import { CALENDAR_KIND_PATH, calendarKindName, effectiveAccent, maskLabel } from "./kinds.ts";
@@ -308,6 +309,47 @@ export function buildSceneEvents(
 				meeting: masked || !event.meetingMark
 					? null
 					: { label: event.meetingMark.label, imageUrl: event.meetingMark.imageUrl },
+			});
+		}
+	}
+	return out;
+}
+
+/**
+ * Lay out "Preview bookable slots" marks (Decision #702) against the same day columns the cards use.
+ *
+ * A slot is CLIPPED to its own day exactly as a card is, so one that crosses midnight is two marks
+ * rather than one drawn over the seam into the next period. The walk is the cards' bisection rather
+ * than a column × mark filter: it runs on every scroll delta of the Week grid, and the columns it is
+ * handed are not always contiguous (see {@link buildSceneEvents}).
+ */
+export function buildSceneSlots(
+	columns: readonly SceneColumnSpec[],
+	marks: readonly CalendarSlotMark[],
+	pxPerHour: number,
+): SceneSlot[] {
+	if (marks.length === 0 || columns.length === 0) return [];
+	const specs = columns.slice().sort((a, b) => a.dayStart - b.dayStart);
+	const out: SceneSlot[] = [];
+	for (const mark of marks) {
+		if (!(mark.end > mark.start)) continue;
+		let lo = 0;
+		let hi = specs.length;
+		while (lo < hi) {
+			const mid = (lo + hi) >>> 1;
+			if (specs[mid].dayStart + DAY <= mark.start) lo = mid + 1;
+			else hi = mid;
+		}
+		for (let i = lo; i < specs.length && specs[i].dayStart < mark.end; i++) {
+			const spec = specs[i];
+			const sMin = Math.max(0, minutesFromDayStart(mark.start, spec.dayStart));
+			const eMin = Math.min(24 * 60, minutesFromDayStart(mark.end, spec.dayStart));
+			if (eMin <= sMin) continue;
+			out.push({
+				column: spec.column,
+				y: spec.top + (sMin / 60) * pxPerHour,
+				h: ((eMin - sMin) / 60) * pxPerHour,
+				open: mark.open,
 			});
 		}
 	}

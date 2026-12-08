@@ -464,6 +464,32 @@
 }
 
 /*
+ * "Preview bookable slots" (Decision #702) — the slot mark. `--info` is the open-slot hue the booking
+ * rail already uses; the halo is its verified pair `--on-info`, which is what keeps a capsule legible
+ * over whichever rule swatch the span beneath it is drawn in. A held slot is the same capsule hollow,
+ * stroked at the block-start border's width, so open and held differ in shape, not in hue alone. The
+ * inline size, the trailing inset, the gap between back-to-back slots and the radius ride the box.
+ */
+.cal-grid__swatch--slot {
+	color: var(--info);
+	outline: var(--space-px) solid var(--on-info);
+	border-block-start: var(--space-px) solid var(--info);
+	inline-size: var(--space-2);
+	margin-inline-end: var(--space-1);
+	margin-block-end: var(--space-px);
+	border-start-start-radius: var(--radius-full);
+}
+
+/*
+ * The Day timeline's slot OVERLAY: a second, lattice-free canvas over the HTML cards, which the
+ * backdrop canvas sits under. Above every card state (a hovered card is `z-index: 4`), below the
+ * return-to-present pill (`--z-raised`).
+ */
+.cal-grid--slots {
+	z-index: 5;
+}
+
+/*
  * The FULL-viewport swatches, rendered only where the whole grid is drawn (the Week grid) rather
  * than only its lattice (the Day timeline).
  *

@@ -30,8 +30,11 @@ import {
 	dateInZone,
 	type PublicCallOffer,
 	type SlotGrid,
+	type SlotPreview,
+	type SlotPreviewInput,
 	type SlotQuery,
 } from "@projective/types/scheduling";
+import { callMinutesOf } from "../scheduling/slot-preview.ts";
 import type { AddBasketItem, PurchasableItemKind } from "@projective/types/finance";
 import { conversationPath, type CreateConversation } from "@projective/types/messaging";
 import type { EntityView, ExploreItem } from "@projective/types/explore";
@@ -40,6 +43,7 @@ import type { Catalog } from "../explore/live-catalog.ts";
 import { canReadLive } from "../read-actor.ts";
 import { readServiceDraft } from "../projects/live-instantiate.ts";
 import {
+	type PreviewListingGrid,
 	ScheduleBackendService,
 	type SlotGridRequest,
 } from "../scheduling/ScheduleBackendService.ts";
@@ -372,9 +376,12 @@ function bookingMinutesFor(
 	);
 }
 
-/** The length of a call of the given flavour, from the provider's own settings. */
+/**
+ * The length of a call of the given flavour, from the provider's own settings — the one rule the slot
+ * preview cuts a call by too (`callMinutesOf`, Decision #702).
+ */
 function callDurationFor(offer: PublicCallOffer, callType: "courtesy" | "paid"): number {
-	return callType === "paid" ? offer.paidDurationMinutes : offer.courtesyDurationMinutes;
+	return callMinutesOf(offer, callType);
 }
 // #endregion
 
@@ -668,6 +675,46 @@ export class BookingBackendService {
 		const listing = await listingOf<{ grid: SlotGrid }>(query.subjectId, owner);
 		if (!isListing(listing)) return listing;
 		return listingSlots(listing, query);
+	}
+
+	/**
+	 * "Preview bookable slots" on the Availability studio (Decision #702): the scheduling service's
+	 * dry run over the owner's unsaved template, handed the one thing it cannot read for itself — a
+	 * following service's booking parameters, read from the listing exactly as the Book modal and the
+	 * buyer simulation read them ({@link ownerListingGrid}).
+	 */
+	static previewSlots(
+		input: SlotPreviewInput,
+		owner: ReadActor,
+	): Promise<ServiceResult<SlotPreview>> {
+		return ScheduleBackendService.previewSlots(input, owner, {
+			listingGrid: (listingId) => BookingBackendService.ownerListingGrid(listingId, owner),
+		});
+	}
+
+	/**
+	 * The booking parameters of one of the OWNER's session listings — its purpose and the grid input
+	 * its Book modal draws with (slot length, block size, a cohort's real seats) — resolved as its
+	 * seller sees it now. `null` for a listing that is not theirs or not booked from a schedule;
+	 * `undefined` when it could not be read.
+	 */
+	static async ownerListingGrid(
+		listingId: string,
+		owner: ReadActor,
+	): Promise<PreviewListingGrid | null | undefined> {
+		if (!canReadLive(owner)) return null;
+		const listing = await listingOf<never>(listingId, owner);
+		if (!isListing(listing)) return listing.status === 404 ? null : undefined;
+		const format = formatOf(listing.view);
+		if (format !== "session" && format !== "set_session" && format !== "cohort") return null;
+		return {
+			purpose: format,
+			input: gridInputFor(
+				listing.view,
+				format,
+				await cohortFor(listing.view, format, listing.owner),
+			),
+		};
 	}
 
 	/**

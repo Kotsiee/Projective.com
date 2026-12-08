@@ -10,6 +10,7 @@ import type { GridScene, SceneEvent } from "./grid-paint.ts";
 import { columnGeometry } from "./grid-paint.ts";
 import {
 	buildSceneEvents,
+	buildSceneSlots,
 	edgeHoldVelocity,
 	EVENT_GAP_INLINE,
 	eventAccessibleName,
@@ -551,5 +552,56 @@ Deno.test("columnGeometry — a canvas narrower than its own gutter yields no ne
 	const geo = columnGeometry(sceneWith([]), 20);
 	assertEquals(geo.lattice, 0);
 	assertAlmostEquals(geo.colW, 0);
+});
+// #endregion
+
+// #region Slot marks (Decision #702)
+Deno.test("buildSceneSlots — a slot lands in its own day's column at its own hour", () => {
+	const slots = buildSceneSlots(week(100), [
+		{
+			start: MONDAY + 2 * 24 * HOUR + 9 * HOUR,
+			end: MONDAY + 2 * 24 * HOUR + 9.5 * HOUR,
+			open: true,
+		},
+	], PPH);
+	assertEquals(slots, [{ column: 2, y: 100 + 9 * PPH, h: 0.5 * PPH, open: true }]);
+});
+
+Deno.test("buildSceneSlots — a midnight-crossing slot is one mark per day, clipped at the seam", () => {
+	const slots = buildSceneSlots(week(), [
+		{ start: MONDAY + 23 * HOUR, end: MONDAY + 25 * HOUR, open: false },
+	], PPH);
+	assertEquals(slots, [
+		{ column: 0, y: 23 * PPH, h: PPH, open: false },
+		{ column: 1, y: 0, h: PPH, open: false },
+	]);
+});
+
+Deno.test("buildSceneSlots — a slot outside the columns, or with no length, is dropped", () => {
+	assertEquals(
+		buildSceneSlots(week(), [
+			{ start: MONDAY - 2 * HOUR, end: MONDAY - HOUR, open: true },
+			{ start: MONDAY + 8 * 24 * HOUR, end: MONDAY + 8 * 24 * HOUR + HOUR, open: true },
+			{ start: MONDAY + 9 * HOUR, end: MONDAY + 9 * HOUR, open: true },
+		], PPH),
+		[],
+	);
+	assertEquals(buildSceneSlots([], [{ start: MONDAY, end: MONDAY + HOUR, open: true }], PPH), []);
+});
+
+Deno.test("buildSceneSlots — non-contiguous columns are bisected, as the held-focus block makes them", () => {
+	const columns: SceneColumnSpec[] = [
+		{ column: 0, dayStart: MONDAY + 7 * 24 * HOUR, top: 2000 },
+		{ column: 0, dayStart: MONDAY, top: 0 },
+	];
+	const slots = buildSceneSlots(columns, [
+		{
+			start: MONDAY + 7 * 24 * HOUR + 10 * HOUR,
+			end: MONDAY + 7 * 24 * HOUR + 11 * HOUR,
+			open: true,
+		},
+		{ start: MONDAY + 10 * HOUR, end: MONDAY + 11 * HOUR, open: true },
+	], PPH);
+	assertEquals(slots.map((s) => s.y).sort((a, b) => a - b), [10 * PPH, 2000 + 10 * PPH]);
 });
 // #endregion

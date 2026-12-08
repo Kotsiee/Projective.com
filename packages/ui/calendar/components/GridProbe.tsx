@@ -56,6 +56,8 @@ export function GridProbe(
 			<span class="cal-grid__swatch cal-grid__swatch--band" />
 			<span class="cal-grid__swatch cal-grid__swatch--band-edge" />
 			<span class="cal-grid__swatch cal-grid__swatch--blackout" />
+			{/* The slot mark (Decision #702) — read by both depths, since the Day overlay draws it too. */}
+			<span class="cal-grid__swatch cal-grid__swatch--slot" />
 			{bandAccents.map((token) => (
 				<span
 					key={token}

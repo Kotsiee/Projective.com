@@ -268,6 +268,21 @@ export interface CalendarAvailability {
 	/** Holiday / blackout spans. */
 	blackouts: BlackoutDate[];
 }
+
+/**
+ * One time a booker would be offered, drawn over the Day and Week grids as a slot MARK ("Preview
+ * bookable slots", Decision #702). The host decides which times are marked; the engine only draws
+ * them — an open slot as a solid capsule, a held one hollow — and never reads them for layout, a hit
+ * test or a gesture, so a mark can never stand in front of the span it is read against.
+ */
+export interface CalendarSlotMark {
+	/** Epoch ms (UTC) of the slot's start. */
+	start: number;
+	/** Epoch ms (UTC) of the slot's end. */
+	end: number;
+	/** `true` for a time a booker could take now; `false` for one the schedule offers but a commitment holds. */
+	open: boolean;
+}
 // #endregion
 
 // #region Popover slot
@@ -308,6 +323,11 @@ export interface CalendarProps {
 	events: CalendarEvent[];
 	/** Optional working-hours + blackout overlay (schedule surfaces). */
 	availability?: CalendarAvailability;
+	/**
+	 * Optional slot marks drawn over the Day and Week grids (Decision #702) — what a booker would be
+	 * offered. Pixels only: the host carries the accessible account of them. Month draws none.
+	 */
+	slotMarks?: readonly CalendarSlotMark[];
 	/** IANA display timezone. Defaults to `availability.timezone`, then the viewer's resolved zone. */
 	timezone?: string;
 	/**

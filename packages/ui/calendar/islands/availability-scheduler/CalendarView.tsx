@@ -1,5 +1,5 @@
 import type { JSX } from "preact";
-import { type Signal, useComputed, useSignal } from "@preact/signals";
+import { type ReadonlySignal, type Signal, useComputed, useSignal } from "@preact/signals";
 import { Button } from "../../../fields/components/Button.tsx";
 import { Tooltip } from "../../../feedback/islands/Tooltip.tsx";
 import { Icon } from "../../../icons/components/Icon.tsx";
@@ -20,6 +20,7 @@ import type {
 	CalendarContextTarget,
 	CalendarEvent,
 	CalendarRange,
+	CalendarSlotMark,
 	CalendarViewMode,
 } from "../../core/types.ts";
 import { CALENDAR_ZOOM_DEFAULT } from "../../core/zoom.ts";
@@ -126,6 +127,12 @@ export interface CalendarViewProps {
 	/** Bumped by the host to centre the now-line (`CalendarProps.present`). */
 	present?: Signal<number>;
 	/**
+	 * "Preview bookable slots" (Decision #702): the times a booker would be offered for the draft,
+	 * drawn over the Day and Week grids (`CalendarProps.slotMarks`). Owned by the host, which fetches
+	 * them and carries their accessible account; `null` draws none.
+	 */
+	slotMarks?: ReadonlySignal<readonly CalendarSlotMark[] | null>;
+	/**
 	 * Told what a right-click (or the ContextMenu key) landed on, before the event bubbles to the
 	 * host's own menu surface (`CalendarProps.onContextTarget`, in rule terms).
 	 */
@@ -164,7 +171,9 @@ export function CalendarView(props: CalendarViewProps = {}): JSX.Element {
 	);
 
 	const v = view.value;
-	const f = focus.value || Date.now();
+	// A host focus of `0` reads as the moment this view mounted — not a fresh clock per render, which
+	// would hand the engine a new focus on every re-render.
+	const f = focus.value || ownFocus.peek();
 	const days = weekDays(f, tz);
 	const period = v === "day"
 		? fmtFullDate(f, tz)
@@ -299,6 +308,7 @@ export function CalendarView(props: CalendarViewProps = {}): JSX.Element {
 			<div class="ui-avsched__cal-view">
 				<Calendar
 					events={events.value}
+					slotMarks={props.slotMarks?.value ?? undefined}
 					timezone={tz}
 					view={v}
 					focus={f}

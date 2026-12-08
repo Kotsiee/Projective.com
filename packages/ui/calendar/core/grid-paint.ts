@@ -106,6 +106,12 @@ export interface GridScene {
 	/** Laid-out event cards, in painting order (a later card draws over an earlier one). */
 	events?: SceneEvent[];
 	/**
+	 * "Preview bookable slots" marks (Decision #702), drawn OVER the cards — a slot is read against
+	 * the span it falls in. The hybrid Day timeline paints them on an overlay canvas of their own,
+	 * because its cards are HTML and a backdrop would sit under them.
+	 */
+	slots?: SceneSlot[];
+	/**
 	 * How many cards the host laid out for this window BEFORE culling, when it cares to say.
 	 *
 	 * Painted by nothing — it exists so a frame can report what it skipped as well as what it drew.
@@ -376,6 +382,18 @@ export interface SceneEvent {
 	 * disc's ink. `null` with none, and always on a MASKED card.
 	 */
 	meeting: { label: string; imageUrl?: string } | null;
+}
+
+/** One slot mark inside ONE day column, clipped to that day (`buildSceneSlots`). */
+export interface SceneSlot {
+	/** 0-based day-column index within the block. */
+	column: number;
+	/** Content-space y (px) of the slot's start. */
+	y: number;
+	/** The slot's height (px) — its length on the time axis. */
+	h: number;
+	/** Open (solid) or held (hollow) — `CalendarSlotMark.open`. */
+	open: boolean;
 }
 
 /** The current-time rule. */
@@ -804,6 +822,27 @@ export interface ScenePalette extends GridPalette {
 	markGround: string;
 	markInk: string;
 	badgeText: TextStyle;
+	/**
+	 * The "Preview bookable slots" mark (Decision #702), read off `.cal-grid__swatch--slot`.
+	 *
+	 * An OPEN slot is a capsule filled in `slotFill`; a HELD one is the same capsule HOLLOW, outlined in
+	 * `slotFill` at `slotStrokeWidth`, so the two differ in shape and not in hue alone. Both sit on a
+	 * `slotHalo` ring — the fill's verified "on-" ink — which is what keeps a capsule legible over
+	 * whichever swatch the span under it is drawn in.
+	 *
+	 * The geometry is the token layer's too: the capsule's inline size, its inset from the column's
+	 * TRAILING edge (the span's own title sits at the leading edge and is never covered), the block gap
+	 * that keeps two back-to-back slots two marks, and the corner radius. An empty `slotFill` or a zero
+	 * `slotWidth` draws nothing.
+	 */
+	slotFill: string;
+	slotHalo: string;
+	slotHaloWidth: number;
+	slotStrokeWidth: number;
+	slotWidth: number;
+	slotInset: number;
+	slotGap: number;
+	slotRadius: number;
 	/** Per-accent-token card paints, keyed by the authored custom-property name. */
 	accents: Record<string, AccentPaint>;
 	/** The fallback accent for a token the probe did not resolve. */

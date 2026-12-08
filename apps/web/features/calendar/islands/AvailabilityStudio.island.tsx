@@ -25,6 +25,13 @@ import {
 	pageViewerOf,
 	usePageScheduler,
 } from "../core/availability-page.ts";
+import { previewDays, previewSummary, shownPreview } from "../core/availability-preview.ts";
+import {
+	slotPreviewMarks,
+	slotPreviewOn,
+	slotPreviewState,
+	useSlotPreview,
+} from "../core/availability-preview-state.ts";
 import {
 	fallbackZone,
 	initialPresetOf,
@@ -53,6 +60,10 @@ import {
  * and keeps `?preset=` on whichever template is open. Edits are kept in the owner's local draft as
  * they are made (`availability-draft.ts`), so leaving asks nothing and the next visit restores them.
  * A right-click on the grid opens the rule's or the workspace's rows (`SchedulerMenu`).
+ *
+ * With the footer band's "Preview slots" on, the grid also carries the times a booker would be
+ * offered for the template as it stands, unsaved — the server's own slot engine, run dry (Decision
+ * #702) — and this body announces their count and lists them for a screen reader.
  */
 export interface AvailabilityStudioProps {
 	/** The acting owner's presets as the server read them; `null` when they could not be read. */
@@ -97,6 +108,15 @@ export default function AvailabilityStudio(props: AvailabilityStudioProps): JSX.
 
 	const rows = presetRows(list);
 
+	// "Preview bookable slots" (Decision #702): this island keeps the answer current; the footer band
+	// owns the switch.
+	useSlotPreview();
+	const previewing = slotPreviewOn.value;
+	const previewLine = previewing ? previewSummary(slotPreviewState.value) : "";
+	const previewList = previewing
+		? previewDays(shownPreview(slotPreviewState.value), value.timezone)
+		: [];
+
 	return (
 		<div class="cal-avpage">
 			<div class="cal-avpage__mobilehead">
@@ -126,9 +146,32 @@ export default function AvailabilityStudio(props: AvailabilityStudioProps): JSX.
 						view={availabilityView}
 						zoom={availabilityZoom}
 						present={availabilityPresent}
+						slotMarks={slotPreviewMarks}
 						onContextTarget={(t) => (target.value = t)}
 					/>
 				</AvailabilityScheduler.Root>
+				{
+					/*
+					 * The slot preview's accessible twin (Decision #702): the marks are canvas pixels, so the
+					 * count is announced here and the times are listed for a screen reader. The status line is
+					 * always mounted, so its first answer is announced too.
+					 */
+				}
+				<div class="ui-visually-hidden">
+					<p role="status">{previewLine}</p>
+					{previewList.length > 0 && (
+						<ul aria-label="Bookable slots this week">
+							{previewList.map((d) => (
+								<li key={d.key}>
+									{d.label}
+									<ul>
+										{d.times.map((t) => <li key={t.id}>{t.text}</li>)}
+									</ul>
+								</li>
+							))}
+						</ul>
+					)}
+				</div>
 				<SchedulerMenu
 					store={store}
 					surface={studioRef}

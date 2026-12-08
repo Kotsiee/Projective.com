@@ -116,6 +116,7 @@ export type {
 	CalendarMeetingMark,
 	CalendarProps,
 	CalendarRange,
+	CalendarSlotMark,
 	CalendarViewMode,
 	EventPopoverActionContext,
 	WorkingWindow,
@@ -170,12 +171,14 @@ export type {
 	SceneRecede,
 	SceneScrollbar,
 	SceneSelection,
+	SceneSlot,
 	TextStyle,
 } from "./core/grid-paint.ts";
 export { fitsWhole, fitText, hoverExpansionFor, paintScene } from "./core/scene-paint.ts";
 export {
 	AVATAR_MAX,
 	buildSceneEvents,
+	buildSceneSlots,
 	edgeHoldVelocity,
 	eventAccessibleName,
 	eventRect,

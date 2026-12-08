@@ -3,7 +3,7 @@ import { useRef } from "preact/hooks";
 import "../styles/calendar-chrome.css";
 import "../styles/availability-page.css";
 import { CalendarZoom } from "@projective/ui/calendar";
-import { Button } from "@projective/ui/fields";
+import { Button, Select, ToggleSwitch } from "@projective/ui/fields";
 import {
 	availabilityBusy,
 	availabilityNotice,
@@ -15,6 +15,12 @@ import {
 } from "@features/catalogue/core/availability-store.ts";
 import { discardDraft, draftRestored, hasPending, saveDraft } from "../core/availability-draft.ts";
 import { availabilityZoom } from "../core/availability-page.ts";
+import { previewSummary, shownPreview } from "../core/availability-preview.ts";
+import {
+	slotPreviewBooker,
+	slotPreviewOn,
+	slotPreviewState,
+} from "../core/availability-preview-state.ts";
 
 /**
  * AvailabilityFooter — the middle-nav FOOTER band on `/calendar?view=availability`, on the agenda
@@ -32,6 +38,10 @@ import { availabilityZoom } from "../core/availability-page.ts";
  * Discard and Save are drawn only while there is something for them to do (Decision #698): a clean
  * template shows a quiet "Saved" in their place, so the band never offers a commit that commits
  * nothing. Save stays drawn while it is in flight, so its spinner is seen through to "Saved".
+ *
+ * The leading edge holds "Preview slots" (Decision #702): a switch that draws the times a booker
+ * would be offered for the template as it stands, unsaved, with the booker to preview as where more
+ * than one books it, and the count beside them.
  */
 export default function AvailabilityFooter(): JSX.Element {
 	const statusRef = useRef<HTMLParagraphElement>(null);
@@ -63,8 +73,40 @@ export default function AvailabilityFooter(): JSX.Element {
 			: "");
 	const pending = restored ? hasPending() : dirty;
 
+	const previewing = slotPreviewOn.value;
+	const preview = shownPreview(slotPreviewState.value);
+	const bookers = preview?.options ?? [];
+	const previewLine = previewSummary(slotPreviewState.value);
+
 	return (
 		<div class="cal-rig cal-avfoot">
+			{
+				/*
+				 * "Preview bookable slots" (Decision #702) on the leading edge the agenda keeps for its lens:
+				 * what a booker would be offered for the UNSAVED template, drawn on the grid. The booker is a
+				 * choice only where more than one books this template; the studio announces the counts.
+				 */
+			}
+			<div class="cal-avfoot__preview">
+				<ToggleSwitch size="sm" label="Preview slots" value={slotPreviewOn} />
+				{previewing && bookers.length > 1 && (
+					<Select
+						size="sm"
+						class="cal-avfoot__booker"
+						aria-label="Preview slots for"
+						options={bookers.map((o) => ({ label: o.label, value: o.key }))}
+						value={preview?.chosen ?? ""}
+						onValueChange={(key) => {
+							const picked = bookers.find((o) => o.key === key);
+							if (picked) slotPreviewBooker.value = picked.booker;
+						}}
+					/>
+				)}
+				{previewing && previewLine && (
+					<p class="cal-avfoot__slots" title={previewLine}>{previewLine}</p>
+				)}
+			</div>
+
 			<CalendarZoom
 				class="cal-rig__zoom"
 				mode="calendar"

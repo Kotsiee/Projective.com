@@ -368,12 +368,16 @@ export default function Calendar(props: CalendarProps): JSX.Element {
 	 *
 	 * Tracking them costs a consumer passing a constant nothing — the dependency never changes, so
 	 * the effect runs once and writes the value the signal was already seeded with.
+	 *
+	 * They compare with `peek()`: a re-render that arrives before these effects have flushed runs them
+	 * at its own start, inside the HOST's signal tracking, so a `.value` read here would subscribe the
+	 * host to the engine's own signal that the next line writes — a re-render loop (Decision #702).
 	 */
 	useEffect(() => {
-		if (props.view && props.view !== view.value) view.value = props.view;
+		if (props.view && props.view !== view.peek()) view.value = props.view;
 	}, [props.view]);
 	useEffect(() => {
-		if (props.focus === undefined || props.focus === focusMs.value) return;
+		if (props.focus === undefined || props.focus === focusMs.peek()) return;
 		focusMs.value = props.focus;
 		monthMs.value = props.focus;
 	}, [props.focus]);
@@ -905,6 +909,7 @@ export default function Calendar(props: CalendarProps): JSX.Element {
 								hour12={hour12}
 								events={events}
 								availability={props.availability}
+								slotMarks={props.slotMarks}
 								pxPerHour={pph}
 								now={now}
 								mounted={mounted}
@@ -938,6 +943,7 @@ export default function Calendar(props: CalendarProps): JSX.Element {
 								hour12={hour12}
 								events={events}
 								availability={props.availability}
+								slotMarks={props.slotMarks}
 								pxPerHour={pph}
 								now={now}
 								mounted={mounted}

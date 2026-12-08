@@ -2972,7 +2972,10 @@ Session Service produces, and the basis on which a no-show can be asserted rathe
 **Where it is configured.** The public booking surface is the provider's availability page
 (`/[handle]/availability`). The working hours, and any price a rule of them carries, are edited on
 the calendar (`/calendar?view=availability`); durations, fees, buffers, caps and connected
-conferencing tools live on the profile's Availability page and under Settings. See
+conferencing tools live on the profile's Availability page and under Settings. While a template is
+being edited, **Preview slots** draws on its grid the times a booker would be offered once it is
+saved: the free and paid call for the default template, and each service that follows it. The same
+slot engine the booking page runs computes them, and nothing is written (Decision #702). See
 [`SYSTEM_ARCHITECTURE.md`](../architecture/SYSTEM_ARCHITECTURE.md) §Conferencing for the technical
 contract and `documentation/database/scheduling/` for the schema.
 

@@ -66,7 +66,12 @@ import {
 import { accentPaint, edgeFor, effectiveAccent, onAccentPaint } from "../core/kinds.ts";
 import type { DaySlot } from "../core/layout.ts";
 import { dayWindow, packDayEvents } from "../core/layout.ts";
-import { EVENT_MIN_H, INSTANT_HIT_H, STACK_SHADOW_MAX } from "../core/scene-build.ts";
+import {
+	buildSceneSlots,
+	EVENT_MIN_H,
+	INSTANT_HIT_H,
+	STACK_SHADOW_MAX,
+} from "../core/scene-build.ts";
 import {
 	scrollBehaviorFor,
 	useCalendarViewport,
@@ -439,6 +444,8 @@ export interface DayTimelineProps {
 	hour12: boolean;
 	events: CalendarEvent[];
 	availability?: CalendarAvailability;
+	/** Slot marks drawn over the cards on an overlay canvas (`CalendarProps.slotMarks`, Decision #702). */
+	slotMarks?: CalendarProps["slotMarks"];
 	/** Zoom (px per hour), owned by the Calendar island. */
 	pxPerHour: Signal<number>;
 	/**
@@ -910,6 +917,28 @@ export function DayTimeline(props: DayTimelineProps): JSX.Element {
 		}
 	}
 	const scene: GridScene = { scrollTop: top, columns: 1, rules, bands, blackouts: [] };
+	/*
+	 * The slot marks (Decision #702) on a lattice-free scene of their own: the backdrop above sits
+	 * UNDER the HTML cards, and a slot is read against the card it falls in, so it is painted by a
+	 * second canvas laid over them (`.cal-grid--slots`). Absent marks render no second canvas at all.
+	 */
+	const slotScene: GridScene | null = props.slotMarks && props.slotMarks.length > 0
+		? {
+			scrollTop: top,
+			columns: 1,
+			rules: [],
+			bands: [],
+			blackouts: [],
+			slots: buildSceneSlots(
+				days.map((i) => {
+					const dayStart = addZonedDays(refMidnight, i, tz);
+					return { column: 0, dayStart, top: yFor(minuteOf(dayStart)) };
+				}),
+				props.slotMarks,
+				pph,
+			),
+		}
+		: null;
 	const bandAccents = Array.from(
 		new Set((props.availability?.rules ?? []).flatMap((r) => r.accent ? [r.accent] : [])),
 	).sort();
@@ -1092,6 +1121,9 @@ export function DayTimeline(props: DayTimelineProps): JSX.Element {
 					</div>
 				</div>
 			</div>
+
+			{/* After the scroller, so it paints over the HTML cards; pointer-less, like the backdrop. */}
+			{slotScene ? <GridCanvas scene={slotScene} class="cal-grid--slots" /> : null}
 
 			<OverlayScrollbar
 				scrollRef={viewport.scrollRef}
