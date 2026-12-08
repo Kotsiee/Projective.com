@@ -32,7 +32,7 @@ CREATE OR REPLACE TRIGGER trg_guard_event_behavior
     BEFORE INSERT OR UPDATE OF availability_behavior, kind, project_id, source_session_event_id
     ON scheduling.events
     FOR EACH ROW
-    WHEN (NEW.availability_behavior = 'passive')
+    WHEN (NEW.availability_behavior <> 'disruptive')
     EXECUTE FUNCTION scheduling.fn_guard_event_behavior ();
 
 CREATE OR REPLACE TRIGGER trg_seat_holds_time

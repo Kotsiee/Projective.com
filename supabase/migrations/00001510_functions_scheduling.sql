@@ -153,7 +153,8 @@ $$;
 -- Does the owner already have something occupying this window? The booking gate in migration 5/5
 -- composes this with the working-hours / call-window / blackout / buffer checks. `cancelled` rows
 -- never occupy time, and neither does a `passive` one, which its host left open to be booked over
--- (Decision #389). `<>` rather than `= 'disruptive'`, so a value this does not know yet holds time.
+-- (Decision #389). `<>` rather than `= 'disruptive'`, so a value this does not know yet holds time:
+-- a `tentative` hold and `out_of_office` time off both refuse a booking (Decision #701).
 CREATE OR REPLACE FUNCTION scheduling.fn_has_conflicting_event(
     p_schedule uuid, p_starts_at timestamptz, p_ends_at timestamptz
 )
@@ -1678,8 +1679,9 @@ AS $$
 $$;
 
 -- The table's half of that rule, for every role and every path to the column, so the service-role
--- doors and a direct PostgREST write are held to the same line. It fires only on a passive row, and
--- on what could turn one into a commitment.
+-- doors and a direct PostgREST write are held to the same line. It fires only on a row that is not
+-- `disruptive` (Available, Tentative or Not working; Decision #701), and on what could turn one into a
+-- commitment: somebody relying on an entry needs it Busy, not a hold a free meeting can book over.
 CREATE OR REPLACE FUNCTION scheduling.fn_guard_event_behavior()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -1693,7 +1695,7 @@ BEGIN
 END;
 $$;
 
--- Seating somebody makes an entry a commitment, so a passive one takes its time back. Here on the table
+-- Seating somebody makes an entry a commitment, so one that is not Busy takes its time back. Here on the table
 -- rather than in each door that seats people, because the time has to hold whichever way a seat
 -- arrived. Asks the roster helper, so a seat that does not count changes nothing.
 CREATE OR REPLACE FUNCTION scheduling.trg_seat_holds_time()
@@ -1706,7 +1708,7 @@ BEGIN
     UPDATE scheduling.events e
        SET availability_behavior = 'disruptive'
      WHERE e.id = NEW.event_id
-       AND e.availability_behavior = 'passive'
+       AND e.availability_behavior <> 'disruptive'
        AND scheduling.fn_event_has_roster (e.id);
     RETURN NULL;
 END;
@@ -1765,7 +1767,7 @@ BEGIN
        OR NOT scheduling.fn_can_manage_schedule (e.schedule_id) THEN
         RAISE EXCEPTION 'event: not yours to organise' USING ERRCODE = '42501';
     END IF;
-    IF v_behavior = 'passive' AND scheduling.fn_event_holds_time (e) THEN
+    IF v_behavior IS NOT NULL AND v_behavior <> 'disruptive' AND scheduling.fn_event_holds_time (e) THEN
         RAISE EXCEPTION USING ERRCODE = '55000', MESSAGE = 'event: this is a commitment, so it has to hold its time';
     END IF;
     -- A routine it is already in is no join, or a save would be refused once that routine is archived.
@@ -5121,8 +5123,10 @@ BEGIN
                'claimed_at', x.claimed_at,
                'event', CASE WHEN e.id IS NOT NULL THEN pg_catalog.jsonb_build_object(
                    'title', CASE WHEN e.is_masked THEN '' ELSE e.title END,
-                   'tentative', e.status IS NOT DISTINCT FROM 'tentative'::scheduling.event_status,
+                   'tentative', e.status IS NOT DISTINCT FROM 'tentative'::scheduling.event_status
+                       OR e.availability_behavior = 'tentative',
                    'transparent', e.availability_behavior = 'passive',
+                   'out_of_office', e.availability_behavior = 'out_of_office',
                    'all_day', e.all_day,
                    'starts_at', e.starts_at,
                    'ends_at', e.ends_at,
@@ -5240,7 +5244,9 @@ $$;
 -- freelancer flag — so turning freelancer on or off can never strand a second calendar.
 --
 -- `rules` REPLACES the weekly bands, and only the default template's mirror sends it (Decision
--- #408): every band is working hours, with the price a paid call starting in it costs, or none.
+-- #408): every band is working hours, with the price a paid call starting in it costs, or none, and
+-- the colour its rule is drawn in (`color_token`: a swatch name, or a picked `#rrggbb` stored
+-- lower-case, Decisions #698 and #701), or none.
 -- Overlapping bands on the same weekday are refused rather than merged: the mirror never makes one,
 -- so receiving one means the request did not come from it. Bands that touch stay apart where their
 -- prices differ. `call` is optional; absent leaves the call settings as they are.
@@ -5654,7 +5660,8 @@ $$;
 --     rrule, starts_on, ends_on?, priority?, unless_weekdays?, label?, is_active?,
 --     fee_amount_minor?, fee_currency?, color_token?, bands: [{ start_minute, end_minute }] }] }
 -- `kind` is working hours or absent: availability is one layer (Decision #408). A rule's price
--- overrides call_settings' fee for a paid call inside its bands; its colour is a swatch token.
+-- overrides call_settings' fee for a paid call inside its bands; its colour is a swatch token or a picked
+-- `#rrggbb`, stored lower-case (Decision #701).
 -- `id` absent creates; present updates that live preset, which keeps its scope and service. `rules`
 -- REPLACES the preset's rules and bands (a rule's uuid `id` is kept, anything else is minted). Only
 -- the RRULE's shape is checked — at most 400 characters, starting `FREQ=`; the TypeScript parser
@@ -5851,9 +5858,10 @@ BEGIN
                 MESSAGE = format('rules.%s.fee_amount_minor: a rule that removes hours has no price', v_i);
         END IF;
         IF NULLIF(v_rule ->> 'color_token', '') IS NOT NULL
-           AND (v_rule ->> 'color_token') !~ '^--[a-z][a-z0-9-]{0,58}$' THEN
+           AND (v_rule ->> 'color_token') !~ '^--[a-z][a-z0-9-]{0,58}$'
+           AND (v_rule ->> 'color_token') !~* '^#[0-9a-f]{6}$' THEN
             RAISE EXCEPTION USING ERRCODE = '22023',
-                MESSAGE = format('rules.%s.color_token: a colour is a token name such as --swatch-blue', v_i);
+                MESSAGE = format('rules.%s.color_token: a colour is a token name such as --swatch-blue, or #rrggbb', v_i);
         END IF;
 
         v_bands := COALESCE(v_rule -> 'bands', '[]'::jsonb);
@@ -5881,7 +5889,7 @@ BEGIN
             v_i,
             NULLIF(v_rule ->> 'fee_amount_minor', '')::bigint,
             upper(NULLIF(v_rule ->> 'fee_currency', '')),
-            NULLIF(v_rule ->> 'color_token', '')
+            lower(NULLIF(v_rule ->> 'color_token', ''))
         )
         RETURNING id INTO v_rule_id;
 

@@ -14,9 +14,9 @@ import {
 } from "./coordination.ts";
 import { CalendarPrefsSchema, EntryRemindersSchema } from "./reminders.ts";
 import { IsoDate } from "./civil.ts";
-import { AvailabilityBehavior, CssTokenName, RRuleText, uuid } from "./rows.ts";
+import { AccentValue, AvailabilityBehavior, RRuleText, uuid } from "./rows.ts";
 import { RoutineSchema } from "./routines.ts";
-import { SwatchAccentSchema } from "./swatches.ts";
+import { AccentChoiceSchema } from "./swatches.ts";
 
 /**
  * scheduling — the Zod SSOT for the Calendar & Schedule domain shared across every surface: the
@@ -104,10 +104,10 @@ export const CalendarEventSchema = z.object({
 	/** Only the privacy-safe status label renders — the real title is withheld (§Part 1.4). */
 	masked: z.boolean().optional(),
 	/**
-	 * A CSS custom-property NAME (e.g. "--primary", or a swatch, "--swatch-teal") accenting the block;
-	 * defaults per kind.
+	 * A CSS custom-property NAME (e.g. "--primary", or a swatch, "--swatch-teal") accenting the block,
+	 * or a colour its host picked as lower-case `#rrggbb` (Decision #701); defaults per kind.
 	 */
-	accent: CssTokenName.optional(),
+	accent: AccentValue.optional(),
 	location: z.string().max(160).optional(),
 	meta: z.string().max(160).optional(),
 	/** Live attendee count — rendered on public group sessions only. */
@@ -283,10 +283,11 @@ export const AvailabilityRuleSchema = z.object({
 	kind: z.literal("working_hours").optional(),
 	/**
 	 * The colour of the availability rule the band mirrors (`availability_rules.color_token`, a stored
-	 * swatch name such as `--swatch-blue`). The owner's own `/calendar` draws the band as a `--tint`
-	 * wash of it with a solid leading bar; absent, the band takes `--primary`.
+	 * swatch name such as `--swatch-blue`, or a picked `#rrggbb`, Decision #701). The owner's own
+	 * `/calendar` draws the band as a `--tint` wash of it with a solid leading bar; absent, the band
+	 * takes `--primary`.
 	 */
-	accent: SwatchAccentSchema.optional(),
+	accent: AccentChoiceSchema.optional(),
 });
 export type AvailabilityRule = z.infer<typeof AvailabilityRuleSchema>;
 
@@ -540,10 +541,11 @@ export const EntryFieldsSchema = z.object({
 	/** The routine it belongs to; `null` takes it out, and absent leaves it as it is. */
 	routineId: uuid.nullable().optional(),
 	/**
-	 * The swatch the host draws it in (`./swatches.ts`, Decision #408), stored as `events.accent`;
-	 * `null` returns it to its kind's colour, and absent leaves it as it is.
+	 * The swatch the host draws it in (`./swatches.ts`, Decision #408), or a colour of their own as
+	 * `#rrggbb` (lower-cased; Decision #701), stored as `events.accent`; `null` returns it to its
+	 * kind's colour, and absent leaves it as it is.
 	 */
-	accent: SwatchAccentSchema.nullable().optional(),
+	accent: AccentChoiceSchema.nullable().optional(),
 	/**
 	 * The rule of the series a batch lays down, on its FIRST entry, which becomes the master and the
 	 * rest its occurrences. Read on a create only: an edit reaches one occurrence.

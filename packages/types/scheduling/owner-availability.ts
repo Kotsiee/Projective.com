@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { SwatchAccentSchema } from "./swatches.ts";
+import { AccentChoiceSchema } from "./swatches.ts";
 
 /**
  * scheduling.owner-availability — the Zod SSOT for the profile OWNER's Availability editor
@@ -36,10 +36,11 @@ export const OwnerBandSchema = z.object({
 	feeAmountMinor: z.number().int().min(1).nullable().default(null),
 	feeCurrency: z.string().regex(/^[A-Z]{3}$/).nullable().default(null),
 	/**
-	 * The swatch of the template rule the band mirrors (`./swatches.ts`), so the owner's `/calendar`
-	 * draws the band in it; `null` is the default fill.
+	 * The colour of the template rule the band mirrors (a swatch name, `./swatches.ts`, or a picked
+	 * lower-case `#rrggbb`, Decision #701), so the owner's `/calendar` draws the band in it; `null` is
+	 * the default fill.
 	 */
-	colorToken: SwatchAccentSchema.nullable().default(null),
+	colorToken: AccentChoiceSchema.nullable().default(null),
 }).refine((b) => b.endMinute > b.startMinute, {
 	message: "The end time must be after the start time.",
 	path: ["endMinute"],

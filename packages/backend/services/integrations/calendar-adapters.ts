@@ -70,6 +70,11 @@ export interface MirrorEvent {
 	tentative: boolean;
 	/** A passive entry (Decision #389), which leaves its time free at the provider too. */
 	transparent: boolean;
+	/**
+	 * A Not working entry (`out_of_office`, Decision #701): Graph spells it `oof`; Google has no
+	 * out-of-office body for a copy, so there it goes out busy. Absent from a claim older than it.
+	 */
+	out_of_office?: boolean;
 	all_day: boolean;
 	starts_at: string;
 	ends_at: string;
@@ -308,7 +313,13 @@ export function graphCopy(event: MirrorEvent, appUrl: string) {
 	return {
 		subject: title,
 		body: { contentType: "text", content: description },
-		showAs: event.transparent ? "free" : event.tentative ? "tentative" : "busy",
+		showAs: event.transparent
+			? "free"
+			: event.out_of_office
+			? "oof"
+			: event.tentative
+			? "tentative"
+			: "busy",
 		isAllDay: event.all_day,
 		start: utc(event.all_day ? `${event.start_date}T00:00:00Z` : event.starts_at),
 		end: utc(event.all_day ? `${event.end_date}T00:00:00Z` : event.ends_at),

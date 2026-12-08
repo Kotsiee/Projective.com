@@ -1,7 +1,12 @@
 import type { JSX, VNode } from "preact";
 import { calendarTime } from "@projective/ui/calendar";
 import { Icon } from "@projective/ui/icons";
-import { awaitsAnswer, type CalendarEvent, detectTimeClash } from "@projective/types/scheduling";
+import {
+	AVAILABILITY_BEHAVIOR_SHORT,
+	awaitsAnswer,
+	type CalendarEvent,
+	detectTimeClash,
+} from "@projective/types/scheduling";
 import { providerMarkFor } from "./provider-marks.tsx";
 import { EventClashNote } from "./EventClashNote.tsx";
 import {
@@ -88,7 +93,9 @@ export function AgendaRow(props: AgendaRowProps): JSX.Element {
 		awaitsAnswer(event) ? "Invitation" : null,
 		event.meta,
 		repeat,
-		event.availabilityBehavior === "passive" ? "Passive" : null,
+		event.availabilityBehavior && event.availabilityBehavior !== "disruptive"
+			? AVAILABILITY_BEHAVIOR_SHORT[event.availabilityBehavior]
+			: null,
 	].filter(Boolean).join(" · ");
 
 	return (

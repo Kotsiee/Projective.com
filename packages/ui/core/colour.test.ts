@@ -4,9 +4,11 @@ import {
 	contrastRatio,
 	ensureReadable,
 	getContrastForeground,
+	getTonalForeground,
 	parseCssColor,
 	relativeLuminance,
 	TEXT_CONTRAST_FLOOR,
+	toHsl,
 } from "./colour.ts";
 
 /**
@@ -100,4 +102,48 @@ Deno.test("ensureReadable keeps a passing token ink and replaces a failing one",
 	const replaced = ensureReadable("#ffffff", SWATCHES.amber)!;
 	assertEquals(replaced.fg, CONTRAST_INKS.dark);
 	assertEquals(ensureReadable("#000", "not a colour"), null);
+});
+
+/** The hue gap between two colours, in degrees around the wheel. */
+function hueGap(a: string, b: string): number {
+	const d = Math.abs(toHsl(rgba(a)).h - toHsl(rgba(b)).h) % 360;
+	return Math.min(d, 360 - d);
+}
+
+Deno.test("tonal ink (#701 G): every shipped swatch's text is its own hue, dark, at the floor", () => {
+	for (const [name, hex] of Object.entries(SWATCHES)) {
+		const out = getTonalForeground(hex)!;
+		assertEquals(out.tone, getContrastForeground(hex)?.tone, name);
+		assert(out.ratio >= TEXT_CONTRAST_FLOOR, `${name}: ${out.ratio.toFixed(2)}:1`);
+		assert(out.ratio < TEXT_CONTRAST_FLOOR + 0.25, `${name} sits near the floor, keeping its hue`);
+		assert(out.fg !== "#000000", `${name} is not flattened to black`);
+		assert(hueGap(out.fg, hex) <= 4, `${name}: hue moved ${hueGap(out.fg, hex).toFixed(1)}°`);
+		assertEquals(out.fgMuted, out.fg, name);
+		// A monochrome glyph or a face's initials painted in the ink clear the 3:1 non-text floor too.
+		assert(contrastRatio(rgba(out.fg), rgba(hex)) >= 3, name);
+	}
+	assertEquals(getTonalForeground(SWATCHES.blue)?.fg, "#031d46");
+});
+
+Deno.test("tonal ink: a deep fill takes a pale tint of its hue, a grey a grey", () => {
+	for (const deep of ["#1e3a8a", "#581c87", "#7f1d1d"]) {
+		const out = getTonalForeground(deep)!;
+		assertEquals(out.tone, "light", deep);
+		assert(out.fg !== "#ffffff", deep);
+		assert(out.ratio >= TEXT_CONTRAST_FLOOR, deep);
+		assert(hueGap(out.fg, deep) <= 4, deep);
+	}
+	const grey = rgba(getTonalForeground("#777777")!.fg);
+	assert(grey.r === grey.g && grey.g === grey.b);
+});
+
+Deno.test("tonal ink: a target the fill cannot carry is its side's end; nonsense is null", () => {
+	// Black is 5.71:1 on the shipped blue, so a 7:1 ask lands on black itself.
+	assertEquals(getTonalForeground(SWATCHES.blue, { target: 7 })?.fg, "#000000");
+	assertEquals(getTonalForeground("var(--swatch-blue)"), null);
+	// A wash is judged over its backdrop, as the contrast rule judges it.
+	assertEquals(
+		getTonalForeground("rgba(59, 130, 246, 0.12)", { backdrop: "#0b0f19" })?.tone,
+		"light",
+	);
 });

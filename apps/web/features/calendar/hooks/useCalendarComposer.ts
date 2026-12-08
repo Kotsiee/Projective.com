@@ -7,8 +7,8 @@ import {
 	type EntryFields,
 	type EntryReminder,
 	type EntryRoom,
+	pickedAccent,
 	type Routine,
-	swatchOf,
 } from "@projective/types/scheduling";
 import type { ImportBatch } from "../core/import-plan.ts";
 import { blankEvent, eventStack } from "../core/event-view.ts";
@@ -37,7 +37,7 @@ function fieldsOf(e: CalendarEvent): EntryFields {
 		externalSync: e.externalSync,
 		availabilityBehavior: e.availabilityBehavior ?? "disruptive",
 		routineId: e.routineId ?? null,
-		accent: swatchOf(e.accent) === "default" ? null : e.accent,
+		accent: pickedAccent(e.accent),
 		recurrenceRule: e.recurrenceRule,
 	};
 }

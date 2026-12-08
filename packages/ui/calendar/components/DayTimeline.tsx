@@ -63,7 +63,7 @@ import {
 	startOfDay,
 	zonedWeekday,
 } from "../core/time.ts";
-import { edgeFor, effectiveAccent, onAccentFor } from "../core/kinds.ts";
+import { accentPaint, edgeFor, effectiveAccent, onAccentPaint } from "../core/kinds.ts";
 import type { DaySlot } from "../core/layout.ts";
 import { dayWindow, packDayEvents } from "../core/layout.ts";
 import { EVENT_MIN_H, INSTANT_HIT_H, STACK_SHADOW_MAX } from "../core/scene-build.ts";
@@ -379,8 +379,8 @@ function DayCard(props: DayCardProps): JSX.Element {
 				// Four decimal places, because the value is written on every frame and a full-precision
 				// float in a style attribute is a diff Preact has to serialise sixty times a second.
 				"--cal-hover-t": progress.toFixed(4),
-				"--cal-accent": `var(${accentToken})`,
-				"--cal-accent-on": `var(${onAccentFor(accentToken)})`,
+				"--cal-accent": accentPaint(accentToken),
+				"--cal-accent-on": onAccentPaint(accentToken),
 				// The accent's OPTIONAL border, on the WRAPPER alongside the fill so the card's siblings
 				// — the stack silhouettes and the ambient shadow — inherit it too. Resolved through a
 				// `var()` fallback, so five of the six groups write `transparent` at `0` and no modifier

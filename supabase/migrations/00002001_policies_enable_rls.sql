@@ -372,6 +372,10 @@ ALTER TABLE org.business_roles ENABLE ROW LEVEL SECURITY;
 
 ALTER TABLE org.user_preferences ENABLE ROW LEVEL SECURITY;
 
+-- A person's status (Decision #701): the owner reads their own row; everyone else only through
+-- org.fn_profile_presence's visibility gate, and every write goes through org.set_my_presence.
+ALTER TABLE org.user_presence ENABLE ROW LEVEL SECURITY;
+
 ALTER TABLE org.supported_locales ENABLE ROW LEVEL SECURITY;
 
 

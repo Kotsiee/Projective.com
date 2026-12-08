@@ -1,9 +1,10 @@
 import type { JSX } from "preact";
 import { cx } from "../../../core/cx.ts";
+import { styleVars } from "../../../core/style.ts";
 import { Tooltip } from "../../../feedback/islands/Tooltip.tsx";
 import { Button } from "../../../fields/components/Button.tsx";
 import { Icon } from "../../../icons/components/Icon.tsx";
-import { swatchFor } from "../../../fields/core/swatches.ts";
+import { isHexColour, swatchFor } from "../../../fields/core/swatches.ts";
 import { ruleName } from "./announce.ts";
 import { useScheduler } from "./context.ts";
 import type { RuleDraft } from "./types.ts";
@@ -62,12 +63,23 @@ export function RuleList(): JSX.Element {
 										onClick={() => store.dispatch({ type: "edit", ruleId: rule.id })}
 									>
 										<span class="ui-avsched__rule-sentence">
-											{swatch.token && (
-												<span
-													class={cx("ui-avsched__rule-dot", `ui-avsched__rule-dot--${swatch.slug}`)}
-													aria-hidden="true"
-												/>
-											)}
+											{isHexColour(rule.colorToken)
+												? (
+													<span
+														class="ui-avsched__rule-dot ui-avsched__rule-dot--custom"
+														style={styleVars({ "--avsched-dot": rule.colorToken })}
+														aria-hidden="true"
+													/>
+												)
+												: swatch.token && (
+													<span
+														class={cx(
+															"ui-avsched__rule-dot",
+															`ui-avsched__rule-dot--${swatch.slug}`,
+														)}
+														aria-hidden="true"
+													/>
+												)}
 											{describe(rule)}
 										</span>
 										{(rule.label || !rule.active) && (

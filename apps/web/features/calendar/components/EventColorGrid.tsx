@@ -2,7 +2,7 @@ import type { JSX } from "preact";
 import { useRef } from "preact/hooks";
 import "@ui/fields/styles/swatch-picker.css";
 import { cx } from "@ui/core/cx.ts";
-import { SWATCH_COLUMNS, SWATCHES, swatchFor } from "@ui/fields/core/swatches.ts";
+import { isHexColour, SWATCH_COLUMNS, SWATCHES, swatchFor } from "@ui/fields/core/swatches.ts";
 import { Icon } from "@projective/ui/icons";
 import type { MenuItem } from "@projective/ui/navigation";
 import type { CalendarEvent } from "@projective/types/scheduling";
@@ -27,7 +27,8 @@ export interface EventColorGridProps {
  */
 export function EventColorGrid({ value, onPick, onDone }: EventColorGridProps): JSX.Element {
 	const grid = useRef<HTMLDivElement>(null);
-	const current = swatchFor(value).token;
+	// A colour of the host's own (Decision #701) is no cell here: none reads as picked, Default included.
+	const current = isHexColour(value) ? value : swatchFor(value).token;
 
 	function pick(token: string | null): void {
 		onDone();
@@ -56,7 +57,7 @@ export function EventColorGrid({ value, onPick, onDone }: EventColorGridProps): 
 	}
 
 	return (
-		<div class="ui-swatches ui-swatches--size-sm" ref={grid}>
+		<div class="ui-swatches ui-swatches--size-sm ui-swatches--menu" ref={grid}>
 			{SWATCHES.map((swatch, index) => (
 				<button
 					key={swatch.slug}

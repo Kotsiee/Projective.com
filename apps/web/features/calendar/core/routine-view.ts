@@ -42,7 +42,7 @@ export function groupByRoutine(
 	};
 }
 
-/** The routine's line in the Meta register: "3 entries · Passive". */
+/** The routine's line in the Meta register: "3 entries · Available". */
 export function routineMeta(routine: Routine, count: number): string {
 	return `${count} ${count === 1 ? "entry" : "entries"} · ${
 		AVAILABILITY_BEHAVIOR_SHORT[routine.behavior]
@@ -67,13 +67,15 @@ export function joinRoutine(event: CalendarEvent, routine: Routine): EntryOrgani
 }
 
 /**
- * Taking an entry out of its routine also gives back what the routine lent it: a passive entry holds
- * its time again, so its hatching goes with the routine (Decision #441).
+ * Taking an entry out of its routine also gives back what the routine lent it: an entry that left its
+ * time open, held it tentatively or marked it time off holds it as Busy again, so the routine's
+ * behaviour goes with the routine (Decisions #441, #701).
  */
 export function leaveRoutine(event: CalendarEvent): EntryOrganisation {
+	const lent = event.availabilityBehavior && event.availabilityBehavior !== "disruptive";
 	return {
 		routineId: null,
-		...(event.availabilityBehavior === "passive" ? { availabilityBehavior: "disruptive" } : {}),
+		...(lent ? { availabilityBehavior: "disruptive" } : {}),
 	};
 }
 

@@ -400,8 +400,7 @@
     pointer-events: none;
 }
 
-.shell-account__crest,
-.shell-account__presence {
+.shell-account__crest {
     position: relative;
     z-index: 1;
     pointer-events: auto;
@@ -481,54 +480,6 @@
     white-space: nowrap;
     text-overflow: ellipsis;
 }
-
-/* The derived presence line. A link (to the hours editor) whose tooltip is the weekly schedule. */
-.shell-account__presence {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-1);
-    inline-size: fit-content;
-    max-inline-size: 100%;
-    margin-block-start: var(--space-px);
-    border-radius: var(--radius-xs);
-    font-size: var(--text-sm);
-    line-height: var(--leading-snug);
-    color: var(--on-surface);
-    text-decoration: none;
-    white-space: nowrap;
-}
-
-.shell-account__presence:hover {
-    text-decoration: underline;
-    text-underline-offset: var(--space-px);
-}
-
-.shell-account__presence-next {
-    overflow: hidden;
-    color: var(--text-secondary);
-    text-overflow: ellipsis;
-}
-
-/* Two channels, not one: hue AND fill (Decision #680 ruling (B)). Available now is a solid teal
-   dot, Busy a half-filled amber one (the held load is at its soft cap), Away a hollow muted ring —
-   so the three stay tellable apart under the colour-blindness overlays. */
-.shell-account__presence-dot {
-    flex: 0 0 auto;
-    inline-size: var(--space-2);
-    block-size: var(--space-2);
-    border-radius: var(--radius-full);
-    background: var(--primary);
-}
-
-.shell-account__presence[data-presence="busy"] .shell-account__presence-dot {
-    background: linear-gradient(to top, var(--warning) 50%, transparent 50%);
-    box-shadow: inset 0 0 0 var(--space-px) var(--warning);
-}
-
-.shell-account__presence[data-presence="away"] .shell-account__presence-dot {
-    background: transparent;
-    box-shadow: inset 0 0 0 var(--space-px) var(--text-secondary);
-}
 /* #endregion */
 
 /* #region Profile ring + presence pip (ProfileProgressAvatar) */
@@ -582,35 +533,30 @@
     stroke-opacity: 0;
 }
 
+/*
+ * The status dot (Decision #701): bottom-left of the ring's box, a `StatusDot` cut out of the ground
+ * the avatar sits on (`--ring-cutout`), so it reads on any photo. Its shapes are the StatusDot's six
+ * (hue and shape, never hue alone). The wrapper holds the dot's tooltip anchor in place.
+ */
 .shell-ring__pip {
     position: absolute;
-    inset-block-end: var(--space-px);
-    inset-inline-end: var(--space-px);
-    inline-size: var(--space-2);
-    block-size: var(--space-2);
-    border-radius: var(--radius-full);
-    background: var(--primary);
-    box-shadow: 0 0 0 var(--space-px) var(--ring-cutout);
+    inset-block-end: 0;
+    inset-inline-start: 0;
+    display: inline-flex;
+    line-height: 0;
 }
 
-.shell-ring[data-size="md"] .shell-ring__pip {
-    inline-size: var(--space-3);
-    block-size: var(--space-3);
+.shell-ring__pip .ui-status-dot {
+    --sdot-cut: var(--ring-cutout);
 }
 
-/* The pip's three shapes match the presence line's dot: solid teal · half amber · hollow muted. */
-.shell-ring__pip[data-presence="busy"] {
-    background: linear-gradient(to top, var(--warning) 50%, var(--ring-cutout) 50%);
-    box-shadow:
-        inset 0 0 0 var(--space-px) var(--warning),
-        0 0 0 var(--space-px) var(--ring-cutout);
+.shell-ring__pip .ui-tooltip__anchor {
+    display: inline-flex;
 }
 
-.shell-ring__pip[data-presence="away"] {
-    background: var(--ring-cutout);
-    box-shadow:
-        inset 0 0 0 var(--space-px) var(--text-secondary),
-        0 0 0 var(--space-px) var(--ring-cutout);
+/* Inside the header trigger the dot is part of a button: its tooltip opens on hover, never on a press. */
+.shell-util__profile .shell-ring__pip {
+    pointer-events: auto;
 }
 
 /* High contrast: the neutral track must still read as a track against the panel. */

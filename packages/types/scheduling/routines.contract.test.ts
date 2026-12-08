@@ -84,7 +84,8 @@ Deno.test("a colour is a token name, on both sides", () => {
 Deno.test("a row round-trips, and an entry may not name a routine outside its schedule", () => {
 	assert(RoutineSchema.safeParse(routine({ recurrenceRule: "FREQ=WEEKLY;BYDAY=MO" })).success);
 	assertFalse(RoutineSchema.safeParse(routine({ slug: "avp-2222222222" })).success);
-	assertFalse(RoutineSchema.safeParse(routine({ behavior: "tentative" })).success);
+	assert(RoutineSchema.safeParse(routine({ behavior: "tentative" })).success);
+	assertFalse(RoutineSchema.safeParse(routine({ behavior: "maybe" })).success);
 	assert(OrganiseEntryInputSchema.safeParse({ eventId: ID, routineId: null }).success);
 
 	const sql = read(TABLES_SQL);

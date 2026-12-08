@@ -3,6 +3,7 @@ import { ProfileHoursSchema, ProfileStandingSchema } from "../profile/profile.ts
 import { ProfileSetupProgressSchema } from "../org/onboarding.ts";
 import { VerificationStampSchema } from "../org/standing.ts";
 import { DiscoveryScoreSummarySchema } from "../explore/discovery-score.ts";
+import { PresenceDocumentSchema } from "../org/presence.ts";
 
 /**
  * profile-setup — the account-setup read behind the header account popover: the acting PERSON's own
@@ -46,6 +47,12 @@ export const AccountSetupSchema = z.object({
 	 * then reads from the hours alone.
 	 */
 	workload: z.object({ current: z.number().min(0), cap: z.number().min(0) }).nullable().optional(),
+	/**
+	 * The person's own status document (Decision #701, `org.fn_profile_presence` as its owner reads
+	 * it): what they set, whether it is shown, and what holds their time now. Absent or `null` when the
+	 * read could not be made; the dot then reads from the hours alone, as `auto` would.
+	 */
+	presence: PresenceDocumentSchema.nullable().optional(),
 });
 export type AccountSetup = z.infer<typeof AccountSetupSchema>;
 // #endregion

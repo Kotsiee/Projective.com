@@ -109,6 +109,9 @@ COMMENT ON FUNCTION scheduling.get_free_busy(uuid, timestamptz, timestamptz) IS
 -- fn_has_conflicting_event, from the person's side rather than a schedule's, so `detectTimeClash`
 -- (@projective/types/scheduling) has to agree with it: a pending or declined seat holds nothing, and a
 -- moment (a deadline) has no span to clash with. A call mirrored into an event answers as the call.
+-- One difference, by owner ruling (Decision #701): a `tentative` entry is free for the meetings the
+-- person arranges with the people they already work with, so it is not a clash here, while the
+-- booking readers above still refuse a paid call or a service booking over it.
 --
 -- Unlike get_free_busy this names what it finds, which is why it answers only for the caller: a door
 -- that took anybody's id would read out their calendar.
@@ -151,7 +154,7 @@ BEGIN
            AND e.id IS DISTINCT FROM p_exclude_event_id
            AND COALESCE(e.status, 'confirmed'::scheduling.event_status) <> 'cancelled'::scheduling.event_status
            AND e.kind NOT IN ('availability'::scheduling.event_kind, 'deadline'::scheduling.event_kind)
-           AND e.availability_behavior <> 'passive'
+           AND e.availability_behavior NOT IN ('passive', 'tentative')
            AND (
                e.schedule_id IN (SELECT o.id FROM own o)
                OR e.id IN (SELECT s.event_id FROM seats s)

@@ -169,14 +169,21 @@ async function readSection(
 					error: "Your profile couldn't be loaded just now.",
 				};
 			}
-			const res = await ProfileBackendService.editModel(handle, actor);
+			const [res, own] = await Promise.all([
+				ProfileBackendService.editModel(handle, actor),
+				UserBackendService.setup({ context, accessToken: actor.accessToken }),
+			]);
 			const model = res.ok && res.data ? res.data.model : null;
+			const setup = own.ok && own.data ? own.data.setup : null;
 			return {
 				data: {
 					section: "profile",
 					handle,
 					visibility: model?.visibility ?? null,
 					settings: model?.settings ?? null,
+					presence: setup?.presence ?? null,
+					presenceHours: setup?.hours ?? null,
+					presenceLoad: setup?.workload ?? null,
 				},
 				error: model ? null : res.message ?? "Your profile couldn't be loaded just now.",
 			};

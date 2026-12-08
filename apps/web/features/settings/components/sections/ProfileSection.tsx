@@ -1,5 +1,5 @@
 import type { JSX } from "preact";
-import { useSignal } from "@preact/signals";
+import { useSignal, useSignalEffect } from "@preact/signals";
 import { SelectButton, ToggleSwitch } from "@projective/ui/fields";
 import { InlineNotice } from "@projective/ui/feedback";
 import type {
@@ -24,6 +24,8 @@ import {
 	useSynced,
 } from "../SettingsParts.tsx";
 import { sectionMeta } from "../../core/settings-registry.ts";
+import { UserStatusPicker } from "@web/features/shell/components/UserStatusPicker.tsx";
+import { seedPresence } from "@web/features/shell/core/presence-state.ts";
 
 /**
  * Settings → Profile (Decision #150): who can find the profile and what its public page shows — the
@@ -31,6 +33,10 @@ import { sectionMeta } from "../../core/settings-registry.ts";
  * the profile's own route (`POST /api/profile/[handle]/save`, `org.save_profile`), so there is one
  * write path. Everything else about the profile (story, skills, showcase) is edited on the profile
  * page itself, which this section links to and which opens it as the contextual modal.
+ *
+ * Its Status block (Decision #701) is the status picker at page density: the status, its note, when it
+ * clears, and "Show status publicly". It writes through the shared presence store
+ * (`PUT /api/user/presence`), so the header's dot agrees the moment it changes.
  */
 
 const VISIBILITY_OPTIONS = [
@@ -76,6 +82,9 @@ export function ProfileSection(props: ProfileSectionProps): JSX.Element {
 	const status = useSignal<SaveState>(IDLE);
 	const handle = props.data.handle;
 	const visibilityBound = useSynced<string>(visibility.value ?? "public");
+	useSignalEffect(() => {
+		seedPresence(props.data.presence);
+	});
 
 	if (!handle || !visibility.value || !settings.value) {
 		return (
@@ -140,6 +149,19 @@ export function ProfileSection(props: ProfileSectionProps): JSX.Element {
 							onValueChange={(next) => setVisibility(next as ProfileVisibility)}
 						/>
 					}
+				/>
+			</SettingsBlock>
+
+			<SettingsBlock
+				anchor="status"
+				title="Status & availability visibility"
+				description="What your status says now, and whether people who open your profile see it."
+			>
+				<UserStatusPicker
+					density="page"
+					idPrefix="stg-status"
+					hours={props.data.presenceHours ?? null}
+					load={props.data.presenceLoad ?? null}
 				/>
 			</SettingsBlock>
 

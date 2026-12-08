@@ -1,4 +1,6 @@
 import type { JSX } from "preact";
+import { StatusDot } from "@projective/ui/display";
+import { Tooltip } from "@projective/ui/feedback";
 import { UserAvatar } from "@web/components/UserAvatar.tsx";
 import type { PresenceTone } from "@web/features/shell/core/account-setup.ts";
 
@@ -32,14 +34,23 @@ export interface ProfileProgressAvatarProps {
 	 * Profile completeness, `0`–`100`; `null` draws NO ring — an unmeasured profile is not a 0% one.
 	 */
 	percent: number | null;
-	/** The derived presence pip; `null` draws none (no published hours, nothing to say). */
+	/**
+	 * The status dot's tone; `null` draws none — nothing to say (no status and no published hours), or
+	 * a status its owner hides (Decision #701: a hidden status draws no dot at all, even for its owner).
+	 */
 	presence: PresenceTone | null;
+	/**
+	 * The status in words ("Busy · Until 3:00 PM · In a workshop"): the dot's tooltip, opened by
+	 * hovering it. Absent, the dot has no tooltip and its host's own name says the status.
+	 */
+	presenceLabel?: string;
 	/** Plays the one-shot milestone stamp on the ring (Decision #155). */
 	celebrate?: boolean;
 }
 
 /**
- * ProfileProgressAvatar — the person's avatar inside a profile-completion ring, with a presence pip.
+ * ProfileProgressAvatar — the person's avatar inside a profile-completion ring, with a status dot at
+ * its bottom-left (Decision #701), cut out of the ground with a ring of the surface it sits on.
  *
  * The ring is two concentric circles on a `pathLength` of 100, so `stroke-dashoffset` IS the missing
  * percentage: the track in a quiet neutral, the arc in `--primary`, turning `--success` once complete.
@@ -50,7 +61,7 @@ export interface ProfileProgressAvatarProps {
  * `progressbar` — because a second progressbar inside a button announces twice and nests badly.
  */
 export function ProfileProgressAvatar(props: ProfileProgressAvatarProps): JSX.Element {
-	const { label, image, size, percent, presence, celebrate = false } = props;
+	const { label, image, size, percent, presence, presenceLabel, celebrate = false } = props;
 	const { box, stroke } = RING[size];
 	const r = (box - stroke) / 2;
 	const pct = percent === null ? null : Math.min(100, Math.max(0, percent));
@@ -110,7 +121,19 @@ export function ProfileProgressAvatar(props: ProfileProgressAvatarProps): JSX.El
 				decoding="sync"
 				intrinsicSize={AVATAR_PX[size]}
 			/>
-			{presence && <span class="shell-ring__pip" data-presence={presence} aria-hidden="true" />}
+			{presence && (presenceLabel
+				? (
+					<span class="shell-ring__pip">
+						<Tooltip content={presenceLabel} placement="bottom-start" density="compact">
+							<StatusDot status={presence} size={size} cutout />
+						</Tooltip>
+					</span>
+				)
+				: (
+					<span class="shell-ring__pip">
+						<StatusDot status={presence} size={size} cutout />
+					</span>
+				))}
 		</span>
 	);
 }

@@ -82,21 +82,35 @@ export type OrganiseEntryInput = z.infer<typeof OrganiseEntryInputSchema>;
 // #endregion
 
 // #region Words
+/** The order the control offers the behaviours in: from holding the time most to least, then time off. */
+export const AVAILABILITY_BEHAVIOR_ORDER: readonly AvailabilityBehavior[] = [
+	"disruptive",
+	"tentative",
+	"passive",
+	"out_of_office",
+];
+
 /** The word for each behaviour where a line has room for one. */
 export const AVAILABILITY_BEHAVIOR_SHORT: Record<AvailabilityBehavior, string> = {
-	disruptive: "Disruptive",
-	passive: "Passive",
+	disruptive: "Busy",
+	tentative: "Tentative",
+	passive: "Available",
+	out_of_office: "Not working",
 };
 
-/** The word for each behaviour on the control that picks it. */
+/** The word for each behaviour on the control that picks it (Decision #701). */
 export const AVAILABILITY_BEHAVIOR_LABEL: Record<AvailabilityBehavior, string> = {
-	disruptive: "Disruptive / Busy",
-	passive: "Passive / Tentative",
+	disruptive: "Busy",
+	tentative: "Tentative",
+	passive: "Available",
+	out_of_office: "Not working / Out of office",
 };
 
 /** What each behaviour does, said where the choice is made. */
 export const AVAILABILITY_BEHAVIOR_HINT: Record<AvailabilityBehavior, string> = {
 	disruptive: "Blocks discovery calls and session bookings.",
+	tentative: "A tentative hold: paid bookings can't take it, free meetings with your teams can.",
 	passive: "Stays open, so a client can book over it.",
+	out_of_office: "Time off: blocks every booking, and shows you as out of office.",
 };
 // #endregion

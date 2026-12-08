@@ -4,6 +4,12 @@ import {
 	SETUP_STEP_ORDER,
 	type VerificationStamp,
 } from "@projective/types/org";
+import {
+	effectivePresence,
+	type PresenceDocument,
+	type PresenceTone as StatusTone,
+	presenceToneLabel,
+} from "@projective/types/org";
 import type { ProfileHours } from "@projective/types/profile";
 import type { DevProfileSetup, DevVerificationStamp } from "@web/utils/dev-seam.ts";
 import { availabilityAt, hoursSummary } from "@web/features/profile/core/hours.ts";
@@ -29,12 +35,16 @@ export {
 } from "./setup-actions.ts";
 // #endregion
 
-// #region Presence (derived, never asserted)
+// #region Presence (derived under `auto`, or set by hand — Decision #701)
 /**
- * The pip's three tones (Decision #680 ruling (B)): inside a published working band now, inside it
- * with the held workload at the Global Soft Cap, or outside it.
+ * Every tone the dot draws (`@projective/types/org`): the three `auto` derives from the hours
+ * (Decision #680 ruling (B): inside a published band, inside it at the Global Soft Cap, outside it)
+ * and the ones a person sets by hand or their calendar answers — tentative, focus, not working.
  */
-export type PresenceTone = "available" | "busy" | "away";
+export type PresenceTone = StatusTone;
+
+/** The tones the working hours alone can give. */
+export type DerivedPresenceTone = "available" | "busy" | "away";
 
 /** The held Workload Intensity against the Global Soft Cap (`ProjectWorkloadService.mine`). */
 export interface PresenceLoad {
@@ -44,7 +54,7 @@ export interface PresenceLoad {
 
 /** The presence line + its tooltip, derived from published hours, the clock and the held load. */
 export interface Presence {
-	tone: PresenceTone;
+	tone: DerivedPresenceTone;
 	/** `Available now` / `Busy` / `Away`. */
 	label: string;
 	/** The next edge: `Until 5:30 PM` / `Back Mon 9:00 AM`, or `null` when there is none. */
@@ -85,13 +95,96 @@ export function presenceAt(
 	const state = availabilityAt(hours, now);
 	const lines = hoursSummary(hours.rules).map((line) => `${line.days}, ${line.times}`);
 	if (lines.length === 0) return null;
-	const tone: PresenceTone = !state.available ? "away" : atSoftCap(load) ? "busy" : "available";
+	const tone: DerivedPresenceTone = !state.available
+		? "away"
+		: atSoftCap(load)
+		? "busy"
+		: "available";
 	return {
 		tone,
 		label: tone === "available" ? "Available now" : tone === "busy" ? "Busy" : "Away",
 		next: state.nextLabel,
 		schedule: `${lines.join("; ")} · ${zoneLabel(hours.timezone, now)}`,
 	};
+}
+
+/** What the dot, the status line and its tooltip say at `now` (Decision #701). */
+export interface StatusReading {
+	tone: PresenceTone;
+	/** `Available now` / `Busy` / `Tentative` / `Focusing` / `Not working` / `Away`. */
+	label: string;
+	/** The edge in words: `Until 3:00 PM`, `Back Mon 9:00 AM`, or `null`. */
+	next: string | null;
+	/** The person's note, or `null`. */
+	note: string | null;
+	/** `manual`: set by hand · `calendar`: an entry holds the time · `hours`: the working hours. */
+	source: "manual" | "calendar" | "hours";
+	/** The weekly schedule, when hours are published: the tooltip under `auto`. */
+	schedule: string | null;
+}
+
+/** "Until 3:00 PM" today, "Until Mon 9:00 AM" this week, "Until 12 Dec" beyond it — in `timeZone`. */
+export function untilLabel(until: number, now: number, timeZone?: string): string {
+	const zone = timeZone ? { timeZone } : {};
+	const day = (at: number) =>
+		new Intl.DateTimeFormat("en-CA", { ...zone, dateStyle: "short" }).format(at);
+	const time = new Intl.DateTimeFormat(undefined, { ...zone, hour: "numeric", minute: "2-digit" })
+		.format(until);
+	if (day(until) === day(now)) return `Until ${time}`;
+	if (until - now < 6 * 86_400_000) {
+		const weekday = new Intl.DateTimeFormat(undefined, { ...zone, weekday: "short" }).format(until);
+		return `Until ${weekday} ${time}`;
+	}
+	return `Until ${
+		new Intl.DateTimeFormat(undefined, { ...zone, day: "numeric", month: "short" }).format(until)
+	}`;
+}
+
+/**
+ * The status at `now`: a hand-set one until it lapses, then what the calendar says holds the time,
+ * then the published hours (and the held load) — `@projective/types/org`'s `effectivePresence` over
+ * {@link presenceAt}. `null` when there is nothing to say: no status document and no published
+ * hours. A hidden status is still the owner's to see; who else may is decided by the read, not here.
+ */
+export function statusAt(
+	hours: ProfileHours | null,
+	presence: PresenceDocument | null | undefined,
+	now: number,
+	load?: PresenceLoad | null,
+	timeZone?: string,
+): StatusReading | null {
+	const derived = presenceAt(hours, now, load);
+	const effective = effectivePresence(
+		presence,
+		derived ? { tone: derived.tone, next: derived.next } : null,
+		now,
+	);
+	if (!effective) return null;
+	const fromHours = effective.source === "hours" && derived !== null;
+	return {
+		tone: effective.tone,
+		label: fromHours ? derived.label : presenceToneLabel(effective.tone),
+		next: fromHours
+			? derived.next
+			: effective.until !== null
+			? untilLabel(effective.until, now, timeZone)
+			: null,
+		note: effective.note,
+		source: effective.source,
+		schedule: derived?.schedule ?? null,
+	};
+}
+
+/** A reading as one sentence, for a tooltip or a control's name: "Busy · Until 3:00 PM · In a workshop". */
+export function statusSentence(reading: StatusReading): string {
+	return [reading.label, reading.next, reading.note].filter(Boolean).join(" · ");
+}
+
+/** A reading as one short line of the `/home` band: "Busy, until 3:00 PM" (the note is said apart). */
+export function statusLine(reading: StatusReading): string {
+	return reading.next
+		? `${reading.label}, ${reading.next.charAt(0).toLowerCase()}${reading.next.slice(1)}`
+		: reading.label;
 }
 // #endregion
 

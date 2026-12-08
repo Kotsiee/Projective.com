@@ -39,6 +39,11 @@ CREATE TABLE scheduling.availability_rules (
     -- scheduling.fn_resolved_slot_fee reads the price of the band a call starts in.
     fee_amount_minor bigint CHECK (fee_amount_minor > 0),
     fee_currency char(3) CHECK (fee_currency ~ '^[A-Z]{3}$'),
+    -- The colour of the template rule this band mirrors (a stored --swatch-* name, or a colour the
+    -- owner picked as lower-case '#rrggbb', Decision #701; like recurrence_rules.color_token), so the
+    -- owner's /calendar draws the band in the rule's colour; NULL is the default fill. Bands that
+    -- differ only in colour touch rather than merge, as price does.
+    color_token text CHECK (color_token ~ '^--[a-z][a-z0-9-]{0,58}$' OR color_token ~ '^#[0-9a-f]{6}$'),
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT ck_availability_rule_span CHECK (end_minute > start_minute),
@@ -76,8 +81,9 @@ CREATE TABLE scheduling.routines (
     -- calendar exactly as they are and simply stop being grouped.
     is_active boolean NOT NULL DEFAULT true,
     -- What an entry takes on joining, and follows while it agrees (scheduling.trg_routine_behavior).
-    -- scheduling.events.availability_behavior is the fact every busy reader reads, never this.
-    behavior text NOT NULL DEFAULT 'passive' CHECK (behavior IN ('disruptive', 'passive')),
+    -- scheduling.events.availability_behavior is the fact every busy reader reads, never this. The same
+    -- four values as that column (Decision #701).
+    behavior text NOT NULL DEFAULT 'passive' CHECK (behavior IN ('disruptive', 'passive', 'tentative', 'out_of_office')),
     -- The cadence a new entry in this routine repeats on, as RFC 5545 with no `RRULE:` prefix. Only the
     -- shape is checked, as for events.recurrence_rule, and the database never expands it (Decision #217
     -- (d)): an entry's occurrences are laid down when it is created, as any series' are.
@@ -105,9 +111,10 @@ CREATE TABLE scheduling.events (
     ends_at timestamptz NOT NULL,
     all_day boolean NOT NULL DEFAULT false,
     is_masked boolean NOT NULL DEFAULT false,
-    -- A CSS custom-property NAME (e.g. '--primary', or a swatch the host picked, '--swatch-teal'),
-    -- never a literal colour (root CLAUDE.md §3). The calendar paints it through a probe, so the shape is
-    -- checked here as well as in Zod (ck_event_accent). NULL takes the kind's colour.
+    -- A CSS custom-property NAME (e.g. '--primary', or a swatch the host picked, '--swatch-teal'), or a
+    -- colour of the host's own as lower-case '#rrggbb' (Decision #701, amending #408). The calendar
+    -- paints a name through a probe and a hex as itself, so both shapes are checked here as well as in
+    -- Zod (ck_event_accent). NULL takes the kind's colour.
     accent text,
     location text,
     -- The agenda: rich-text HTML its host writes for attendees to read, so it is stored only after
@@ -160,11 +167,16 @@ CREATE TABLE scheduling.events (
     -- (scheduling.organise_event), and an entry read from a connected calendar can join one: nothing
     -- here reaches its provider, because trg_event_mirrors never watches a row with a connection.
     routine_id uuid DEFAULT NULL,
-    -- Whether this entry holds its time against bookings. `passive` gives it away: every busy reader
-    -- (fn_has_conflicting_event, get_free_busy) skips the row, and its copy at a provider is written
-    -- transparent. A commitment somebody else relies on is `disruptive` for good
-    -- (fn_guard_event_behavior). NOT NULL because a reader that met a NULL here could only guess.
-    availability_behavior text NOT NULL DEFAULT 'disruptive' CHECK (availability_behavior IN ('disruptive', 'passive')),
+    -- Whether this entry holds its time against bookings (Decision #701: Busy · Available · Tentative ·
+    -- Not working). `passive` (Available) gives it away: every busy reader (fn_has_conflicting_event,
+    -- get_free_busy, fn_detect_event_clashes) skips the row, and its copy at a provider is written
+    -- transparent. `disruptive` (Busy) and `out_of_office` (Not working, time off) hold it against
+    -- everything. `tentative` is a hold against paid discovery calls and service bookings (the booking
+    -- readers) but not against free meetings among people who already work together, so the owner's
+    -- own clash check (fn_detect_event_clashes) skips it. A commitment somebody else relies on is
+    -- `disruptive` for good (fn_guard_event_behavior). NOT NULL because a reader that met a NULL here
+    -- could only guess.
+    availability_behavior text NOT NULL DEFAULT 'disruptive' CHECK (availability_behavior IN ('disruptive', 'passive', 'tentative', 'out_of_office')),
     created_by uuid REFERENCES auth.users (id) ON DELETE SET NULL,
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
@@ -178,7 +190,7 @@ CREATE TABLE scheduling.events (
     -- one shape that view exists to render. A milestone — a review that genuinely takes time — keeps
     -- its span; the two are different objects, not one object recorded two ways.
     CONSTRAINT ck_event_span CHECK (ends_at >= starts_at),
-    CONSTRAINT ck_event_accent CHECK (accent ~ '^--[a-z][a-z0-9-]{0,58}$'),
+    CONSTRAINT ck_event_accent CHECK (accent ~ '^--[a-z][a-z0-9-]{0,58}$' OR accent ~ '^#[0-9a-f]{6}$'),
     CONSTRAINT ck_event_anchor CHECK (
         schedule_id IS NOT NULL
         OR project_id IS NOT NULL
@@ -958,9 +970,10 @@ CREATE TABLE scheduling.recurrence_rules (
     -- subtract rule removes hours, so it has none.
     fee_amount_minor bigint CHECK (fee_amount_minor > 0),
     fee_currency char(3) CHECK (fee_currency ~ '^[A-Z]{3}$'),
-    -- A swatch's CSS custom-property NAME (packages/types/scheduling/swatches.ts), never a literal
-    -- colour (root CLAUDE.md §3); NULL draws the default hours fill.
-    color_token text CHECK (color_token ~ '^--[a-z][a-z0-9-]{0,58}$'),
+    -- A swatch's CSS custom-property NAME (packages/types/scheduling/swatches.ts), or a colour the
+    -- owner picked outside the palette as lower-case '#rrggbb' (Decision #701, amending #408), drawn
+    -- as itself with a computed ink; NULL draws the default hours fill.
+    color_token text CHECK (color_token ~ '^--[a-z][a-z0-9-]{0,58}$' OR color_token ~ '^#[0-9a-f]{6}$'),
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT ck_recurrence_rule_range CHECK (ends_on IS NULL OR ends_on >= starts_on),

@@ -9,7 +9,8 @@ import { useScheduler } from "./context.ts";
 import { dragOutcome, type DragPoint, type DragSpec, type GhostPart } from "./drag.ts";
 import { keyToAction } from "./keymap.ts";
 import { bandsOnDay, type CanvasBand, type SchedulerAction, type Selection } from "./reducer.ts";
-import { swatchFor } from "../../../fields/core/swatches.ts";
+import { isHexColour, swatchFor } from "../../../fields/core/swatches.ts";
+import { onAccentPaint } from "../../core/kinds.ts";
 import type { Band, RuleDraft, Weekday } from "./types.ts";
 
 // #region Geometry
@@ -20,10 +21,18 @@ export const ROWS = DAY_MINUTES / SLOT_MINUTES;
 const FIRST_VISIBLE_ROW = 7 * (60 / SLOT_MINUTES);
 const DRAG_SLOP = 4;
 
-function bandVars(band: Band) {
+/**
+ * A band's geometry, and for a colour its owner picked outside the palette (Decision #701) the fill
+ * and the ink computed for contrast on it; a swatch paints through its class ({@link bandClass}).
+ */
+function bandVars(band: Band, colorToken?: string | null) {
+	const picked = isHexColour(colorToken) ? colorToken : null;
 	return styleVars({
 		"--avsched-offset": (band.start % SLOT_MINUTES) / SLOT_MINUTES,
 		"--avsched-span": (band.end - band.start) / SLOT_MINUTES,
+		"--avsched-band-fill": picked ?? undefined,
+		"--avsched-band-ink": picked ? onAccentPaint(picked) : undefined,
+		"--avsched-band-edge": picked ? "transparent" : undefined,
 	});
 }
 
@@ -91,7 +100,7 @@ function BandButton(props: BandButtonProps): JSX.Element {
 				bandClass(item.rule.colorToken),
 				selected && "ui-avsched__band--selected",
 			)}
-			style={bandVars(item.band)}
+			style={bandVars(item.band, item.rule.colorToken)}
 			aria-label={label}
 		>
 			<span
@@ -385,7 +394,7 @@ export function WeekCanvas(): JSX.Element | null {
 													bandClass(g.colorToken),
 													"ui-avsched__band--dragging",
 												)}
-												style={bandVars(g.band)}
+												style={bandVars(g.band, g.colorToken)}
 												aria-hidden="true"
 											>
 												<span class="ui-avsched__band-time">

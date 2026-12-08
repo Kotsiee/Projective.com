@@ -3,6 +3,8 @@ import { StageDisplayStatus } from "../projects/stage-status.ts";
 import { ProjectViewerRole } from "../projects/summary.ts";
 import { DiscoveryScoreSchema, DiscoverySubjectType } from "../explore/discovery-score.ts";
 import { HomeContextSchema, HomeTab } from "./context.ts";
+import { PresenceDocumentSchema } from "../org/presence.ts";
+import { ProfileHoursSchema } from "../profile/profile.ts";
 
 /**
  * `home` view model — everything the signed-in `/home` command center paints in its first byte, for
@@ -55,8 +57,19 @@ export const HomeVerificationBadge = z.enum([
 ]);
 export type HomeVerificationBadge = z.infer<typeof HomeVerificationBadge>;
 
-/** The three derived availability states, the avatar ring's tones (teal, amber, muted). */
-export const HomeAvailability = z.enum(["available", "busy", "away"]);
+/**
+ * The status a person's avatar pip and the band's status control draw (Decision #701): a hand-set
+ * one (`available` · `busy` · `tentative` · `focus` · `not_working`), or what Auto reads from the
+ * calendar and the working hours, which adds `away` (outside them). StatusDot's six shapes.
+ */
+export const HomeAvailability = z.enum([
+	"available",
+	"busy",
+	"tentative",
+	"focus",
+	"not_working",
+	"away",
+]);
 export type HomeAvailability = z.infer<typeof HomeAvailability>;
 
 /** Who the home is for — the person, or the team / business acted as. */
@@ -75,19 +88,27 @@ export const HomeIdentitySchema = z.object({
 	/** The crest's claim ("Identity verified"); `null` with no crest. */
 	verificationLabel: z.string().max(60).nullable(),
 	/**
-	 * Derived from published working hours, the clock and the held workload, never asserted
-	 * (PRODUCT_SPEC: availability is derived; Decision #680 ruling (B)): `available` inside working
-	 * hours, `busy` inside them once the held Workload Intensity reaches the Global Soft Cap, `away`
-	 * outside them. `null` when no hours are published or the principal is an entity.
+	 * The person's status now (Decision #701, amending #676 (A)): a hand-set status until it lapses;
+	 * under Auto, what the calendar says holds the time, else the published working hours and the held
+	 * workload (`available` inside them, `busy` there once the held Workload Intensity reaches the
+	 * Global Soft Cap, `away` outside them; Decision #680 ruling (B)). `null` when there is nothing to
+	 * say, or the principal is an entity.
 	 */
 	availabilityStatus: HomeAvailability.nullable(),
-	/** "Available now" / "Busy" / "Away" with the next edge ("Until 5:30 PM"); `null` beside a `null` status. */
+	/** "Available now" / "Busy" / "Away" with the next edge ("until 5:30 PM"); `null` beside a `null` status. */
 	availabilityLabel: z.string().max(80).nullable(),
 	/**
-	 * Where the status is changed: the working-hours editor that derives it (Decision #676 (A): no
-	 * manual override). `null` for an entity, which publishes no hours of its own.
+	 * The working-hours editor Auto reads: the status control's way there, and its fallback before the
+	 * page is interactive. `null` for an entity, which publishes no hours of its own.
 	 */
 	availabilityHref: href.nullable().optional(),
+	/**
+	 * The person's own status document (Decision #701), so the band's status control seeds the shared
+	 * store and redraws as it is changed. A person's home only; absent or `null` otherwise.
+	 */
+	presence: PresenceDocumentSchema.nullable().optional(),
+	/** The published working hours Auto reads, so the control's Auto row agrees with the dot. */
+	presenceHours: ProfileHoursSchema.nullable().optional(),
 	/** The earned Standing rung — a seller-side home only (a person with the suite, or a team). */
 	standingRung: z.object({
 		level: z.number().int().min(1).max(5).nullable(),

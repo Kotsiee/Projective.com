@@ -121,7 +121,12 @@ function veventFor(event: CalendarEvent, options: CalendarExportOptions): IcsCom
 	properties.push(prop("SUMMARY", "text", event.title));
 	if (event.meta) properties.push(prop("DESCRIPTION", "text", event.meta));
 	if (event.location) properties.push(prop("LOCATION", "text", event.location));
-	const status = event.status ? STATUS_OF[event.status] : undefined;
+	// A tentative hold (Decision #701) with no status of its own is written as one.
+	const status = event.status
+		? STATUS_OF[event.status]
+		: event.availabilityBehavior === "tentative"
+		? "TENTATIVE"
+		: undefined;
 	if (status) properties.push(prop("STATUS", "text", status));
 	// A routine's entry is written flattened, as this plain VEVENT: no routine goes into a file.
 	const free = event.availabilityBehavior === "passive" || event.status === "available";

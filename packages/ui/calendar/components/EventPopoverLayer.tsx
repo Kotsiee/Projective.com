@@ -56,13 +56,14 @@ import type {
 	EventPopoverActionContext,
 } from "../core/types.ts";
 import {
+	accentPaint,
 	CALENDAR_KIND_PATH,
 	CALENDAR_KIND_STROKE,
 	CALENDAR_KIND_VIEWBOX,
 	calendarEntryName,
 	effectiveAccent,
 	maskLabel,
-	onAccentFor,
+	onAccentPaint,
 } from "../core/kinds.ts";
 import { AVATAR_MAX, initialsOf } from "../core/scene-build.ts";
 import { fmtDayLabel, fmtFullDate, fmtRange } from "../core/time.ts";
@@ -327,8 +328,8 @@ function EventPane({ event, tz, hour12, onOpenEvent }: EventPaneProps): JSX.Elem
 		<div
 			class={cx("cal-pop__event", masked && "cal-pop__event--masked")}
 			style={styleVars({
-				"--cal-accent": `var(${accent})`,
-				"--cal-accent-on": `var(${onAccentFor(accent)})`,
+				"--cal-accent": accentPaint(accent),
+				"--cal-accent-on": onAccentPaint(accent),
 			})}
 		>
 			{onOpenEvent

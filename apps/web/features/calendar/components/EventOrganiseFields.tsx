@@ -1,10 +1,12 @@
 import type { JSX } from "preact";
 import { useSignal } from "@preact/signals";
 import { useEffect } from "preact/hooks";
-import { Select, SelectButton } from "@projective/ui/fields";
+import { Select } from "@projective/ui/fields";
+import { StatusDot, type StatusDotStatus } from "@projective/ui/display";
 import {
 	AVAILABILITY_BEHAVIOR_HINT,
 	AVAILABILITY_BEHAVIOR_LABEL,
+	AVAILABILITY_BEHAVIOR_ORDER,
 	AvailabilityBehavior,
 	type CalendarEvent,
 	type Routine,
@@ -26,7 +28,29 @@ export interface AvailabilityBehaviorFieldProps {
 	onChange: (next: AvailabilityBehavior) => void;
 }
 
-/** The two behaviours, and what the picked one does, said where the choice is made. */
+/** Each behaviour's dot: the status vocabulary a person's own status uses (Decision #701). */
+export const BEHAVIOR_DOT: Record<AvailabilityBehavior, StatusDotStatus> = {
+	disruptive: "busy",
+	tentative: "tentative",
+	passive: "available",
+	out_of_office: "not_working",
+};
+
+const BEHAVIOR_OPTIONS = AVAILABILITY_BEHAVIOR_ORDER.map((b) => ({
+	value: b,
+	label: AVAILABILITY_BEHAVIOR_LABEL[b],
+	description: AVAILABILITY_BEHAVIOR_HINT[b],
+}));
+
+function isBehavior(value: string): value is AvailabilityBehavior {
+	return (AvailabilityBehavior.options as readonly string[]).includes(value);
+}
+
+/**
+ * The four behaviours as a Select (Decision #701): Busy · Tentative · Available · Not working, each
+ * with its StatusDot (hue and shape) and what it does under it; the closed field shows the dot and
+ * the name, and the picked one's effect is said beneath.
+ */
 export function AvailabilityBehaviorField(props: AvailabilityBehaviorFieldProps): JSX.Element {
 	const { value, onChange } = props;
 	// A raw value would seed once and freeze (`useControllable`), and a routine can move this one.
@@ -36,17 +60,30 @@ export function AvailabilityBehaviorField(props: AvailabilityBehaviorFieldProps)
 	}, [value]);
 	return (
 		<div class="cal-behavior">
-			<SelectButton
+			<Select
 				size="sm"
+				fluid
 				value={bound}
-				aria-label="Availability behavior"
-				options={AvailabilityBehavior.options.map((b) => ({
-					value: b,
-					label: AVAILABILITY_BEHAVIOR_LABEL[b],
-				}))}
+				aria-label="Availability"
+				options={BEHAVIOR_OPTIONS}
+				optionTemplate={(opt) => (
+					<>
+						<StatusDot status={isBehavior(opt.value) ? BEHAVIOR_DOT[opt.value] : "busy"} />
+						<span class="cal-behavior__opt">
+							<span class="cal-behavior__opt-name">{opt.label}</span>
+							<span class="cal-behavior__opt-desc">{opt.description}</span>
+						</span>
+					</>
+				)}
+				valueTemplate={(opt) => (
+					<>
+						<StatusDot status={isBehavior(opt.value) ? BEHAVIOR_DOT[opt.value] : "busy"} />
+						<span>{opt.label}</span>
+					</>
+				)}
 				onValueChange={(next) => {
-					// Pressing the picked one is no choice: there is always a behaviour.
-					if (next && next !== value) onChange(next as AvailabilityBehavior);
+					// There is always a behaviour: clearing is no choice.
+					if (next && next !== value && isBehavior(next)) onChange(next);
 					else bound.value = value;
 				}}
 			/>
@@ -94,8 +131,9 @@ export function EventOrganiseFields(props: EventOrganiseFieldsProps): JSX.Elemen
 				<h3 class="evm-h">Availability</h3>
 				{holds
 					? (
-						<p class="evm-room__note">
-							Disruptive. Somebody is relying on this, so it always blocks bookings.
+						<p class="evm-room__note cal-behavior__fixed">
+							<StatusDot status="busy" />
+							<span>Busy. Somebody is relying on this, so it always blocks bookings.</span>
 						</p>
 					)
 					: (

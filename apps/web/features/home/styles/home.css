@@ -200,27 +200,46 @@
 }
 
 /*
- * The availability status: a small Button beside the facts (never inside them, §B.11), a link to the
- * working hours it is derived from. Its dot has the avatar pip's three shapes — solid teal available,
- * half-filled amber busy, hollow muted away — so hue is never the only channel.
- */
-.home-status__dot {
-	display: block;
-	flex-shrink: 0;
-	inline-size: var(--space-2);
-	block-size: var(--space-2);
-	border-radius: var(--radius-full);
-	background: var(--primary);
+ * The status (Decision #701): a small Button beside the facts (never inside them, §B.11) that opens
+ * the status picker. Its StatusDot reads by shape as well as hue.
+ *
+ * The picker's popover: wide enough for a status and its hint on one line, tall enough for the list. */
+.home-status-pop .ui-popover__content {
+	inline-size: min(22rem, calc(100vw - var(--space-8)));
+	max-block-size: min(40rem, calc(100vh - var(--space-8)));
+	padding: var(--space-3);
 }
 
-.home-status[data-presence="busy"] .home-status__dot {
-	background: linear-gradient(to top, var(--warning) 50%, transparent 50%);
-	box-shadow: inset 0 0 0 var(--space-px) var(--warning);
+.home-status-pop__link {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	margin-block-start: var(--space-1);
+	padding: var(--space-2);
+	border-radius: var(--radius-md);
+	font-size: var(--text-sm);
+	color: var(--on-surface);
+	text-decoration: none;
+	transition: background-color var(--dur-fast) var(--ease-standard);
 }
 
-.home-status[data-presence="away"] .home-status__dot {
-	background: transparent;
-	box-shadow: inset 0 0 0 var(--space-px) var(--text-secondary);
+.home-status-pop__link:hover,
+.home-status-pop__link:focus-visible {
+	background: var(--surface-2);
+}
+
+.home-status-pop__link .ui-icon {
+	color: var(--text-secondary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.home-status-pop__link {
+		transition: none;
+	}
+}
+
+:root[data-motion="reduced"] .home-status-pop__link {
+	transition: none;
 }
 
 /* A phone: the corner's two circles stay at the end, the pill takes the row's whole middle. */

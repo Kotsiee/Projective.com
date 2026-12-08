@@ -61,6 +61,22 @@
 }
 
 /*
+ * The person's status (Decision #701): a StatusDot at the avatar's lower inline-start edge, ringed in
+ * the page ground so it reads as cut out of the photo; its sentence is the tooltip and the label.
+ */
+.pf-hero__status {
+    position: absolute;
+    inset-block-end: var(--space-1);
+    inset-inline-start: var(--space-1);
+    display: inline-flex;
+    line-height: 0;
+}
+
+.pf-hero__status .ui-status-dot {
+    --sdot-cut: var(--bg);
+}
+
+/*
  * The visitor's control, rendered only when the owner allows the photo to be opened full size: the
  * avatar wrapped in a circular button, nothing added at rest but the zoom cursor that says so.
  */

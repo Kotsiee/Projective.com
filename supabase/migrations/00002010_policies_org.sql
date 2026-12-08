@@ -189,6 +189,10 @@ INSERT
 WITH
     CHECK (user_id = auth.uid ());
 
+-- Decision #701: the owner's own status row. No write policy: org.set_my_presence is the one door.
+CREATE POLICY "Users can view own presence" ON org.user_presence FOR
+SELECT TO authenticated USING (user_id = auth.uid ());
+
 -- Reference data (Decision #207): anyone may read the offered locales; only the seed writes them.
 CREATE POLICY "Anyone can read supported locales" ON org.supported_locales FOR
 SELECT TO anon, authenticated USING (true);

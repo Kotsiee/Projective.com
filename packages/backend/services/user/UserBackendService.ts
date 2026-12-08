@@ -24,12 +24,14 @@ import {
 	DEFAULT_USER_LOCALE,
 	type DisplayPreferences,
 	type LayoutDirection,
+	type PresenceDocument,
 	type ProfileSetupProgress,
+	type SetPresenceInput,
 	type UserPreferencesUpdate,
 } from "@projective/types/org";
 import { toDisplayCurrency } from "@projective/types/finance";
 import { fetchPartyCards } from "../profile/party-cards.ts";
-import { fetchProfileView } from "../profile/live-profile.ts";
+import { fetchProfileView, mapPresence, type RawPresence } from "../profile/live-profile.ts";
 import { invalidateCatalog } from "../explore/live-catalog.ts";
 import { actorFrom, canReadLive, type ReadActor } from "../read-actor.ts";
 import { freelancerUnlockFailure } from "./freelancer-unlock.ts";
@@ -359,6 +361,8 @@ export class UserBackendService {
 					: discovery,
 				// Only a seller holds tickets; a buyer's presence reads from the hours alone.
 				workload: profile.kind === "freelancer" ? workload : null,
+				// The owner's own status document (Decision #701): what they set, the switch, the calendar.
+				presence: profile.presence ?? null,
 			};
 			// Write-through for the shell snapshot (a verified session's successful read only).
 			const key = input.verified ? shellMemoKey(context) : null;
@@ -489,6 +493,60 @@ export class UserBackendService {
 				dateFormat: patch.dateFormat !== undefined ? patch.dateFormat : base.dateFormat,
 			},
 		});
+	}
+
+	/**
+	 * Change the caller's own status (Decision #701) through `org.set_my_presence`: a key left out
+	 * stays as it is, so the picker and the "Show status publicly" switch write through one door without
+	 * overwriting each other. Answers the owner's document as the database now holds it, and forgets the
+	 * remembered shell identity so the next page's header paints the new dot, not the one memoised a
+	 * minute ago. A refused value is `422` with the door's reason; there is no fixture path, because a
+	 * status that was not stored must never be reported as one.
+	 */
+	static async setPresence(
+		actor: ReadActor,
+		input: SetPresenceInput,
+	): Promise<ServiceResult<{ presence: PresenceDocument }>> {
+		if (!actor.userId) return fail(401, { message: "Sign in to set your status." });
+		if (!isAuthBackendLive()) {
+			return fail(503, { message: "Your status can't be changed in this environment." });
+		}
+		if (!canReadLive(actor)) {
+			return fail(401, { message: "Your session has expired. Please sign in again." });
+		}
+		const changes: Record<string, unknown> = {};
+		if (input.availabilityStatus !== undefined) changes.status = input.availabilityStatus;
+		if (input.availabilityNote !== undefined) changes.note = input.availabilityNote || null;
+		if (input.availabilityUntil !== undefined) changes.until = input.availabilityUntil;
+		if (input.showAvailabilityStatus !== undefined) {
+			changes.show_publicly = input.showAvailabilityStatus;
+		}
+		try {
+			const { data, error } = await getUserClient(actor.accessToken)
+				.schema("org")
+				.rpc("set_my_presence", { p_changes: changes });
+			if (error) {
+				const refused = error.code === "23514" || /^Status refused: /.test(error.message ?? "");
+				return fail(refused ? 422 : error.code === "42501" ? 401 : 503, {
+					message: refused
+						? (error.message ?? "").replace(/^Status refused: /, "").replace(
+							/^./,
+							(c) => c.toUpperCase(),
+						)
+						: "Your status couldn't be saved. Try again in a moment.",
+				});
+			}
+			const presence = mapPresence(data as RawPresence | null);
+			if (!presence) {
+				return fail(502, {
+					message: "Your status was saved, but we couldn't confirm it. Refresh to see it.",
+				});
+			}
+			UserBackendService.forgetShellIdentity(actor.userId);
+			return ok({ presence });
+		} catch {
+			return fail(503, { message: "We couldn't reach the server. Try again in a moment." });
+		}
 	}
 
 	/**

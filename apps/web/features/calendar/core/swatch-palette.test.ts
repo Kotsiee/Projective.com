@@ -2,6 +2,7 @@ import { assert, assertEquals } from "@std/assert";
 import { SWATCHES } from "@ui/fields/core/swatches.ts";
 import { SWATCH_COLOR_TOKENS, SWATCH_NAMES } from "@projective/types/scheduling";
 import { FOLDER_COLORS } from "@features/files/core/folder-colors.ts";
+import { getContrastForeground, getTonalForeground } from "@ui/core/colour.ts";
 
 /**
  * The swatch palette agrees across its three homes (Decision #408): the picker's cells
@@ -43,14 +44,38 @@ Deno.test("each colour is a declared token pair whose hue is the /files folder m
 	assertEquals(colours.length, FOLDER_COLORS.length);
 	colours.forEach((swatch, i) => {
 		assertEquals(token(`--swatch-${swatch.slug}`), FOLDER_COLORS[i].hex, swatch.slug);
-		assertEquals(token(`--on-swatch-${swatch.slug}`), "var(--swatch-ink)", swatch.slug);
+		const ink = token(`--on-swatch-${swatch.slug}`);
+		assert(/^var\(--tone-ink-dark, #[0-9a-f]{6}\)$/.test(ink), `${swatch.slug}: ${ink}`);
 	});
 });
 
-Deno.test("every swatch carries its title at the 4.5:1 text floor", () => {
-	const ink = token("--swatch-ink");
+/** A swatch's declared own-hue ink: the tone its `var(--tone-ink-dark, …)` falls back to (#701 G). */
+function toneInk(slug: string): string {
+	return token(`--on-swatch-${slug}`).match(/#[0-9a-f]{6}/)![0];
+}
+
+Deno.test("each declared ink is the tone the shared rule measures for its swatch, on its side", () => {
 	for (const swatch of SWATCHES.slice(1)) {
-		const ratio = contrast(token(`--swatch-${swatch.slug}`), ink);
-		assert(ratio >= 4.5, `${swatch.slug} is ${ratio.toFixed(2)}:1`);
+		const fill = token(`--swatch-${swatch.slug}`);
+		const picked = getContrastForeground(fill);
+		assert(picked, swatch.slug);
+		assertEquals(toneInk(swatch.slug), getTonalForeground(fill)?.fg, swatch.slug);
+		const inkIsDark = luminance(toneInk(swatch.slug)) < luminance(fill);
+		assertEquals(inkIsDark ? "dark" : "light", picked.tone, swatch.slug);
 	}
+});
+
+Deno.test("every swatch carries its title at the 4.5:1 text floor, in its tone and under high contrast", () => {
+	const strong = token("--swatch-ink");
+	for (const swatch of SWATCHES.slice(1)) {
+		const fill = token(`--swatch-${swatch.slug}`);
+		for (const ink of [toneInk(swatch.slug), strong]) {
+			const ratio = contrast(fill, ink);
+			assert(ratio >= 4.5, `${swatch.slug} in ${ink} is ${ratio.toFixed(2)}:1`);
+		}
+	}
+	assert(
+		/--tone-ink-dark:\s*var\(--swatch-ink\);/.test(css),
+		"high contrast restores the strong ink",
+	);
 });

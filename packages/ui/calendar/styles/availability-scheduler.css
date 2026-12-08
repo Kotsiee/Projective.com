@@ -704,6 +704,10 @@
 	border-radius: var(--radius-full);
 }
 
+.ui-avsched__rule-dot--custom {
+	background: var(--avsched-dot);
+}
+
 .ui-avsched__rule-dot--blue {
 	background: var(--swatch-blue);
 }
@@ -919,10 +923,11 @@
 	justify-content: space-between;
 	gap: var(--space-2);
 	min-block-size: var(--fld-h-sm);
-	padding-inline: var(--space-1);
-	border-radius: var(--radius-sm);
+	padding: var(--space-1) var(--space-2);
+	border-radius: var(--radius-md);
 	font-size: var(--text-sm);
-	color: var(--text-secondary);
+	font-weight: var(--fw-medium);
+	color: var(--on-surface);
 	list-style: none;
 	cursor: pointer;
 	transition: background-color var(--dur-fast) var(--ease-standard);
@@ -934,7 +939,6 @@
 
 .ui-avsched__advanced-toggle:hover {
 	background: var(--surface-2);
-	color: var(--on-surface);
 }
 
 .ui-avsched__advanced-toggle:focus-visible {
@@ -943,6 +947,7 @@
 }
 
 .ui-avsched__advanced-caret {
+	color: var(--text-secondary);
 	transition: transform var(--dur-fast) var(--spring-snappy);
 }
 

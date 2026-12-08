@@ -134,7 +134,8 @@ no call settings. The one read the public call offer (`live-call-offer.ts`), the
 
 Does a non-`cancelled`, non-`availability`, non-`passive` event on this schedule overlap the span?
 (`availability` rows describe openness, so they never occupy time, and a `passive` entry is time its
-owner left open to be booked over, Decision #389.) `fn_slot_is_free` reaches events only through
+owner left open to be booked over, Decision #389. A `tentative` hold and `out_of_office` time off
+both occupy it, Decision #701.) `fn_slot_is_free` reaches events only through
 this, so every booking gate, and the `busy` auto-reply, follows it with no change of its own.
 
 ### `scheduling.fn_is_blacked_out(schedule, starts_at, ends_at) → boolean` (`20260724102000`)
@@ -297,7 +298,8 @@ the request door below, not something a client needs to call.
 ### `scheduling.get_free_busy(schedule, from, to) → TABLE(starts_at, ends_at)`
 
 The occupied spans on a schedule inside a window: every non-`cancelled` event that is not itself an
-`availability` block or `passive`, plus every discovery call still `proposed` or `confirmed`. It reads
+`availability` block or `passive` (a `tentative` or `out_of_office` entry is occupied, Decision
+#701), plus every discovery call still `proposed` or `confirmed`. It reads
 the same rows `fn_has_conflicting_event` does and has to agree with it, or the grid refuses a slot the
 gate would take. **Spans only** — no
 title, no id, no kind — so a visitor learns that a time is taken and nothing about by whom or for
@@ -780,7 +782,7 @@ Seats people on the caller's own entry and tells them (`schedule.event_invite`) 
 so no seat exists that nobody was told about. Answers how many were newly asked. Somebody already
 seated keeps their answer and hears nothing; somebody withdrawn is asked afresh on the same row. The
 host takes a seat with the first guest. At most 50 seats, host included (`EVENT_ROSTER_MAX`, pinned
-by `coordination.contract.test.ts`). `trg_seat_holds_time` flips a passive entry to `disruptive`.
+by `coordination.contract.test.ts`). `trg_seat_holds_time` flips any non-`disruptive` entry to `disruptive`.
 An address is a guest (Decision #391), told by a queued `guest_mail` row instead of a notice. It is
 only ever an address: whether an account holds it is never looked up, so nothing here tells a host who
 owns one. A seat with no `user_id` needs an address, and this is where that holds. Refuses (`55000`) a
@@ -835,7 +837,9 @@ only, or a client could ping a whole roster.
 What already holds a person's own time across a span, as `[{kind, id, title, startsAt, endsAt}]`,
 earliest first. `kind` is `event`, `call` or `blackout`. An event counts when it is on their
 schedule, they created it on an engagement, or they hold an `accepted` or `tentative` seat, and it is
-not `cancelled`, archived, `availability`, a `deadline`, `passive` or a moment. A pending or declined
+not `cancelled`, archived, `availability`, a `deadline`, `passive`, `tentative` or a moment. A
+`tentative` hold is free for the meetings a person arranges with the people they already work with,
+though the booking readers still refuse a paid call over it (Decision #701). A pending or declined
 seat holds nothing. Both edges are open, so back to back is no clash. A call mirrored into an event
 answers as the call. `detectTimeClash` (`@projective/types/scheduling`) applies the same test to a
 page's entries. **It names what it finds, so it answers for the caller alone** (`42501` otherwise):
@@ -943,8 +947,8 @@ through. The roster lookup it needs is the definer helper `fn_event_has_roster` 
 | Function | Does |
 | :------- | :--- |
 | `fn_event_holds_time(event row) → boolean` | Does somebody else rely on this entry? True for an engagement's meeting, a sitting's mirror, a `session` or `booking`, or anything with a roster. Those can never be passive. `EXECUTE` to `authenticated` and `service_role`, because the guard below runs as the caller. |
-| `fn_guard_event_behavior()` → trigger (`trg_guard_event_behavior`) | BEFORE INSERT OR UPDATE OF `availability_behavior`, `kind`, `project_id`, `source_session_event_id`, on a passive row only. Refuses a commitment `55000`, for every role. |
-| `trg_seat_holds_time()` → trigger | AFTER INSERT OR UPDATE on `event_attendees`. A seat makes an entry a commitment, so a passive one takes its time back, whichever door the seat came through. Asks `fn_event_has_roster`, so a seat that does not count changes nothing. A definer, because an attendee cannot write the event. |
+| `fn_guard_event_behavior()` → trigger (`trg_guard_event_behavior`) | BEFORE INSERT OR UPDATE OF `availability_behavior`, `kind`, `project_id`, `source_session_event_id`, on a non-`disruptive` row only (Available, Tentative or Not working, Decision #701). Refuses a commitment `55000`, for every role. |
+| `trg_seat_holds_time()` → trigger | AFTER INSERT OR UPDATE on `event_attendees`. A seat makes an entry a commitment, so a non-`disruptive` one takes its time back as Busy, whichever door the seat came through. Asks `fn_event_has_roster`, so a seat that does not count changes nothing. A definer, because an attendee cannot write the event. |
 | `trg_routine_behavior()` → trigger | AFTER UPDATE OF `behavior` on `routines`. Moves the entries that agreed with the routine; one its host set apart keeps its own, and a commitment stays. A **definer**, because the predicate reads the whole row and the room's columns are withheld from every client role. The routine's own RLS has already passed, and `fk_event_routine` keeps every row it can reach on that routine's schedule. |
 | `organise_event(event, changes jsonb) → uuid[]` | Organises one entry and **its whole series**, a connected calendar's included. `changes` names `routine_id` (null takes it out) and `availability_behavior`; a key left out stays. Joining takes on the routine's behaviour unless the same call names one; leaving changes nothing else. Writes these two columns only, skips a row already saying so (`trg_event_mirrors` fires on the column, changed or not, so this is what keeps a save from queueing a provider write per occurrence), and answers the ids it wrote. `42501` for an entry not on a schedule the caller manages, `55000` for a commitment asked to go passive or a routine that is gone. A definer because a connected series is found through `connected_event_details`. `EXECUTE` to `authenticated` and `service_role`. Proof: `supabase/probes/scheduling_routines.sql`. |
 
@@ -1200,7 +1204,7 @@ may write, and the explicit check up front only names the refusal. Granted to `a
 | `name` `description` | 1–60 characters (a live library name is unique per schedule, case-insensitively) · up to 200.                                                                                               |
 | `scope` `blueprint_id` | `library` (default) with no service, or `service` with the blueprint being forked for.                                                                                                     |
 | `is_default`         | `true` moves the default here. A library preset saved onto a schedule with no default becomes it. A default is moved, never cleared: `false` on the current default leaves it the default.   |
-| `rules`              | **Replaces** the rules and bands: at most 64 rules, each `{id?, kind?, effect, rrule, starts_on, ends_on?, priority?, unless_weekdays?, label?, is_active?, fee_amount_minor?, fee_currency?, color_token?, bands: [{start_minute, end_minute}]}` with at most 6 bands. A uuid `id` is kept; anything else is minted. `kind` is `working_hours` or absent (`rules.N.kind: every rule is working hours`, Decision #408); a price is positive minor units with its currency, both or neither, and never on a `subtract` (`rules.N.fee_amount_minor: a rule that removes hours has no price`); `color_token` a token name such as `--swatch-blue`. |
+| `rules`              | **Replaces** the rules and bands: at most 64 rules, each `{id?, kind?, effect, rrule, starts_on, ends_on?, priority?, unless_weekdays?, label?, is_active?, fee_amount_minor?, fee_currency?, color_token?, bands: [{start_minute, end_minute}]}` with at most 6 bands. A uuid `id` is kept; anything else is minted. `kind` is `working_hours` or absent (`rules.N.kind: every rule is working hours`, Decision #408); a price is positive minor units with its currency, both or neither, and never on a `subtract` (`rules.N.fee_amount_minor: a rule that removes hours has no price`); `color_token` a token name such as `--swatch-blue`, or a `#rrggbb` stored lower-cased (Decision #701). |
 
 The RRULE is checked for shape only (`FREQ=` prefix, ≤ 400 characters). The service re-validated it
 with the TypeScript parser, the authority on its meaning (flag d). Refusals: `42501`

@@ -181,6 +181,18 @@ ON org.data_export_requests FOR SELECT TO authenticated
 USING (user_id = auth.uid());
 ```
 
+### `org.user_presence` (Decision #701)
+
+**SELECT only, owner only; no write policy.** `GRANT SELECT` to `authenticated` and nothing else.
+The one write is the `org.set_my_presence` definer, which only ever touches the caller's own row.
+Another person's status is read through `org.fn_profile_presence`, which applies the
+`show_availability_status` gate and the minor rule, never through this table.
+
+```sql
+CREATE POLICY "Users can view own presence" ON org.user_presence FOR
+SELECT TO authenticated USING (user_id = auth.uid ());
+```
+
 ### `org.legal_acceptances` / `org.legal_document_versions` (Decision #446)
 
 **Acceptances: SELECT only, owner or admin; no client write policy and no write grant.** Every row is

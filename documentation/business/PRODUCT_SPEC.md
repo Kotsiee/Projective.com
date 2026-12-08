@@ -473,14 +473,23 @@ MS Teams or Google Calendar, but with integrated financial protection.
   an entry from a connected calendar can be organised too, which changes nothing at its provider, and
   a routine can carry the cadence its new entries repeat on. A routine organises time and never scores
   it: no check-off, no completion, no streak (§5 keeps attendance streaks out on purpose).
-- **Whether an entry blocks bookings is its owner's call** (Decision #389). A **Disruptive** entry
-  counts as busy for discovery calls and session bookings. A **Passive** one leaves the time free,
-  so a client can book over it, and it shows on the grid as a hatched ghost rather than a solid
-  card. An entry takes its routine's setting on joining and follows it, unless its host set it
-  apart, and leaving a routine gives a passive entry its time back: it is Disruptive again until its
-  owner says otherwise (Decision #441). A commitment somebody else relies on (a booked session, a call, an engagement's meeting,
-  anything with people on it) always holds its time. A passive routine's details point to matching
-  Session Services on the marketplace.
+- **Whether an entry blocks bookings is its owner's call** (Decisions #389, #701). An entry's
+  availability is one of four, each shown with its dot:
+  - **Busy** (stored `disruptive`) counts as busy for discovery calls and session bookings.
+  - **Tentative** is a hold. Paid discovery calls and paid services treat it as busy. A free meeting
+    with the owner's own teams, friends, businesses and projects may still be held over it, because
+    the owner's clash check for an invitation lets it through. A free (courtesy) discovery call is
+    refused over it too: the call gate reads the entry's availability, not the price.
+  - **Available** (stored `passive`) leaves the time free, so a client can book over it. It shows on
+    the grid as a hatched ghost rather than a solid card.
+  - **Not working ⁄ Out of office** blocks every booking, as time off, and reads as Out of office in
+    the owner's status.
+
+  An entry takes its routine's setting on joining and follows it, unless its host set it apart.
+  Leaving a routine gives a non-Busy entry its time back: it is Busy again until its owner says
+  otherwise (Decision #441). A commitment somebody else relies on (a booked session, a call, an
+  engagement's meeting, anything with people on it) always holds its time as Busy. An Available
+  routine's details point to matching Session Services on the marketplace.
 - **An imported calendar becomes your own entries** (Decision #442). A calendar file (`.ics`,
   `.ical`, `.vcs`), picked from Import or dropped on the calendar, is saved as the person's own
   events, which they edit, move, colour, give a room and file under a routine like any other; it does
@@ -494,7 +503,14 @@ MS Teams or Google Calendar, but with integrated financial protection.
 - **An entry takes a colour of its host's choosing** (Decision #408). One of twelve: Default, which
   keeps the colour its kind is drawn in, and the eleven hues a folder can take in Files. Everyone
   the entry is shown to sees it in that colour, and the rules of an availability template take the
-  same palette, so a week's hours read apart at a glance.
+  same palette, so a week's hours read apart at a glance. The default template's working hours keep
+  their rule's colour on the owner's Events calendar too, as a light wash with a solid edge
+  (Decision #698). Text on a filled block is white or near-black, whichever reads at 4.5:1 or
+  better on that colour. Past the palette, the host may pick a colour of their own (**Custom colour**
+  at the end of the swatch row, Decision #701). An entry and a template rule can both take one. It
+  is stored as that exact colour and drawn as picked, with its text ink chosen by the same 4.5:1
+  rule. Unlike a swatch, it does not shift with dark mode, the colour-blindness overlays or high
+  contrast, which is the trade-off the owner accepted.
 - **Availability is edited in plain words** (Decision #698). A template rule is Available for
   booking, Only these hours (replaces the day) or Unavailable (block out hours). A block on the
   availability grid is titled with its rule's name and shows the price of a call that starts in it
@@ -1195,7 +1211,36 @@ words, today marked and, with the clock shown, a "now" tick — and the way to a
 consultation** for a seller who takes calls, and the full bookable calendar — every one of them DERIVED from the same weekly bands the bookable
 `/[handle]/availability` calendar paints and from the clock, so the badge cannot say something the
 calendar contradicts. Presence (an "online" pip) is still not shown: it is the one of the old three
-facts that has no data behind it a visitor can check. The owner's OWN presence — the avatar pip in the top bar, the account menu's presence line and Home's status (Decision #680 (B)) — reads the same bands plus the seller's held workload: **Available now** inside a band, **Busy** inside a band once the held $W_i$ has reached the Global Soft Cap, **Away** outside one whatever the load. It is never set by hand (Decision #676 (A)): each of those controls opens the working hours. A visitor's badge stays Available now ⁄ Away. Beside the block, the at-a-glance facts: the
+facts that has no data behind it a visitor can check. **A person's status is theirs to set** (Decision #701, amending #676 (A)). It is one of:
+- **Auto (from calendar)**, the default.
+- **Available**.
+- **Busy**.
+- **Tentative**.
+- **Focus ⁄ Do not disturb**.
+- **Not working**.
+
+The status can carry a short note ("Back after lunch", up to 80 characters) and a time it clears
+back to Auto (30 minutes, an hour, four hours, today, this week, or never).
+
+Auto reads what holds the person's time right now:
+- An entry on their calendar. Time off or Out of office outranks Busy, which outranks Tentative.
+- Otherwise their working hours: **Available** inside a band, **Away** outside one.
+- A seller is **Busy** inside a band once the held $W_i$ has reached the Global Soft Cap.
+
+Nobody can choose Away; only Auto reaches it.
+
+The status is drawn as a dot that reads by colour and shape. The dot sits at the bottom-left of the
+avatar in the top bar, on Home and on the profile hero, inside a tooltip that says the status. The
+person changes it from the account menu, Home's status control or **Settings → Profile → Status &
+availability visibility**, and every one of those redraws at once.
+
+**Show status publicly** (on by default) is the privacy gate. While it is off, anyone else gets
+neither the status nor the note: not on the profile, and with no marker saying it is hidden. The
+person still sees it on their own pages. A minor's status is never shown to anyone else.
+
+The context bar's **Available now ⁄ Away** badge is unchanged. It answers whether a call can be
+booked, so it stays derived from the bands. A visitor can therefore see "Focus" on the avatar over
+"Available now" in the bar. Beside the block, the at-a-glance facts: the
 measured average response time, the **Fast responder** mark (earned against the SAME threshold the
 discovery card's "Fast replies" chip uses), the **Free consultation** mark (a disclosure of a
 courtesy discovery call the seller actually offers), and an estimated project spend — the cheapest

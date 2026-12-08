@@ -54,9 +54,10 @@ Deno.test("groups: an entry of an archived routine is simply an entry again", ()
 });
 
 Deno.test("a routine's line says how much it holds and what it does", () => {
-	assertEquals(routineMeta(routine("r"), 1), "1 entry · Passive");
-	assertEquals(routineMeta(routine("r", { behavior: "disruptive" }), 3), "3 entries · Disruptive");
-	assertEquals(routineMeta(routine("r"), 0), "0 entries · Passive");
+	assertEquals(routineMeta(routine("r"), 1), "1 entry · Available");
+	assertEquals(routineMeta(routine("r", { behavior: "disruptive" }), 3), "3 entries · Busy");
+	assertEquals(routineMeta(routine("r", { behavior: "tentative" }), 2), "2 entries · Tentative");
+	assertEquals(routineMeta(routine("r"), 0), "0 entries · Available");
 });
 
 Deno.test("a commitment holds its time, as fn_event_holds_time says", () => {

@@ -27,6 +27,7 @@
  * radius grow into the shape doing the identity work alone.
  */
 import type { CalendarEventKind, CalendarEventStatus } from "./types.ts";
+import { pickedInkPaint } from "../../fields/core/swatches.ts";
 
 /**
  * A "conflicting/attention" red for a MASKED external busy block or a genuinely double-booked slot,
@@ -275,6 +276,26 @@ export function effectiveAccent(
  */
 export function onAccentFor(accent: string): string {
 	return accent.startsWith("--") ? `--on-${accent.slice(2)}` : "--on-surface";
+}
+
+/**
+ * The CSS value an accent paints (Decision #701): a token through `var()`, and a colour its host
+ * picked (`#rrggbb`) as itself. Every card, popover and probe writes `--cal-accent` through this, so
+ * a picked colour reads the same in the DOM and on the canvas.
+ */
+export function accentPaint(accent: string): string {
+	return accent.startsWith("#") ? accent : `var(${accent})`;
+}
+
+/**
+ * The ink on an accent: a token's verified `--on-` twin by name ({@link onAccentFor}), and for a
+ * picked colour its own hue at the tone nearest it that clears 4.5:1 (`pickedInkPaint`, Decision #701
+ * (G)), as each swatch's `--on-` twin is. A colour it cannot parse falls back to `--on-surface` rather
+ * than throwing.
+ */
+export function onAccentPaint(accent: string): string {
+	if (!accent.startsWith("#")) return `var(${onAccentFor(accent)})`;
+	return pickedInkPaint(accent) ?? "var(--on-surface)";
 }
 
 /**

@@ -1,11 +1,30 @@
+/*
+ * One full-width row of cells that wraps (Decision #701): as many tracks of at least 1.75rem as the
+ * host's width holds, each cell filling its track, so the palette spans the field it sits in rather
+ * than a fixed six-wide block. A menu, which has no width of its own to fill, keeps six (`--menu`).
+ * The row claims its host's full width itself: a host that sizes it to its content (a column flex
+ * with `align-items: flex-start`, a grid with `justify-items: start`) leaves `auto-fill` no width
+ * to count tracks in, and the row collapses to one column.
+ */
 .ui-swatches {
 	--swp-size: 1.625rem;
 	--swp-ring: 2px;
 
 	display: grid;
-	grid-template-columns: repeat(6, var(--swp-size));
+	grid-template-columns: repeat(auto-fill, minmax(1.75rem, 1fr));
+	align-self: stretch;
+	justify-self: stretch;
+	inline-size: 100%;
+	min-inline-size: 0;
 	gap: var(--space-2);
 	padding: var(--swp-ring);
+}
+
+.ui-swatches--menu {
+	grid-template-columns: repeat(6, var(--swp-size));
+	align-self: auto;
+	justify-self: auto;
+	inline-size: auto;
 }
 
 .ui-swatches--size-sm {
@@ -17,8 +36,8 @@
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
-	inline-size: var(--swp-size);
-	block-size: var(--swp-size);
+	inline-size: 100%;
+	block-size: max(1.75rem, var(--swp-size));
 	padding: 0;
 	border: 0;
 	border-radius: var(--radius-sm);
@@ -42,8 +61,69 @@
 	border-color: color-mix(in srgb, var(--on-surface) var(--tint-heavy), var(--surface-1));
 }
 
-.ui-swatches__swatch[aria-checked="true"]::after {
+.ui-swatches__swatch[aria-checked="true"]::after,
+.ui-swatches__swatch--custom[data-picked="true"]::after {
 	border-color: var(--on-surface);
+}
+
+.ui-swatches--menu .ui-swatches__swatch {
+	inline-size: var(--swp-size);
+	block-size: var(--swp-size);
+}
+
+/*
+ * Custom colour: a neutral tile with the palette mark until a colour of one's own is used, then that
+ * colour with the mark in its computed ink (`--swp-ink`, set beside `--swp-fill` by the picker).
+ */
+.ui-swatches__swatch--custom {
+	--swp-fill: var(--surface-2);
+
+	color: var(--swp-ink, var(--text-secondary));
+}
+
+.ui-swatches__custom-pop .ui-popover__content {
+	inline-size: min(17rem, calc(100vw - var(--space-8)));
+	padding: var(--space-3);
+}
+
+.ui-swatches__custom {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+}
+
+.ui-swatches__custom-foot {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+}
+
+.ui-swatches__custom-actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: var(--space-2);
+}
+
+/* A sample of text in the ink the colour would carry, so it is judged before it is used. */
+.ui-swatches__custom-sample {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	min-inline-size: var(--fld-h-sm);
+	block-size: var(--fld-h-sm);
+	border-radius: var(--radius-sm);
+	background: var(--swp-fill, var(--surface-2));
+	color: var(--swp-ink, var(--text-secondary));
+	font-size: var(--text-sm);
+	font-weight: var(--fw-medium);
+}
+
+.ui-swatches__custom-ratio {
+	flex: 1 1 auto;
+	min-inline-size: 0;
+	font-size: var(--text-xs);
+	font-variant-numeric: tabular-nums;
+	color: var(--text-secondary);
 }
 
 .ui-swatches__swatch:focus-visible {

@@ -437,6 +437,34 @@
 	color: var(--text-secondary);
 }
 
+/* A behaviour's option in the open list (portalled): its name over what it does (Decision #701). */
+.cal-behavior__opt {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-px);
+	min-inline-size: 0;
+}
+
+.cal-behavior__opt-name,
+.cal-behavior__opt-desc {
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.cal-behavior__opt-desc {
+	font-size: var(--text-xs);
+	line-height: var(--leading-snug);
+	color: var(--text-secondary);
+	white-space: normal;
+}
+
+/* A commitment's answer: always Busy, said with the same dot the control would draw. */
+.cal-behavior__fixed {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+}
+
 /* One upcoming entry. Separated by spacing and a hairline, never boxed (§B.4). */
 .cal-up {
 	display: flex;

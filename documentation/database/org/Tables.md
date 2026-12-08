@@ -825,6 +825,28 @@ source is `comms.notification_prefs` (Decision #204).
 
 ---
 
+### `org.user_presence`
+
+A person's status (Decision #701, amending #676 (A)): Auto by default, or one they set by hand, with
+a note, a time it lapses back to Auto, and whether other people see it. One row per user, written
+only through `org.set_my_presence` ([Functions.md](Functions.md#a-persons-status-00001042-decision-701));
+a person with no row reads as Auto, shown. Zod SSOT in `packages/types/org/presence.ts`.
+
+| Column                     | Type        | Notes                                                                                                                                  |
+| :------------------------- | :---------- | :------------------------------------------------------------------------------------------------------------------------------------- |
+| `user_id`                  | uuid        | PK, FK → `auth.users.id` (CASCADE).                                                                                                    |
+| `availability_status`      | text        | `NOT NULL DEFAULT 'auto'`, `CHECK IN ('auto','available','busy','tentative','focus','not_working')` (`ck_user_presence_status`). `away` is never stored: only Auto reaches it, outside working hours. |
+| `availability_note`        | text        | Nullable; 1–80 characters (`ck_user_presence_note`). Plain text shown under the status ("Back after lunch").                           |
+| `availability_until`       | timestamptz | Nullable. When a hand-set status and its note lapse back to Auto; `NULL` keeps them until changed. Never set while `auto` (`ck_user_presence_until`). |
+| `show_availability_status` | boolean     | `NOT NULL DEFAULT true`. Off, anyone but the owner gets no presence document at all (the privacy gate, Decision #701 (B)).             |
+| `updated_at`               | timestamptz | `NOT NULL DEFAULT now()`.                                                                                                              |
+
+> RLS: the owner reads their own row; nobody writes it directly. Everyone else reads it through
+> `org.fn_profile_presence` (inside `get_profile_view`), which withholds the whole document while
+> the status is hidden or the person is a minor (Decision #208). See [Policies.md](Policies.md#orguser_presence-decision-701).
+
+---
+
 ### `org.supported_locales`
 
 The formatting locales the platform offers (Settings → Language & region) — reference data seeded in

@@ -92,18 +92,45 @@
 	font: inherit;
 }
 
+/*
+ * The flush header is a ghost button (Decision #701): the full width, padded like a field so opening
+ * it moves nothing, a --surface-2 wash on hover, and the chevron at the end turning to say it is open.
+ * No fill at rest and no border, so it is never a card in the panel it sits in.
+ */
 .ui-accordion--flush .ui-accordion__header {
-	justify-content: flex-start;
-	gap: var(--space-1);
-	inline-size: fit-content;
-	padding: var(--space-1) 0;
-	font-weight: var(--fw-normal);
-	color: var(--text-secondary);
+	gap: var(--space-2);
+	min-block-size: var(--fld-h-sm);
+	padding: var(--space-1) var(--space-2);
+	border-radius: var(--radius-md);
+	font-size: var(--text-sm);
+	font-weight: var(--fw-medium);
+	color: var(--on-surface);
+	transition:
+		background-color var(--dur-fast) var(--ease-standard),
+		transform var(--dur-fast) var(--spring-snappy);
 }
 
 .ui-accordion--flush .ui-accordion__header:hover:not(:disabled) {
-	background: transparent;
-	color: var(--on-surface);
+	background: var(--surface-2);
+}
+
+.ui-accordion--flush .ui-accordion__header:active:not(:disabled) {
+	transform: scale(var(--btn-press-scale));
+	transition-duration: var(--dur-press);
+}
+
+.ui-accordion--flush .ui-accordion__chevron {
+	color: var(--text-secondary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.ui-accordion--flush .ui-accordion__header:active:not(:disabled) {
+		transform: none;
+	}
+}
+
+:root[data-motion="reduced"] .ui-accordion--flush .ui-accordion__header:active:not(:disabled) {
+	transform: none;
 }
 
 .ui-accordion--flush .ui-accordion__panel-inner {

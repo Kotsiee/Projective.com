@@ -3,7 +3,7 @@ import { slugPattern } from "../slugs/slug.ts";
 import { civilParts, daysInMonth, IsoDate, weekdayOf } from "./civil.ts";
 import { parseRRule, type RRuleParts, serialiseRRule } from "./rrule.ts";
 import { ianaTimezone, PresetScope, RuleEffect } from "./rows.ts";
-import { SwatchAccentSchema } from "./swatches.ts";
+import { AccentChoiceSchema } from "./swatches.ts";
 
 /**
  * scheduling.recurrence — the AUTHORING shape of an availability rule (plan §5.2) and its exact,
@@ -164,8 +164,11 @@ export const AvailabilityRuleDraftSchema = z.object({
 	 * it. Where two rules' bands overlap, the higher price applies. A rule that removes hours has none.
 	 */
 	fee: RuleFeeSchema.nullable().default(null),
-	/** The swatch the rule is drawn in, as its stored token name (`./swatches.ts`); `null` is the default. */
-	colorToken: SwatchAccentSchema.nullable().default(null),
+	/**
+	 * The colour the rule is drawn in: a swatch's stored token name (`./swatches.ts`), or a colour the
+	 * owner picked as `#rrggbb`, lower-cased on the way in (Decision #701); `null` is the default.
+	 */
+	colorToken: AccentChoiceSchema.nullable().default(null),
 }).superRefine((draft, ctx) => {
 	const refusal = recurrenceRefusal(draft);
 	if (refusal) {

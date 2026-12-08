@@ -4,6 +4,7 @@
  * with its `--on-swatch-<slug>` ink), mode-invariant so a colour reads the same to everyone who sees
  * it. A picker stores the token NAME, and `null` for the default.
  */
+import { type ContrastForeground, getTonalForeground } from "../../core/colour.ts";
 
 // #region Palette
 /** One cell of the palette. */
@@ -43,14 +44,44 @@ export const SWATCHES: readonly Swatch[] = [
 export function swatchFor(token: string | null | undefined): Swatch {
 	return SWATCHES.find((s) => s.token !== null && s.token === token) ?? SWATCHES[0];
 }
+
+/**
+ * Whether a value is a colour picked outside the palette, `#rrggbb` (Decision #701). A picker that
+ * allows one stores it lower-cased, so one colour is one string.
+ */
+export function isHexColour(value: string | null | undefined): value is string {
+	return typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value);
+}
+
+/**
+ * The ink for text on a picked colour, as CSS (Decision #701 (G)): the colour's own hue at the
+ * lightness nearest it that clears 4.5:1 ({@link getTonalForeground}), the way each swatch's
+ * `--on-swatch-<slug>` is, behind the same high-contrast hook (`--tone-ink-dark` or
+ * `--tone-ink-light`, set only under high contrast). `null` for a value that is not `#rrggbb`.
+ */
+export function pickedInkPaint(hex: string | null | undefined): string | null {
+	const ink = pickedInk(hex);
+	return ink ? `var(--tone-ink-${ink.tone}, ${ink.fg})` : null;
+}
+
+/** The measured ink behind {@link pickedInkPaint}, with its ratio; `null` for a value that is not `#rrggbb`. */
+export function pickedInk(hex: string | null | undefined): ContrastForeground | null {
+	return isHexColour(hex) ? getTonalForeground(hex.toLowerCase()) : null;
+}
 // #endregion
 
 // #region Keyboard
 /**
  * The cell an arrow key moves to from `index`, wrapping at the ends: left and right step one cell,
- * up and down a row, Home and End to the first and last. `null` for any other key.
+ * up and down a row (`columns` wide: the row the picker's fluid grid lays out, measured by its host),
+ * Home and End to the first and last. `null` for any other key.
  */
-export function swatchStep(key: string, index: number, rtl = false): number | null {
+export function swatchStep(
+	key: string,
+	index: number,
+	rtl = false,
+	columns = SWATCH_COLUMNS,
+): number | null {
 	const count = SWATCHES.length;
 	switch (key) {
 		case "ArrowLeft":
@@ -58,9 +89,9 @@ export function swatchStep(key: string, index: number, rtl = false): number | nu
 		case "ArrowRight":
 			return (index + (rtl ? -1 : 1) + count) % count;
 		case "ArrowUp":
-			return (index - SWATCH_COLUMNS + count) % count;
+			return (((index - columns) % count) + count) % count;
 		case "ArrowDown":
-			return (index + SWATCH_COLUMNS) % count;
+			return (index + columns) % count;
 		case "Home":
 			return 0;
 		case "End":

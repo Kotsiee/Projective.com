@@ -96,6 +96,9 @@ GRANT SELECT, DELETE ON org.recent_views TO authenticated;
 
 GRANT SELECT, INSERT, UPDATE ON org.user_preferences TO authenticated;
 
+-- A person's status (Decision #701): read-only to its owner under RLS; org.set_my_presence writes it.
+GRANT SELECT ON org.user_presence TO authenticated;
+
 GRANT SELECT, INSERT, UPDATE, DELETE ON org.user_bookmarks, org.user_bookmark_collections TO authenticated;
 
 -- users_public private columns (IW-C1). Its SELECT policy (00002010) admits every signed-in reader to

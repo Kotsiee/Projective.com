@@ -4,9 +4,8 @@ import {
 	type OwnerAvailability,
 	type OwnerBand,
 	type OwnerCallSettings,
+	pickedAccent,
 	type SaveOwnerAvailability,
-	swatchAccent,
-	swatchOf,
 } from "@projective/types/scheduling";
 import type { ProfileOwnerType } from "@projective/types/profile";
 
@@ -202,7 +201,7 @@ export async function fetchOwnerAvailability(
 					kind: "working_hours" as const,
 					feeAmountMinor: priced ? feeAmountMinor : null,
 					feeCurrency: priced ? feeCurrency : null,
-					colorToken: swatchAccent(swatchOf(r.color_token)),
+					colorToken: pickedAccent(r.color_token),
 				};
 			});
 		return {

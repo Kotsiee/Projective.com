@@ -22,6 +22,7 @@ import type {
 	SchedulingTarget,
 } from "@projective/types/scheduling";
 import {
+	AvailabilityBehavior,
 	callMovesFor,
 	electorateSize,
 	eligibleVoterCount,
@@ -30,8 +31,7 @@ import {
 	MEETING_PROVIDER_LABEL,
 	normalizeReminders,
 	lockoutHoursFor,
-	swatchAccent,
-	swatchOf,
+	pickedAccent,
 	RESCHEDULE_PROPOSALS_MAX,
 	rescheduleModeFor,
 	type RescheduleWindows,
@@ -1038,7 +1038,10 @@ function toCalendarEvent(row: EventRow, ctx: AssemblyContext): CalendarEvent {
 	if (row.recurrence_rule) event.recurrenceRule = row.recurrence_rule;
 	if (row.recurrence_parent_id) event.recurrenceParentId = row.recurrence_parent_id;
 	if (row.routine_id) event.routineId = row.routine_id;
-	if (row.availability_behavior === "passive") event.availabilityBehavior = "passive";
+	const behavior = AvailabilityBehavior.safeParse(row.availability_behavior);
+	if (behavior.success && behavior.data !== "disruptive") {
+		event.availabilityBehavior = behavior.data;
+	}
 	// The platform's own copy; an entry mirrored in from a connected calendar names no provider here,
 	// because which provider a connection is lives behind the definer-only connection store.
 	if (!row.source_connection_id) event.sources = ["projective"];
@@ -1736,7 +1739,7 @@ export async function readPersonalCalendar(
 						kind: "working_hours",
 					};
 					if (r.label) rule.label = clamp(r.label, 80);
-					const accent = swatchAccent(swatchOf(r.color_token));
+					const accent = pickedAccent(r.color_token);
 					if (accent) rule.accent = accent;
 					return rule;
 				}),

@@ -18,8 +18,8 @@ import {
 	detectTimeClash,
 	ENTRY_CLASS_LABEL,
 	entryClassOf,
+	pickedAccent,
 	type SchedulingTarget,
-	swatchOf,
 } from "@projective/types/scheduling";
 import { normalizeLink } from "@projective/types/links";
 import { hasRichTextProse, sanitizeRichText } from "@projective/types/richtext";
@@ -171,7 +171,8 @@ function Agenda(
  * (Decision #441). The bound value follows the entry, which a pick in either menu also moves.
  */
 function ColourField({ event }: { event: CalendarEvent }): JSX.Element {
-	const own = swatchOf(event.accent) === "default" ? null : event.accent ?? null;
+	// A swatch, a colour of the host's own (Decision #701), or null for the kind's colour.
+	const own = pickedAccent(event.accent);
 	const bound = useSignal<string | null>(own);
 	useEffect(() => {
 		bound.value = own;
@@ -182,6 +183,7 @@ function ColourField({ event }: { event: CalendarEvent }): JSX.Element {
 			<h3 class="evm-h" id={id}>Colour</h3>
 			<SwatchPicker
 				size="sm"
+				allowCustom
 				value={bound}
 				aria-labelledby={id}
 				onValueChange={(token) => requestRecolour(event, token)}

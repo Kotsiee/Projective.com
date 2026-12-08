@@ -76,6 +76,11 @@ export function SelectButton({ options, value, "aria-label": label }) {
 export function ProgressBar(props) { return h("div", { role: "progressbar", "aria-valuenow": props.value ?? 0, "aria-label": props["aria-label"], class: "ui-progress" }); }
 export function InlineNotice({ text }) { return h("p", { class: "ui-inline-notice", role: "status" }, text); }
 export function Tooltip({ children }) { return h(Fragment, null, children); }
+// The real Popover renders only its trigger until opened (and the server never opens it).
+export function Popover({ trigger }) {
+	const api = { ref: null, toggle() {}, open() {}, close() {}, expanded: false, panelId: "stub-popover" };
+	return h(Fragment, null, trigger ? trigger(api) : null);
+}
 // The real Drawer mounts nothing while closed (and the server never opens it); open, it is a dialog.
 export function Drawer({ visible, labelledBy, class: cls, children }) {
 	const open = typeof visible === "object" && visible !== null ? visible.value : Boolean(visible);

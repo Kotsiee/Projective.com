@@ -1,8 +1,10 @@
 import type { JSX } from "preact";
 import { useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
-import { Avatar, TrustAdornments, VerificationStampBadge } from "@projective/ui/display";
-import { Toast, useToast } from "@projective/ui/feedback";
+import { Avatar, StatusDot, TrustAdornments, VerificationStampBadge } from "@projective/ui/display";
+import { Toast, Tooltip, useToast } from "@projective/ui/feedback";
+import { statusAt, statusSentence } from "@features/shell/core/account-setup.ts";
+import { myPresence } from "@features/shell/core/presence-state.ts";
 import type { PublicCallOffer } from "@projective/types/scheduling";
 import SignInPrompt from "@features/auth/islands/SignInPrompt.island.tsx";
 import { MigratingBack } from "@features/shell/components/MigratingBack.tsx";
@@ -162,6 +164,16 @@ export default function ProfileHero(props: ProfileHeroProps): JSX.Element {
 	/** The database's verdict, never the chrome token: only the owner gets the photo's edit control. */
 	const owner = profile.viewer?.isOwner === true;
 	const lightboxOpen = useSignal(false);
+	/**
+	 * The person's status on their avatar (Decision #701): only when the read carries it — the owner
+	 * always, a visitor only while it is shown (the read omits a hidden one, and a minor's). The owner's
+	 * page follows the shared store, so a change made in the header redraws here too.
+	 */
+	const presenceDoc = owner
+		? (myPresence.value ?? profile.presence ?? null)
+		: (profile.presence ?? null);
+	const status = presenceDoc ? statusAt(profile.hours ?? null, presenceDoc, Date.now()) : null;
+	const statusText = status ? statusSentence(status) : null;
 	/** The followers / following list, opened from the counts on the meta line. */
 	const connectionsOpen = useSignal(false);
 	const connections = useSignal<FollowDirection>("followers");
@@ -363,6 +375,20 @@ export default function ProfileHero(props: ProfileHeroProps): JSX.Element {
 									class="pf-hero__avatar"
 								/>
 							)}
+						{status && statusText
+							? (
+								<span class="pf-hero__status">
+									<Tooltip content={statusText} placement="bottom-start" density="compact">
+										<StatusDot
+											status={status.tone}
+											size="md"
+											cutout
+											label={`Status: ${statusText}`}
+										/>
+									</Tooltip>
+								</span>
+							)
+							: null}
 					</div>
 
 					{canName && model

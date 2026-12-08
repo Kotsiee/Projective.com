@@ -1088,7 +1088,13 @@ The account popover's own reads sit under `/api/user/*`: `GET /api/user/me` (ide
 action, computed by `org.fn_compute_profile_setup_progress` — with the verification stamp, published
 hours and Standing, composed from `org.get_party_cards` and `org.get_profile_view`; `setup: null`
 when the read cannot be made, 401 only for a guest; Decisions #149 / #155), both through
-`UserBackendService`. `GET /api/user/discovery` (`?team=<uuid>` for a team the caller edits) is the
+`UserBackendService`. The setup read also carries the person's own status document (`presence`,
+Decision #701). Its one write is `PUT /api/user/presence`. That route takes `SetPresenceInputSchema`:
+`availabilityStatus`, `availabilityNote`, `availabilityUntil` and `showAvailabilityStatus`, each
+optional, and a key left out stays as it is. It answers `{ok, presence}` with the stored document,
+or the door's refusal as `{ok: false, message}`. It goes through `UserBackendService.setPresence` →
+`org.set_my_presence`. It is the only thing the status picker writes from the header, `/home` and
+Settings, and it puts no state in the URL. `GET /api/user/discovery` (`?team=<uuid>` for a team the caller edits) is the
 caller's own Discovery Score in full, with each step's atomic parts. The shared Discovery Score modal
 reads it when it opens, and an owner's save on `/[handle]` re-reads it (Decision #687). It goes
 through `DiscoveryScoreBackendService.forOwner` and answers `{ ok, score }` (`score: null` for a

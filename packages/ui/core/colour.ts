@@ -9,6 +9,9 @@
  * because that is the measure the platform's accessibility gates are written against. It is a
  * measurement, not a taste: on the shipped mid-tone swatches (blue `#3b82f6`, purple `#8e5cf0`) white
  * reads at 3.7:1 and 4.3:1 and fails the floor, so the ink this picks there is the dark one.
+ *
+ * A filled block's text takes that side in the block's own hue ({@link getTonalForeground}, Decision
+ * #701 (G)): a deep navy on blue rather than black, which flattens every hue to the same grey ink.
  */
 
 // #region Parse
@@ -254,5 +257,104 @@ export function ensureReadable(
 		return foregroundOf(ink, given, ground, tone, options.inks ?? CONTRAST_INKS);
 	}
 	return getContrastForeground(ground, options);
+}
+// #endregion
+
+// #region Tone
+/** Black — the dark end of every hue's tones. */
+const BLACK: Rgba = { r: 0, g: 0, b: 0, a: 1 };
+
+/** HSL of an sRGB colour: hue in degrees (0 for a grey), saturation and lightness 0–1. */
+export function toHsl(c: Pick<Rgba, "r" | "g" | "b">): { h: number; s: number; l: number } {
+	const r = c.r / 255;
+	const g = c.g / 255;
+	const b = c.b / 255;
+	const max = Math.max(r, g, b);
+	const min = Math.min(r, g, b);
+	const l = (max + min) / 2;
+	const d = max - min;
+	if (d === 0) return { h: 0, s: 0, l };
+	const s = d / (1 - Math.abs(2 * l - 1));
+	const h = max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4;
+	return { h: h * 60, s, l };
+}
+
+/** The opaque sRGB colour at a hue (degrees), saturation and lightness (0–1), channels rounded. */
+function fromHsl(h: number, s: number, l: number): Rgba {
+	const c = (1 - Math.abs(2 * l - 1)) * s;
+	const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+	const m = l - c / 2;
+	const [r, g, b] = h < 60
+		? [c, x, 0]
+		: h < 120
+		? [x, c, 0]
+		: h < 180
+		? [0, c, x]
+		: h < 240
+		? [0, x, c]
+		: h < 300
+		? [x, 0, c]
+		: [c, 0, x];
+	const to255 = (v: number) => clamp(Math.round((v + m) * 255), 0, 255);
+	return { r: to255(r), g: to255(g), b: to255(b), a: 1 };
+}
+
+/** `#rrggbb`, lower-case, for an opaque colour. */
+export function toHex(c: Pick<Rgba, "r" | "g" | "b">): string {
+	return `#${[c.r, c.g, c.b].map((v) => v.toString(16).padStart(2, "0")).join("")}`;
+}
+
+/** Options for {@link getTonalForeground}. */
+export interface TonalOptions {
+	/** What a translucent fill sits on (default white). */
+	backdrop?: string | Rgba;
+	/** The contrast the ink keeps (default {@link TEXT_CONTRAST_FLOOR}). */
+	target?: number;
+}
+
+/**
+ * The ink for text on a coloured block in the block's OWN hue (Decision #701 (G)): the fill's hue and
+ * saturation at the lightness nearest the fill that still clears `target` — a deep navy on blue, a
+ * deep green on emerald, a pale tint on a deep fill — so the text reads as part of its block rather
+ * than a flat black laid over it.
+ *
+ * The side is {@link getContrastForeground}'s: dark where black beats white, else light. At a fixed hue
+ * and saturation luminance only rises with HSL lightness, so the tone is found by bisection between
+ * the fill and that side's end (black or white), and the rounded colour is checked again. Where even
+ * the end falls short of `target` the ink IS the end, the most contrast the fill can carry; at the
+ * default 4.5:1 that never happens, since black or white always clears it on an opaque fill.
+ *
+ * The ink sits at the floor by construction, so its muted line is the ink itself. Returns `null` for
+ * a colour it cannot parse.
+ */
+export function getTonalForeground(
+	color: string | Rgba,
+	options: TonalOptions = {},
+): ContrastForeground | null {
+	const bg = rgbaOf(color);
+	if (!bg) return null;
+	const backdrop = options.backdrop === undefined ? WHITE : rgbaOf(options.backdrop) ?? WHITE;
+	const ground = bg.a < 1 ? composite(bg, composite(backdrop, WHITE)) : bg;
+	const target = options.target ?? TEXT_CONTRAST_FLOOR;
+	const light = contrastRatio(WHITE, ground) >= contrastRatio(BLACK, ground);
+	const { h, s, l } = toHsl(ground);
+	const passes = (t: number) => contrastRatio(fromHsl(h, s, t), ground) >= target;
+
+	// Dark: the lightest tone in [0, l] that passes. Light: the darkest in [l, 1].
+	let lo = light ? l : 0;
+	let hi = light ? 1 : l;
+	for (let i = 0; i < 24; i++) {
+		const mid = (lo + hi) / 2;
+		if (passes(mid) === light) hi = mid;
+		else lo = mid;
+	}
+	let t = light ? hi : lo;
+	let ink = fromHsl(h, s, t);
+	while (contrastRatio(ink, ground) < target && (light ? t < 1 : t > 0)) {
+		t = light ? Math.min(1, t + 0.002) : Math.max(0, t - 0.002);
+		ink = fromHsl(h, s, t);
+	}
+	const fg = toHex(ink);
+	return { fg, fgMuted: fg, tone: light ? "light" : "dark", ratio: contrastRatio(ink, ground) };
 }
 // #endregion

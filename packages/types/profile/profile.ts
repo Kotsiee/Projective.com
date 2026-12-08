@@ -5,6 +5,7 @@ import { ClientTrustShownSchema } from "../reviews/mod.ts";
 import { AvailabilityRuleSchema } from "../scheduling/scheduling.ts";
 import { INTAKE_FIELDS_MAX, IntakeFieldSchema } from "../services/intake.ts";
 import { AdornmentSlugSchema, PUBLIC_ADORNMENT_LIMIT, VerificationStampSchema } from "../org/standing.ts";
+import { PresenceDocumentSchema } from "../org/presence.ts";
 
 /**
  * profile.profile — the Zod SSOT for a public profile's header + overview projection
@@ -389,6 +390,13 @@ export const ProfileViewSchema = z.object({
 	 * as the "Free consultation" mark; a paid-only consultation is not one.
 	 */
 	freeConsultation: z.boolean(),
+	/**
+	 * A person's status (Decision #701; `org.fn_profile_presence`): the owner's whole document, or for
+	 * anyone else the shown status — `null` while the owner hides it, for a minor, and for a team or
+	 * business, which has none. Absent from a read older than it. The profile header draws it as the
+	 * dot on the avatar; `online` stays unpainted.
+	 */
+	presence: PresenceDocumentSchema.nullable().optional(),
 	/**
 	 * The seller's own intake for being brought INTO a project — the questions a client answers in
 	 * the "Add to project" assignment modal before the invitation is sent (`@projective/types/services`

@@ -15,3 +15,4 @@ export * from "./data-export-archive.ts";
 export * from "./standing.ts";
 export * from "./onboarding.ts";
 export * from "./saved.ts";
+export * from "./presence.ts";

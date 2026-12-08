@@ -544,6 +544,9 @@ BEGIN
             WHERE sc.owner_type = v_sched_type AND sc.owner_id = v_id
               AND (sc.is_published OR v_owner)
         ),
+        -- A person's status (Decision #701): all of it for the owner; for anyone else NULL while it
+        -- is hidden or the person is a minor (org.fn_profile_presence, 00001042). Entities have none.
+        'presence', CASE WHEN v_type = 'user' THEN org.fn_profile_presence (v_id, v_owner) END,
         -- Only the public half of the call offer: whether a free intro exists. Fees, buffers and
         -- booking rules are read by the Availability editor through the owner's own RLS.
         'free_consultation', v_seller AND EXISTS (

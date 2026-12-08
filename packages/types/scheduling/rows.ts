@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { slugPattern } from "../slugs/slug.ts";
 import { EntryRemindersSchema } from "./reminders.ts";
+import { HexAccentSchema } from "./swatches.ts";
 
 /**
  * `scheduling` schema ROW shapes — the persisted counterpart to the read projections in
@@ -62,17 +63,29 @@ export const CssTokenName = z.string().max(60).regex(
 	"Expected a token name such as --primary.",
 );
 
+/**
+ * An entry's stored colour (`events.accent`): a custom-property NAME, or a colour its host picked as
+ * lower-case `#rrggbb` (Decision #701, amending #408). `ck_event_accent` checks the same two shapes.
+ */
+export const AccentValue = z.union([CssTokenName, HexAccentSchema]);
+
 /** A paid call's price as the columns hold it: positive minor units with an upper-case ISO currency. */
 const feeAmount = z.number().int().min(1).max(999_999_999_999_999);
 const feeCurrency = z.string().regex(/^[A-Z]{3}$/, "Expected an ISO currency such as GBP.");
 
 /**
  * Whether an entry holds its time against bookings (`scheduling.events.availability_behavior`,
- * `scheduling.routines.behavior`; Decision #389). `disruptive` blocks discovery calls and session
- * bookings. `passive` leaves the time free to be booked over: every busy reader skips the row, and
- * its copy at a provider goes out as transparent.
+ * `scheduling.routines.behavior`; Decisions #389, #701). In the columns' CHECK order:
+ * - `disruptive` (Busy): blocks discovery calls and session bookings, and is a clash to its owner.
+ * - `passive` (Available): leaves the time free to be booked over; every busy reader skips the row,
+ *   and its copy at a provider goes out as transparent.
+ * - `tentative` (Tentative): a tentative hold. Paid bookings (discovery calls, services) cannot take
+ *   it, but a free meeting with the owner's teams, businesses and projects may: the owner's own clash
+ *   check skips it. Goes out to a provider as tentative.
+ * - `out_of_office` (Not working): time off; blocks every booking, and goes out as out of office.
+ * Only `disruptive` may be a commitment's (`trg_guard_event_behavior`).
  */
-export const AvailabilityBehavior = z.enum(["disruptive", "passive"]);
+export const AvailabilityBehavior = z.enum(["disruptive", "passive", "tentative", "out_of_office"]);
 export type AvailabilityBehavior = z.infer<typeof AvailabilityBehavior>;
 // #endregion
 
@@ -125,6 +138,11 @@ export const AvailabilityRuleRowSchema = z.object({
 	/** A paid call's price for a call starting in this band; `null` charges the call settings' fee. */
 	feeAmountMinor: feeAmount.nullable(),
 	feeCurrency: feeCurrency.nullable(),
+	/**
+	 * The colour of the template rule the band mirrors (Decision #698): a swatch's token name or a
+	 * picked lower-case `#rrggbb` (Decision #701); `null` is the default fill.
+	 */
+	colorToken: AccentValue.nullable(),
 	createdAt: timestamp,
 	updatedAt: timestamp,
 }).refine((r) => (r.feeAmountMinor === null) === (r.feeCurrency === null), {
@@ -229,9 +247,10 @@ export const SchedulingEventRowSchema = z.object({
 	isMasked: z.boolean(),
 	/**
 	 * The colour the entry is drawn in: a custom-property NAME (`--primary`, or the swatch its host
-	 * picked, `--swatch-teal` — `./swatches.ts`), never a literal colour. `null` takes the kind's.
+	 * picked, `--swatch-teal` — `./swatches.ts`), or a colour of the host's own as lower-case
+	 * `#rrggbb` (Decision #701). `null` takes the kind's.
 	 */
-	accent: CssTokenName.nullable(),
+	accent: AccentValue.nullable(),
 	location: z.string().max(160).nullable(),
 	/** The agenda, as `sanitizeRichText` (`@projective/types/richtext`) left it. */
 	description: z.string().max(8000).nullable(),
@@ -277,7 +296,7 @@ export const CreateSchedulingEventSchema = z.object({
 	endsAt: timestamp,
 	allDay: z.boolean().default(false),
 	isMasked: z.boolean().default(false),
-	accent: CssTokenName.optional(),
+	accent: AccentValue.optional(),
 	location: z.string().max(160).optional(),
 	description: z.string().max(8000).optional(),
 	meta: z.string().max(160).optional(),
@@ -418,8 +437,11 @@ export const RecurrenceRuleRowSchema = z.object({
 	 */
 	feeAmountMinor: feeAmount.nullable(),
 	feeCurrency: feeCurrency.nullable(),
-	/** The swatch the rule is drawn in, as its token name (`./swatches.ts`); `null` is the default. */
-	colorToken: CssTokenName.nullable(),
+	/**
+	 * The colour the rule is drawn in: a swatch's token name (`./swatches.ts`) or a picked lower-case
+	 * `#rrggbb` (Decision #701); `null` is the default.
+	 */
+	colorToken: AccentValue.nullable(),
 	createdAt: timestamp,
 	updatedAt: timestamp,
 }).refine((r) => (r.feeAmountMinor === null) === (r.feeCurrency === null), {

@@ -1,0 +1,86 @@
+/*
+ * StatusDot — an availability status as a dot with TWO channels, hue and shape (Decision #701, after
+ * #680 ruling (B)), so the six stay tellable apart under the colour-blindness overlays and in high
+ * contrast:
+ *   available    solid green disc
+ *   busy         red disc crossed by a bar (a no-entry mark)
+ *   tentative    half-filled amber disc
+ *   focus        purple ring around a centre dot
+ *   not_working  hollow ring in the secondary ink
+ *   away         the same hollow ring (outside working hours, the one tone only `auto` reaches)
+ *
+ * `--sdot-cut` is the ground the dot sits on: the bar, the empty half and the hollow are cut from it,
+ * and the `--cutout` modifier rings the dot in it, so a dot laid over an avatar reads as cut out of the
+ * picture. Unset it is `transparent`, so the cut parts show whatever the dot sits on, in any row state;
+ * a host laying a `--cutout` dot over a picture sets it to its own region tone.
+ */
+.ui-status-dot {
+	--sdot-size: var(--space-2);
+	--sdot-ink: var(--success);
+	--sdot-cut: transparent;
+	--sdot-inset: 0 0 0 0 transparent;
+	--sdot-ring: 0 0 0 0 transparent;
+
+	display: inline-block;
+	flex: 0 0 auto;
+	inline-size: var(--sdot-size);
+	block-size: var(--sdot-size);
+	border-radius: var(--radius-full);
+	background: var(--sdot-ink);
+	box-shadow: var(--sdot-inset), var(--sdot-ring);
+	vertical-align: middle;
+	transition:
+		background-color var(--dur-fast) var(--ease-standard),
+		box-shadow var(--dur-fast) var(--ease-standard);
+}
+
+.ui-status-dot--size-md {
+	--sdot-size: var(--space-3);
+}
+
+.ui-status-dot--cutout {
+	--sdot-ring: 0 0 0 var(--space-px) var(--sdot-cut);
+}
+
+.ui-status-dot[data-status="busy"] {
+	--sdot-ink: var(--danger);
+
+	background: linear-gradient(
+		to bottom,
+		var(--sdot-ink) 0 37%,
+		var(--sdot-cut) 37% 63%,
+		var(--sdot-ink) 63% 100%
+	);
+}
+
+.ui-status-dot[data-status="tentative"] {
+	--sdot-ink: var(--warning);
+	--sdot-inset: inset 0 0 0 var(--space-px) var(--sdot-ink);
+
+	background: linear-gradient(to top, var(--sdot-ink) 50%, var(--sdot-cut) 50%);
+}
+
+.ui-status-dot[data-status="focus"] {
+	--sdot-ink: var(--swatch-purple);
+	--sdot-inset: inset 0 0 0 var(--space-px) var(--sdot-ink);
+
+	background: radial-gradient(circle, var(--sdot-ink) 0 26%, var(--sdot-cut) 30% 100%);
+}
+
+.ui-status-dot[data-status="not_working"],
+.ui-status-dot[data-status="away"] {
+	--sdot-ink: var(--text-secondary);
+	--sdot-inset: inset 0 0 0 var(--space-px) var(--sdot-ink);
+
+	background: var(--sdot-cut);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.ui-status-dot {
+		transition: none;
+	}
+}
+
+:root[data-motion="reduced"] .ui-status-dot {
+	transition: none;
+}

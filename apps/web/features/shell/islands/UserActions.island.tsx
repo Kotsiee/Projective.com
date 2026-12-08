@@ -16,7 +16,7 @@ import { VERIFICATION_STAMP_META } from "@projective/types/org";
 // The shell header CSS lives in a server component (UserShell) whose import never reaches a client
 // bundle; riding it on this always-present header island injects it (same pattern as ShellSidebar).
 import "@web/features/shell/styles/user-shell.css";
-import { Drawer, Popover, Tooltip } from "@projective/ui/feedback";
+import { Drawer, Popover } from "@projective/ui/feedback";
 import { VerificationStampBadge } from "@projective/ui/display";
 import { Button } from "@projective/ui/fields";
 import { ActionMenu, composeMenu, linkOpenItem, type MenuItem } from "@projective/ui/navigation";
@@ -50,7 +50,13 @@ import {
 } from "@web/features/checkout/core/basket-state.ts";
 import { defaultOwnerParam, isCheckoutPath } from "@web/features/checkout/core/basket-model.ts";
 import { AccountService } from "@web/features/shell/core/AccountService.ts";
-import { presenceAt, setupStepHref, simulatedSetup } from "@web/features/shell/core/account-setup.ts";
+import { setupStepHref, simulatedSetup, statusAt } from "@web/features/shell/core/account-setup.ts";
+import { myPresence, seedPresence } from "@web/features/shell/core/presence-state.ts";
+import {
+	statusSentence,
+	UserStatusPicker,
+	UserStatusTrigger,
+} from "@web/features/shell/components/UserStatusPicker.tsx";
 import { simulateWorkload } from "@web/features/projects/core/workload-copy.ts";
 import { accountSetupSnapshot, celebrating } from "@web/features/shell/core/milestones.ts";
 import { AccountSetupNudge } from "@web/features/shell/components/AccountSetupNudge.tsx";
@@ -79,7 +85,7 @@ const HEADER_CONTROLS =
 
 // #region Popover sub-views + vocabulary
 /** The states the account popover's `ui-popover__content` can render. */
-type AccountView = "main" | "context";
+type AccountView = "main" | "context" | "status";
 
 /** How an acting context's kind is named on the "Acting as" row and in the switcher. */
 const CONTEXT_KIND_LABEL: Record<ContextType, string> = {
@@ -271,6 +277,20 @@ export default function UserActions(
 		return () => clearInterval(tick);
 	}, []);
 
+	// The person's status (Decision #701): the setup read seeds the page's one store, and a change made
+	// anywhere on the page (this menu, /home, Settings) is folded back into the setup and the tab's
+	// snapshot, so the next page's first paint draws the new dot.
+	useSignalEffect(() => {
+		seedPresence(setup.value?.presence);
+	});
+	useSignalEffect(() => {
+		const doc = myPresence.value;
+		const current = setup.peek();
+		if (!doc || !current || current.presence === doc) return;
+		setup.value = { ...current, presence: doc };
+		persistSnapshot(Date.now());
+	});
+
 	// A profile photo changed on THIS page (the owner's editor broadcasts it): show the new face now,
 	// then re-read both halves — the setup so the photo step lands as the database scores it, the
 	// account so the server's remembered identity (write-through) paints the new face on the next page.
@@ -369,7 +389,13 @@ export default function UserActions(
 			realLoad ? { ...realLoad, ticketCount: 0, stages: [] } : null,
 		)
 		: null;
-	const presence = activeSetup ? presenceAt(activeSetup.hours, now.value, load) : null;
+	// The status (Decision #701): hand-set until it lapses, else the calendar, else the hours. A status
+	// its owner hides draws no dot at all, here too; the menu's status row still shows it to them.
+	const presenceDoc = myPresence.value ?? activeSetup?.presence ?? null;
+	const presence = activeSetup ? statusAt(activeSetup.hours, presenceDoc, now.value, load) : null;
+	const statusShown = presenceDoc?.showAvailabilityStatus ?? true;
+	const dot = presence && statusShown ? presence.tone : null;
+	const dotLabel = presence && statusShown ? statusSentence(presence) : undefined;
 	const setupHandle = activeSetup?.handle ?? personalHandle;
 	const standing = sellerNow ? activeSetup?.standing ?? null : null;
 	const celebratingNow = celebrating.value !== null;
@@ -408,7 +434,7 @@ export default function UserActions(
 			? `profile ${percent}% set up`
 			: null,
 		stamp !== "none" ? VERIFICATION_STAMP_META[stamp].label.toLowerCase() : null,
-		presence ? presence.label.toLowerCase() : null,
+		presence ? `status ${statusSentence(presence).toLowerCase()}` : null,
 	].filter(Boolean).join(", ");
 
 	const theme = THEME_CONTROL[themePreference.value];
@@ -597,7 +623,11 @@ export default function UserActions(
 	function goTo(next: AccountView, event: JSX.TargetedMouseEvent<HTMLElement>): void {
 		const surface = event.currentTarget.closest(".shell-account");
 		view.value = next;
-		const selector = next === "context" ? ".shell-subview__back" : ".shell-account__identity-hit";
+		const selector = next !== "main"
+			? ".shell-subview__back"
+			: view.peek() === "status"
+			? ".shell-status-trigger"
+			: ".shell-account__identity-hit";
 		setTimeout(() => surface?.querySelector<HTMLElement>(selector)?.focus(), 0);
 	}
 
@@ -646,14 +676,11 @@ export default function UserActions(
 
 	// #region Sub-view renderers
 	/**
-	 * The identity block — ringed avatar, name, `@handle` · Standing, the acting context beneath, and
-	 * the derived presence line. The whole block opens the context switcher (one stretched button
-	 * under it); the crest and the presence link sit above that button and keep their own behaviour.
+	 * The identity block — ringed avatar, name, `@handle` · Standing and the acting context beneath.
+	 * The whole block opens the context switcher (one stretched button under it); the crest sits above
+	 * that button and keeps its own behaviour. The status is its own row under the block (Decision #701).
 	 */
-	const identity = (
-		onNavigate: () => void,
-		focusRef?: { current: HTMLButtonElement | null },
-	): JSX.Element => {
+	const identity = (focusRef?: { current: HTMLButtonElement | null }): JSX.Element => {
 		const meta = [
 			setupHandle ? `@${setupHandle}` : null,
 			standing ? `${standing.label} standing` : null,
@@ -672,7 +699,7 @@ export default function UserActions(
 					image={avatarUrl}
 					size="md"
 					percent={percent}
-					presence={presence?.tone ?? null}
+					presence={dot}
 					celebrate={celebratingNow}
 				/>
 				<div class="shell-account__ident">
@@ -688,24 +715,6 @@ export default function UserActions(
 					</span>
 					<span class="shell-account__acting-name">{actingName}</span>
 					{meta ? <span class="shell-account__meta">{meta}</span> : null}
-					{presence && setupHandle && !restricted
-						? (
-							<Tooltip content={presence.schedule} placement="bottom-start">
-								<a
-									class="shell-account__presence"
-									data-presence={presence.tone}
-									href={setupStepHref("working_hours", setupHandle)}
-									onClick={onNavigate}
-								>
-									<span class="shell-account__presence-dot" aria-hidden="true" />
-									<span>{presence.label}</span>
-									{presence.next
-										? <span class="shell-account__presence-next">· {presence.next}</span>
-										: null}
-								</a>
-							</Tooltip>
-						)
-						: null}
 				</div>
 				<NavIcon name="chevron" class="shell-account__identity-chevron" />
 			</div>
@@ -718,9 +727,23 @@ export default function UserActions(
 		focusRef?: { current: HTMLButtonElement | null },
 	): JSX.Element => (
 		<>
-			{identity(onNavigate, focusRef)}
+			{identity(focusRef)}
 
 			{allowance ? <AllowanceMeter snapshot={allowance} onNavigate={onNavigate} /> : null}
+
+			{
+				/* The status, changed in one press from any page (Decision #701): the row opens the Status view. */
+			}
+			{activeSetup
+				? (
+					<UserStatusTrigger
+						reading={presence}
+						shown={statusShown}
+						class="shell-account__status"
+						onClick={(e) => goTo("status", e)}
+					/>
+				)
+				: null}
 
 			<div class="ui-menu-separator" role="separator" />
 
@@ -855,7 +878,43 @@ export default function UserActions(
 		onNavigate: () => void,
 		focusRef?: { current: HTMLButtonElement | null },
 	): JSX.Element =>
-		view.value === "context"
+		view.value === "status"
+			? (
+				<div class="shell-subview">
+					<div class="shell-subview__head">
+						<button
+							type="button"
+							class="shell-subview__back"
+							aria-label="Back"
+							onClick={(e) => goTo("main", e)}
+						>
+							<NavIcon name="arrowLeft" />
+						</button>
+						<span class="shell-subview__title">Status</span>
+					</div>
+					<UserStatusPicker
+						hours={activeSetup?.hours ?? null}
+						load={load}
+						now={now.value}
+						idPrefix={focusRef ? "acct-status" : "acct-status-sheet"}
+					/>
+					{setupHandle && !restricted
+						? (
+							<a
+								class="ui-menu-item shell-menu__item"
+								href={setupStepHref("working_hours", setupHandle)}
+								onClick={onNavigate}
+							>
+								<span class="ui-menu-item__icon shell-menu__icon">
+									<NavIcon name="clock" />
+								</span>
+								<span class="shell-menu__label">Working hours Auto reads</span>
+							</a>
+						)
+						: null}
+				</div>
+			)
+			: view.value === "context"
 			? (
 				<ContextSwitcherView
 					effCtx={effCtx}
@@ -973,7 +1032,8 @@ export default function UserActions(
 					image={avatarUrl}
 					size="sm"
 					percent={percent}
-					presence={presence?.tone ?? null}
+					presence={dot}
+					presenceLabel={dotLabel}
 					celebrate={celebratingNow}
 				/>
 			</button>
@@ -1003,7 +1063,7 @@ export default function UserActions(
 					image={avatarUrl}
 					size="sm"
 					percent={percent}
-					presence={presence?.tone ?? null}
+					presence={dot}
 					celebrate={celebratingNow}
 				/>
 			</button>

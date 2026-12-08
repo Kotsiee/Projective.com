@@ -167,10 +167,11 @@ export interface CalendarEvent {
 	/** Where opening the block navigates (optional — otherwise {@link CalendarProps.onOpenEvent}). */
 	href?: string;
 	/**
-	 * `"passive"` is time its owner left open to be booked over, drawn as a hatched ghost in both
-	 * presentations rather than as a solid card, so it never reads as taken. Absent is `"disruptive"`.
+	 * `"passive"` (Available) is time its owner left open to be booked over, drawn as a hatched ghost in
+	 * both presentations rather than as a solid card, so it never reads as taken. `"tentative"` and
+	 * `"out_of_office"` hold the time and are drawn solid. Absent is `"disruptive"` (Busy).
 	 */
-	availabilityBehavior?: "disruptive" | "passive";
+	availabilityBehavior?: "disruptive" | "passive" | "tentative" | "out_of_office";
 	/**
 	 * Waiting on the reader's answer, so it holds nothing yet: drawn as the hatched ghost above in both
 	 * presentations, until hovering brings it up solid so it can be read. The engine knows nothing of

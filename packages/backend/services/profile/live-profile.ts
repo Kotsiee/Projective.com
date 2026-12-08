@@ -30,7 +30,13 @@ import {
 	type WorkPieceMedia,
 } from "@projective/types/profile";
 import { IntakeFieldSchema } from "@projective/types/services";
-import { rankAdornments, type VerificationStamp, VerificationStampSchema } from "@projective/types/org";
+import {
+	type PresenceDocument,
+	PresenceDocumentSchema,
+	rankAdornments,
+	type VerificationStamp,
+	VerificationStampSchema,
+} from "@projective/types/org";
 import { workspaceHref } from "@projective/types/workspace";
 import type { MediaRef } from "@projective/types/files";
 import type { ExploreOwner, ProjectItem } from "@projective/types/explore";
@@ -127,6 +133,32 @@ interface RawShowcaseSlot {
 	media: unknown;
 }
 
+/** `org.fn_profile_presence`'s document, as the RPC returns it. */
+export interface RawPresence {
+	status: string;
+	note: string | null;
+	until: string | null;
+	/** The owner's copy only. */
+	show_publicly?: boolean;
+	calendar_now: { state: string; until: string } | null;
+}
+
+/**
+ * The status document in the SSOT's shape, or `null` when the read carried none or one this build
+ * cannot read (an unknown status is withheld rather than guessed at).
+ */
+export function mapPresence(raw: RawPresence | null | undefined): PresenceDocument | null {
+	if (!raw) return null;
+	const parsed = PresenceDocumentSchema.safeParse({
+		availabilityStatus: raw.status,
+		availabilityNote: raw.note ?? null,
+		availabilityUntil: raw.until ?? null,
+		...(raw.show_publicly === undefined ? {} : { showAvailabilityStatus: raw.show_publicly }),
+		calendarNow: raw.calendar_now ?? null,
+	});
+	return parsed.success ? parsed.data : null;
+}
+
 /** The `org.get_profile_view` document — exported so the mapper's tests can build one. */
 export interface RawProfile {
 	owner_type: ProfileOwnerType;
@@ -190,6 +222,8 @@ export interface RawProfile {
 		rules: Array<{ weekday: number; start_minute: number; end_minute: number; kind: string }>;
 	} | null;
 	free_consultation: boolean;
+	/** A person's status (Decision #701), gated by `org.fn_profile_presence`; absent from an older read. */
+	presence?: RawPresence | null;
 	/** A team or business only (BP1; Teams P1): why outsiders cannot open it, and the viewer's doors. */
 	workspace?:
 		| { hidden_reason: string | null; viewer_edits: boolean; viewer_settings: boolean }
@@ -491,6 +525,7 @@ export function mapProfileView(raw: RawProfile): ProfileView {
 		responseTime: "",
 		responseMinutes: null,
 		freeConsultation: !!raw.free_consultation,
+		presence: mapPresence(raw.presence),
 		hireIntake: seller ? intake : [],
 		rating: {
 			...(helper.count > 0 || seller ? { asHelper: helper } : {}),

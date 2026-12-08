@@ -295,6 +295,8 @@ export type {
 	MetaLineProps,
 	MetaLineSize,
 } from "./components/MetaLine.tsx";
+export { StatusDot } from "./components/StatusDot.tsx";
+export type { StatusDotProps, StatusDotStatus } from "./components/StatusDot.tsx";
 export { Flag } from "./components/Flag.tsx";
 export type { FlagProps, FlagSize } from "./components/Flag.tsx";
 export { FLAG_CODES, hasFlagArt } from "./core/flag-art.tsx";

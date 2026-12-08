@@ -24,7 +24,7 @@
 import type { JSX } from "preact";
 import type { RefObject } from "preact";
 import { styleVars } from "../../core/style.ts";
-import { edgeFor, onAccentFor } from "../core/kinds.ts";
+import { accentPaint, edgeFor, onAccentPaint } from "../core/kinds.ts";
 
 export interface GridProbeProps {
 	/** Attach to read the swatches back. */
@@ -61,7 +61,7 @@ export function GridProbe(
 					key={token}
 					class="cal-grid__swatch cal-grid__swatch--band-accent"
 					data-accent={token}
-					style={styleVars({ "--cal-band-accent": `var(${token})` })}
+					style={styleVars({ "--cal-band-accent": accentPaint(token) })}
 				/>
 			))}
 			{scene
@@ -104,16 +104,20 @@ export function GridProbe(
 					class="cal-grid__swatch cal-grid__swatch--accent"
 					data-accent={token}
 					style={styleVars({
-						"--cal-accent": `var(${token})`,
-						"--cal-accent-on": `var(${onAccentFor(token)})`,
+						"--cal-accent": accentPaint(token),
+						"--cal-accent-on": onAccentPaint(token),
 						/*
 						 * The optional EDGE pair, resolved through a `var()` FALLBACK rather than a branch: an
 						 * accent that declares no `--x-edge` gets `transparent` at `0px`, which is the
 						 * palette's own "draw nothing" signal, so the five unbordered groups and the one
 						 * bordered one flow through identical markup and an identical read.
 						 */
-						"--cal-accent-edge": `var(${edgeFor(token).colour}, transparent)`,
-						"--cal-accent-edge-w": `var(${edgeFor(token).width}, 0px)`,
+						"--cal-accent-edge": edgeFor(token).colour
+							? `var(${edgeFor(token).colour}, transparent)`
+							: "transparent",
+						"--cal-accent-edge-w": edgeFor(token).width
+							? `var(${edgeFor(token).width}, 0px)`
+							: "0px",
 					})}
 				/>
 			))}

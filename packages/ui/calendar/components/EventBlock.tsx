@@ -28,6 +28,7 @@ import type { CalendarAttendee, CalendarEvent, CalendarEventKind } from "../core
 import { fmtRange, fmtTime } from "../core/time.ts";
 import {
 	accentFor,
+	accentPaint,
 	CALENDAR_KIND_PATH,
 	CALENDAR_KIND_STROKE,
 	CALENDAR_KIND_VIEWBOX,
@@ -35,7 +36,7 @@ import {
 	edgeFor,
 	effectiveAccent,
 	maskLabel,
-	onAccentFor,
+	onAccentPaint,
 } from "../core/kinds.ts";
 import { CALENDAR_MEETING_PATH, meetingMarkSpoken } from "../core/meeting-mark.ts";
 import { initialsOf } from "../core/scene-build.ts";
@@ -376,8 +377,8 @@ export function EventBlock(
 	const edge = edgeFor(accent);
 	const vars = styleVars(
 		{
-			"--cal-accent": `var(${accent})`,
-			"--cal-accent-on": `var(${onAccentFor(accent)})`,
+			"--cal-accent": accentPaint(accent),
+			"--cal-accent-on": onAccentPaint(accent),
 			// The accent's OPTIONAL border, resolved through a `var()` fallback rather than a branch —
 			// one accent in the shipped palette declares an edge and the other five resolve to
 			// `transparent` at `0`, so every card writes the same two properties. Same convention the

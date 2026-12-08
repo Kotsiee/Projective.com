@@ -9,13 +9,13 @@ import {
 	type IsoDate,
 	type Issue,
 	type OwnerBand,
+	pickedAccent,
 	type PresetLike,
 	type PresetScope,
 	rruleToDraft,
 	type RuleEffect,
 	type RuleFee,
 	type SavePresetInput,
-	swatchOf,
 	unionBands,
 	zonedSpan,
 } from "@projective/types/scheduling";
@@ -117,7 +117,7 @@ function ruleFromRow(row: RuleRow, bands: readonly RuleBandRow[]): AvailabilityR
 		label: row.label,
 		active: row.is_active,
 		fee: row.effect === "subtract" ? null : feeFromRow(row),
-		colorToken: swatchOf(row.color_token) === "default" ? null : row.color_token,
+		colorToken: pickedAccent(row.color_token),
 	};
 }
 

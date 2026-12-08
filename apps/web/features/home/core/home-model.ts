@@ -97,7 +97,7 @@ import type {
 } from "@server/services/projects/ProjectHomeService.ts";
 import { createMenuOptions, PROJECT_CREATE_HREF } from "@features/shell/core/actions-model.ts";
 import { switcherKinds } from "@features/shell/core/switcher-model.ts";
-import { presenceAt } from "@features/shell/core/account-setup.ts";
+import { statusAt, statusLine } from "@features/shell/core/account-setup.ts";
 import {
 	SETUP_ACTION_LABEL,
 	SETUP_ACTION_REASON,
@@ -150,9 +150,10 @@ export function badgeOf(
 
 /**
  * A person's identity: their live name and avatar (`UserBackendService.me`), their setup score, crest,
- * presence and rung (`UserBackendService.setup`). Either read may be missing; the context's handle is
- * the floor, and a missing setup draws no ring rather than a ring at 0%. Presence reads `Busy` inside
- * working hours once the held `workload` reaches its soft cap (Decision #680 ruling (B)).
+ * status and rung (`UserBackendService.setup`). Either read may be missing; the context's handle is
+ * the floor, and a missing setup draws no ring rather than a ring at 0%. The status is the person's
+ * own (Decision #701): a hand-set one, else what the calendar and the working hours say, which read
+ * `Busy` inside the hours once the held `workload` reaches its soft cap (Decision #680 ruling (B)).
  */
 export function personIdentity(input: {
 	home: HomeContext;
@@ -162,13 +163,22 @@ export function personIdentity(input: {
 	now: number;
 	/** The held Workload Intensity against the soft cap; a seller's only. */
 	workload?: { current: number; cap: number } | null;
+	/** The viewer's zone, for the edge a hand-set status clears at. */
+	timeZone?: string;
 }): HomeIdentity {
 	const { home, user, setup } = input;
 	const handle = setup?.handle ?? user?.handle ?? input.context.handle ?? null;
 	const crest = badgeOf(setup?.verificationStamp);
-	const presence = home.kind === "restricted"
-		? null
-		: presenceAt(setup?.hours ?? null, input.now, input.workload ?? null);
+	const own = home.kind !== "restricted";
+	const presence = own
+		? statusAt(
+			setup?.hours ?? null,
+			setup?.presence,
+			input.now,
+			input.workload ?? null,
+			input.timeZone ?? setup?.hours?.timezone,
+		)
+		: null;
 	const seller = home.persona === "freelancer" && home.kind !== "restricted";
 	return {
 		displayName: user?.name?.trim() || (handle ? `@${handle}` : "Your account"),
@@ -178,15 +188,10 @@ export function personIdentity(input: {
 		verificationBadge: crest.badge,
 		verificationLabel: crest.label,
 		availabilityStatus: presence?.tone ?? null,
-		availabilityLabel: presence
-			? presence.next
-				? `${presence.label}, ${presence.next.charAt(0).toLowerCase()}${presence.next.slice(1)}`
-				: presence.label
-			: null,
-		// The status is changed where it is derived from: the published working hours.
-		availabilityHref: handle && home.kind !== "restricted"
-			? setupStepHref("working_hours", handle)
-			: null,
+		availabilityLabel: presence ? statusLine(presence) : null,
+		availabilityHref: handle && own ? setupStepHref("working_hours", handle) : null,
+		presence: own ? setup?.presence ?? null : null,
+		presenceHours: own ? setup?.hours ?? null : null,
 		standingRung: seller && setup?.standing
 			? { level: setup.standing.level, label: setup.standing.label }
 			: null,

@@ -69,3 +69,36 @@ export const SwatchAccentSchema = z.string().refine(
 	"Pick one of the swatches.",
 );
 // #endregion
+
+// #region Picked colours
+/**
+ * A colour picked outside the palette (Decision #701, amending #408), as it is stored: lower-case
+ * `#rrggbb`, so one colour is one string (a band split by case would come back as two). It is drawn
+ * as picked, with its ink computed for contrast (`getContrastForeground`); unlike a swatch, no theme,
+ * colour-blindness or high-contrast overlay adjusts it — the trade-off the ruling accepted.
+ */
+export const HEX_ACCENT = /^#[0-9a-f]{6}$/;
+
+/** Whether a stored colour is a picked hex rather than a token name. */
+export function isHexAccent(stored: string | null | undefined): stored is string {
+	return typeof stored === "string" && HEX_ACCENT.test(stored);
+}
+
+/** A stored picked colour: lower-case `#rrggbb`. */
+export const HexAccentSchema = z.string().regex(HEX_ACCENT, "Expected a colour such as #3b82f6.");
+
+/**
+ * A colour a host may write: one of the eleven swatches, or a colour of their own as `#rrggbb`,
+ * lower-cased on the way in.
+ */
+export const AccentChoiceSchema = z.preprocess(
+	(value) => (typeof value === "string" && value.startsWith("#") ? value.toLowerCase() : value),
+	z.union([SwatchAccentSchema, HexAccentSchema]),
+);
+
+/** What a stored colour picks: a swatch's name, a picked hex, or `null` for the kind's own colour. */
+export function pickedAccent(stored: string | null | undefined): string | null {
+	if (isHexAccent(stored)) return stored;
+	return stored && swatchOf(stored) !== "default" ? stored : null;
+}
+// #endregion

@@ -116,10 +116,15 @@ export type ClashEntry = Pick<
 	| "clashCount"
 >;
 
-/** Could this entry hold time at all, whoever's answer it is waiting on? A moment cannot. */
+/**
+ * Could this entry hold time at all, whoever's answer it is waiting on? A moment cannot, nor time left
+ * open (`passive`) or held tentatively (`tentative`, which a free meeting may take; Decision #701) —
+ * `scheduling.fn_detect_event_clashes` skips the same two.
+ */
 function hasTimeToHold(e: ClashEntry): boolean {
 	return e.status !== "cancelled" && e.kind !== "availability" &&
-		e.availabilityBehavior !== "passive" && entryClassOf(e) === "event";
+		e.availabilityBehavior !== "passive" && e.availabilityBehavior !== "tentative" &&
+		entryClassOf(e) === "event";
 }
 
 /**

@@ -723,6 +723,15 @@ const OBJECTS = {
 			<path d="M4 17l4.8-4.6a1.8 1.8 0 0 1 2.5 0L16 17M14.2 15.2l1.6-1.5a1.8 1.8 0 0 1 2.5 0l2.2 2.1" />
 		</>
 	),
+	/** A colour of one's own — the swatch row's Custom colour cell (Decision #701). */
+	"palette": () => (
+		<>
+			<path d="M12 3.5a8.5 8.5 0 0 0 0 17c1.2 0 1.9-.8 1.9-1.8 0-.5-.2-.9-.5-1.3-.3-.3-.5-.8-.5-1.2 0-1 .8-1.8 1.8-1.8h2.1a3.7 3.7 0 0 0 3.7-3.7C20.5 6.9 16.7 3.5 12 3.5z" />
+			<circle cx="7.6" cy="11.6" r="1.1" />
+			<circle cx="9.8" cy="7.6" r="1.1" />
+			<circle cx="14.3" cy="7.6" r="1.1" />
+		</>
+	),
 	"play": () => <path d="M8 5.4l10 6.6-10 6.6z" />,
 	"pause": () => <path d="M9.5 5v14M14.5 5v14" />,
 	/** Sound on — a speaker horn with two waves. The video player's unmuted state. */

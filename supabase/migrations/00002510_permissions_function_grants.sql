@@ -2128,6 +2128,13 @@ REVOKE ALL ON FUNCTION org.get_own_private_profile() FROM public, anon;
 
 GRANT EXECUTE ON FUNCTION org.get_own_private_profile() TO authenticated, service_role;
 
+-- The caller's own status (Decision #701): writes only auth.uid()'s row, so a guest has nothing to set.
+-- Its reads (org.fn_profile_presence, org.fn_presence_calendar_now) stay internal to the definers that
+-- call them: get_profile_view carries the document, gated, to everyone who may open the profile.
+REVOKE ALL ON FUNCTION org.set_my_presence(jsonb) FROM public, anon;
+
+GRANT EXECUTE ON FUNCTION org.set_my_presence(jsonb) TO authenticated, service_role;
+
 -- The owner's own profile reach (Decision #680): answers only for auth.uid(), and only counts past a
 -- floor of three viewers, so a guest has nothing to read.
 REVOKE ALL ON FUNCTION org.get_my_profile_reach(integer) FROM public, anon;

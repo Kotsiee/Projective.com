@@ -369,29 +369,35 @@
 	--file-protools: #702a8c;
 	--on-file-protools: var(--file-ink-light);
 
+	/* --- Swatches (Decision #408) — a calendar colour, mode-invariant so a colour reads the same to
+	everyone who sees it. Each ink is the swatch's own hue at the lightness nearest it that clears 4.5:1
+	(`getTonalForeground`, Decision #701 (G)): a deep navy on blue rather than one black on every hue.
+	Under high contrast `--tone-ink-dark` / `--tone-ink-light` are set, and a block's text leaves its
+	hue for pure black or white, the most contrast its fill can carry. --- */
 	--swatch-ink: #000000;
+	--swatch-ink-light: #ffffff;
 	--swatch-blue: #3b82f6;
-	--on-swatch-blue: var(--swatch-ink);
+	--on-swatch-blue: var(--tone-ink-dark, #031d46);
 	--swatch-emerald: #22a06b;
-	--on-swatch-emerald: var(--swatch-ink);
+	--on-swatch-emerald: var(--tone-ink-dark, #092c1e);
 	--swatch-coral: #e5484d;
-	--on-swatch-coral: var(--swatch-ink);
+	--on-swatch-coral: var(--tone-ink-dark, #350809);
 	--swatch-amber: #f5a524;
-	--on-swatch-amber: var(--swatch-ink);
+	--on-swatch-amber: var(--tone-ink-dark, #644005);
 	--swatch-purple: #8e5cf0;
-	--on-swatch-purple: var(--swatch-ink);
+	--on-swatch-purple: var(--tone-ink-dark, #140532);
 	--swatch-rose: #ec5aa5;
-	--on-swatch-rose: var(--swatch-ink);
+	--on-swatch-rose: var(--tone-ink-dark, #530a30);
 	--swatch-teal: #14b8a6;
-	--on-swatch-teal: var(--swatch-ink);
+	--on-swatch-teal: var(--tone-ink-dark, #07423c);
 	--swatch-orange: #f76b15;
-	--on-swatch-orange: var(--swatch-ink);
+	--on-swatch-orange: var(--tone-ink-dark, #512103);
 	--swatch-cyan: #0ea5e9;
-	--on-swatch-cyan: var(--swatch-ink);
+	--on-swatch-cyan: var(--tone-ink-dark, #05384e);
 	--swatch-bronze: #a8703f;
-	--on-swatch-bronze: var(--swatch-ink);
+	--on-swatch-bronze: var(--tone-ink-dark, #191009);
 	--swatch-slate: #7c8598;
-	--on-swatch-slate: var(--swatch-ink);
+	--on-swatch-slate: var(--tone-ink-dark, #1b1e23);
 
 	/* --- Container max-widths (§C.3) --- */
 	--container-sm: 40rem;
@@ -1085,6 +1091,23 @@
 
 :root[data-theme="dark"][data-contrast="high"] {
 	--status-tint-mix: var(--tint);
+}
+
+/*
+ * A filled block's text under high contrast (Decision #701 (G)): the swatch inks and a picked colour's
+ * ink (`pickedInkPaint`) read these first, so the block's own-hue tone gives way to pure black or
+ * white. Unset otherwise, which leaves each `var()` on its tone.
+ */
+@media (prefers-contrast: more) {
+	:root:not([data-contrast="normal"]) {
+		--tone-ink-dark: var(--swatch-ink);
+		--tone-ink-light: var(--swatch-ink-light);
+	}
+}
+
+:root[data-contrast="high"] {
+	--tone-ink-dark: var(--swatch-ink);
+	--tone-ink-light: var(--swatch-ink-light);
 }
 
 /*

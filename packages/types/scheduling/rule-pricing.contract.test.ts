@@ -87,12 +87,15 @@ Deno.test("a rule that removes hours has no price; one that adds them may", () =
 	assert(AvailabilityRuleDraftSchema.safeParse(draft({ effect: "subtract", bands: [] })).success);
 });
 
-Deno.test("a colour is a token name, and a written one is a swatch", () => {
+Deno.test("a colour is a token name or a picked hex, and a written one is a swatch or a hex", () => {
 	const sql = read(TABLES_SQL);
-	assertStringIncludes(sql, "color_token text CHECK (color_token ~ '^--[a-z][a-z0-9-]{0,58}$')");
+	const ruleColour =
+		"color_token text CHECK (color_token ~ '^--[a-z][a-z0-9-]{0,58}$' OR color_token ~ '^#[0-9a-f]{6}$')";
+	// Both the template rule and the band that mirrors it (Decision #701).
+	assertEquals(sql.split(ruleColour).length - 1, 2);
 	assertStringIncludes(
 		sql,
-		"CONSTRAINT ck_event_accent CHECK (accent ~ '^--[a-z][a-z0-9-]{0,58}$')",
+		"CONSTRAINT ck_event_accent CHECK (accent ~ '^--[a-z][a-z0-9-]{0,58}$' OR accent ~ '^#[0-9a-f]{6}$')",
 	);
 	assertEquals(CssTokenName.safeParse("--x;background:url(x)").success, false);
 
@@ -103,10 +106,35 @@ Deno.test("a colour is a token name, and a written one is a swatch", () => {
 		assert(AvailabilityRuleDraftSchema.safeParse(draft({ colorToken: stored })).success, stored);
 	}
 	assertFalse(AvailabilityRuleDraftSchema.safeParse(draft({ colorToken: "--primary" })).success);
+	// A rule's colour of the owner's own (Decision #701): written lower-cased, read as stored.
+	assertEquals(
+		AvailabilityRuleDraftSchema.parse(draft({ colorToken: "#3B82F6" })).colorToken,
+		"#3b82f6",
+	);
+	assertFalse(AvailabilityRuleDraftSchema.safeParse(draft({ colorToken: "#3b82" })).success);
+	for (const row of [RecurrenceRuleRowSchema, AvailabilityRuleRowSchema]) {
+		assert(row.shape.colorToken.safeParse("#ff0000").success);
+		assertFalse(row.shape.colorToken.safeParse("#FF0000").success);
+		assert(row.shape.colorToken.safeParse("--swatch-teal").success);
+	}
+	const doors = read(FUNCTIONS_SQL);
+	for (
+		const door of ["scheduling.save_owner_availability", "scheduling.save_availability_preset"]
+	) {
+		const body = fn(doors, door);
+		assertStringIncludes(body, "(v_rule ->> 'color_token') !~* '^#[0-9a-f]{6}$'");
+		assertStringIncludes(body, "lower(NULLIF(v_rule ->> 'color_token', ''))");
+	}
 	assert(EntryFieldsSchema.shape.accent.safeParse("--swatch-teal").success);
 	assert(EntryFieldsSchema.shape.accent.safeParse(null).success);
 	assertFalse(EntryFieldsSchema.shape.accent.safeParse("--danger").success);
-	assertFalse(SchedulingEventRowSchema.shape.accent.safeParse("#ff0000").success);
+	// A colour of the host's own (Decision #701): written lower-cased, stored and read as lower-case.
+	assertEquals(EntryFieldsSchema.shape.accent.parse("#3B82F6"), "#3b82f6");
+	for (const bad of ["#fff", "red", "#3b82f6ff", "rgb(0,0,0)"]) {
+		assertFalse(EntryFieldsSchema.shape.accent.safeParse(bad).success, bad);
+	}
+	assert(SchedulingEventRowSchema.shape.accent.safeParse("#ff0000").success);
+	assertFalse(SchedulingEventRowSchema.shape.accent.safeParse("#FF0000").success);
 	assert(SchedulingEventRowSchema.shape.accent.safeParse("--swatch-teal").success);
 });
 

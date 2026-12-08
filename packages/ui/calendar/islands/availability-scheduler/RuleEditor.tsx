@@ -926,6 +926,7 @@ function RuleForm({ rule }: RuleFormProps): JSX.Element {
 					<span class="ui-avsched__label" id={ids("colour")}>Colour</span>
 					<SwatchPicker
 						size="sm"
+						allowCustom
 						value={colour}
 						aria-labelledby={ids("colour")}
 						onValueChange={(token) => patch({ colorToken: token })}

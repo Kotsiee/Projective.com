@@ -7,7 +7,7 @@ import { Icon } from "@projective/ui/icons";
 import { Tooltip } from "@projective/ui/feedback";
 import { calendarTime } from "@projective/ui/calendar";
 import type { CalendarEvent, EntryReminder } from "@projective/types/scheduling";
-import { DEFAULT_ENTRY_REMINDERS, entryClassOf, swatchOf } from "@projective/types/scheduling";
+import { DEFAULT_ENTRY_REMINDERS, entryClassOf, pickedAccent } from "@projective/types/scheduling";
 import { normalizeLink } from "@projective/types/links";
 import { sanitizeRichText } from "@projective/types/richtext";
 import { calendarPage } from "../../core/calendar-state.ts";
@@ -228,8 +228,8 @@ export function EventDetailsTab(props: EventDetailsTabProps): JSX.Element {
 	// #endregion
 
 	// #region Colour
-	// A swatch of the host's own (Decision #408); a colour that is no swatch reads as the default.
-	const ownAccent = swatchOf(event.accent) === "default" ? null : event.accent ?? null;
+	// A swatch of the host's own (Decision #408), or a colour of their own (Decision #701).
+	const ownAccent = pickedAccent(event.accent);
 	const accent = useSignal<string | null>(ownAccent);
 	useEffect(() => {
 		accent.value = ownAccent;
@@ -241,6 +241,7 @@ export function EventDetailsTab(props: EventDetailsTabProps): JSX.Element {
 				<h3 class="evm-h" id={colourId}>Colour</h3>
 				<SwatchPicker
 					size="sm"
+					allowCustom
 					value={accent}
 					aria-labelledby={colourId}
 					onValueChange={(token) =>
