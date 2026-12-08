@@ -625,17 +625,44 @@ unarchived and not over; the same provider again is a no-op.
 The rooms of the caller's own confirmed calls. A call's `meeting_url` is withheld from clients at the
 column level, and a party joins through `/meet`.
 
+### `scheduling.fn_room_standing(room) → jsonb`
+
+Where the signed-in person stands with one room, read and nothing more: `state` · `role` · `url`
+(always null) · `title` · `starts_at` · `opens_at` · `closes_at` · `paid`. It holds the rules
+`room_join` and `room_lobby` share, so the lobby never calls a room open that the join then refuses
+(Decision #703). A sitting asks `projects.session_join_link`; a call must be confirmed; an event's
+attendee must have accepted or be tentative, and a seat still pending or declined reads `needs_rsvp`.
+States: `open`, `upcoming`, `ended`, `cancelled`, `not_party`, `needs_rsvp`, `unfunded`,
+`unconfirmed`, `no_room`, and `replaced` (Decision #700) for the address of a room its host
+regenerated while the entry has a live one, answered before anything else. The join window opens
+`session_join_lead_minutes` (10) before the start and closes at the end; the host of an entry or a
+call reads `open` before it too, so they can open their room early, while a sitting keeps
+`session_join_link`'s window for everyone. Stable, definer, and granted to no client role: only the two
+doors below call it.
+
 ### `scheduling.room_join(slug) → jsonb`
 
 Into a room, as the signed-in person: `state` · `role` · `opens_at` · `closes_at` · `provider` · `url`.
-A sitting asks `projects.session_join_link`; a call must be confirmed; an event's attendee must have
-accepted or be tentative. States: `open`, `upcoming`, `ended`, `cancelled`, `not_party`, `needs_rsvp`,
-`unfunded`, `unconfirmed`, `no_room`. A person's own registrant link wins over the room's. Pressing
+The state is `fn_room_standing`'s, and a `not_party` or `replaced` answer stops there with `url` null. A
+person's own registrant link wins over the room's. Pressing
 join while the room is open writes a `join_click`, the one piece of evidence that an attendee came
-which does not depend on a provider. For the service alone: `register` (with `approve` on a paid
+which does not depend on a provider. It is reached only by the lobby's Join, `POST
+/api/scheduling/rooms/[slug]/join`, never by loading a page (Decision #703, superseding the `/meet`
+GET join #478 (a) kept). For the service alone: `register` (with `approve` on a paid
 room, where Projective approves the person at this press) and `link_required`, set on a paid room
 that registers people when this person holds no link yet, because its plain link leads to a form
 nobody answers and must never be the fallback (Decision #392).
+
+### `scheduling.room_lobby(slug) → jsonb`
+
+The `/meet` lobby's read, which records nothing and never carries a link (Decision #703):
+`fn_room_standing`'s `state`, `role`, `title`, `starts_at`, `opens_at` and `closes_at`, `url` null,
+plus `kind` (`event` · `call` · `sitting`), `provider`, the `event_id`, `call_id` or `session_event_id`
+the service reads the rest by under the caller's own JWT, and `check_ins`: each party's first
+`join_click` or `joined`, keyed by their entry seat (`attendee_id`) or by `side` (`host` · `requester`)
+for an entry's host and a call's two sides. A sitting has no check-ins here yet. A stranger and a
+replaced address get their `state` and a null `url`, nothing else. Stable, definer; `authenticated`
+and `service_role`. Probe: `supabase/probes/rooms.sql` §13.
 
 ## 7e. Attendance (`00001510` §7e; Decision #383 (b))
 

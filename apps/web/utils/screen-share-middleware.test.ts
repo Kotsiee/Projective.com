@@ -62,10 +62,15 @@ Deno.test("screen share — no group middleware writes or replaces ctx.state.scr
 	}
 });
 
+/**
+ * `skipAppWrapper` is the one opt-out of `_app.tsx`. `skipInheritedLayouts` drops a group's
+ * `_layout.tsx` files and keeps the app wrapper (Fresh composes `_app` unless `skipAppWrapper` is set),
+ * so a shell-less page such as the `/meet` lobby (Decision #703) still renders through `_app.tsx`.
+ */
 Deno.test("screen share — no route opts out of the app wrapper", async () => {
 	const routes = await routeFiles(() => true);
 	for (const [path, source] of routes) {
-		assert(!/skipAppWrapper|skipInheritedLayouts/.test(source), `${path} opts out of _app.tsx`);
+		assert(!/skipAppWrapper/.test(source), `${path} opts out of _app.tsx`);
 	}
 });
 

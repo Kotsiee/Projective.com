@@ -102,6 +102,19 @@ aligned on time and location.
   (Decision #343, ruling C4). Everyone joins through one address, `/meet/rom-…`. An attendee's own
   link is made the first time they join, on a licensed Zoom host; Meet and Teams have one shared link
   behind the same address. **Not yet run on live provider accounts.**
+- **`/meet` is the meeting's lobby, and pressing Join is the attendance** (Decision #703). The address
+  opens a page of its own, outside the app's frame, which shows a party the whole meeting before it
+  starts: a live status with a countdown ("Starts in 14m 20s", "Room open · Live now", "Meeting
+  ended"), what it belongs to, when it is and how long, the room's details, the agenda and its pack,
+  the host and every invitee with their answer (Going · Maybe · Declined · Awaiting reply), and who
+  has joined and when. Opening the page records nothing, so a link preview, a mail scanner or another
+  site that loads the address marks no one present. Join opens with the join window (10 minutes
+  before the start, a platform setting) and stays open until the meeting ends. The host of an entry
+  or a call may open the room early; a sitting's room opens in its window for everyone. Only pressing
+  Join records a person's attendance and hands them their own link, which is why a calendar or email
+  entry no longer joins in one press (Decision #478 (a) is superseded). An invitee who has not
+  accepted, or who declined, is asked to accept first and can answer from the lobby; a stranger, and
+  an address that was replaced, are told only why. The parties see each other's check-ins.
 - **A copied link opens no paid sitting, on any provider.** Projective's own address decides who may
   join a paid room, and the provider's settings stop a link copied out of it from undoing that
   (Decision #392, which amends ruling R5 for paid sittings; every other room stays open). On a

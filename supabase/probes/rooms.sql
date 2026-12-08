@@ -20,6 +20,9 @@
 --  12  a host regenerates their entry's link: a new room at a new address, the old one retired and
 --      answering `replaced`; nobody else can; one per 15 minutes and three an hour, held here; an
 --      entry that is over cannot (Decision #700)
+--  13  the lobby reads a room with nothing recorded and no link; a stranger learns only that it is not
+--      theirs; a host may open their own entry's room early; check-ins are keyed by roster seat
+--      (Decision #703)
 --
 -- Rollback-safe: one transaction, ends in ROLLBACK, writes nothing. Run against a migrated local DB:
 --   docker exec -i supabase_db_Projective psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
@@ -536,6 +539,218 @@ BEGIN
         'a mint that gave up is tried again on the provider it wanted');
     PERFORM pg_temp.check(NOT has_function_privilege('authenticated', 'scheduling.fn_queue_waiting_rooms(uuid,text)', 'EXECUTE'),
         'no client can queue rooms');
+END $$;
+-- #endregion
+
+-- #region 12. Regenerating an entry's link
+-- now() is the transaction's clock throughout, so each step backdates the room it opened to stand in
+-- for the minutes between presses.
+DO $$
+DECLARE
+    v_host uuid := current_setting('probe.host')::uuid;
+    v_schedule uuid;
+    v_entry uuid;
+    v_conn uuid;
+    v_other uuid;
+    v_denied boolean := false;
+    r scheduling.rooms;
+    v_new scheduling.rooms;
+    j jsonb;
+BEGIN
+    INSERT INTO scheduling.schedules (owner_type, owner_id) VALUES ('user', v_host)
+    ON CONFLICT DO NOTHING;
+    SELECT id INTO v_schedule FROM scheduling.schedules WHERE owner_type = 'user' AND owner_id = v_host;
+    SELECT id INTO v_conn FROM integrations.user_connections
+     WHERE user_id = v_host AND provider_slug = 'zoom' AND status = 'active' LIMIT 1;
+    IF v_conn IS NULL THEN
+        INSERT INTO integrations.user_connections (user_id, provider_slug, status, granted_kinds)
+        VALUES (v_host, 'zoom', 'active', ARRAY['conferencing']::integrations.provider_kind[])
+        RETURNING id INTO v_conn;
+    END IF;
+    INSERT INTO scheduling.events (schedule_id, kind, status, title, starts_at, ends_at, created_by)
+    VALUES (v_schedule, 'sync', 'confirmed', 'Probe regenerate', now() + interval '3 days', now() + interval '73 hours', v_host)
+    RETURNING id INTO v_entry;
+    PERFORM pg_temp.as_user(v_host);
+    PERFORM scheduling.set_entry_room(ARRAY[v_entry], 'zoom');
+    PERFORM pg_temp.as_user(NULL);
+    SELECT * INTO r FROM scheduling.rooms WHERE event_id = v_entry;
+    UPDATE scheduling.rooms SET status = 'minting' WHERE id = r.id;
+    PERFORM scheduling.attach_room(r.id, v_conn, 'probe-regen', 'host-account', 'https://zoom.us/j/probe-regen', 'pw');
+
+    SELECT u.user_id INTO v_other FROM org.users_public u WHERE u.user_id <> v_host ORDER BY u.user_id LIMIT 1;
+    PERFORM pg_temp.as_user(v_other);
+    BEGIN
+        PERFORM scheduling.regenerate_entry_room(v_entry);
+    EXCEPTION WHEN insufficient_privilege THEN
+        v_denied := true;
+    END;
+    PERFORM pg_temp.as_user(NULL);
+    PERFORM pg_temp.check(v_denied AND (SELECT status = 'ready' FROM scheduling.rooms WHERE id = r.id),
+        'nobody regenerates somebody else''s link');
+
+    PERFORM pg_temp.as_user(v_host);
+    j := scheduling.regenerate_entry_room(v_entry);
+    PERFORM pg_temp.as_user(NULL);
+    SELECT * INTO v_new FROM scheduling.rooms WHERE event_id = v_entry AND status NOT IN ('closing', 'closed');
+    PERFORM pg_temp.check((j ->> 'ok')::boolean AND v_new.id <> r.id AND v_new.slug <> r.slug
+        AND v_new.status = 'pending' AND v_new.regenerated AND v_new.provider = 'zoom',
+        'a host''s regenerate opens a new room at a new address');
+    PERFORM pg_temp.check((SELECT status = 'closing' FROM scheduling.rooms WHERE id = r.id),
+        'and retires the old one, to be ended at its provider');
+    PERFORM pg_temp.check((SELECT meeting_url IS NULL AND meeting_passcode IS NULL AND meeting_pending
+            FROM scheduling.events WHERE id = v_entry),
+        'the entry waits on its new link');
+
+    PERFORM pg_temp.as_user(v_host);
+    j := scheduling.room_join(r.slug);
+    PERFORM pg_temp.as_user(NULL);
+    PERFORM pg_temp.check(j ->> 'state' = 'replaced' AND j ? 'url' AND j -> 'url' = 'null'::jsonb,
+        'the old address says it was replaced, and leads nowhere');
+
+    PERFORM pg_temp.as_user(v_host);
+    j := scheduling.regenerate_entry_room(v_entry);
+    PERFORM pg_temp.check(j ->> 'reason' = 'cooldown' AND (j ->> 'after')::timestamptz = now() + interval '15 minutes'
+        AND (SELECT x.regenerate_after = now() + interval '15 minutes'
+               FROM scheduling.get_event_rooms(ARRAY[v_entry]) x),
+        'a second press within 15 minutes is refused, and the host is told when it opens');
+    PERFORM pg_temp.as_user(NULL);
+
+    -- Three presses inside one hour, each more than 15 minutes after the last.
+    UPDATE scheduling.rooms SET created_at = now() - interval '50 minutes' WHERE id = v_new.id;
+    PERFORM pg_temp.as_user(v_host);
+    j := scheduling.regenerate_entry_room(v_entry);
+    PERFORM pg_temp.as_user(NULL);
+    PERFORM pg_temp.check((j ->> 'ok')::boolean, 'past the cooldown it may run again');
+    UPDATE scheduling.rooms SET created_at = now() - interval '30 minutes'
+     WHERE event_id = v_entry AND status NOT IN ('closing', 'closed');
+    PERFORM pg_temp.as_user(v_host);
+    j := scheduling.regenerate_entry_room(v_entry);
+    PERFORM pg_temp.as_user(NULL);
+    UPDATE scheduling.rooms SET created_at = now() - interval '16 minutes'
+     WHERE event_id = v_entry AND status NOT IN ('closing', 'closed');
+    PERFORM pg_temp.as_user(v_host);
+    j := scheduling.regenerate_entry_room(v_entry);
+    PERFORM pg_temp.as_user(NULL);
+    PERFORM pg_temp.check(j ->> 'reason' = 'cooldown' AND (j ->> 'after')::timestamptz = now() + interval '10 minutes',
+        'a fourth press in an hour waits for the first of the three to be an hour old');
+    PERFORM pg_temp.check((SELECT count(*) = 1 FROM scheduling.rooms WHERE event_id = v_entry AND status NOT IN ('closing', 'closed')),
+        'an entry never has more than one live room');
+
+    UPDATE scheduling.events SET starts_at = now() - interval '3 hours', ends_at = now() - interval '2 hours' WHERE id = v_entry;
+    UPDATE scheduling.rooms SET created_at = now() - interval '2 hours' WHERE event_id = v_entry AND regenerated;
+    PERFORM pg_temp.as_user(v_host);
+    j := scheduling.regenerate_entry_room(v_entry);
+    PERFORM pg_temp.as_user(NULL);
+    PERFORM pg_temp.check(j ->> 'reason' = 'ended', 'an entry that is over keeps the link it had');
+END $$;
+-- #endregion
+
+-- #region 13. The lobby reads a room and records nothing; a host may open early (Decision #703)
+DO $$
+DECLARE
+    v_host uuid := current_setting('probe.host')::uuid;
+    v_schedule uuid;
+    v_entry uuid;
+    v_conn uuid;
+    v_guest uuid;
+    v_stranger uuid;
+    v_seat uuid;
+    r scheduling.rooms;
+    j jsonb;
+    n integer;
+BEGIN
+    SELECT id INTO v_schedule FROM scheduling.schedules WHERE owner_type = 'user' AND owner_id = v_host;
+    IF v_schedule IS NULL THEN
+        INSERT INTO scheduling.schedules (owner_type, owner_id) VALUES ('user', v_host) RETURNING id INTO v_schedule;
+    END IF;
+    SELECT id INTO v_conn FROM integrations.user_connections
+     WHERE user_id = v_host AND provider_slug = 'zoom' AND status = 'active' LIMIT 1;
+    IF v_conn IS NULL THEN
+        INSERT INTO integrations.user_connections (user_id, provider_slug, status, granted_kinds)
+        VALUES (v_host, 'zoom', 'active', ARRAY['conferencing']::integrations.provider_kind[])
+        RETURNING id INTO v_conn;
+    END IF;
+    -- Two hours out: well before the window opens.
+    INSERT INTO scheduling.events (schedule_id, kind, status, title, starts_at, ends_at, created_by)
+    VALUES (v_schedule, 'sync', 'confirmed', 'Probe lobby', now() + interval '2 hours', now() + interval '3 hours', v_host)
+    RETURNING id INTO v_entry;
+    PERFORM pg_temp.as_user(v_host);
+    PERFORM scheduling.set_entry_room(ARRAY[v_entry], 'zoom');
+    PERFORM pg_temp.as_user(NULL);
+    SELECT * INTO r FROM scheduling.rooms WHERE event_id = v_entry;
+    UPDATE scheduling.rooms SET status = 'minting' WHERE id = r.id;
+    PERFORM scheduling.attach_room(r.id, v_conn, 'probe-lobby', 'host-account', 'https://zoom.us/j/probe-lobby', 'pw');
+
+    SELECT u.user_id INTO v_guest FROM org.users_public u WHERE u.user_id <> v_host ORDER BY u.user_id LIMIT 1;
+    SELECT u.user_id INTO v_stranger FROM org.users_public u
+     WHERE u.user_id NOT IN (v_host, v_guest) ORDER BY u.user_id LIMIT 1;
+    INSERT INTO scheduling.event_attendees (event_id, user_id, role, response)
+    VALUES (v_entry, v_guest, 'participant', 'pending') RETURNING id INTO v_seat;
+
+    PERFORM pg_temp.as_user(v_stranger);
+    j := scheduling.room_lobby(r.slug);
+    PERFORM pg_temp.as_user(NULL);
+    PERFORM pg_temp.check(j = '{"state": "not_party", "url": null}'::jsonb,
+        'a stranger''s lobby says only that the room is not theirs');
+
+    PERFORM pg_temp.as_user(v_guest);
+    j := scheduling.room_lobby(r.slug);
+    PERFORM pg_temp.as_user(NULL);
+    PERFORM pg_temp.check(j ->> 'state' = 'needs_rsvp' AND j ->> 'kind' = 'event'
+        AND (j ->> 'event_id')::uuid = v_entry AND j -> 'url' = 'null'::jsonb
+        AND (j ->> 'opens_at')::timestamptz < (j ->> 'starts_at')::timestamptz,
+        'an invitee who has not answered sees the lobby, the entry it belongs to and its window');
+
+    UPDATE scheduling.event_attendees SET response = 'rejected', responded_at = now() WHERE id = v_seat;
+    PERFORM pg_temp.as_user(v_guest);
+    j := scheduling.room_lobby(r.slug);
+    PERFORM pg_temp.as_user(NULL);
+    PERFORM pg_temp.check(j ->> 'state' = 'needs_rsvp' AND j ->> 'role' IS NULL,
+        'an invitee who said no is asked to say yes, not told the room is not theirs');
+
+    UPDATE scheduling.event_attendees SET response = 'accepted', responded_at = now() WHERE id = v_seat;
+    PERFORM pg_temp.as_user(v_guest);
+    j := scheduling.room_lobby(r.slug);
+    PERFORM pg_temp.check(j ->> 'state' = 'upcoming' AND j ->> 'role' = 'attendee',
+        'once going, the lobby waits for the window');
+    j := scheduling.room_join(r.slug);
+    PERFORM pg_temp.as_user(NULL);
+    PERFORM pg_temp.check(j ->> 'state' = 'upcoming' AND j -> 'url' = 'null'::jsonb
+        AND NOT EXISTS (SELECT 1 FROM scheduling.presence_events WHERE room_id = r.id),
+        'and an attendee''s join before it gives no link and records nothing');
+
+    PERFORM pg_temp.as_user(v_host);
+    j := scheduling.room_lobby(r.slug);
+    PERFORM pg_temp.as_user(NULL);
+    PERFORM pg_temp.check(j ->> 'state' = 'open' AND j ->> 'role' = 'host' AND j -> 'url' = 'null'::jsonb
+        AND NOT EXISTS (SELECT 1 FROM scheduling.presence_events WHERE room_id = r.id),
+        'the host''s lobby is open early, gives no link and records nothing');
+
+    PERFORM pg_temp.as_user(v_host);
+    j := scheduling.room_join(r.slug);
+    PERFORM pg_temp.as_user(NULL);
+    SELECT count(*) INTO n FROM scheduling.presence_events
+     WHERE room_id = r.id AND action = 'join_click' AND user_id = v_host;
+    PERFORM pg_temp.check(j ->> 'state' = 'open' AND j ->> 'url' = 'https://zoom.us/j/probe-lobby' AND n = 1,
+        'the host may open their own room early, and the press is recorded');
+
+    INSERT INTO scheduling.presence_events (
+        room_id, idempotency_key, action, occurred_at, source, matched_by, user_id, participant_key
+    ) VALUES (r.id, 'probe-lobby-guest', 'joined', now(), 'webhook', 'registrant', v_guest, v_guest::text);
+    PERFORM pg_temp.as_user(v_guest);
+    j := scheduling.room_lobby(r.slug);
+    PERFORM pg_temp.as_user(NULL);
+    PERFORM pg_temp.check(jsonb_array_length(j -> 'check_ins') = 2
+        AND EXISTS (SELECT 1 FROM jsonb_array_elements(j -> 'check_ins') c WHERE c ->> 'side' = 'host')
+        AND EXISTS (SELECT 1 FROM jsonb_array_elements(j -> 'check_ins') c WHERE (c ->> 'attendee_id')::uuid = v_seat),
+        'each party''s check-in is keyed by the seat the roster draws them in');
+
+    PERFORM pg_temp.check(
+        NOT has_function_privilege('anon', 'scheduling.room_lobby(text)', 'EXECUTE')
+        AND has_function_privilege('authenticated', 'scheduling.room_lobby(text)', 'EXECUTE')
+        AND NOT has_function_privilege('authenticated', 'scheduling.fn_room_standing(scheduling.rooms)', 'EXECUTE')
+        AND (SELECT p.provolatile = 's' FROM pg_proc p WHERE p.oid = 'scheduling.room_lobby(text)'::regprocedure),
+        'the lobby read is a signed-in person''s, read-only, and its helper is nobody''s');
 END $$;
 -- #endregion
 

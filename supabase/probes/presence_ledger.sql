@@ -321,7 +321,9 @@ BEGIN
     j := scheduling.room_join(v_room.slug);
     SELECT count(*) INTO n FROM scheduling.get_event_rooms(ARRAY[v_event]);
     PERFORM pg_temp.act(NULL);
-    PERFORM pg_temp.check(j ->> 'state' = 'not_party' AND n = 0, 'a person who declined loses the link');
+    -- A decliner is still on the entry, so their lobby asks them to say yes (Decision #703).
+    PERFORM pg_temp.check(j ->> 'state' = 'needs_rsvp' AND j ->> 'url' IS NULL AND n = 0,
+        'a person who declined loses the link');
 
     UPDATE scheduling.event_attendees SET response = 'accepted', responded_at = now()
      WHERE event_id = v_event AND user_id = v_a;

@@ -656,6 +656,11 @@ async function readerZone(
 	const tz = (data as { timezone: string | null } | null)?.timezone;
 	return tz && tz.trim() ? tz : FALLBACK_TZ;
 }
+
+/** The zone the reader's own calendar prints in, for a surface that reads one entry on its own. */
+export async function readReaderZone(actor: ReadActor & { accessToken: string }): Promise<string> {
+	return readerZone(actor, await readOwnSchedule(actor));
+}
 // #endregion
 
 // #region Coordination

@@ -44,16 +44,16 @@ a gap here updates the row (status + evidence), recomputes the scoreboard below,
 | Tier             |   Score | Rows counted | ✅ | 🟡 | ❌ | Critical ❌ |
 | :--------------- | ------: | -----------: | -: | -: | -: | ----------: |
 | **Investor MVP** | **94%** |           14 | 13 |  0 |  1 |           0 |
-| **UAT**          | **86%** |           73 | 57 | 10 |  6 |           0 |
-| **Production**   | **67%** |          172 | 93 | 36 | 43 |           6 |
+| **UAT**          | **87%** |           74 | 58 | 10 |  6 |           0 |
+| **Production**   | **68%** |          173 | 94 | 36 | 43 |           6 |
 
-Two ⏸ rows (PRD-F18, PRD-C30) are excluded.
+One ⏸ row (PRD-F18) is excluded.
 
 | Area                               | Rows | ✅ | 🟡 | ❌ | Score |
 | :--------------------------------- | ---: | -: | -: | -: | ----: |
 | A. Product surfaces & navigation   |   10 |  5 |  0 |  5 |   56% |
 | B. Live data paths & feature flags |    8 |  5 |  1 |  2 |   81% |
-| C. Security & access control       |   40 | 24 |  5 | 11 |   72% |
+| C. Security & access control       |   41 | 25 |  5 | 11 |   72% |
 | D. Trust, safety & moderation      |   18 |  9 |  4 |  5 |   61% |
 | E. Communications & delivery       |   21 | 13 |  7 |  1 |   76% |
 | F. Money, ledger & reconciliation  |   25 | 17 |  6 |  2 |   80% |
@@ -144,7 +144,7 @@ order).
 | PRD-C27 | A widened inquiry thread is never reused for someone else's DM                            | ✅     | High     | UAT  | #482 (owner ruling A): `comms.add_dm_thread_members` refuses a `service_inquiry` (`22023`, a `422` from the API), so every `dm` and inquiry holds exactly its pair; `dm_pair_isolation.sql`, 7 failures before (the request and both "message this person" doors landed in a stranger's inquiry), green after | #482       |
 | PRD-C28 | `finance.get_purchase_owner` names only entities the caller may see                       | ✅     | Normal   | PROD | #481: a non-member gets a team's or business's face only while `org.fn_profile_visible` admits it (active, public or unlisted), else `NULL`; the avatar path leaves only while the file is public, uploaded and not deleted; pinned by `definer_visibility.sql` | SAC1       |
 | PRD-C29 | The public free/busy helpers answer only for a published schedule                         | ✅     | Normal   | PROD | #481: no client calls them, so `fn_slot_is_free`, `fn_has_conflicting_event`, `fn_is_blacked_out`, `fn_band_covers` and `fn_call_window_covers` are service-role only (anon and a stranger → 42501); a guest reads free/busy through `get_free_busy` / `get_public_blackouts`, which ask `fn_schedule_is_public`; pinned by `definer_visibility.sql` | SAC1       |
-| PRD-C30 | Joining a meeting room is a person's act, not a GET                                       | ⏸     | High     | UAT  | #478 (a), ruled 2026-11-18 by the owner: keep the GET join. `/meet/[roomSlug]` records attendance (`scheduling.room_join`) on GET, as #383 rules, so a calendar or email link joins in one press; a cross-site navigation can stamp a party's own attendance, accepted (ROUTING.md §A GET writes nothing) | #478 (a)   |
+| PRD-C30 | Joining a meeting room is a person's act, not a GET                                       | ✅     | High     | UAT  | #703 (`/meet/[roomSlug]`, 2026-12-08): the page is a lobby that records nothing. It reads `scheduling.room_lobby` (STABLE, no URL), and attendance is the lobby's Join, `POST /api/scheduling/rooms/[slug]/join` (`scheduling.room_join`), so a cross-site navigation can no longer stamp a party's attendance. Supersedes #478 (a); `supabase/probes/rooms.sql` §13 | #703       |
 | PRD-C31 | No FX quote is locked by a GET                                                            | ❌     | Normal   | PROD | #478 (d): checkout pages and `GET /api/checkout/session` lock (or reuse) an `fx_quotes` row; `GET /api/finance/escrow/quote` and the paid-revision quote insert a fresh `escrow_lock` row on every request, unbounded | #478 (d)   |
 | PRD-C32 | The integrations OAuth callback checks the caller before it spends the state              | ❌     | Normal   | PROD | #478 (e): `IntegrationsBackendService.ts:780-781` consumes the consent `state` before comparing `consent.user_id` to the caller, so a cross-site GET carrying someone else's state burns it | #478 (e)   |
 | PRD-C33 | A group newcomer reads only what was written after they joined                            | ✅     | High     | PROD | #509 (builds #482 (b)): one predicate, `comms.dm_readable_from` (a group member's own `joined_at`; a DM, inquiry or entity channel reads whole), bounds the message policy, `comms.can_read_message` (reactions, pins, favourites, `files.fn_can_read`), the attachment rows, the DM Files register and the `messages` bucket; previews, reply quotes, unread counts and the TS readers inherit it through RLS; `dm_newcomer_history.sql`, 17 failures before, green after, seeded founders and channel members reading whole | #509       |
@@ -583,3 +583,4 @@ Work orders for every open row, with the run order:
 | 2026-12-01 | DESIGN_SYSTEM roster: PRD-L6 🟡 → ✅ (§C.1 names every value export of the taxonomy barrels, checked by script: `LaneFilterFacet`, `DialogHost` and `CurrencyContext` added, `LaneFooterActions` and `InputGroupAddon` spelled out) | 94% | 86% | 67% |
 | 2026-12-01 | TRUST N10's 🧑 ruled (#660): no row flips; PRD-D15 names the encrypted scratch volume a large file spools on, which N5's deploy builds | 94% | 86% | 67% |
 | 2026-12-01 | TRUST N10's encrypted spool built (#661, `Projective-Safety` `7fc42ce`): no row flips; PRD-D15 narrowed (the volume, its unit and the VM's compose exist and are tested; N5's deploy installs them) | 94% | 86% | 67% |
+| 2026-12-08 | MEET LOBBY (#703): PRD-C30 ⏸ → ✅ (`/meet/[roomSlug]` is a lobby that records nothing; attendance is its Join, a `POST`, so a cross-site navigation can no longer stamp a party's attendance; #478 (a) superseded) | 94% | 87% |  68% |

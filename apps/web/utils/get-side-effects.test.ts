@@ -43,6 +43,11 @@ const MOVED_WRITES: readonly MovedWrite[] = [
 	{ name: "mark_room_read", door: "POST /api/projects/messages/read" },
 	{ name: "confirmEmail", door: "POST /api/user/emails/verify (the press of Confirm)" },
 	{ name: "confirm_user_email", door: "POST /api/user/emails/verify (the press of Confirm)" },
+	{
+		name: "RoomBackendService.join",
+		door: "POST /api/scheduling/rooms/[slug]/join, the lobby's Join (Decision #703)",
+	},
+	{ name: "room_join", door: "POST /api/scheduling/rooms/[slug]/join (Decision #703)" },
 ];
 // #endregion
 

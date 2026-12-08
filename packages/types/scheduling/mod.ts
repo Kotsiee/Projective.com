@@ -59,6 +59,7 @@ export * from "./meeting-links.ts";
 export * from "./rows.ts";
 export * from "./calls.ts";
 export * from "./rooms.ts";
+export * from "./lobby.ts";
 export * from "./booking.ts";
 export * from "./ics.ts";
 export * from "./ics-recurrence.ts";

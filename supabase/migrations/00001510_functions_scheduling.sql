@@ -4571,21 +4571,23 @@ AS $$
       FROM ledger l;
 $$;
 
--- Into a room, as a signed-in person. The same answers session_join_link gives (`state` says why there
--- is no URL), for every kind of room: a sitting asks that door, a call needs to be confirmed, and an
--- event's attendee must have said they are coming. Pressing join while the room is open is recorded:
--- it is the one piece of evidence that an attendee came which does not depend on a provider.
-CREATE OR REPLACE FUNCTION scheduling.room_join(p_slug text)
+-- Where the signed-in caller stands with a room, as room_join answers it but with nothing recorded:
+-- the state, their part, the room's own link while it is open, and its window. The same answers
+-- session_join_link gives (`state` says why there is no URL), for every kind of room: a sitting asks
+-- that door, a call needs to be confirmed, and an event's attendee must have said they are coming.
+-- The host of an entry or a call may open their own room before the window (Decision #703); a
+-- sitting's window stays session_join_link's to judge. Every branch carries `url`, because
+-- RoomJoinAnswerSchema needs the key. Shared by room_join and room_lobby, so the two cannot disagree.
+CREATE OR REPLACE FUNCTION scheduling.fn_room_standing(r scheduling.rooms)
 RETURNS jsonb
 LANGUAGE plpgsql
-VOLATILE
+STABLE
 SECURITY DEFINER
 SET search_path = ''
 AS $$
 DECLARE
     v_uid uuid := auth.uid();
     v_now timestamptz := pg_catalog.now();
-    r scheduling.rooms;
     f record;
     v_link jsonb;
     v_opens timestamptz;
@@ -4595,12 +4597,17 @@ DECLARE
     v_status scheduling.call_status;
     v_response scheduling.rsvp_response;
     v_archived timestamptz;
-    v_personal text;
-    v_register jsonb;
 BEGIN
-    SELECT * INTO r FROM scheduling.rooms WHERE slug = p_slug;
-    IF NOT FOUND OR v_uid IS NULL THEN
-        RETURN pg_catalog.jsonb_build_object('state', 'not_party');
+    IF v_uid IS NULL THEN
+        RETURN pg_catalog.jsonb_build_object('state', 'not_party', 'url', NULL);
+    END IF;
+    -- A room its host regenerated is replaced, not cancelled: its entry still has a room, and this
+    -- address must not lead to it (Decision #700).
+    IF r.event_id IS NOT NULL AND r.status IN ('closing', 'closed') AND EXISTS (
+        SELECT 1 FROM scheduling.rooms x
+         WHERE x.event_id = r.event_id AND x.id <> r.id AND x.status NOT IN ('closing', 'closed')
+    ) THEN
+        RETURN pg_catalog.jsonb_build_object('state', 'replaced', 'url', NULL);
     END IF;
     f := scheduling.fn_room_facts(r);
     v_opens := f.o_starts_at - pg_catalog.make_interval(
@@ -4631,21 +4638,74 @@ BEGIN
               LEFT JOIN scheduling.event_attendees a
                 ON a.event_id = e.id AND a.user_id = v_uid AND a.archived_at IS NULL
              WHERE e.id = r.event_id;
+            -- A seat that has not said yes is asked to, whether it has not answered or said no: either
+            -- way it is still on the entry, and its lobby offers the answer (Decision #703).
             v_state := CASE
                 WHEN v_archived IS NOT NULL THEN 'cancelled'
-                WHEN v_role IS NULL AND v_response = 'pending'::scheduling.rsvp_response THEN 'needs_rsvp'
+                WHEN v_role IS NULL AND v_response IN (
+                    'pending'::scheduling.rsvp_response, 'rejected'::scheduling.rsvp_response
+                ) THEN 'needs_rsvp'
             END;
         END IF;
         IF v_role IS NULL AND v_state IS DISTINCT FROM 'needs_rsvp' THEN
-            RETURN pg_catalog.jsonb_build_object('state', 'not_party');
+            RETURN pg_catalog.jsonb_build_object('state', 'not_party', 'url', NULL);
         END IF;
         v_state := COALESCE(v_state, CASE
-            WHEN v_now < v_opens THEN 'upcoming'
             WHEN v_now >= f.o_ends_at THEN 'ended'
+            WHEN v_now < v_opens AND v_role IS DISTINCT FROM 'host' THEN 'upcoming'
             ELSE 'open'
         END);
         v_url := CASE WHEN v_state = 'open' THEN v_url END;
     END IF;
+
+    RETURN pg_catalog.jsonb_build_object(
+        'state', v_state,
+        'role', v_role,
+        'url', v_url,
+        'title', f.o_title,
+        'starts_at', f.o_starts_at,
+        'opens_at', v_opens,
+        'closes_at', f.o_ends_at,
+        'paid', COALESCE(f.o_paid, false)
+    );
+END;
+$$;
+
+-- Into a room, as a signed-in person: fn_room_standing's answer, and while the room is open the
+-- caller's own link and a record of the press. Pressing join is the one piece of evidence that an
+-- attendee came which does not depend on a provider. The lobby (`/meet/rom-…`) presses it with a
+-- POST; reading the room is room_lobby, which records nothing (Decision #703).
+CREATE OR REPLACE FUNCTION scheduling.room_join(p_slug text)
+RETURNS jsonb
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_uid uuid := auth.uid();
+    v_now timestamptz := pg_catalog.now();
+    r scheduling.rooms;
+    v_standing jsonb;
+    v_role text;
+    v_state text;
+    v_url text;
+    v_paid boolean;
+    v_personal text;
+    v_register jsonb;
+BEGIN
+    SELECT * INTO r FROM scheduling.rooms WHERE slug = p_slug;
+    IF NOT FOUND OR v_uid IS NULL THEN
+        RETURN pg_catalog.jsonb_build_object('state', 'not_party', 'url', NULL);
+    END IF;
+    v_standing := scheduling.fn_room_standing(r);
+    v_state := v_standing ->> 'state';
+    IF v_state IN ('not_party', 'replaced') THEN
+        RETURN v_standing;
+    END IF;
+    v_role := v_standing ->> 'role';
+    v_url := v_standing ->> 'url';
+    v_paid := COALESCE((v_standing ->> 'paid')::boolean, false);
 
     -- A person's own link, where the provider gives one.
     IF v_state = 'open' THEN
@@ -4658,7 +4718,7 @@ BEGIN
                        'room_id', r.id, 'user_id', v_uid, 'email', a.email,
                        'first_name', COALESCE(NULLIF(pg_catalog.btrim(u.first_name), ''), 'Guest'),
                        -- A paid room's people are approved by Projective, at this press.
-                       'approve', COALESCE(f.o_paid, false)
+                       'approve', v_paid
                    )
               INTO v_register
               FROM auth.users a
@@ -4681,17 +4741,96 @@ BEGIN
     RETURN pg_catalog.jsonb_build_object(
         'state', v_state,
         'role', v_role,
-        'opens_at', v_opens,
-        'closes_at', f.o_ends_at,
+        'opens_at', v_standing -> 'opens_at',
+        'closes_at', v_standing -> 'closes_at',
         'provider', r.provider,
         'url', CASE WHEN v_state = 'open' THEN v_url END,
         -- The service reads a fresh host link or makes a personal one with these; they never leave it.
         'register', v_register,
         -- A paid room that registers people approves them itself, so its plain link leads to a form
         -- nobody answers, and the service never falls back on it (Decision #392).
-        'link_required', v_personal IS NULL AND r.registration AND COALESCE(f.o_paid, false),
+        'link_required', v_personal IS NULL AND r.registration AND v_paid,
         'connection_id', CASE WHEN v_role = 'host' OR v_register IS NOT NULL THEN r.connection_id END,
         'provider_meeting_id', CASE WHEN v_role = 'host' OR v_register IS NOT NULL THEN r.provider_meeting_id END
+    );
+END;
+$$;
+
+-- The lobby at `/meet/rom-…` (Decision #703): where the signed-in caller stands with a room, read
+-- with nothing recorded and never with a link (only room_join hands one out), plus what the page
+-- joins it to: what the room belongs to, and each party's first sign that they came, their own press
+-- of Join or the provider's record of them, keyed by the seat the roster draws them in (an entry's
+-- attendee row, and `side` for its host, who may hold no row, or a call's two sides). A refusal
+-- carries its state alone, so a stranger learns nothing.
+CREATE OR REPLACE FUNCTION scheduling.room_lobby(p_slug text)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    r scheduling.rooms;
+    v_standing jsonb;
+    v_check_ins jsonb;
+BEGIN
+    SELECT * INTO r FROM scheduling.rooms WHERE slug = p_slug;
+    IF NOT FOUND OR auth.uid() IS NULL THEN
+        RETURN pg_catalog.jsonb_build_object('state', 'not_party', 'url', NULL);
+    END IF;
+    v_standing := scheduling.fn_room_standing(r);
+    IF v_standing ->> 'state' IN ('not_party', 'replaced') THEN
+        RETURN pg_catalog.jsonb_build_object('state', v_standing ->> 'state', 'url', NULL);
+    END IF;
+
+    SELECT pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
+               'attendee_id', s.attendee_id, 'side', s.side, 'at', s.at
+           ) ORDER BY s.at)
+      INTO v_check_ins
+      FROM (
+          SELECT seat.attendee_id, seat.side, pg_catalog.min(p.occurred_at) AS at
+            FROM scheduling.presence_events p
+           CROSS JOIN LATERAL (
+               SELECT CASE WHEN r.event_id IS NOT NULL THEN COALESCE(p.attendee_id, (
+                          SELECT a.id FROM scheduling.event_attendees a
+                           WHERE a.event_id = r.event_id AND a.user_id = p.user_id AND a.archived_at IS NULL
+                           ORDER BY a.created_at
+                           LIMIT 1
+                      )) END AS attendee_id,
+                      CASE
+                          WHEN r.call_id IS NOT NULL THEN (
+                              SELECT CASE p.user_id WHEN c.host_user_id THEN 'host' WHEN c.requester_user_id THEN 'requester' END
+                                FROM scheduling.discovery_calls c WHERE c.id = r.call_id
+                          )
+                          WHEN r.event_id IS NOT NULL THEN (
+                              SELECT 'host' FROM scheduling.events e WHERE e.id = r.event_id AND e.created_by = p.user_id
+                          )
+                      END AS side
+           ) seat
+           WHERE p.room_id = r.id
+             AND p.action IN ('join_click', 'joined')
+             AND (seat.attendee_id IS NOT NULL OR seat.side IS NOT NULL)
+           GROUP BY seat.attendee_id, seat.side
+      ) s;
+
+    RETURN pg_catalog.jsonb_build_object(
+        'state', v_standing ->> 'state',
+        'url', NULL,
+        'role', v_standing ->> 'role',
+        'kind', CASE
+            WHEN r.session_event_id IS NOT NULL THEN 'sitting'
+            WHEN r.call_id IS NOT NULL THEN 'call'
+            ELSE 'event'
+        END,
+        'provider', r.provider,
+        'title', v_standing ->> 'title',
+        'starts_at', v_standing -> 'starts_at',
+        'opens_at', v_standing -> 'opens_at',
+        'closes_at', v_standing -> 'closes_at',
+        'event_id', r.event_id,
+        'call_id', r.call_id,
+        'session_event_id', r.session_event_id,
+        'check_ins', COALESCE(v_check_ins, '[]'::jsonb)
     );
 END;
 $$;
@@ -5314,6 +5453,11 @@ BEGIN
                OR COALESCE(NULLIF(v_rule ->> 'fee_currency', ''), 'GBP') !~ '^[A-Za-z]{3}$' THEN
                 RAISE EXCEPTION USING ERRCODE = '22023',
                     MESSAGE = format('rules.%s.fee_amount_minor: a price is a whole number of minor units above 0, with its currency', v_i);
+            END IF;
+            IF COALESCE(NULLIF(v_rule ->> 'color_token', ''), '--swatch-default') !~ '^--[a-z][a-z0-9-]{0,58}$'
+               AND (v_rule ->> 'color_token') !~* '^#[0-9a-f]{6}$' THEN
+                RAISE EXCEPTION USING ERRCODE = '22023',
+                    MESSAGE = format('rules.%s.color_token: a colour is a swatch name or a #rrggbb colour', v_i);
             END IF;
             INSERT INTO scheduling.availability_rules (
                 schedule_id, kind, weekday, start_minute, end_minute, fee_amount_minor, fee_currency,

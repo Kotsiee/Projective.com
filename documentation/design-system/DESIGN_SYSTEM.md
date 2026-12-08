@@ -5306,6 +5306,48 @@ The footer's left side is a `MetaLine` of the occurrence (date · time · length
 plain Meta text with no container (§B.11). Under an hour from the start it gains one `--pip-dot`
 pip in `--warning`.
 
+**The attendee row (`EventAttendeePanel`, `features/calendar/components/`; Decision #703).** One row
+for the event modal's side rail, the inspector's guest list (`EventGuestList`) and the meeting
+lobby. Each person is a three-track grid (`.evm-people__row`: `auto minmax(0, 1fr) auto`, centred,
+`--space-3` apart): a 36px `UserAvatar`; who they are, the name in `--text-sm` `--fw-medium`
+`--on-surface` (a `/[handle]` link with no underline whose colour eases to `--primary-ink` over
+`--dur-fast`), a muted `--text-xs` **(You)** for the reader, and under it their part (Host · Participant
+· Optional · Guest) in `--text-xs` `--text-secondary`; then their answer on the trailing edge, the word
+beside its glyph in its semantic ink (Going `check` · Maybe `help` · Declined `close` · Awaiting reply
+`hourglass`), so it is never colour alone. Where the host may take someone off (the inspector's guest
+list; never the host's own row), a `text` `danger` `sm` `iconOnly` `close` named "Remove {name}" with a
+portal `Tooltip` ("Remove attendee") follows the answer. It shows on the row's hover or focus-within,
+always where there is no hover, and without a transition under either reduced-motion channel. A Meta
+tally heads the list (2 going · 1 maybe · 0 declined · 1 awaiting reply). In the lobby the part line
+adds the check-in, ` · Joined · 10:28 AM` in `--success` or ` · Not joined yet`, `tabular-nums`.
+
+**The meeting lobby (`MeetLobby`, `features/calendar/islands/MeetLobby.island.tsx`,
+`styles/meet-lobby.css`; Decision #703).** `/meet/rom-…` has no app shell: its route skips
+`(dashboard)/_layout.tsx` (`skipInheritedLayouts`) and draws its own sticky top bar (`.meet__bar`,
+solid `--surface-1`, one `--hairline` under it). The leading edge holds the `Logo` (to `/home`) and a
+`text` `secondary` `sm` **Back to calendar** (`arrow-left`). The trailing edge holds the reader's zone
+as Meta text beside a `globe` glyph ("London · GMT", its words hidden below 640px; a fact, never a
+pill, §B.11) and `LobbyCopyLink`, an `outlined` `neutral` `sm` **Copy lobby link** whose label carries
+the outcome (Copied · Couldn’t copy) with a live region for a reader who sees neither. The page is a
+container (`meet`) that sets the dossier and the people side by side from 56rem of its own width
+(`7fr 4fr`). The dossier, on `--bg`, leads with the status line. It is a lifecycle status, so its tone
+may carry it, but always with words and a shaped mark (a ring, a filled dot once open), in `--text-sm`
+`--fw-medium` `tabular-nums` with `role="timer"`, ticking each second: "Starts in 14m 20s" · "Room open
+· Starts in 4m 05s" · "Room open · Live now" · "Meeting ended", open and live in `--success`. Then the
+title in the display register (`--text-3xl`, `--fw-medium`), what it belongs to as a `--primary-ink`
+link, a `MetaLine` (date · time · length · provider), and one `filled` `primary` `lg` **Join Google
+Meet** (Zoom · Microsoft Teams · meeting; `video`). Outside the window it is disabled with the reason
+under it ("Join opens at 10:20 AM."), a host's reads **Open room early**, and under it sits "Joining
+records your attendance." (`shield-check`, Meta). Room details, Agenda and Agenda pack follow as
+sections told apart by one top `--hairline` and the section-header register (`.meet__h`), never boxed.
+Room details is a `dl` of one-line facts: the meeting link, which is the lobby's own address and never
+the provider's, and the passcode, each `--font-mono` with the shared `CopyButton`. The agenda is the
+sanitised stored HTML in `.evm-rich`, and the pack is `FileCard`s; each says plainly when it is empty.
+The side region (solid `--surface-1`, `--radius-lg`) holds an invitee's **Your answer** (`RSVP_ACTIONS`
+as `sm` Buttons, `aria-pressed`, the chosen one `filled`) over `EventAttendeePanel` titled "Host &
+attendees", with check-ins. A refusal is the same bar over one `EmptyState` with **Back to your
+calendar**. Every state renders through the island, so its stylesheet always has a carrier.
+
 **`FundStageDialog` (`features/payments/components/`, Decision #197).** The client funds a whole
 stage — every ticket in it nobody has paid for, claimed or not — from the stage board's money sentence
 ("{n} tickets need {total} to start." → **Fund stage**; the project board keeps **Fund all**, the

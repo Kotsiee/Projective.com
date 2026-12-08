@@ -4172,6 +4172,8 @@ shown.
 `[handle]` and `_error`. The guarantee is structural, not per-route:
 - No route may opt out of the app wrapper (`skipAppWrapper` or any equivalent). None does today.
   A future standalone page that needs a bare document still renders `<html>` through `_app.tsx`.
+  `skipInheritedLayouts` is not such an opt-out: it drops a group's `_layout.tsx` files and keeps
+  `_app.tsx`. The `/meet` lobby uses it to leave the dashboard shell (Decision #703).
 - A group middleware such as `(standalone)/_middleware.ts` runs after the root one and must never
   overwrite `ctx.state.screenShare`.
 - Same-origin frames and pop-outs inherit through the shared cookie. Examples are

@@ -201,12 +201,12 @@ export type SchedulingParty = z.infer<typeof SchedulingPartySchema>;
 export const RsvpResponse = z.enum(["accepted", "rejected", "tentative", "pending"]);
 export type RsvpResponse = z.infer<typeof RsvpResponse>;
 
-/** Human labels for the four responses. */
+/** Human labels for the four responses (Decision #703 words: Declined, Awaiting reply). */
 export const RSVP_LABEL: Record<RsvpResponse, string> = {
 	accepted: "Going",
-	rejected: "Not going",
+	rejected: "Declined",
 	tentative: "Maybe",
-	pending: "No answer yet",
+	pending: "Awaiting reply",
 };
 
 /** The three answers a seat can give. One list, so every surface words them alike. */

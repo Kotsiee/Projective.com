@@ -2575,6 +2575,11 @@ REVOKE ALL ON FUNCTION scheduling.record_presence (
 
 REVOKE ALL ON FUNCTION scheduling.room_join (text) FROM public, anon;
 
+-- The lobby's read and the standing it shares with room_join (Decision #703): the helper is internal.
+REVOKE ALL ON FUNCTION scheduling.fn_room_standing (scheduling.rooms) FROM public, anon, authenticated;
+
+REVOKE ALL ON FUNCTION scheduling.room_lobby (text) FROM public, anon;
+
 REVOKE ALL ON FUNCTION scheduling.get_call_rooms (uuid[]) FROM public, anon;
 
 -- Outbound mirrors (00001510 §7g): the claim and its two answers are the job's, the rest internal.
@@ -2624,6 +2629,8 @@ GRANT EXECUTE ON FUNCTION scheduling.record_presence (
 ) TO service_role;
 
 GRANT EXECUTE ON FUNCTION scheduling.room_join (text) TO authenticated, service_role;
+
+GRANT EXECUTE ON FUNCTION scheduling.room_lobby (text) TO authenticated, service_role;
 
 GRANT EXECUTE ON FUNCTION scheduling.get_call_rooms (uuid[]) TO authenticated, service_role;
 

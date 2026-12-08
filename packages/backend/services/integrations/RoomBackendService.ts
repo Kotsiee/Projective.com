@@ -2,6 +2,8 @@ import {
 	GUEST_JOIN_REFUSAL,
 	type RoomJoinAnswer,
 	RoomJoinAnswerSchema,
+	type RoomLobbyRow,
+	RoomLobbyRowSchema,
 } from "@projective/types/scheduling";
 import { isSlug } from "@projective/types/slugs";
 import { fail, ok, type ServiceResult } from "../ServiceResult.ts";
@@ -36,6 +38,7 @@ import { serverEnv } from "../../core/env.ts";
  */
 
 const NOT_YOURS: RoomJoinAnswer = { state: "not_party", url: null };
+const LOBBY_NOT_YOURS: RoomLobbyRow = { state: "not_party", url: null };
 const NOT_LIVE = "Rooms aren't switched on here.";
 const UNREACHABLE = "Rooms couldn't be reached just now.";
 const NO_WAY_IN = "We couldn't get your link from the meeting provider. Try again in a moment.";
@@ -295,6 +298,29 @@ export class RoomBackendService {
 		// The door has recorded the press by now, so a failure here leaves their evidence intact.
 		if (!link && raw.link_required) return fail(503, { message: NO_WAY_IN });
 		return ok({ ...parsed.data, url: link ?? parsed.data.url });
+	}
+
+	/**
+	 * A room's lobby, as the signed-in person (`scheduling.room_lobby`, Decision #703): where they
+	 * stand with it as {@link RoomBackendService.join} would answer, what it belongs to and who has
+	 * come, read with nothing recorded and never with a link. A refusal carries its state alone.
+	 */
+	static async lobby(slug: string, actor: ReadActor): Promise<ServiceResult<RoomLobbyRow>> {
+		if (!canReadLive(actor)) return fail(401, { message: "Sign in to see this meeting." });
+		if (!isSlug(slug, "room")) return ok(LOBBY_NOT_YOURS);
+		if (useMocks()) return fail(503, { message: "Meetings aren't available in this environment." });
+		const { data, error } = await getUserClient(actor.accessToken).schema("scheduling")
+			.rpc("room_lobby", { p_slug: slug });
+		if (error) {
+			console.error("[rooms:lobby]", error.message);
+			return fail(503, { message: "We couldn't reach this meeting just now. Try again in a moment." });
+		}
+		const parsed = RoomLobbyRowSchema.safeParse(data);
+		if (!parsed.success) {
+			console.error("[rooms:lobby] unexpected answer", parsed.error.issues[0]?.path.join("."));
+			return ok(LOBBY_NOT_YOURS);
+		}
+		return ok(parsed.data);
 	}
 
 	/**
