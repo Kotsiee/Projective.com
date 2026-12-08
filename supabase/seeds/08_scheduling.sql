@@ -207,44 +207,46 @@ ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO scheduling.availability_presets (id, schedule_id, scope, name, description, is_default)
 VALUES
-  ('3dd54050-7793-4267-a15a-72aae46ab579', '75d05796-1a22-4a0b-a5d6-be2ce79100a9', 'library'::scheduling.preset_scope, 'General Freelancer Availability', 'Monday to Friday, 09:00–17:30.', true),
-  ('001b6cad-1042-4f82-ad62-1a0f621a1734', '1ccb25d3-184b-487e-a81c-7e11db9a9404', 'library'::scheduling.preset_scope, 'General Freelancer Availability', 'Monday to Friday, 09:00–17:30.', true),
-  ('bb41ce1e-8e10-410f-ae9f-52c8194f2e29', 'c1e31a5c-c862-4feb-a217-8a4237a5a4d9', 'library'::scheduling.preset_scope, 'General Freelancer Availability', 'Monday to Friday, 09:00–17:30.', true),
-  ('1d66364f-dc1a-455a-aa99-1b99cf95af7c', 'f403d885-6327-4a7e-a146-470bcb49c40c', 'library'::scheduling.preset_scope, 'General Freelancer Availability', 'Monday to Friday, 09:00–17:30.', true),
-  ('962612da-7581-488f-ad6b-f36c1caf4ac1', 'c20bf810-20fd-4efb-aa6b-b64ec6dd8871', 'library'::scheduling.preset_scope, 'General Freelancer Availability', 'Monday to Friday, 09:00–17:30.', true),
-  ('957ccd48-9018-4381-a5ed-11b6a1b24e57', '868e608a-b2cf-445d-a665-110c9b029627', 'library'::scheduling.preset_scope, 'General Freelancer Availability', 'Monday to Friday, 09:00–17:30.', true),
-  ('651f62d1-ebe2-40d2-a225-e0fbca232d64', '11922877-8757-4806-a855-57dd4fd44294', 'library'::scheduling.preset_scope, 'General Freelancer Availability', 'Monday to Friday, 09:00–17:30.', true),
-  ('4cea3b46-6733-4c87-a95f-1888d404dd61', '679905ac-0aa6-4cf3-ad70-02aa6e825291', 'library'::scheduling.preset_scope, 'General Freelancer Availability', 'Monday to Friday, 09:00–17:30.', true),
-  ('eb3894ab-acf3-44cc-ab0c-b2512466b412', '4b8eb94d-ee54-4300-aab0-de4745bb12c2', 'library'::scheduling.preset_scope, 'General Freelancer Availability', 'Monday to Friday, 09:00–17:30.', true),
-  ('68ae26c9-61a0-482c-a641-8bfba7d41d2e', 'b4df1c6f-f2d2-45a8-a060-0b0d4251925e', 'library'::scheduling.preset_scope, 'General Freelancer Availability', 'Monday to Friday, 09:00–17:30.', true)
+  ('3dd54050-7793-4267-a15a-72aae46ab579', '75d05796-1a22-4a0b-a5d6-be2ce79100a9', 'library'::scheduling.preset_scope, 'Working hours', 'Monday to Thursday, 09:00–17:30; Friday, 09:00–13:00.', true),
+  ('001b6cad-1042-4f82-ad62-1a0f621a1734', '1ccb25d3-184b-487e-a81c-7e11db9a9404', 'library'::scheduling.preset_scope, 'Working hours', 'Tuesday to Saturday, 10:00–18:00.', true),
+  ('bb41ce1e-8e10-410f-ae9f-52c8194f2e29', 'c1e31a5c-c862-4feb-a217-8a4237a5a4d9', 'library'::scheduling.preset_scope, 'Working hours', 'Weekdays, 08:30–16:30.', true),
+  ('1d66364f-dc1a-455a-aa99-1b99cf95af7c', 'f403d885-6327-4a7e-a146-470bcb49c40c', 'library'::scheduling.preset_scope, 'Working hours', 'Weekdays, 09:00–17:00.', true),
+  ('962612da-7581-488f-ad6b-f36c1caf4ac1', 'c20bf810-20fd-4efb-aa6b-b64ec6dd8871', 'library'::scheduling.preset_scope, 'Working hours', 'Weekdays, 08:00–16:00.', true),
+  ('957ccd48-9018-4381-a5ed-11b6a1b24e57', '868e608a-b2cf-445d-a665-110c9b029627', 'library'::scheduling.preset_scope, 'Working hours', 'Weekdays, 10:00–19:00.', true),
+  ('651f62d1-ebe2-40d2-a225-e0fbca232d64', '11922877-8757-4806-a855-57dd4fd44294', 'library'::scheduling.preset_scope, 'Working hours', 'Weekdays, 10:00–16:00.', true),
+  ('4cea3b46-6733-4c87-a95f-1888d404dd61', '679905ac-0aa6-4cf3-ad70-02aa6e825291', 'library'::scheduling.preset_scope, 'Working hours', 'Weekdays, 09:30–18:00.', true),
+  ('eb3894ab-acf3-44cc-ab0c-b2512466b412', '4b8eb94d-ee54-4300-aab0-de4745bb12c2', 'library'::scheduling.preset_scope, 'Working hours', 'Weekdays, 09:00–17:00.', true),
+  ('68ae26c9-61a0-482c-a641-8bfba7d41d2e', 'b4df1c6f-f2d2-45a8-a060-0b0d4251925e', 'library'::scheduling.preset_scope, 'Working hours', 'Weekdays, 09:00–17:00.', true)
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO scheduling.recurrence_rules (id, preset_id, kind, effect, rrule, starts_on, ends_on, priority, unless_weekdays, label, is_active, position)
 VALUES
-  ('52750492-32a5-451b-a297-05d4fa50efbd', '3dd54050-7793-4267-a15a-72aae46ab579', 'working_hours'::scheduling.availability_kind, 'add'::scheduling.rule_effect, 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR', '2026-01-05', NULL, 50, '{}'::smallint[], 'Weekdays', true, 0),
-  ('4aa568ad-73b8-4138-ad6d-5acf4d6f7472', '001b6cad-1042-4f82-ad62-1a0f621a1734', 'working_hours'::scheduling.availability_kind, 'add'::scheduling.rule_effect, 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR', '2026-01-05', NULL, 50, '{}'::smallint[], 'Weekdays', true, 0),
-  ('4d7006fc-6c0a-402b-aa22-b1ded19a1b75', 'bb41ce1e-8e10-410f-ae9f-52c8194f2e29', 'working_hours'::scheduling.availability_kind, 'add'::scheduling.rule_effect, 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR', '2026-01-05', NULL, 50, '{}'::smallint[], 'Weekdays', true, 0),
-  ('b0e313a3-811a-4d90-a649-0c2d7185b1da', '1d66364f-dc1a-455a-aa99-1b99cf95af7c', 'working_hours'::scheduling.availability_kind, 'add'::scheduling.rule_effect, 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR', '2026-01-05', NULL, 50, '{}'::smallint[], 'Weekdays', true, 0),
-  ('aa2d26b8-1c44-42b3-ad2c-8c827ed733f5', '962612da-7581-488f-ad6b-f36c1caf4ac1', 'working_hours'::scheduling.availability_kind, 'add'::scheduling.rule_effect, 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR', '2026-01-05', NULL, 50, '{}'::smallint[], 'Weekdays', true, 0),
-  ('9d8b9c66-59f4-4d1d-ad3a-235cd2a181c3', '957ccd48-9018-4381-a5ed-11b6a1b24e57', 'working_hours'::scheduling.availability_kind, 'add'::scheduling.rule_effect, 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR', '2026-01-05', NULL, 50, '{}'::smallint[], 'Weekdays', true, 0),
-  ('41072981-7cc1-4948-a3ea-61cb1d4aff02', '651f62d1-ebe2-40d2-a225-e0fbca232d64', 'working_hours'::scheduling.availability_kind, 'add'::scheduling.rule_effect, 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR', '2026-01-05', NULL, 50, '{}'::smallint[], 'Weekdays', true, 0),
-  ('c2e4eecc-8d65-45d3-ab93-f9c66a4d9fdd', '4cea3b46-6733-4c87-a95f-1888d404dd61', 'working_hours'::scheduling.availability_kind, 'add'::scheduling.rule_effect, 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR', '2026-01-05', NULL, 50, '{}'::smallint[], 'Weekdays', true, 0),
-  ('634b318b-46d2-4dd2-aa42-b791bccc8df0', 'eb3894ab-acf3-44cc-ab0c-b2512466b412', 'working_hours'::scheduling.availability_kind, 'add'::scheduling.rule_effect, 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR', '2026-01-05', NULL, 50, '{}'::smallint[], 'Weekdays', true, 0),
-  ('1910ea91-d1f5-4056-a9a2-87434bc0c990', '68ae26c9-61a0-482c-a641-8bfba7d41d2e', 'working_hours'::scheduling.availability_kind, 'add'::scheduling.rule_effect, 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR', '2026-01-05', NULL, 50, '{}'::smallint[], 'Weekdays', true, 0)
+  ('cdaf505d-0984-43c2-a67a-9b7b4c85bf30', '3dd54050-7793-4267-a15a-72aae46ab579', 'working_hours'::scheduling.availability_kind, 'add'::scheduling.rule_effect, 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH', '2026-01-05', NULL, 50, '{}'::smallint[], 'Monday to Thursday', true, 0),
+  ('caaf4ba4-0884-422f-a77a-9d0e4f85c3e9', '3dd54050-7793-4267-a15a-72aae46ab579', 'working_hours'::scheduling.availability_kind, 'add'::scheduling.rule_effect, 'FREQ=WEEKLY;BYDAY=FR', '2026-01-05', NULL, 50, '{}'::smallint[], 'Friday', true, 1),
+  ('43cd68e0-9612-475f-a251-a486c6b7213d', '001b6cad-1042-4f82-ad62-1a0f621a1734', 'working_hours'::scheduling.availability_kind, 'add'::scheduling.rule_effect, 'FREQ=WEEKLY;BYDAY=TU,WE,TH,FR,SA', '2026-01-05', NULL, 50, '{}'::smallint[], 'Tuesday to Saturday', true, 0),
+  ('c8604393-1ee8-4412-ac76-e849fe03a0f8', 'bb41ce1e-8e10-410f-ae9f-52c8194f2e29', 'working_hours'::scheduling.availability_kind, 'add'::scheduling.rule_effect, 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR', '2026-01-05', NULL, 50, '{}'::smallint[], 'Weekdays', true, 0),
+  ('9df4727a-8704-4707-a454-7f60691a7ef5', '1d66364f-dc1a-455a-aa99-1b99cf95af7c', 'working_hours'::scheduling.availability_kind, 'add'::scheduling.rule_effect, 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR', '2026-01-05', NULL, 50, '{}'::smallint[], 'Weekdays', true, 0),
+  ('e30a83df-a0fd-46ca-aa7b-514d1a491e78', '962612da-7581-488f-ad6b-f36c1caf4ac1', 'working_hours'::scheduling.availability_kind, 'add'::scheduling.rule_effect, 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR', '2026-01-05', NULL, 50, '{}'::smallint[], 'Weekdays', true, 0),
+  ('0a7ad561-2692-4090-a370-5b73e9d1b51a', '957ccd48-9018-4381-a5ed-11b6a1b24e57', 'working_hours'::scheduling.availability_kind, 'add'::scheduling.rule_effect, 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR', '2026-01-05', NULL, 50, '{}'::smallint[], 'Weekdays', true, 0),
+  ('5ae19744-6990-466f-ac3c-9532ed5e6ccd', '651f62d1-ebe2-40d2-a225-e0fbca232d64', 'working_hours'::scheduling.availability_kind, 'add'::scheduling.rule_effect, 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR', '2026-01-05', NULL, 50, '{}'::smallint[], 'Weekdays', true, 0),
+  ('9e5b0823-6e50-4aea-ac08-15c1d3e2eed0', '4cea3b46-6733-4c87-a95f-1888d404dd61', 'working_hours'::scheduling.availability_kind, 'add'::scheduling.rule_effect, 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR', '2026-01-05', NULL, 50, '{}'::smallint[], 'Weekdays', true, 0),
+  ('e678f772-78d3-461d-a715-e5542e1bd667', 'eb3894ab-acf3-44cc-ab0c-b2512466b412', 'working_hours'::scheduling.availability_kind, 'add'::scheduling.rule_effect, 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR', '2026-01-05', NULL, 50, '{}'::smallint[], 'Weekdays', true, 0),
+  ('697eb654-e0c9-4051-add1-c19ad9b64b07', '68ae26c9-61a0-482c-a641-8bfba7d41d2e', 'working_hours'::scheduling.availability_kind, 'add'::scheduling.rule_effect, 'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR', '2026-01-05', NULL, 50, '{}'::smallint[], 'Weekdays', true, 0)
 ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO scheduling.recurrence_rule_bands (rule_id, position, start_minute, end_minute)
 VALUES
-  ('52750492-32a5-451b-a297-05d4fa50efbd', 0, 540, 1050),
-  ('4aa568ad-73b8-4138-ad6d-5acf4d6f7472', 0, 540, 1050),
-  ('4d7006fc-6c0a-402b-aa22-b1ded19a1b75', 0, 540, 1050),
-  ('b0e313a3-811a-4d90-a649-0c2d7185b1da', 0, 540, 1050),
-  ('aa2d26b8-1c44-42b3-ad2c-8c827ed733f5', 0, 540, 1050),
-  ('9d8b9c66-59f4-4d1d-ad3a-235cd2a181c3', 0, 540, 1050),
-  ('41072981-7cc1-4948-a3ea-61cb1d4aff02', 0, 540, 1050),
-  ('c2e4eecc-8d65-45d3-ab93-f9c66a4d9fdd', 0, 540, 1050),
-  ('634b318b-46d2-4dd2-aa42-b791bccc8df0', 0, 540, 1050),
-  ('1910ea91-d1f5-4056-a9a2-87434bc0c990', 0, 540, 1050)
+  ('cdaf505d-0984-43c2-a67a-9b7b4c85bf30', 0, 540, 1050),
+  ('caaf4ba4-0884-422f-a77a-9d0e4f85c3e9', 0, 540, 780),
+  ('43cd68e0-9612-475f-a251-a486c6b7213d', 0, 600, 1080),
+  ('c8604393-1ee8-4412-ac76-e849fe03a0f8', 0, 510, 990),
+  ('9df4727a-8704-4707-a454-7f60691a7ef5', 0, 540, 1020),
+  ('e30a83df-a0fd-46ca-aa7b-514d1a491e78', 0, 480, 960),
+  ('0a7ad561-2692-4090-a370-5b73e9d1b51a', 0, 600, 1140),
+  ('5ae19744-6990-466f-ac3c-9532ed5e6ccd', 0, 600, 960),
+  ('9e5b0823-6e50-4aea-ac08-15c1d3e2eed0', 0, 570, 1080),
+  ('e678f772-78d3-461d-a715-e5542e1bd667', 0, 540, 1020),
+  ('697eb654-e0c9-4051-add1-c19ad9b64b07', 0, 540, 1020)
 ON CONFLICT (rule_id, position) DO NOTHING;
 
 UPDATE marketplace.service_blueprints SET availability_preset_id = '68ae26c9-61a0-482c-a641-8bfba7d41d2e' WHERE id = 'eaff7484-81fb-46d3-adb1-42da56453eb9';

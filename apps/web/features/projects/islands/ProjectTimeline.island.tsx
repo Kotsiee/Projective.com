@@ -25,6 +25,8 @@ import { TimelineService } from "../core/TimelineService.ts";
 import { TicketView } from "../components/ticket/TicketView.tsx";
 import { TicketFileFrame } from "../components/ticket/TicketFileFrame.tsx";
 import { TicketPickerFrame } from "../components/ticket/TicketPickerFrame.tsx";
+import { useSkeletonGate } from "@projective/ui/feedback";
+import { TimelineSkeleton } from "../components/TimelineSkeleton.tsx";
 import { lastCreatedStage, stagesCreatedEpoch, withCreatedStage } from "../core/stage-events.ts";
 import {
 	newTicketCard,
@@ -113,7 +115,11 @@ export default function ProjectTimeline(props: ProjectTimelineProps): JSX.Elemen
 	const board = useSignal<BoardPage | null>(initial?.board ?? null);
 	const nowMs = useSignal<number>(initial ? Date.parse(initial.now) : Date.now());
 	const timezone = initial?.timezone ?? null;
-	const loading = useSignal(false);
+	/** The client read's placeholder, held back 180ms so a quick answer never flashes it. */
+	const skeleton = useSkeletonGate();
+	/** The client read failed and nothing is on screen: the failure sentence stands in the workspace. */
+	const loadFailed = useSignal(false);
+	const laneHeading = scope === "project" ? "Stages" : "Tickets";
 	const composing = useSignal<BoardCard | null>(null);
 	const savingId = useSignal<string | null>(null);
 	/** The prepaid stage whose refund is in flight — its Refund control shows the spinner. */
@@ -265,17 +271,21 @@ export default function ProjectTimeline(props: ProjectTimelineProps): JSX.Elemen
 
 	// #region Data
 	async function loadFallback(): Promise<void> {
-		loading.value = true;
+		loadFailed.value = false;
+		skeleton.begin();
 		const res = await TimelineService.list({
 			projectId: props.projectId,
 			channelId: channelId ?? null,
 		});
-		loading.value = false;
+		// Cleared before the payload check, so a failed read lands on its sentence rather than leaving
+		// the placeholder up for the life of the page.
+		skeleton.end();
 		if (res.ok && res.data) {
 			nowMs.value = Date.parse(res.data.page.now);
 			board.value = res.data.page.board;
 			return;
 		}
+		loadFailed.value = true;
 		toast(res.message ?? "The timeline could not be loaded.");
 	}
 	// #endregion
@@ -483,7 +493,14 @@ export default function ProjectTimeline(props: ProjectTimelineProps): JSX.Elemen
 
 	return (
 		<div class="tl" data-scope={scope}>
-			<div class="tl__workspace">
+			{/* Mounted from the first render, so the placeholder's arrival is announced (`SkeletonRegion`). */}
+			<p class="ui-visually-hidden" role="status">
+				{skeleton.visible.value && !page.value ? "Loading timeline…" : ""}
+			</p>
+			<div
+				class="tl__workspace"
+				aria-busy={!page.value && !loadFailed.value ? "true" : undefined}
+			>
 				{page.value
 					? (
 						<Gantt
@@ -496,7 +513,7 @@ export default function ProjectTimeline(props: ProjectTimelineProps): JSX.Elemen
 							commands={timelineCommands}
 							readOnly={!canWrite}
 							canCreate={canWrite}
-							laneHeading={scope === "project" ? "Stages" : "Tickets"}
+							laneHeading={laneHeading}
 							ariaLabel={page.value.title}
 							avoid={POPOVER_AVOID}
 							onCreateRange={onCreateRange}
@@ -548,11 +565,15 @@ export default function ProjectTimeline(props: ProjectTimelineProps): JSX.Elemen
 							}
 						/>
 					)
-					: (
+					: skeleton.visible.value
+					? <TimelineSkeleton laneHeading={laneHeading} />
+					: loadFailed.value
+					? (
 						<div class="tl-loading" role="status">
-							{loading.value ? "Loading timeline…" : "The timeline could not be loaded."}
+							The timeline could not be loaded.
 						</div>
-					)}
+					)
+					: null}
 			</div>
 
 			{frame?.kind === "ticket" && viewing && !frame.input?.standalone

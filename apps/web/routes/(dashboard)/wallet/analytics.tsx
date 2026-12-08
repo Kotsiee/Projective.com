@@ -2,8 +2,8 @@ import { page } from "fresh";
 import { asAuthenticatedContext } from "@projective/types/auth";
 import { define } from "@web/utils/state.ts";
 import { readActor } from "@web/utils/api-session.ts";
-import WalletHome from "@features/wallet/islands/WalletHome.island.tsx";
 import { resolveWalletHome } from "@features/wallet/core/wallet-ssr.ts";
+import { WalletBody, walletStamp } from "@features/wallet/components/WalletBody.tsx";
 
 /**
  * `/wallet/analytics` — the wallet's analytics page, for the wallet `?w=` names in the currency
@@ -18,10 +18,21 @@ export const handler = define.handlers({
 			return new Response(null, { status: 303, headers: { location: home.redirect } });
 		}
 		ctx.state.title = "Analytics · Wallet · Projective";
-		return page({ home }, home.ok ? undefined : { status: 503 });
+		const requested = {
+			wallet: ctx.url.searchParams.get("w"),
+			currency: ctx.url.searchParams.get("currency"),
+		};
+		return page({ home, stamp: walletStamp(), requested }, home.ok ? undefined : { status: 503 });
 	},
 });
 
 export default define.page<typeof handler>(function WalletAnalyticsPage({ data }) {
-	return <WalletHome home={data.home} />;
+	return (
+		<WalletBody
+			stamp={data.stamp}
+			view="analytics"
+			home={data.home}
+			requested={data.requested}
+		/>
+	);
 });

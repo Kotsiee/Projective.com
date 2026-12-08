@@ -4,7 +4,8 @@
  * Inline status (Message, Messages, Alert/Banner, InlineNotice, SaveStatus, ErrorBoundary), the session-wide Ribbon, transient
  * overlays (Toast, Dialog, DynamicDialog,
  * ConfirmDialog, ConfirmPopup, CommitReview, Drawer/Sidebar, Tooltip, Popover/OverlayPanel), and progress
- * indicators (ProgressBar, ProgressSpinner, ProgressRing, Spinner/Loader, Skeleton). Modal overlays
+ * indicators (ProgressBar, ProgressSpinner, ProgressRing, Spinner/Loader, Skeleton and its
+ * useSkeletonGate). Modal overlays
  * coordinate z-index + scroll-lock via `@projective/ui/hooks/useOverlayStack`, trap focus, and defer
  * to a bottom sheet under `--bp-md`. Token-only BEM; ARIA + reduced-motion are merge gates.
  */
@@ -105,6 +106,15 @@ export type {
 	SkeletonRegionProps,
 	SkeletonShape,
 } from "./components/Skeleton.tsx";
+/**
+ * {@link useSkeletonGate} — holds a skeleton back until its load has been slow for
+ * {@link SKELETON_DELAY_MS} (180ms), so a quick answer never flashes a placeholder. Imperative
+ * (`begin`/`end`) or driven by a derived `pending` signal.
+ */
+export { SKELETON_DELAY_MS } from "./core/skeleton-gate.ts";
+export type { SkeletonGate } from "./core/skeleton-gate.ts";
+export { useSkeletonGate } from "./hooks/useSkeletonGate.ts";
+export type { SkeletonGateOptions } from "./hooks/useSkeletonGate.ts";
 // #endregion
 
 // #region Navigation progress

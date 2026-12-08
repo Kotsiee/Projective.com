@@ -40,7 +40,13 @@ export function SectionCards(props: SectionCardsProps): JSX.Element {
 		);
 	}
 	return (
-		<ul class="stg-hub-cards" aria-label={props.searching ? "Matching settings" : "All settings"}>
+		// Every link here opens a console section, so the grid opts into client navigation: a card swaps
+		// the body in place (Decision #699).
+		<ul
+			class="stg-hub-cards"
+			aria-label={props.searching ? "Matching settings" : "All settings"}
+			f-client-nav
+		>
 			{props.hits.map(({ section, entries }) => {
 				const tone = props.marks[section.key];
 				const titleId = `stg-hub-card-${section.key}`;

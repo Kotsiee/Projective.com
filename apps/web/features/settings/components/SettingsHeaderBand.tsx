@@ -1,8 +1,8 @@
 import type { JSX } from "preact";
 import type { DiscoveryScore } from "@projective/types/explore";
-import { Breadcrumb } from "@projective/ui/navigation";
 import DiscoveryScoreStrip from "@features/discovery/islands/DiscoveryScoreStrip.island.tsx";
-import { sectionMeta, type SettingsSectionKey } from "../core/settings-registry.ts";
+import type { SettingsSectionKey } from "../core/settings-registry.ts";
+import SettingsTrail from "../islands/SettingsTrail.island.tsx";
 
 // #region Stylesheet carrier
 import "../styles/settings.css";
@@ -30,16 +30,18 @@ export interface SettingsHeaderBandProps {
  * `--space-4` inline padding, transparent over the shell band's solid `--surface-1`. A height the band
  * cannot keep is not an option — the frame's seam is offset by exactly that token — so where the band
  * is too narrow for both, the strip steps out (the score stays one press away in the account
- * popover) and the trail keeps the row. Zero-JS itself; the strip hydrates as its own island.
+ * popover) and the trail keeps the row. The band itself is zero-JS; the trail (`SettingsTrail`) and
+ * the strip hydrate as their own islands.
+ *
+ * The trail's one link (`Settings`) stays in the console, so its side opts into client navigation
+ * (Decision #699): the crumb swaps the body in place, and the trail names a swap's destination as soon
+ * as it starts. The strip's side does not — its links leave.
  */
 export function SettingsHeaderBand(props: SettingsHeaderBandProps): JSX.Element {
-	const model = props.section
-		? [{ label: "Settings", url: "/settings" }, { label: sectionMeta(props.section).label }]
-		: [{ label: "Settings" }];
 	return (
 		<div class="stg-band">
-			<div class="stg-band__start">
-				<Breadcrumb class="stg-crumbs" model={model} aria-label="Settings location" />
+			<div class="stg-band__start" f-client-nav>
+				<SettingsTrail section={props.section} />
 			</div>
 			{props.discovery && (
 				<div class="stg-band__end">

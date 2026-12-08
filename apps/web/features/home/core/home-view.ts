@@ -35,7 +35,8 @@ export interface HomeTabLink {
 /** Where a seller finds an open brief to send a proposal on — Explore's projects category. */
 export const OPEN_BRIEFS_HREF = "/explore?category=projects";
 
-const TAB_LABEL: Readonly<Record<HomeTab, string>> = {
+/** Each page tab's name: the strip's words, and what a swap's arrival is announced by. */
+export const TAB_LABEL: Readonly<Record<HomeTab, string>> = {
 	overview: "Overview",
 	analytics: "Analytics",
 	activity: "Activity",

@@ -1,0 +1,81 @@
+import { assertEquals } from "@std/assert";
+import { type ClientNavClickFacts, clientNavDestination, isPartialFetch } from "./client-nav.ts";
+
+/**
+ * client-nav_test — the restated rule of Fresh 2.3's client-nav click listener (Decision #699).
+ *
+ * The Settings swap host reads clicks in the capture phase to decide, before Fresh does, which ones
+ * Fresh is about to take. A row wrong here is silent in both directions: a swap that starts with no
+ * skeleton or progress line, or a click Fresh takes that the host never guarded (one that leaves the
+ * console and lands on a page with no partials).
+ */
+
+const HERE = "https://projective.test/settings/account";
+
+function facts(over: Partial<ClientNavClickFacts> = {}): ClientNavClickFacts {
+	return {
+		href: "https://projective.test/settings/profile",
+		rawHref: "/settings/profile",
+		target: "",
+		button: 0,
+		modified: false,
+		defaultPrevented: false,
+		clientNav: "true",
+		...over,
+	};
+}
+
+Deno.test("clientNavDestination — a plain left click inside f-client-nav is Fresh's", () => {
+	assertEquals(clientNavDestination(facts(), HERE)?.pathname, "/settings/profile");
+	// The bare attribute (`f-client-nav`) reads as an empty string, which is not "false".
+	assertEquals(clientNavDestination(facts({ clientNav: "" }), HERE)?.pathname, "/settings/profile");
+});
+
+Deno.test("clientNavDestination — the same address is still a swap (Fresh refetches it)", () => {
+	const same = facts({ href: HERE, rawHref: "/settings/account" });
+	assertEquals(clientNavDestination(same, HERE)?.href, HERE);
+});
+
+Deno.test("clientNavDestination — keeps the hash, so the arriving console can read its anchor", () => {
+	const anchored = facts({
+		href: "https://projective.test/settings/profile#headline",
+		rawHref: "/settings/profile#headline",
+	});
+	assertEquals(clientNavDestination(anchored, HERE)?.hash, "#headline");
+});
+
+Deno.test("clientNavDestination — everything Fresh leaves to the browser", () => {
+	const cases: [string, Partial<ClientNavClickFacts>][] = [
+		["no f-client-nav ancestor", { clientNav: null }],
+		["opted out", { clientNav: "false" }],
+		["already prevented", { defaultPrevented: true }],
+		["middle click", { button: 1 }],
+		["modifier held (new tab, download, select)", { modified: true }],
+		["another browsing context", { target: "_blank" }],
+		["a fragment jump", { href: `${HERE}#emails`, rawHref: "#emails" }],
+		["no href", { href: "", rawHref: null }],
+		["another origin", {
+			href: "https://elsewhere.test/settings",
+			rawHref: "https://elsewhere.test/settings",
+		}],
+	];
+	for (const [name, over] of cases) {
+		assertEquals(clientNavDestination(facts(over), HERE), null, name);
+	}
+});
+
+Deno.test("clientNavDestination — an explicit _self target is still the same context", () => {
+	assertEquals(
+		clientNavDestination(facts({ target: "_self" }), HERE)?.pathname,
+		"/settings/profile",
+	);
+});
+
+Deno.test("isPartialFetch — only Fresh's own partial request, never the page or a look-alike", () => {
+	assertEquals(isPartialFetch("https://projective.test/settings/profile?fresh-partial=true"), true);
+	assertEquals(isPartialFetch("https://projective.test/settings?tab=x&fresh-partial=true"), true);
+	assertEquals(isPartialFetch("https://projective.test/settings/profile"), false);
+	assertEquals(isPartialFetch("https://projective.test/settings?fresh-partial=false"), false);
+	assertEquals(isPartialFetch("https://projective.test/api/x?not-fresh-partial=true"), false);
+	assertEquals(isPartialFetch("not a url"), false);
+});

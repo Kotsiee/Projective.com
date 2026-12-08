@@ -31,10 +31,10 @@ import {
 	flush,
 	flushBeacon,
 	hydrateWorkspace,
-	markSubPage,
+	markBodyPage,
+	notice,
 	overwriteWithMine,
 	reloadTheirs,
-	notice,
 	removeMedia,
 	requestStatus,
 	resetWorkspace,
@@ -44,8 +44,10 @@ import {
 	saveState,
 	setAutoSave,
 	setWorkspaceUrl,
+	startWorkspaceSync,
 	UPDATE_URL,
 	type WorkspaceTransport,
+	workspaceUrl,
 } from "./workspace-store.ts";
 
 // #region Fixtures
@@ -551,30 +553,184 @@ Deno.test("activeSectionOf: the last section past the reading line, or the last 
 	assertEquals(activeSectionOf([], 270, false), null);
 });
 
-Deno.test("on a sub-page every workspace move navigates to the workspace itself", () => {
-	const assigned: string[] = [];
-	const port = {
-		href: "http://localhost/catalogue/svc-23456789ab/plan",
-		pathname: "/catalogue/svc-23456789ab/plan",
-		search: "",
-		assign: (url: string) => assigned.push(url),
-		reload: () => {},
+// #region Partial swaps (Decision #704)
+/** A fake address and history, installed on `globalThis` for the length of `run`. */
+function withAddress(path: string, state: unknown, run: (port: AddressPort) => void): void {
+	const port: AddressPort = {
+		assigned: [],
+		writes: [],
+		href: `http://localhost${path}`,
+		get pathname() {
+			return new URL(this.href).pathname;
+		},
+		get search() {
+			return new URL(this.href).search;
+		},
+		assign(url: string) {
+			this.assigned.push(url);
+		},
+		reload() {},
 	};
-	const before = Object.getOwnPropertyDescriptor(globalThis, "location");
+	const history = {
+		state,
+		pushState(data: unknown, _: string, url?: string) {
+			history.state = data;
+			if (url) port.href = `http://localhost${url}`;
+			port.writes.push(["push", url ?? ""]);
+		},
+		replaceState(data: unknown, _: string, url?: string) {
+			history.state = data;
+			if (url) port.href = `http://localhost${url}`;
+			port.writes.push(["replace", url ?? ""]);
+		},
+	};
+	const before = {
+		location: Object.getOwnPropertyDescriptor(globalThis, "location"),
+		history: Object.getOwnPropertyDescriptor(globalThis, "history"),
+	};
 	Object.defineProperty(globalThis, "location", { value: port, configurable: true });
+	Object.defineProperty(globalThis, "history", { value: history, configurable: true });
 	try {
-		resetWorkspace();
-		hydrateWorkspace(listing(), WORKSPACE_DEFAULTS);
-		markSubPage();
-		setWorkspaceUrl({ tab: "preview" }, "push");
-		setWorkspaceUrl({ section: "pricing" }, "replace");
-		assertEquals(assigned, [
-			"/catalogue/svc-23456789ab?tab=preview",
-			"/catalogue/svc-23456789ab?section=pricing",
-		]);
+		run(port);
 	} finally {
 		resetWorkspace();
-		if (before) Object.defineProperty(globalThis, "location", before);
-		else Reflect.deleteProperty(globalThis, "location");
+		configureWorkspace();
+		for (const key of ["location", "history"] as const) {
+			const descriptor = before[key];
+			if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+			else Reflect.deleteProperty(globalThis, key);
+		}
 	}
+}
+
+interface AddressPort {
+	assigned: string[];
+	writes: Array<["push" | "replace", string]>;
+	href: string;
+	readonly pathname: string;
+	readonly search: string;
+	assign(url: string): void;
+	reload(): void;
+}
+
+Deno.test("on a sub-page the Edit tab swaps the workspace in, and other tabs navigate", () => {
+	withAddress("/catalogue/svc-23456789ab/plan", null, (port) => {
+		const swapped: string[] = [];
+		resetWorkspace();
+		configureWorkspace({ swap: (href) => swapped.push(href) });
+		hydrateWorkspace(listing(), WORKSPACE_DEFAULTS);
+		markBodyPage("plan");
+		setWorkspaceUrl({ tab: "preview" }, "push");
+		setWorkspaceUrl({ section: "pricing" }, "replace");
+		setWorkspaceUrl({ tab: "clients", client: "@ada" }, "push");
+		assertEquals(port.assigned, [
+			"/catalogue/svc-23456789ab?tab=preview",
+			"/catalogue/svc-23456789ab?tab=clients&client=@ada",
+		]);
+		assertEquals(swapped, ["/catalogue/svc-23456789ab?section=pricing"]);
+		assertEquals(port.writes, []);
+	});
 });
+
+Deno.test("the workspace writes its address only over its own path, never a sub-page's", () => {
+	withAddress("/catalogue/svc-23456789ab/questions", { fClientNav: true }, (port) => {
+		resetWorkspace();
+		hydrateWorkspace(listing(), WORKSPACE_DEFAULTS);
+		// The departing workspace body's scroll-spy, while the swap to /questions is in flight.
+		setWorkspaceUrl({ section: "seo" }, "replace");
+		assertEquals(port.writes, []);
+		assertEquals(port.pathname, "/catalogue/svc-23456789ab/questions");
+	});
+	withAddress("/catalogue/svc-23456789ab", { fClientNav: true }, (port) => {
+		resetWorkspace();
+		hydrateWorkspace(listing(), WORKSPACE_DEFAULTS);
+		setWorkspaceUrl({ section: "seo" }, "replace");
+		assertEquals(port.writes, [["replace", "/catalogue/svc-23456789ab?section=seo"]]);
+	});
+});
+
+Deno.test("a traversal onto a workspace entry while a sub-page shows swaps the workspace in", () => {
+	withAddress("/catalogue/svc-23456789ab/questions", { fClientNav: true }, (port) => {
+		const swapped: string[] = [];
+		resetWorkspace();
+		configureWorkspace({ swap: (href) => swapped.push(href) });
+		hydrateWorkspace(listing(), WORKSPACE_DEFAULTS);
+		markBodyPage("questions");
+		startWorkspaceSync();
+		const history = globalThis.history as unknown as { state: unknown };
+
+		// An entry Fresh pushed: Fresh swaps it itself.
+		port.href = "http://localhost/catalogue/svc-23456789ab";
+		history.state = { fClientNav: true, index: 0 };
+		globalThis.dispatchEvent(new Event("popstate"));
+		assertEquals(swapped, []);
+
+		// An entry the workspace wrote: Fresh leaves it, so the store swaps it in.
+		port.href = "http://localhost/catalogue/svc-23456789ab?section=seo";
+		history.state = { fClientNav: false, index: 0 };
+		globalThis.dispatchEvent(new Event("popstate"));
+		assertEquals(swapped, ["http://localhost/catalogue/svc-23456789ab?section=seo"]);
+
+		// On the workspace body, a workspace entry is an in-place tab move.
+		markBodyPage("workspace");
+		port.href = "http://localhost/catalogue/svc-23456789ab?tab=analytics";
+		globalThis.dispatchEvent(new Event("popstate"));
+		assertEquals(swapped.length, 1);
+		assertEquals(workspaceUrl.value.tab, "analytics");
+	});
+});
+
+Deno.test("a swapped-in body's older read keeps the draft and its pending save", async () => {
+	const { fake, clock } = setup();
+	edit("title", "Logo sprint");
+	assertEquals(saveState.value, "dirty");
+	// The arriving body re-read the listing before the save: same version, new page.
+	hydrateWorkspace(listing(), { ...WORKSPACE_DEFAULTS, section: "pricing" });
+	assertEquals(draft.value?.title, "Logo sprint");
+	assertEquals(saveState.value, "dirty");
+	assertEquals(workspaceUrl.value.section, "pricing");
+	clock.fire();
+	await flush();
+	assertEquals(fake.updates.length, 1);
+	assertEquals(fake.updates[0].title, "Logo sprint");
+	assertEquals(saveState.value, "saved");
+	resetWorkspace();
+	configureWorkspace();
+});
+
+Deno.test("a swapped-in body's read that predates a landed save keeps the saved copy", async () => {
+	const { clock } = setup();
+	edit("title", "Logo sprint");
+	clock.fire();
+	await flush();
+	assertEquals(saved.value?.updatedAt, T2);
+	hydrateWorkspace(listing({ updatedAt: T1 }), WORKSPACE_DEFAULTS);
+	assertEquals(saved.value?.updatedAt, T2);
+	assertEquals(draft.value?.title, "Logo sprint");
+	resetWorkspace();
+	configureWorkspace();
+});
+
+Deno.test("with auto-save off, unsaved edits survive a swap for the leave guard", () => {
+	setup();
+	setAutoSave(false);
+	edit("title", "Logo sprint");
+	hydrateWorkspace(listing({ title: "Server title", updatedAt: T1 }), WORKSPACE_DEFAULTS);
+	assertEquals(draft.value?.title, "Logo sprint");
+	assertEquals(saveState.value, "dirty");
+	autoSaveEnabled.value = true;
+	resetWorkspace();
+	configureWorkspace();
+});
+
+Deno.test("a later read with nothing in hand replaces the copy, and another listing resets", () => {
+	setup();
+	hydrateWorkspace(listing({ title: "Their title", updatedAt: T1 }), WORKSPACE_DEFAULTS);
+	assertEquals(draft.value?.title, "Their title");
+	assertEquals(saved.value?.updatedAt, T1);
+	hydrateWorkspace(listing({ id: "svc-98765432ab", title: "Other" }), WORKSPACE_DEFAULTS);
+	assertEquals(draft.value?.id, "svc-98765432ab");
+	resetWorkspace();
+	configureWorkspace();
+});
+// #endregion

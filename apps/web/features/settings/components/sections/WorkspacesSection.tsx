@@ -2,7 +2,7 @@ import type { JSX } from "preact";
 import { useEffect } from "preact/hooks";
 import { useSignal } from "@preact/signals";
 import { Button } from "@projective/ui/fields";
-import { InlineNotice } from "@projective/ui/feedback";
+import { InlineNotice, useSkeletonGate } from "@projective/ui/feedback";
 import type { UserContext } from "@projective/types/auth";
 import type {
 	ActingEnterprise,
@@ -12,6 +12,7 @@ import type {
 import { WorkspaceService } from "@features/workspaces/core/WorkspaceService.ts";
 import { useContextSwitch } from "@features/workspaces/core/useContextSwitch.ts";
 import { OutLink, SaveStatus, SectionHead, SettingsBlock, StatusMark } from "../SettingsParts.tsx";
+import { SettingsListSkeleton, settingsPlaceholderShowing } from "../SettingsListSkeleton.tsx";
 import { sectionEntries, sectionMeta } from "../../core/settings-registry.ts";
 
 /**
@@ -43,6 +44,13 @@ export function WorkspacesSection(props: WorkspacesSectionProps): JSX.Element {
 	const meta = sectionMeta("workspaces");
 	const lists = useSignal<Lists>({ team: null, business: null, enterprises: null });
 	const failed = useSignal<string | null>(null);
+	/** Whether the rosters' read has answered: a list still `null` after it could not be read. */
+	const settled = useSignal(false);
+	/**
+	 * Holds the lists' placeholders back until the read has been slow (Decision #704 (D)), or opens at
+	 * once when they take over from another Settings placeholder.
+	 */
+	const skeleton = useSkeletonGate({ delayMs: settingsPlaceholderShowing() ? 0 : undefined });
 	const { switching, error, switchTo, exitToPersonal } = useContextSwitch();
 	const ctx = props.context;
 	const showsTeams = sectionEntries("workspaces", ctx).some((e) => e.anchor === "teams");
@@ -50,6 +58,7 @@ export function WorkspacesSection(props: WorkspacesSectionProps): JSX.Element {
 
 	useEffect(() => {
 		let live = true;
+		skeleton.begin();
 		const roster = (kind: WorkspaceKind) => WorkspaceService.roster(kind);
 		Promise.all([
 			showsTeams ? roster("team") : Promise.resolve(null),
@@ -72,9 +81,12 @@ export function WorkspacesSection(props: WorkspacesSectionProps): JSX.Element {
 				if (businesses && !businesses.ok) {
 					failed.value = businesses.message ?? "Your workspaces couldn't be loaded just now.";
 				}
+				settled.value = true;
+				skeleton.end();
 			});
 		return () => {
 			live = false;
+			skeleton.end();
 		};
 	}, []);
 
@@ -127,11 +139,15 @@ export function WorkspacesSection(props: WorkspacesSectionProps): JSX.Element {
 		},
 	) {
 		if (props2.items === null) {
-			return (
-				<p class="stg-note">
-					{failed.value ? "This list couldn't be loaded just now." : "Loading…"}
-				</p>
-			);
+			return settled.value
+				? <p class="stg-note">This list couldn't be loaded just now.</p>
+				: (
+					<SettingsListSkeleton
+						list="ws"
+						label={`Loading ${props2.label.toLowerCase()}`}
+						shown={skeleton.visible.value}
+					/>
+				);
 		}
 		if (props2.items.length === 0) return <p class="stg-note">{props2.empty}</p>;
 		return <ul class="stg-ws" aria-label={props2.label}>{props2.items.map((item) => Row(item))}

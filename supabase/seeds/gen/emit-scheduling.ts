@@ -13,11 +13,15 @@
  */
 
 import {
+	type AvailabilityRuleDraft,
 	draftToRRule,
+	type OwnerBand,
 	RESCHEDULE_LOCKOUT_HOURS,
-	SCHEDULE_TEMPLATES,
+	SavePresetInputSchema,
+	TEMPLATE_ANCHOR,
 	VOTE_RESOLUTION_LEAD_HOURS,
 } from "@projective/types/scheduling";
+import { mirrorProjection } from "@server/services/scheduling/preset-model.ts";
 import { SERVICES } from "./corpus.ts";
 import { HEADER, id, insert, localAt, minutesOf, num, q, slugFor, uuidFor } from "./sql.ts";
 import { type Lookup, party, persona, type World } from "./resolve.ts";
@@ -107,6 +111,127 @@ function assertInWorkingHours(
 	}
 }
 
+// #region Default preset
+/** The owner's default availability preset, as the editor's Save would store it. */
+interface DefaultPreset {
+	name: string;
+	description: string;
+	rules: AvailabilityRuleDraft[];
+}
+
+const DAY_NAME = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+/** Monday first, as the editor's week reads. */
+const MONDAY_FIRST = [1, 2, 3, 4, 5, 6, 0] as const;
+
+/** 540 → "09:00", the `Band` spelling `schedules.ts` authors. */
+function hhmm(minute: number): string {
+	const two = (n: number) => String(n).padStart(2, "0");
+	return `${two(Math.floor(minute / 60))}:${two(minute % 60)}`;
+}
+
+/** "Weekdays", "Monday to Thursday", "Friday", or "Monday, Wednesday and Friday". */
+function daysLabel(days: readonly number[]): string {
+	if (days.length === 7) return "Every day";
+	if (days.length === 5 && days.every((d) => d >= 1 && d <= 5)) return "Weekdays";
+	if (days.length === 1) return DAY_NAME[days[0]];
+	const at = days.map((d) => MONDAY_FIRST.indexOf(d as typeof MONDAY_FIRST[number]));
+	if (at.every((p, i) => i === 0 || p === at[i - 1] + 1)) {
+		return `${DAY_NAME[days[0]]} to ${DAY_NAME[days[days.length - 1]]}`;
+	}
+	return new Intl.ListFormat("en-GB", { style: "long", type: "conjunction" })
+		.format(days.map((d) => DAY_NAME[d]));
+}
+
+/**
+ * The owner's default preset, authored from `spec.working`: one open-ended weekly rule for each set
+ * of weekdays that share the same bands, shaped as a `SCHEDULE_TEMPLATES` rule is (anchored on
+ * `TEMPLATE_ANCHOR`, priority 50, no price, no colour). The default template is the ONE source of
+ * the weekly hours (Decision #408), so the bands below are this preset's mirror, never a second
+ * authoring. Refused here if the Save door's own schema would refuse it.
+ */
+function defaultPresetOf(r: ResolvedSchedule): DefaultPreset {
+	const groups = new Map<string, Pick<AvailabilityRuleDraft, "bands"> & { days: number[] }>();
+	for (const weekday of MONDAY_FIRST) {
+		const bands = r.spec.working
+			.filter(([day]) => day === weekday)
+			.map(([, from, to]) => ({ start: minutesOf(from), end: minutesOf(to) }))
+			.sort((a, b) => a.start - b.start);
+		if (!bands.length) continue;
+		const key = bands.map((b) => `${b.start}-${b.end}`).join(",");
+		const group = groups.get(key);
+		if (group) group.days.push(weekday);
+		else groups.set(key, { days: [weekday], bands });
+	}
+	const rules = [...groups.values()].map((g, i): AvailabilityRuleDraft => ({
+		id: `hours-${i + 1}`,
+		effect: "add",
+		pattern: { type: "weekly", days: g.days, interval: 1 },
+		condition: { unlessWeekdays: [] },
+		bands: g.bands,
+		startsOn: TEMPLATE_ANCHOR,
+		endsOn: null,
+		priority: 50,
+		label: daysLabel(g.days),
+		active: true,
+		fee: null,
+		colorToken: null,
+	}));
+	const description = `${
+		rules.map((rule) =>
+			`${rule.label}, ${rule.bands.map((b) => `${hhmm(b.start)}–${hhmm(b.end)}`).join(" and ")}`
+		).join("; ")
+	}.`;
+	const checked = SavePresetInputSchema.safeParse({
+		name: "Working hours",
+		description,
+		timezone: r.timezone,
+		isDefault: true,
+		scope: "library",
+		rules,
+	});
+	if (!checked.success) {
+		throw new Error(
+			`schedules: ${r.spec.owner}'s default preset would be refused: ${checked.error.message}`,
+		);
+	}
+	return { name: checked.data.name, description: checked.data.description, rules };
+}
+
+/**
+ * The weekly bands `availability_rules` holds: the default preset's mirror, through the same
+ * `mirrorProjection` its Save runs (`mirrorDefault`). Refuses a mirror that is not the whole preset,
+ * carries a price or a colour the seed never authors, or disagrees with `spec.working`, which the
+ * call checks below read.
+ */
+function mirroredBands(r: ResolvedSchedule, preset: DefaultPreset): OwnerBand[] {
+	const projection = mirrorProjection(
+		{ timezone: r.timezone, rules: preset.rules },
+		TEMPLATE_ANCHOR,
+	);
+	if (!projection.full) {
+		throw new Error(`schedules: ${r.spec.owner}'s default preset does not mirror whole`);
+	}
+	const shape = (b: { weekday: number; start: number; end: number }) =>
+		`${b.weekday}@${b.start}-${b.end}`;
+	const mirrored = projection.bands.map((b) => {
+		if (b.feeAmountMinor !== null || b.colorToken !== null) {
+			throw new Error(`schedules: ${r.spec.owner}'s mirror carries a price or a colour`);
+		}
+		return shape({ weekday: b.weekday, start: b.startMinute, end: b.endMinute });
+	}).sort();
+	const authored = r.spec.working
+		.map(([weekday, from, to]) => shape({ weekday, start: minutesOf(from), end: minutesOf(to) }))
+		.sort();
+	if (mirrored.join() !== authored.join()) {
+		throw new Error(
+			`schedules: ${r.spec.owner}'s weekly bands [${authored}] are not its default preset's mirror [${mirrored}]`,
+		);
+	}
+	return projection.bands;
+}
+// #endregion
+
 /** A `WeekSlot` in the owner's zone as a SQL timestamptz expression, shifted by `plusMinutes`. */
 function at(tz: string, slot: WeekSlot, plusMinutes = 0): string {
 	return localAt(tz, slot.week, slot.day, minutesOf(slot.time) + plusMinutes);
@@ -122,6 +247,7 @@ export function emitScheduling(world: World): string {
 
 	const resolved = SCHEDULES.map((spec) => resolveSchedule(world, spec));
 	const byOwner = new Map(resolved.map((r) => [r.spec.owner, r]));
+	const defaults = new Map(resolved.map((r) => [r.spec.owner, defaultPresetOf(r)]));
 
 	// #region Schedules
 	out.push(insert(
@@ -139,18 +265,23 @@ export function emitScheduling(world: World): string {
 	));
 	// #endregion
 
-	// #region Weekly bands
+	// #region Weekly bands (the default preset's mirror, Decision #408)
 	const bandRows: string[][] = [];
 	for (const r of resolved) {
 		assertBands(r.spec.owner, "working_hours", r.spec.working);
-		for (const [weekday, start, end] of r.spec.working) {
+		for (const band of mirroredBands(r, defaults.get(r.spec.owner)!)) {
 			bandRows.push([
-				id(uuidFor("availability-rule", `${r.spec.owner}:working_hours:${weekday}:${start}`)),
+				id(
+					uuidFor(
+						"availability-rule",
+						`${r.spec.owner}:working_hours:${band.weekday}:${hhmm(band.startMinute)}`,
+					),
+				),
 				id(r.scheduleId),
 				"'working_hours'::scheduling.availability_kind",
-				String(weekday),
-				String(minutesOf(start)),
-				String(minutesOf(end)),
+				String(band.weekday),
+				String(band.startMinute),
+				String(band.endMinute),
 				"true",
 			]);
 		}
@@ -347,7 +478,7 @@ export function emitScheduling(world: World): string {
 
 	out.push(emitProjectMeetings(world));
 
-	const presets = emitPresets(world, resolved);
+	const presets = emitPresets(world, resolved, defaults);
 	out.push(presets.sql);
 
 	const cohorts = emitGroupCohorts(world, resolved);
@@ -543,35 +674,34 @@ function emitGroupCohorts(
 
 // #region Availability presets
 /**
- * One default library preset per seeded schedule, copied from the "general" template of
- * `SCHEDULE_TEMPLATES` (the same constant the editor's preset bar loads), and every Session and Group
- * Session blueprint bound to its owner's preset. Not compiled: `compiled_from` / `compiled_through`
- * stay NULL, so the booking gate keeps reading the weekly bands above until the scheduling service
- * compiles occurrences (Decision #217 (d)).
+ * One default library preset per seeded schedule, the owner's own hours ({@link defaultPresetOf}),
+ * whose mirror is the weekly bands above, and every Session and Group Session blueprint bound to its
+ * owner's preset. Not compiled: `compiled_from` / `compiled_through` stay NULL, so the booking gate
+ * keeps reading the weekly bands above until the scheduling service compiles occurrences (Decision
+ * #217 (d)); both say the same hours, so a preview of the unchanged default equals the live grid.
  */
 function emitPresets(
 	world: World,
 	resolved: ResolvedSchedule[],
+	defaults: ReadonlyMap<string, DefaultPreset>,
 ): { sql: string; presets: number; bound: number } {
-	const template = SCHEDULE_TEMPLATES.find((t) => t.key === "general");
-	if (!template) throw new Error("schedules: SCHEDULE_TEMPLATES has no general template");
-
 	const presetRows: string[][] = [];
 	const ruleRows: string[][] = [];
 	const bandRows: string[][] = [];
 	const presetByOwner = new Map<string, string>();
 	for (const r of resolved) {
+		const preset = defaults.get(r.spec.owner)!;
 		const presetId = uuidFor("availability-preset", r.spec.owner);
 		presetByOwner.set(r.spec.owner, presetId);
 		presetRows.push([
 			id(presetId),
 			id(r.scheduleId),
 			`'library'::scheduling.preset_scope`,
-			q(template.name),
-			q(template.description),
+			q(preset.name),
+			q(preset.description),
 			"true",
 		]);
-		template.rules.forEach((rule, position) => {
+		preset.rules.forEach((rule, position) => {
 			const ruleId = uuidFor("recurrence-rule", `${r.spec.owner}:${rule.id}`);
 			ruleRows.push([
 				id(ruleId),

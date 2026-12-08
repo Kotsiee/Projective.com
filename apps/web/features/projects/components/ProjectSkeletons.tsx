@@ -1,6 +1,4 @@
 import type { JSX } from "preact";
-import { type Signal, useSignal } from "@preact/signals";
-import { useRef } from "preact/hooks";
 import "../styles/skeletons.css";
 import { Skeleton } from "@projective/ui/feedback";
 
@@ -327,64 +325,3 @@ export function ProjectSkeleton(props: ProjectSkeletonProps): JSX.Element {
 		</div>
 	);
 }
-
-// #region Delay gate
-/** Below this, a resolved fetch never paints a placeholder at all. */
-const SKELETON_DELAY_MS = 180;
-
-/**
- * The gate deciding whether a pending load has lasted long enough to be worth drawing.
- *
- * `visible` is the signal to render on; `begin`/`end` bracket the request.
- */
-export interface SkeletonGate {
-	visible: Signal<boolean>;
-	/** Arm the gate where the request starts. A second call while armed keeps the first deadline. */
-	begin(): void;
-	/** Hide and disarm. Call on EVERY settled path — a failure that skips this strands the skeleton. */
-	end(): void;
-}
-
-/**
- * useSkeletonDelay — holds a skeleton back until a load has actually been slow.
- *
- * These backends are stubbed by default, so most fetches resolve within a tick; painting a
- * placeholder for every one of them makes the 300ms-debounced search strobe. The gate ships with the
- * skeleton rather than beside it because "do not draw this yet" is part of the placeholder's
- * contract, not a detail of any one island.
- *
- * A second `begin()` while the gate is already armed or showing deliberately does NOT restart the
- * clock: back-to-back refines are one wait from the reader's point of view, and re-arming would keep
- * pushing the placeholder out of reach of the load it describes.
- *
- * `begin()` decides that from refs and never READS `visible`, which matters because two of its
- * callers start their fetch inside a `useSignalEffect`: reading the gate's own signal there would
- * subscribe the effect to it, and the gate opening 180ms later would re-run the effect that started
- * the load — firing the request a second time. Writes are safe (they do not subscribe); reads are not.
- */
-export function useSkeletonDelay(delayMs: number = SKELETON_DELAY_MS): SkeletonGate {
-	const visible = useSignal(false);
-	const timer = useRef<number | null>(null);
-	const shown = useRef(false);
-
-	return {
-		visible,
-		begin(): void {
-			if (shown.current || timer.current !== null) return;
-			timer.current = setTimeout(() => {
-				timer.current = null;
-				shown.current = true;
-				visible.value = true;
-			}, delayMs) as unknown as number;
-		},
-		end(): void {
-			if (timer.current !== null) {
-				clearTimeout(timer.current);
-				timer.current = null;
-			}
-			shown.current = false;
-			visible.value = false;
-		},
-	};
-}
-// #endregion

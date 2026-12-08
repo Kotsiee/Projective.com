@@ -1,7 +1,11 @@
 import { page } from "fresh";
 import { define } from "@web/utils/state.ts";
 import { readActor } from "@web/utils/api-session.ts";
+import { asAuthenticatedContext } from "@projective/types/auth";
 import { returnNotice } from "@web/features/settings/core/verification-model.ts";
+import { attentionFactsFor } from "@web/features/settings/core/settings-ssr.ts";
+import { attentionBySection, attentionItems } from "@web/features/settings/core/attention-model.ts";
+import { SettingsBody, settingsStamp } from "@web/features/settings/components/SettingsBody.tsx";
 import VerificationConsole from "@web/features/settings/islands/VerificationConsole.island.tsx";
 import { PaymentBackendService } from "@server/services/finance/PaymentBackendService.ts";
 import { DevVerificationBackendService } from "@server/services/finance/DevVerificationBackendService.ts";
@@ -22,15 +26,17 @@ import { TaxReportingService } from "@server/services/finance/TaxReportingServic
  * #691; the payout and KYB returns already re-read their account in `/api/finance/connect/return`), so
  * the page is current with no webhook. `sandbox` says whether the development mock completions are
  * offered (`DevVerificationBackendService.sandboxAvailable`). The guest bounce is the `(dashboard)`
- * middleware's job.
+ * middleware's job. The console renders in `SettingsBody`, the Settings swap frame (Decision #699),
+ * with the lane's attention marks and this render's stamp as the island's key.
  */
 export const handler = define.handlers({
 	async GET(ctx) {
 		const actor = readActor(ctx);
 		const returning = ctx.url.searchParams.has("identity");
-		const [result, taxDocs] = await Promise.all([
+		const [result, taxDocs, facts] = await Promise.all([
 			PaymentBackendService.verificationStatus(actor, { sync: returning }),
 			TaxReportingService.listTaxDocuments(actor),
+			attentionFactsFor(ctx.state, actor),
 		]);
 		const initial = result.ok && result.data ? result.data : null;
 		ctx.state.title = "Verification & payouts · Settings · Projective";
@@ -41,19 +47,30 @@ export const handler = define.handlers({
 			sandbox: DevVerificationBackendService.sandboxAvailable(),
 			taxDocuments: taxDocs.ok && taxDocs.data ? taxDocs.data : null,
 			taxError: taxDocs.ok ? null : taxDocs.message ?? "We couldn't read your tax documents just now.",
+			context: asAuthenticatedContext(ctx.state.userContext),
+			marks: attentionBySection(attentionItems(facts)),
+			stamp: settingsStamp(),
 		});
 	},
 });
 
 export default define.page<typeof handler>(function VerificationSettingsPage({ data }) {
 	return (
-		<VerificationConsole
-			initial={data.initial}
-			error={data.error}
-			notice={data.notice}
-			sandbox={data.sandbox}
-			taxDocuments={data.taxDocuments}
-			taxError={data.taxError}
-		/>
+		<SettingsBody
+			stamp={data.stamp}
+			section="verification"
+			marks={data.marks}
+			context={data.context}
+		>
+			<VerificationConsole
+				key={data.stamp}
+				initial={data.initial}
+				error={data.error}
+				notice={data.notice}
+				sandbox={data.sandbox}
+				taxDocuments={data.taxDocuments}
+				taxError={data.taxError}
+			/>
+		</SettingsBody>
 	);
 });

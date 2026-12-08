@@ -2,6 +2,50 @@
 	"version": "0.0.1",
 	"configurations": [
 		{
+			"name": "web-meetings700",
+			"runtimeExecutable": "powershell",
+			"runtimeArgs": [
+				"-NoProfile",
+				"-Command",
+				"$env:PORT = '14700'; deno task dev --port 14700 --strictPort"
+			],
+			"port": 14700,
+			"autoPort": false
+		},
+		{
+			"name": "web-status701",
+			"runtimeExecutable": "powershell",
+			"runtimeArgs": [
+				"-NoProfile",
+				"-Command",
+				"$env:PORT = '14707'; deno task dev --port 14707 --strictPort"
+			],
+			"port": 14707,
+			"autoPort": false
+		},
+		{
+			"name": "web-settings-partials",
+			"runtimeExecutable": "powershell",
+			"runtimeArgs": [
+				"-NoProfile",
+				"-Command",
+				"$env:PORT = '14699'; deno task dev --port 14699 --strictPort"
+			],
+			"port": 14699,
+			"autoPort": false
+		},
+		{
+			"name": "web-avail698",
+			"runtimeExecutable": "powershell",
+			"runtimeArgs": [
+				"-NoProfile",
+				"-Command",
+				"$env:PORT = '14698'; deno task dev --port 14698 --strictPort"
+			],
+			"port": 14698,
+			"autoPort": false
+		},
+		{
 			"name": "web-zero-jitter",
 			"runtimeExecutable": "powershell",
 			"runtimeArgs": [

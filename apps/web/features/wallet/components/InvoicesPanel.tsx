@@ -1,6 +1,6 @@
 import type { JSX } from "preact";
 import { useSignal } from "@preact/signals";
-import { InlineNotice, Popover } from "@projective/ui/feedback";
+import { InlineNotice, Popover, Skeleton, SkeletonRegion } from "@projective/ui/feedback";
 import { MoneyView } from "@projective/ui/display/money";
 import { Button } from "@projective/ui/fields";
 import { Icon } from "@projective/ui/icons";
@@ -8,6 +8,7 @@ import type { BillRow, InvoicesView, StatementRow, WalletRef } from "../types/wa
 import type { DocumentDownload } from "../hooks/useDocumentDownload.ts";
 import { DocumentNotice } from "./DocumentNotice.tsx";
 import type { FeeStatementLink } from "../core/fee-statements.ts";
+import { PhLine, PhMoney } from "./WalletSkeletons.tsx";
 
 /** Props for {@link InvoicesPanel}. */
 export interface InvoicesPanelProps {
@@ -224,6 +225,7 @@ export function InvoicesPanel(props: InvoicesPanelProps): JSX.Element {
 			</div>
 		);
 	}
+	if (!v && props.loading && !props.error) return <InvoicesSkeleton billed />;
 	return (
 		<div class="wlt-statements wlt-statements--page" aria-busy={props.loading ? "true" : "false"}>
 			{v && (
@@ -292,3 +294,102 @@ export function InvoicesPanel(props: InvoicesPanelProps): JSX.Element {
 		</div>
 	);
 }
+
+// #region Placeholder
+/** Rows the placeholder draws for the bills due and for the past statements. */
+const BILL_ROWS = 2;
+const STATEMENT_ROWS = 3;
+
+/** One statement row still on its way: the row's own grid, its title and meta lines, its trail. */
+function StatementRowSkeleton(
+	{ index, trail }: { index: number; trail: "amount" | "status" },
+): JSX.Element {
+	return (
+		<li class="wlt-statement">
+			<span class="wlt-statement__text">
+				<span class="wlt-statement__title">
+					<PhLine width={index % 2 ? "8em" : "11em"} />
+				</span>
+				<span class="wlt-statement__meta">
+					<PhLine width={trail === "amount" ? "7em" : "16em"} />
+				</span>
+			</span>
+			{trail === "amount"
+				? <PhMoney size="body" width="4.5em" class="wlt-statement__amount" />
+				: (
+					<span class="wlt-statement__status">
+						<PhLine width="4em" />
+					</span>
+				)}
+		</li>
+	);
+}
+
+/**
+ * The invoices page while its read is in flight — a swap's placeholder (Decision #704) and the panel's
+ * own first load: a billed vault's three sections under their real headings, each with its rows in
+ * the real row grid and `1em` lines (#697 (E)); a wallet that is not billed reads its one sentence,
+ * which needs no read, with its step's slot.
+ */
+export function InvoicesSkeleton({ billed }: { billed: boolean }): JSX.Element {
+	if (!billed) {
+		return (
+			<SkeletonRegion class="wlt-statements wlt-statements--page" label="Loading invoices">
+				<section class="wlt-section wlt-unbilled">
+					<span class="wlt-unbilled__mark">
+						<Icon name="receipt" size="sm" />
+					</span>
+					<h2 class="wlt-section__title">Invoices & statements</h2>
+					<p class="wlt-unbilled__note">
+						Only a business vault is billed and receives monthly statements.
+					</p>
+					<Skeleton
+						shape="rect"
+						animation="shimmer"
+						width="10rem"
+						height="var(--fld-h-sm)"
+						radius="var(--radius-full)"
+					/>
+				</section>
+			</SkeletonRegion>
+		);
+	}
+	return (
+		<SkeletonRegion class="wlt-statements wlt-statements--page" label="Loading invoices">
+			<section class="wlt-section">
+				<h2 class="wlt-section__title">Bills due</h2>
+				<ul class="wlt-statements__list">
+					{Array.from(
+						{ length: BILL_ROWS },
+						(_, i) => <StatementRowSkeleton key={i} index={i} trail="amount" />,
+					)}
+				</ul>
+			</section>
+			<section class="wlt-section">
+				<h2 class="wlt-section__title">
+					<PhLine width="7em" />
+				</h2>
+				<dl class="wlt-dlg__facts">
+					{["Money in", "Money out", "Fees"].map((label) => (
+						<div key={label} class="wlt-dlg__fact">
+							<dt>{label}</dt>
+							<dd>
+								<PhMoney size="body" width="4.5em" />
+							</dd>
+						</div>
+					))}
+				</dl>
+			</section>
+			<section class="wlt-section">
+				<h2 class="wlt-section__title">Past statements</h2>
+				<ul class="wlt-statements__list">
+					{Array.from(
+						{ length: STATEMENT_ROWS },
+						(_, i) => <StatementRowSkeleton key={i} index={i} trail="status" />,
+					)}
+				</ul>
+			</section>
+		</SkeletonRegion>
+	);
+}
+// #endregion

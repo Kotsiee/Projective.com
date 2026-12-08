@@ -61,6 +61,7 @@ export function CashFlowChart({ title, points, totals, periods = [], period, emp
 		h("dl", { class: "ui-cashflow__totals" }, [h("dd", null, totals.in), h("dd", null, totals.out), h("dd", null, totals.net)]),
 		quiet ? h("p", { class: "ui-cashflow__empty" }, emptyText) : null]);
 }
+export function StatusDot({ status }) { return h("span", { class: "ui-status-dot", "data-status": status, "aria-hidden": "true" }); }
 export function Avatar({ label, shape, class: cls }) { return h("span", { class: "ui-avatar " + (cls || ""), "data-shape": shape ?? "circle", "aria-hidden": "true" }, label); }
 export function AvatarStack({ people, total, "aria-label": label }) { return h("span", { class: "ui-avatar-stack", "aria-label": label, "data-total": total ?? people.length }, people.map((p) => h("span", { class: "ui-avatar" }, p.name))); }
 `),
@@ -75,6 +76,8 @@ export function SelectButton({ options, value, "aria-label": label }) {
 	"@projective/ui/feedback": stub(`
 export function ProgressBar(props) { return h("div", { role: "progressbar", "aria-valuenow": props.value ?? 0, "aria-label": props["aria-label"], class: "ui-progress" }); }
 export function InlineNotice({ text }) { return h("p", { class: "ui-inline-notice", role: "status" }, text); }
+export function Skeleton({ shape = "rect", class: cls }) { return h("span", { class: "ui-skeleton ui-skeleton--" + shape + " " + (cls || ""), "aria-hidden": "true" }); }
+export function SkeletonRegion({ class: cls, children }) { return h("div", { class: "ui-skeleton-region " + (cls || ""), "aria-busy": "true" }, h("div", { class: "ui-skeleton-region__body", "aria-hidden": "true" }, children)); }
 export function Tooltip({ children }) { return h(Fragment, null, children); }
 // The real Popover renders only its trigger until opened (and the server never opens it).
 export function Popover({ trigger }) {
@@ -144,6 +147,9 @@ export function ActionMenu({ trigger, model, "aria-label": label }) {
 }`),
 	"@web/features/shell/components/ProfileProgressAvatar.tsx": stub(
 		`export function ProfileProgressAvatar({ percent }) { return h("span", { class: "shell-ring", "data-percent": percent ?? "" }); }`,
+	),
+	"@web/features/shell/components/UserStatusPicker.tsx": stub(
+		`export function UserStatusPicker() { return null; }`,
 	),
 	"@features/workspaces/core/useContextSwitch.ts": stub(
 		`export function useContextSwitch() { return { switching: { value: false }, error: { value: null }, switchTo: async () => true, exitToPersonal: async () => true }; }`,

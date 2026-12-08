@@ -5,11 +5,14 @@ import { asAuthenticatedContext } from "@projective/types/auth";
 import { isPayoutNotReadyRequest } from "@web/utils/payout-gate.ts";
 import { DEFAULT_SETTINGS_SECTION, isSettingsSectionKey } from "@projective/types/settings";
 import {
+	attentionFactsFor,
 	deliverabilityOverrideOf,
 	deliveryOverrideOf,
 	resolveSettingsSection,
 } from "../core/settings-ssr.ts";
 import { sectionMeta, settingsHref } from "../core/settings-registry.ts";
+import { attentionBySection, attentionItems } from "../core/attention-model.ts";
+import { SettingsBody, settingsStamp } from "../components/SettingsBody.tsx";
 import SettingsConsole from "../islands/SettingsConsole.island.tsx";
 
 /**
@@ -21,6 +24,10 @@ import SettingsConsole from "../islands/SettingsConsole.island.tsx";
  * composer the modal's `/api/settings/[section]` uses, and hand it to the island. `verification`
  * never reaches here — its static route renders its own console in the same lane.
  * The guest bounce is the `(dashboard)` middleware's job.
+ *
+ * The body renders in `SettingsBody`, the console's swap frame (Decision #699): the attention marks
+ * ride along for the lane (the same memoised read the lane's resolver makes), and the island carries
+ * this render's stamp as its key, so a swap always mounts it fresh.
  */
 export const handler = define.handlers({
 	async GET(ctx) {
@@ -32,19 +39,43 @@ export const handler = define.handlers({
 			});
 		}
 		const context = asAuthenticatedContext(ctx.state.userContext);
-		const initial = await resolveSettingsSection(key, {
-			context,
-			actor: readActor(ctx),
-			a11y: ctx.state.a11y,
-			deliveryOverride: deliveryOverrideOf(ctx.req),
-			deliverabilityOverride: deliverabilityOverrideOf(ctx.req),
-			payoutNotReady: isPayoutNotReadyRequest(ctx.req),
-		});
+		const actor = readActor(ctx);
+		const [initial, facts] = await Promise.all([
+			resolveSettingsSection(key, {
+				context,
+				actor,
+				a11y: ctx.state.a11y,
+				deliveryOverride: deliveryOverrideOf(ctx.req),
+				deliverabilityOverride: deliverabilityOverrideOf(ctx.req),
+				payoutNotReady: isPayoutNotReadyRequest(ctx.req),
+			}),
+			attentionFactsFor(ctx.state, actor),
+		]);
 		ctx.state.title = `${sectionMeta(key).label} · Settings · Projective`;
-		return page({ section: key, context, initial });
+		return page({
+			section: key,
+			context,
+			initial,
+			marks: attentionBySection(attentionItems(facts)),
+			stamp: settingsStamp(),
+		});
 	},
 });
 
 export default define.page<typeof handler>(function SettingsSectionPage({ data }) {
-	return <SettingsConsole section={data.section} context={data.context} initial={data.initial} />;
+	return (
+		<SettingsBody
+			stamp={data.stamp}
+			section={data.section}
+			marks={data.marks}
+			context={data.context}
+		>
+			<SettingsConsole
+				key={data.stamp}
+				section={data.section}
+				context={data.context}
+				initial={data.initial}
+			/>
+		</SettingsBody>
+	);
 });

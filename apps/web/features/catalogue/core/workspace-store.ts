@@ -19,7 +19,10 @@ import {
 import { flattenRichText } from "@projective/types/richtext";
 import { type PayoutGateDetails, readPayoutGateDetails } from "@projective/types/finance";
 import { LocalKeys, readStored, writeStored } from "@web/utils/storage-keys.ts";
+import { clientNavigate } from "@web/utils/client-nav.ts";
+import { isClientNavState } from "@web/utils/partial-swap.ts";
 import type { CatalogueResult } from "../types/results.ts";
+import { type ListingPage, listingPageOf } from "./listing-nav.ts";
 import { CatalogueService } from "./CatalogueService.ts";
 import { WorkspaceService } from "./WorkspaceService.ts";
 import {
@@ -80,6 +83,12 @@ export interface WorkspaceClock {
 /** Sends a beacon body to a URL; `false` when the browser refused to queue it. */
 export type BeaconSender = (url: string, body: string) => boolean;
 
+/**
+ * Moves the page to another of the listing editor's addresses in place, through Fresh's client
+ * navigation (Decision #704); tests substitute a recorder.
+ */
+export type WorkspaceSwap = (href: string) => void;
+
 const liveTransport: WorkspaceTransport = {
 	update: (patch) => CatalogueService.update(patch),
 	detail: (id) => CatalogueService.detail(id),
@@ -113,13 +122,15 @@ const liveClock: WorkspaceClock = {
 
 let transport = liveTransport;
 let clock = liveClock;
+let swapTo: WorkspaceSwap = clientNavigate;
 
-/** Replace the transport and clock (tests), or restore the live ones with no arguments. */
+/** Replace the transport, clock and swap (tests), or restore the live ones with no arguments. */
 export function configureWorkspace(
-	deps: { transport?: WorkspaceTransport; clock?: WorkspaceClock } = {},
+	deps: { transport?: WorkspaceTransport; clock?: WorkspaceClock; swap?: WorkspaceSwap } = {},
 ): void {
 	transport = deps.transport ?? liveTransport;
 	clock = deps.clock ?? liveClock;
+	swapTo = deps.swap ?? clientNavigate;
 }
 
 /** The debounce between the last edit and its save. */
@@ -300,12 +311,42 @@ function setMedia(slots: ListingMediaSlot[]): void {
 
 // #region Lifecycle
 /**
- * Seed the store from the SSR read. Idempotent for the same listing and version, so every island
- * may call it; a different listing (or a newer read of it) resets the store.
+ * Whether the store holds work the server has not confirmed: an edit waiting for its save, a save or
+ * a lifecycle change in flight, a failed save, or a conflict.
+ */
+function holdsUnsyncedWork(): boolean {
+	return timer !== null || inflight !== null || saveState.peek() !== "saved" ||
+		statusBusy.peek() !== null;
+}
+
+/** Whether `read` is a later version of the listing than `held`. */
+function isLaterRead(read: ListingDetail, held: ListingDetail): boolean {
+	return Date.parse(read.updatedAt) > Date.parse(held.updatedAt);
+}
+
+/**
+ * Seed the store from the SSR read, and take the page's URL state. Idempotent for the same listing
+ * and version, so every page body may call it; a different listing (or a later read of it) resets
+ * the store.
+ *
+ * Except over work in hand (Decision #704 (d)): a body that arrives by a partial swap re-reads the
+ * listing the store already holds (the swap never leaves the listing), and that read can predate the
+ * seller's last edits — taken before a pending save lands, or before the save it raced. So while the
+ * store holds unconfirmed work, or holds a copy at least as recent as the read, it keeps its own: the
+ * draft, the pending save and the conflict carry across the swap, and the leave guards (the
+ * `beforeunload` question with auto-save off, the `pagehide` beacon with it on) still cover them.
  */
 export function hydrateWorkspace(initial: ListingDetail, url: WorkspaceUrlState): void {
 	const key = `${initial.id}|${initial.updatedAt}`;
-	if (hydratedKey === key) return;
+	const held = saved.peek();
+	const carry = hydratedKey === key ||
+		(held?.id === initial.id && (holdsUnsyncedWork() || !isLaterRead(initial, held)));
+	if (carry) {
+		hydratedKey = key;
+		workspaceUrl.value = url;
+		workspaceReady.value = true;
+		return;
+	}
 	hydratedKey = key;
 	cancelTimer();
 	inflight = null;
@@ -338,7 +379,7 @@ export function liveListing(ssr: ListingDetail): ListingDetail {
 export function resetWorkspace(): void {
 	cancelTimer();
 	hydratedKey = null;
-	onSubPage = false;
+	bodyPage = "workspace";
 	inflight = null;
 	beacon = null;
 	saved.value = null;
@@ -635,8 +676,11 @@ function locationPort(): LocationPort | null {
 }
 
 /**
- * Fresh's history marker: an entry flagged `fClientNav: true` is replayed as a partial navigation
- * on traversal (partials are off, Decision #52), so every entry the workspace writes says `false`.
+ * Fresh's history marker: an entry flagged `fClientNav: true` is replayed as a partial swap on
+ * traversal. The workspace's own moves (a tab, the scroll-spy's section) switch in place, so every
+ * entry it writes says `false` and Back between tabs stays in place; Fresh marks the entries of its
+ * own swaps between the listing's pages (Decision #704), and {@link readLocation} mends a traversal
+ * that lands on one of the workspace's entries while a sub-page is on screen.
  */
 function entryState(history: HistoryPort): Record<string, unknown> {
 	const current = history.state;
@@ -646,7 +690,8 @@ function entryState(history: HistoryPort): Record<string, unknown> {
 
 let panelMounted = false;
 let syncing = false;
-let onSubPage = false;
+/** The listing editor page whose body is on screen. */
+let bodyPage: ListingPage = "workspace";
 
 /** The panel island says this page's frame carries the workspace panel. */
 export function markPanelMounted(): void {
@@ -654,12 +699,13 @@ export function markPanelMounted(): void {
 }
 
 /**
- * This page is one of the listing's Edit sub-pages (`/plan`, `/questions`, Decision #525), which
- * share the draft and its saves but not the workspace's address, so every workspace URL move from
- * here is a navigation to the workspace.
+ * Say which of the listing's pages the mounted body is: the workspace, or one of its Edit sub-pages
+ * (`/plan`, `/questions`, Decision #525), which share the draft and its saves but not the workspace's
+ * address, so every workspace URL move from one is a navigation to the workspace. Each body says so
+ * on mount, because a partial swap (Decision #704) changes the body under the same store.
  */
-export function markSubPage(): void {
-	onSubPage = true;
+export function markBodyPage(page: ListingPage): void {
+	bodyPage = page;
 }
 
 function writeLocation(state: WorkspaceUrlState, mode: "push" | "replace"): void {
@@ -667,6 +713,10 @@ function writeLocation(state: WorkspaceUrlState, mode: "push" | "replace"): void
 	const location = locationPort();
 	const slug = draft.peek()?.id;
 	if (!history || !location || !slug) return;
+	// Only over the workspace's own address: while a swap to a sub-page is in flight, Fresh has
+	// already pushed the sub-page's entry under the departing body, whose scroll-spy must not
+	// overwrite it.
+	if (location.pathname !== workspaceHref(slug, { team: state.team })) return;
 	const next = workspaceHref(slug, state);
 	if (next === location.pathname + location.search) return;
 	if (mode === "push") {
@@ -680,13 +730,18 @@ function writeLocation(state: WorkspaceUrlState, mode: "push" | "replace"): void
 /**
  * Move the workspace to a new URL state: a tab switch pushes an entry, the scroll-spy's section
  * replaces it. A tab whose panel this page's frame was rendered without (the page opened on
- * Preview) is a full navigation, because the panel is resolved by the server.
+ * Preview) is a full navigation, because the panel is resolved by the server. From a sub-page, the
+ * Edit tab swaps the workspace in under the same frame (Decision #704); any other tab is a full
+ * navigation, for the same reason.
  */
 export function setWorkspaceUrl(patch: Partial<WorkspaceUrlState>, mode: "push" | "replace"): void {
 	const next = nextWorkspaceUrl(workspaceUrl.peek(), patch);
 	const slug = draft.peek()?.id;
-	if (onSubPage) {
-		if (slug) locationPort()?.assign(workspaceHref(slug, next));
+	if (bodyPage !== "workspace") {
+		if (!slug) return;
+		const href = workspaceHref(slug, next);
+		if (workspacePanelOf(next) === "inspector") swapTo(href);
+		else locationPort()?.assign(href);
 		return;
 	}
 	if (mode === "push" && slug && !panelMounted && workspacePanelOf(next) !== null) {
@@ -697,10 +752,25 @@ export function setWorkspaceUrl(patch: Partial<WorkspaceUrlState>, mode: "push" 
 	writeLocation(next, mode);
 }
 
+/**
+ * Follow a traversal. Between the workspace's own entries the tab switches in place. A traversal that
+ * shows another of the listing's pages than the body on screen is a swap: Fresh replays its own
+ * entries, and one the workspace wrote (`fClientNav: false`, which Fresh leaves alone) is swapped in
+ * here, or the sub-page would stay on screen under the workspace's address.
+ */
 function readLocation(): void {
 	const location = locationPort();
 	if (!location) return;
-	const next = parseWorkspaceUrl(new URL(location.href));
+	const url = new URL(location.href);
+	const at = listingPageOf(url.pathname);
+	const slug = draft.peek()?.id;
+	if (!at || !slug || at.slug !== slug) return;
+	if (at.page !== bodyPage) {
+		if (!isClientNavState(historyPort()?.state)) swapTo(location.href);
+		return;
+	}
+	if (bodyPage !== "workspace") return;
+	const next = parseWorkspaceUrl(url);
 	if (!panelMounted && workspacePanelOf(next) !== null) {
 		location.reload();
 		return;

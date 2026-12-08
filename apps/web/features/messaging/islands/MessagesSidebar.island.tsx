@@ -1,6 +1,7 @@
 import type { JSX } from "preact";
 import { batch, useComputed, useSignal, useSignalEffect } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
+import { SKELETON_DELAY_MS } from "@projective/ui/feedback";
 import "../styles/messages.css";
 import "../styles/inbox.css";
 import {
@@ -136,16 +137,6 @@ const SEARCH_DEBOUNCE_MS = 220;
 
 /** How often a visible lane re-reads its list in the background. */
 const INBOX_REFRESH_MS = 30_000;
-
-/**
- * How long a refine must stay in flight before the placeholder replaces the list.
- *
- * Search is debounced at {@link SEARCH_DEBOUNCE_MS} and the fixtures answer in single-digit
- * milliseconds, so a threshold-free placeholder would flash between one keystroke and the next — a
- * strobe that reads as breakage rather than progress. Past this point the wait is long enough to be
- * worth explaining.
- */
-const SKELETON_DELAY_MS = 180;
 
 /** Within a folder: everything, or only what the viewer starred (a single-select icon toggle row). */
 const VIEW_TOGGLES: readonly LaneToggleOption<ConversationView>[] = [

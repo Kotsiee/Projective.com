@@ -306,6 +306,27 @@
 }
 /* #endregion */
 
+/* #region Loading placeholder */
+/*
+ * `ContactListSkeleton` (Decision #704 (D)) draws the live row's own parts, so the row's padding,
+ * gap, line boxes and the step between rows are the row's by construction. These rules only make
+ * the stand-ins inert and seat each bar in the line box of the text it stands in for.
+ */
+.msg-picker__row.msg-picker__row--placeholder {
+	pointer-events: none;
+	cursor: default;
+}
+/* Two classes, so the Skeleton's own `display: block` never wins on bundle order. */
+.msg-picker__ph.ui-skeleton {
+	display: inline-block;
+	vertical-align: middle;
+}
+/* The avatar's disc keeps its 34px in the row's flex line, as the live avatar does. */
+.msg-picker__disc.ui-skeleton {
+	flex: none;
+}
+/* #endregion */
+
 /* #region Actions + failure copy */
 .msg-picker__actions {
 	display: flex;

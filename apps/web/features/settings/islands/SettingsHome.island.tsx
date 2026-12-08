@@ -5,6 +5,7 @@ import type { UserContext } from "@projective/types/auth";
 import type { SettingsAttentionFacts, SettingsSectionKey } from "@projective/types/settings";
 import { useEffectiveContext } from "@features/shell/core/effective-context.ts";
 import { useSearchTarget } from "@features/shortcuts/hooks/useSearchTarget.ts";
+import { clientNavigate } from "@web/utils/client-nav.ts";
 import {
 	searchSettings,
 	sectionEntries,
@@ -58,7 +59,8 @@ export default function SettingsHome(props: SettingsHomeProps): JSX.Element {
 
 	function openBest(): void {
 		const target = topSearchTarget(query.peek(), ctx);
-		if (target) globalThis.location.assign(settingsHref(target.section, target.anchor));
+		// The best match is a console section: it swaps in place, as a card does (Decision #699).
+		if (target) clientNavigate(settingsHref(target.section, target.anchor));
 	}
 
 	return (

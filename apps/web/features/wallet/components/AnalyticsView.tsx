@@ -22,7 +22,7 @@ import {
 	periodPhrase,
 } from "../core/wallet-model.ts";
 import { FlowAreaChart } from "./FlowAreaChart.tsx";
-import { WalletCashFlow } from "./CashFlow.tsx";
+import { CashFlowSkeleton, WalletCashFlow } from "./CashFlow.tsx";
 import { DownloadButton } from "./WalletTools.tsx";
 import { PhLine, PhMoney } from "./WalletSkeletons.tsx";
 
@@ -488,6 +488,50 @@ function ReleaseSkeleton(): JSX.Element {
 				</ol>
 			</div>
 		</SkeletonRegion>
+	);
+}
+
+/** A board tile still on its way: the real tile and head, its title as text (it is known), no ids. */
+function TileSkeleton(
+	{ title, children }: { title: string; children: ComponentChildren },
+): JSX.Element {
+	return (
+		<section class="wlt-tile wlt-section">
+			<header class="wlt-section__head">
+				<h2 class="wlt-section__title">{title}</h2>
+			</header>
+			{children}
+		</section>
+	);
+}
+
+/**
+ * `/wallet/analytics` while its sheet is on the way (a swap's placeholder, Decision #704): the board
+ * with every tile in place — the KPI strip, the cash flow with its three head controls (flows, window,
+ * Download), then each chart tile under its real title over its own placeholder — so the answer lands
+ * without moving a tile.
+ */
+export function AnalyticsBoardSkeleton(): JSX.Element {
+	return (
+		<div class="wlt-board wlt-an">
+			<KpiStripSkeleton />
+			<div class="wlt-board__row wlt-board__row--wide">
+				<div class="wlt-tile wlt-tile--chart">
+					<CashFlowSkeleton tools={3} />
+				</div>
+				<TileSkeleton title={CHART_TITLE.kinds}>
+					<BarsSkeleton label="Loading the category volume" />
+				</TileSkeleton>
+			</div>
+			<div class="wlt-board__row">
+				<TileSkeleton title={CHART_TITLE.releases}>
+					<ReleaseSkeleton />
+				</TileSkeleton>
+				<TileSkeleton title={CHART_TITLE.projects}>
+					<BarsSkeleton label="Loading the top projects" />
+				</TileSkeleton>
+			</div>
+		</div>
 	);
 }
 // #endregion

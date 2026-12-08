@@ -11,6 +11,7 @@ import type {
 import { SettingsService } from "../core/SettingsService.ts";
 import { anchorId, sectionMeta } from "../core/settings-registry.ts";
 import { SectionHead, SettingsSurfaceContext } from "./SettingsParts.tsx";
+import { SettingsBlocksSkeleton } from "./SettingsSectionSkeleton.tsx";
 import { AccountSection } from "./sections/AccountSection.tsx";
 import { ProfileSection } from "./sections/ProfileSection.tsx";
 import { WorkspacesSection } from "./sections/WorkspacesSection.tsx";
@@ -109,10 +110,11 @@ export function SettingsSectionView(props: SettingsSectionViewProps): JSX.Elemen
 			</div>
 		);
 	} else if (!loaded) {
+		// The title and lede are the registry's, so they are drawn as text; only the blocks wait.
 		body = (
-			<div class="stg-section" aria-busy="true">
+			<div class="stg-section">
 				<SectionHead title={meta.label} description={meta.description} />
-				<p class="stg-note" role="status">Loading…</p>
+				<SettingsBlocksSkeleton section={section} context={props.context} mode={mode} />
 			</div>
 		);
 	} else {

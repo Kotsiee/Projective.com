@@ -16,11 +16,13 @@ import {
 	type WalletView,
 } from "../core/wallet-model.ts";
 import {
+	walletDisplayLive,
 	walletFlowLive,
 	walletOverviewLive,
 	type WalletSchedules,
 	walletSchedulesLive,
 } from "../core/wallet-state.ts";
+import { onWalletNav, onWalletNavStart } from "../core/wallet-nav.ts";
 import { VerificationGate } from "../components/VerificationGate.tsx";
 import { VIEW_ICON, WalletPageNav } from "../components/WalletPageNav.tsx";
 import { WalletRails } from "../components/WalletRails.tsx";
@@ -45,7 +47,7 @@ export interface WalletLaneProps {
 function WalletRail(props: WalletLaneProps & { onExpand: () => void }): JSX.Element {
 	return (
 		<div class="wlt-rail" aria-label="Wallet (collapsed)">
-			<nav class="wlt-rail__group" aria-label="Wallet pages">
+			<nav class="wlt-rail__group" aria-label="Wallet pages" f-client-nav>
 				{WALLET_VIEWS.map((view) => (
 					<Tooltip key={view} content={viewLabel(view)} placement="right">
 						<a
@@ -83,13 +85,33 @@ function WalletRail(props: WalletLaneProps & { onExpand: () => void }): JSX.Elem
  *
  * It paints the overview and the schedules the server read for it, then follows what the page body
  * publishes after a money movement, so its rails and gate agree with the page.
+ *
+ * The lane is the Wallet's persistent half (Decision #704): it sits outside the `wallet-body` partial,
+ * and its page links (the rows and the collapsed rail) opt into client navigation, so moving between
+ * the wallet's pages swaps the sheet while the lane keeps its scroll, its rails and its gate. A swap
+ * never re-renders it, so the page it marks follows the swap: the destination the moment a swap starts
+ * (`pj:wallet-nav-start`), the page that arrived once the body's `WalletNavSync` announces it
+ * (`pj:wallet-nav`). The gate's link leaves the wallet, so it sits outside both link lists.
  */
 export default function WalletLane(props: WalletLaneProps): JSX.Element {
 	const collapsed = useSignal(false);
+	/** The page the lane marks: the first paint's, then each swap's destination and arrival. */
+	const view = useSignal<WalletView | null>(props.view);
 
 	useEffect(() => {
 		const el = globalThis.document?.querySelector(".ui-splitter");
 		collapsed.value = (el as HTMLElement | null)?.dataset.mode === "collapsed";
+		const offStart = onWalletNavStart((target) => {
+			view.value = target.view;
+		});
+		// The failure body names no page; the lane keeps marking the one that was asked for.
+		const offNav = onWalletNav((detail) => {
+			if (detail.view) view.value = detail.view;
+		});
+		return () => {
+			offStart();
+			offNav();
+		};
 	}, []);
 
 	const setCollapsed = (next: boolean) => {
@@ -102,19 +124,27 @@ export default function WalletLane(props: WalletLaneProps): JSX.Element {
 	const overview = walletOverviewLive.value ?? props.overview;
 	const schedules = walletSchedulesLive.value ?? props.schedules;
 	const flow = walletFlowLive.value ?? props.flow;
+	const display = walletDisplayLive.value ?? props.display;
+	const current = view.value;
 
 	return (
 		<div class="wlt-lane">
-			<WalletRail {...props} flow={flow} onExpand={() => setCollapsed(false)} />
+			<WalletRail
+				{...props}
+				view={current}
+				display={display}
+				flow={flow}
+				onExpand={() => setCollapsed(false)}
+			/>
 
 			<div class="wlt-lane__full">
 				<LaneList label="Wallet" class="wlt-lane__list">
 					<div class="wlt-lane__body">
 						<WalletPageNav
 							variant="lane"
-							view={props.view}
+							view={current}
 							wallet={props.wallet}
-							display={props.display}
+							display={display}
 							flow={flow}
 							currency={props.currency}
 						/>

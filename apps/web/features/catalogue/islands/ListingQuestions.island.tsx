@@ -22,7 +22,7 @@ export interface ListingQuestionsProps {
  * builder as part of the Edit tab, on the same draft, saves and conflict choice as the workspace.
  */
 export default function ListingQuestions(props: ListingQuestionsProps): JSX.Element {
-	useWorkspacePersistence(props.initial, props.url, { subPage: true });
+	useWorkspacePersistence(props.initial, props.url, { page: "questions" });
 	const listing = liveListing(props.initial);
 	return (
 		<div class="cat-ws">

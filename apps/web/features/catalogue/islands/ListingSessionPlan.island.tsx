@@ -22,7 +22,7 @@ export interface ListingSessionPlanProps {
  * of the Edit tab, on the same draft, saves and conflict choice as the workspace.
  */
 export default function ListingSessionPlan(props: ListingSessionPlanProps): JSX.Element {
-	useWorkspacePersistence(props.initial, props.url, { subPage: true });
+	useWorkspacePersistence(props.initial, props.url, { page: "plan" });
 	const listing = liveListing(props.initial);
 	return (
 		<div class="cat-ws">

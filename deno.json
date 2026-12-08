@@ -42,6 +42,7 @@
 		"emojibase-data": "npm:emojibase-data@17.0.0",
 		"fflate": "npm:fflate@0.8.3",
 		"fresh": "jsr:@fresh/core@^2.2.2",
+		"fresh/runtime": "jsr:@fresh/core@^2.2.2/runtime",
 		"highlight.js": "npm:highlight.js@11.11.1",
 		"highlight.js/": "npm:/highlight.js@11.11.1/",
 		"@jsquash/jpeg": "npm:@jsquash/jpeg@^1.6.0",

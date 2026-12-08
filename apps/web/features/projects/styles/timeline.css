@@ -67,6 +67,46 @@
 }
 /* #endregion */
 
+/* #region Loading placeholder */
+/*
+ * `TimelineSkeleton` (Decision #704 (D)) is the engine's own frame — `.gantt` with its rail, header
+ * strip and viewport — so `.tl__workspace > .gantt` sizes it and `gantt.css` lays out every part the
+ * live timeline shows. These rules only make the stand-ins inert, seat each text line in its real line
+ * box, and stand the canvas's bars in for the pixels it would paint.
+ */
+.tl-skel {
+	pointer-events: none;
+}
+
+/* One text line: `1em` tall, on the middle of the real line box. Two classes, so the Skeleton's own
+   `display: block` never wins on bundle order. */
+.tl-skel .tl-skel__ph {
+	display: inline-block;
+	vertical-align: middle;
+}
+
+/* The lane's dot is the shimmer itself, at the live dot's size. */
+.tl-skel .tl-skel__dot {
+	overflow: hidden;
+	background: none;
+}
+
+/* A lattice row: the live row height under the lattice's own quiet rule. */
+.tl-skel__lane {
+	position: relative;
+	block-size: var(--gantt-row-h);
+	border-block-end: 1px solid var(--gantt-rule);
+}
+
+/* A bar, at the canvas's bar inset from its row's edges. */
+.tl-skel__bar {
+	position: absolute;
+	inset-block: var(--gantt-bar-inset);
+	inset-inline-start: var(--tl-skel-x);
+	inline-size: var(--tl-skel-w);
+}
+/* #endregion */
+
 /* #region Footer rig additions (over `.brd-rig`) */
 .tl-rig__zoom {
 	inline-size: 11rem;

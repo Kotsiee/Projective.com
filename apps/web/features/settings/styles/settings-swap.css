@@ -1,0 +1,60 @@
+/*
+ * The Settings console's in-place swap (Decision #699) — the one surface where Fresh Partials run.
+ * `SettingsBody` wraps each `/settings*` page body in `.stg-frame`, which draws no box of its own
+ * (`display: contents`), so the body lays out exactly as it did before it had a frame. The persistent
+ * `SettingsSwap` island sits first in the frame; once a swap has been in flight for the skeleton's
+ * gate, it sets `data-swap="skeleton"` on the frame, which takes the old body out of the flow and the
+ * accessibility tree, and draws the section's placeholder in its place.
+ *
+ * The placeholders (`SettingsSectionSkeleton`) are the real section's own elements and classes with a
+ * `1em` shimmer line set inside each text element (#697 (E)), so the swap to the answer moves nothing.
+ * Every size, colour and duration is a token.
+ */
+
+/* #region Frame */
+.stg-frame,
+.stg-swap {
+	display: contents;
+}
+
+.stg-frame[data-swap="skeleton"] > :not(.stg-swap) {
+	display: none;
+}
+/* #endregion */
+
+/* #region Placeholders */
+.stg-skel {
+	pointer-events: none;
+}
+
+/* A region inside a section that already drew its real head: its blocks join the section's own
+   column, so the gap between them is the section's. */
+.stg-skel--contents {
+	display: contents;
+}
+
+/* One text line: `1em` tall, on the middle of the line box of the type element around it. Two
+   classes, so the Skeleton's own `display: block` never wins on bundle order. */
+.stg-skel .stg-ph {
+	display: inline-block;
+	vertical-align: middle;
+}
+
+/* A line inside a flex label (`.stg-row__label`, `.stg-hub-card__title`): a block of its own, so the
+   strut keeps the real line's height rather than collapsing to the shimmer's `1em`. */
+.stg-skel__line {
+	display: block;
+	inline-size: 100%;
+}
+
+/* The page's group cards are `--surface-1`, the shimmer's default ground: lift it one step (#697 (F)). */
+.stg-skel .stg-block--card {
+	--skeleton-ground: var(--surface-2);
+	--skeleton-band: var(--surface-3);
+}
+
+.stg-skel__control {
+	inline-size: 7rem;
+	max-inline-size: 100%;
+}
+/* #endregion */

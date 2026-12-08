@@ -3,10 +3,12 @@ import ProjectNoticeHost from "@features/projects/islands/ProjectNoticeHost.isla
 import type { IconName } from "@projective/ui/icons";
 import HomeDockTabs from "../islands/HomeDockTabs.island.tsx";
 import HomeStyleAnchor from "../islands/HomeStyleAnchor.island.tsx";
+import { homeStamp } from "../core/home-nav.ts";
 import { homeTabs } from "../core/home-view.ts";
 import { HomeActivityView } from "./HomeActivityView.tsx";
 import { HomeAnalyticsView } from "./HomeAnalyticsView.tsx";
 import { HomeBand } from "./HomeBand.tsx";
+import { HomeBody } from "./HomeBody.tsx";
 import { HomeOverviewView } from "./HomeOverviewView.tsx";
 
 const TAB_ICON: Readonly<Record<string, IconName>> = {
@@ -21,10 +23,15 @@ const TAB_ICON: Readonly<Record<string, IconName>> = {
  * tabs are the page's own child so they can dock under the top bar for the whole scroll (Decision
  * #680). The stylesheet carrier and the notice host (the dashboard guard's `?notice=`) are mounted on
  * every tab and every state.
+ *
+ * Moving between tabs swaps only the body in place (Decision #704): the view sits in `HomeBody`'s
+ * `home-body` partial, while the band, the tabs and the notice host persist. Every render takes a fresh
+ * stamp, which keys the islands inside the body.
  */
 export function HomePage({ home }: { home: HomeViewModel }) {
+	const seller = home.context.persona === "freelancer" && home.context.kind !== "restricted";
 	return (
-		<div class="home" data-tab={home.tab} data-kind={home.context.kind}>
+		<div class="home" data-kind={home.context.kind}>
 			<HomeStyleAnchor />
 			<HomeBand home={home} />
 			<HomeDockTabs
@@ -36,11 +43,13 @@ export function HomePage({ home }: { home: HomeViewModel }) {
 					icon: TAB_ICON[tab.key] ?? "dashboard",
 				}))}
 			/>
-			{home.tab === "overview"
-				? <HomeOverviewView home={home} />
-				: home.tab === "analytics"
-				? <HomeAnalyticsView home={home} />
-				: <HomeActivityView home={home} />}
+			<HomeBody stamp={homeStamp()} tab={home.tab} seller={seller}>
+				{home.tab === "overview"
+					? <HomeOverviewView home={home} />
+					: home.tab === "analytics"
+					? <HomeAnalyticsView home={home} />
+					: <HomeActivityView home={home} />}
+			</HomeBody>
 			<ProjectNoticeHost />
 		</div>
 	);

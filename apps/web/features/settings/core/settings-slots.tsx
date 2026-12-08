@@ -1,4 +1,5 @@
 import type { ComponentChildren } from "preact";
+import { Partial as FreshPartial } from "fresh/runtime";
 import type { UserContext } from "@projective/types/auth";
 import type { ReadActor } from "@server/services/read-actor.ts";
 import SettingsLane from "../islands/SettingsLane.island.tsx";
@@ -10,6 +11,7 @@ import { readOwnScore } from "@features/discovery/core/score-ssr.ts";
 import { sectionOfPath } from "./settings-registry.ts";
 import { attentionBySection, attentionItems } from "./attention-model.ts";
 import { attentionFactsFor } from "./settings-ssr.ts";
+import { SETTINGS_HEADER_PARTIAL } from "./settings-nav.ts";
 
 /**
  * settingsLaneFor — the `/settings` console's middle-nav lane resolver for `(dashboard)/_layout.tsx`'s
@@ -43,6 +45,9 @@ export async function settingsLaneFor(
  * `/settings/verification` and `/settings/shortcuts` included — and, for a seller, their own Discovery
  * Score for the band's compact strip. The score is read only for a freelancer with something to draw
  * (an answer, or a failed read's sentence), so a buyer's page pays no read and shows no strip.
+ *
+ * The band is the console's `settings-header` partial (Decision #699): a swap between two console
+ * pages replaces it with the arriving page's trail, while the lane beside it stays as it was.
  */
 export async function settingsHeaderFor(
 	url: URL,
@@ -59,5 +64,9 @@ export async function settingsHeaderFor(
 			discovery = { ...own, handle: (context.handle ?? "").replace(/^@+/, "") };
 		}
 	}
-	return <SettingsHeaderBand section={where === "index" ? null : where} discovery={discovery} />;
+	return (
+		<FreshPartial name={SETTINGS_HEADER_PARTIAL}>
+			<SettingsHeaderBand section={where === "index" ? null : where} discovery={discovery} />
+		</FreshPartial>
+	);
 }

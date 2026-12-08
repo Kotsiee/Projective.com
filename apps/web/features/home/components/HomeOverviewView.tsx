@@ -1,3 +1,4 @@
+import { useContext } from "preact/hooks";
 import type {
 	HomeActiveProject,
 	HomeAttention,
@@ -31,6 +32,7 @@ import {
 import { joinOffered, roomText } from "../core/home-regions.ts";
 import { HomeEmpty, HomeNotice, HomeSection } from "./HomeSection.tsx";
 import { HomeReadinessSlot } from "./HomeReadinessSlot.tsx";
+import { homeIslandKey, HomeStampContext } from "../core/home-nav.ts";
 
 /**
  * HomeOverviewView — `/home`'s Overview (Decision #680, refining #633, #676 and #677): the asymmetric
@@ -64,6 +66,7 @@ function AttentionQueue(
 		onward: Onward;
 	},
 ) {
+	const stamp = useContext(HomeStampContext);
 	const inbox = attention.notifications.ok ? attention.notifications.data : null;
 	const unread = inbox && inbox.unread > 0 ? inbox : null;
 	// One queue: the unread notifications are a row of it, so "All caught up" means truly nothing.
@@ -142,6 +145,7 @@ function AttentionQueue(
 															text: "Amount",
 															node: (
 																<MoneyView
+																	key={homeIslandKey(stamp, `attn:${item.id}`)}
 																	minor={item.amount.cents}
 																	currency={item.amount.currency}
 																	size="body"
@@ -439,6 +443,7 @@ function Drafts(
 function MatchedBriefs(
 	{ read, skillsHref }: { read: HomeRead<HomeBrief[]>; skillsHref: string | null },
 ) {
+	const stamp = useContext(HomeStampContext);
 	return (
 		<div class="home-props" aria-labelledby="home-briefs-title">
 			<h3 id="home-briefs-title" class="home-sub">
@@ -481,6 +486,7 @@ function MatchedBriefs(
 												<span class="home-brief__budget">
 													<span class="ui-visually-hidden">Escrow budget</span>
 													<MoneyView
+														key={homeIslandKey(stamp, `brief:${brief.id}`)}
 														minor={brief.budget.cents}
 														currency={brief.budget.currency}
 														size="body"
@@ -544,6 +550,7 @@ function ProposalsAndBriefs(
 
 // #region Basket
 function BasketRail({ read }: { read: HomeRead<HomeBasket> | null }) {
+	const stamp = useContext(HomeStampContext);
 	// A 13–17 account holds no basket (`null`), and an empty basket shows no rail at all.
 	if (read === null) return null;
 	if (!read.ok) {
@@ -562,6 +569,7 @@ function BasketRail({ read }: { read: HomeRead<HomeBasket> | null }) {
 			link={{ label: "Checkout", href: read.data.href }}
 		>
 			<ScrollRail
+				key={homeIslandKey(stamp, "basket")}
 				label="Basket items"
 				backLabel="Earlier items"
 				forwardLabel="More items"
@@ -587,7 +595,12 @@ function BasketRail({ read }: { read: HomeRead<HomeBasket> | null }) {
 						<p class="home-basket__title">
 							{item.href ? <a href={item.href}>{item.title}</a> : item.title}
 						</p>
-						<MoneyView minor={item.priceCents} currency={item.currency} size="body" />
+						<MoneyView
+							key={homeIslandKey(stamp, `basket:${item.id}`)}
+							minor={item.priceCents}
+							currency={item.currency}
+							size="body"
+						/>
 					</li>
 				))}
 			</ScrollRail>

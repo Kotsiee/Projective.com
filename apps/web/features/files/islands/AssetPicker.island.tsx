@@ -779,7 +779,9 @@ export default function AssetPicker(props: AssetPickerProps): JSX.Element {
 	// another host may legitimately have opened its own in the meantime.
 	useEffect(() => {
 		return () => {
-			if (pickerOpen.value && pickerRequest.value?.requesterId === requesterId) closePicker();
+			// `peek`: a cleanup must subscribe nothing; a tracked read here lands on whatever component
+			// is rendering, e.g. a Fresh Partial mid-swap.
+			if (pickerOpen.peek() && pickerRequest.peek()?.requesterId === requesterId) closePicker();
 		};
 	}, [requesterId]);
 

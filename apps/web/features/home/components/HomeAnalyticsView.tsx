@@ -1,4 +1,5 @@
 import type { ComponentChildren } from "preact";
+import { useContext } from "preact/hooks";
 import type {
 	HomeAnalyticsRange,
 	HomeBuyerAnalytics,
@@ -19,6 +20,7 @@ import HomeMoneyChart from "../islands/HomeMoneyChart.island.tsx";
 import HomeReachChart from "../islands/HomeReachChart.island.tsx";
 import HomeSeriesChart from "../islands/HomeSeriesChart.island.tsx";
 import { formatDate } from "../core/home-view.ts";
+import { homeIslandKey, HomeStampContext } from "../core/home-nav.ts";
 import { HomeEmpty, HomeNotice, HomeSection } from "./HomeSection.tsx";
 
 /**
@@ -54,9 +56,20 @@ const RANGE_WORDS: Readonly<Record<HomeAnalyticsRange, string>> = {
 	"12m": "the last year",
 };
 
-/** A money tile's value: the figure as a `MoneyView`, pinned to its own currency. */
-function money(cents: number, currency: string) {
-	return <MoneyView minor={cents} currency={currency} displayCurrency={currency} size="figure" />;
+/**
+ * A money tile's value: the figure as a `MoneyView`, pinned to its own currency. `MoneyView` is an
+ * island, so it takes the body's per-request key (`homeIslandKey`, Decision #704).
+ */
+function money(cents: number, currency: string, key: string | undefined) {
+	return (
+		<MoneyView
+			key={key}
+			minor={cents}
+			currency={currency}
+			displayCurrency={currency}
+			size="figure"
+		/>
+	);
 }
 
 /** A whole number with its thousands grouped, in the viewer's locale. */
@@ -94,6 +107,7 @@ function MoneyChart(
 		outOnly?: boolean;
 	},
 ) {
+	const stamp = useContext(HomeStampContext);
 	if (flow && !flow.ok) {
 		return (
 			<HomeSection id="home-money" title={title} tile>
@@ -105,6 +119,7 @@ function MoneyChart(
 		return (
 			<HomeSection id="home-money" title={`${title}, last 30 days`} tile class="home-chart">
 				<HomeSeriesChart
+					key={homeIslandKey(stamp, "series")}
 					caption={`${legacy.seriesLabel} per day over the last 30 days`}
 					seriesLabel={legacy.seriesLabel}
 					dates={legacy.dates}
@@ -120,6 +135,7 @@ function MoneyChart(
 	return (
 		<Tile class="home-chart">
 			<HomeMoneyChart
+				key={homeIslandKey(stamp, "money")}
 				title={title}
 				points={data.points}
 				currency={data.currency}
@@ -146,6 +162,7 @@ function MoneyChart(
 // #region Seller — figures
 /** The bento's first row: net earnings, escrow held, who looked, and how inquiries convert. */
 function SellerFigures({ data, locale }: { data: HomeSellerAnalytics; locale: string }) {
+	const stamp = useContext(HomeStampContext);
 	const net = data.netEarnings30d;
 	const reach = data.reach?.ok ? data.reach.data : null;
 	const listingViews = reach?.listings?.views ?? null;
@@ -155,12 +172,12 @@ function SellerFigures({ data, locale }: { data: HomeSellerAnalytics; locale: st
 			<StatTileRow label="The last 30 days" class="home-stats">
 				<StatTile
 					label="Net earnings (30 days)"
-					value={net ? money(net.cents, net.currency) : "—"}
+					value={net ? money(net.cents, net.currency, homeIslandKey(stamp, "net")) : "—"}
 					caption={net ? "Earned, less fees and refunds" : "Couldn't be read just now"}
 				/>
 				<StatTile
 					label="In escrow"
-					value={money(data.inEscrowCents, data.currency)}
+					value={money(data.inEscrowCents, data.currency, homeIslandKey(stamp, "escrow"))}
 					caption="Held for active work"
 				/>
 				<StatTile
@@ -192,6 +209,7 @@ function SellerFigures({ data, locale }: { data: HomeSellerAnalytics; locale: st
 // #region Seller — revenue and commission
 /** Where the window's earnings came from: each line's share of what was earned, as a bar and a figure. */
 function RevenueMix({ slices }: { slices: HomeRevenueSlice[] | null | undefined }) {
+	const stamp = useContext(HomeStampContext);
 	if (slices === undefined) return null;
 	const earned = (slices ?? []).filter((s) => s.amount.cents > 0);
 	return (
@@ -217,6 +235,7 @@ function RevenueMix({ slices }: { slices: HomeRevenueSlice[] | null | undefined 
 										<span class="home-mix__name">{slice.label}</span>
 										<span class="home-mix__figure">
 											<MoneyView
+												key={homeIslandKey(stamp, `mix:${slice.key}`)}
 												minor={slice.amount.cents}
 												currency={slice.amount.currency}
 												displayCurrency={slice.amount.currency}
@@ -312,6 +331,7 @@ function CommissionTier({ commission, level }: { commission: Commission; level: 
 function Reach(
 	{ read, locale }: { read: HomeRead<HomeReach> | null | undefined; locale: string },
 ) {
+	const stamp = useContext(HomeStampContext);
 	if (read === undefined) return null;
 	return (
 		<HomeSection id="home-reach" title="Profile & discovery reach" tile>
@@ -347,7 +367,13 @@ function Reach(
 										]}
 									/>
 									{read.data.series.length > 0
-										? <HomeReachChart series={read.data.series} locale={locale} />
+										? (
+											<HomeReachChart
+												key={homeIslandKey(stamp, "reach")}
+												series={read.data.series}
+												locale={locale}
+											/>
+										)
 										: null}
 								</>
 							)}
@@ -384,6 +410,7 @@ function Reach(
 function TopOfferings(
 	{ read, locale }: { read: HomeRead<HomeOffering[]> | null | undefined; locale: string },
 ) {
+	const stamp = useContext(HomeStampContext);
 	if (read === undefined) return null;
 	return (
 		<HomeSection id="home-offerings" title="Top performing" tile>
@@ -427,6 +454,7 @@ function TopOfferings(
 										{offering.gross
 											? (
 												<MoneyView
+													key={homeIslandKey(stamp, `offering:${offering.id}`)}
 													minor={offering.gross.cents}
 													currency={offering.gross.currency}
 													displayCurrency={offering.gross.currency}
@@ -563,6 +591,7 @@ function Pillar({ label, term }: { label: string; term: HomeStandingTerm | null 
 function OnItsWay(
 	{ data, locale, timeZone }: { data: HomeSellerAnalytics; locale: string; timeZone: string },
 ) {
+	const stamp = useContext(HomeStampContext);
 	return (
 		<HomeSection id="home-pipeline" title="On its way" tile>
 			{data.pipeline.length === 0
@@ -603,6 +632,7 @@ function OnItsWay(
 									</div>
 									<div class="home-row__end home-row__figure">
 										<MoneyView
+											key={homeIslandKey(stamp, `way:${index}`)}
 											minor={item.cents}
 											currency={data.currency}
 											displayCurrency={data.currency}
@@ -687,17 +717,28 @@ function SellerAnalytics(
 
 // #region Buyer
 function BuyerAnalytics({ data, locale }: { data: HomeBuyerAnalytics; locale: string }) {
+	const stamp = useContext(HomeStampContext);
 	return (
 		<>
 			<section class="home-sec home-sec--tile home-analytics__full" aria-label="Money committed">
 				<StatTileRow label="Money committed and engagements" class="home-stats">
-					<StatTile label="Active escrow" value={money(data.activeEscrowCents, data.currency)} />
-					<StatTile label="Available pool" value={money(data.availablePoolCents, data.currency)} />
+					<StatTile
+						label="Active escrow"
+						value={money(data.activeEscrowCents, data.currency, homeIslandKey(stamp, "active"))}
+					/>
+					<StatTile
+						label="Available pool"
+						value={money(data.availablePoolCents, data.currency, homeIslandKey(stamp, "pool"))}
+					/>
 					{data.awaitingApprovalCents !== null
 						? (
 							<StatTile
 								label="Awaiting approval"
-								value={money(data.awaitingApprovalCents, data.currency)}
+								value={money(
+									data.awaitingApprovalCents,
+									data.currency,
+									homeIslandKey(stamp, "awaiting"),
+								)}
 							/>
 						)
 						: null}

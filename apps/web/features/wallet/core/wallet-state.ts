@@ -6,12 +6,14 @@ import type {
 	WalletAction,
 	WalletLockCode,
 	WalletOverview,
+	WalletSwitcher,
 } from "../types/wallet-types.ts";
 import type { FlowPeriod } from "./wallet-model.ts";
 
 /*
- * Every wallet page is two hydration roots — the middle-nav lane (page links, the verification gate,
- * the action grid) and the page body (hero, sheet and every dialog) — and these signals are the seam
+ * Every wallet page is three hydration roots — the middle-nav lane (page links, the verification gate,
+ * the rails), the hero (the carousel, the balance and the money actions) and the page body (the sheet
+ * and every dialog), the one part a swap replaces (Decision #704) — and these signals are the seam
  * between them.
  *
  * Every one of them is written ONLY from client event handlers and effects, never during a render: a
@@ -46,6 +48,29 @@ export interface WalletSchedules {
  * movement, so the lane's Scheduled rail follows a rule paused or a payout changed in a dialog.
  */
 export const walletSchedulesLive = signal<WalletSchedules | null>(null);
+
+/**
+ * The wallet switcher (the carousel's accounts and their balances) the page body last read. The hero
+ * sits outside the swapped body (Decision #704), so it follows this rather than its first paint's.
+ */
+export const walletSwitcherLive = signal<WalletSwitcher | null>(null);
+
+/** The currency the page body draws its figures in, after the reader changes it in place. */
+export const walletDisplayLive = signal<string | null>(null);
+// #endregion
+
+// #region Swap
+/**
+ * Whether a swap of the page body is in flight (Decision #704). The body that would host a dialog is
+ * about to be replaced, so no dialog opens until the next body has arrived: a money flow never starts
+ * in a body a swap is taking away.
+ */
+let swapping = false;
+
+/** Called by the swap host as a swap starts (`true`) and as it settles (`false`). */
+export function setWalletSwapping(on: boolean): void {
+	swapping = on;
+}
 // #endregion
 
 // #region Saved cards
@@ -94,8 +119,9 @@ let opened = 0;
  */
 export const walletDialog = signal<OpenWalletDialog | null>(null);
 
-/** Opens a dialog. */
+/** Opens a dialog — unless a swap of the page body is in flight ({@link setWalletSwapping}). */
 export function openWalletDialog(dialog: WalletDialog): void {
+	if (swapping) return;
 	opened += 1;
 	walletDialog.value = { ...dialog, id: opened };
 }

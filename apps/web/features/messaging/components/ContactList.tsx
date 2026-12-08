@@ -4,8 +4,10 @@ import "../styles/contact-picker.css";
 import { Button, InputText } from "@projective/ui/fields";
 import { MessagingIcon } from "./messaging-glyphs.tsx";
 import type { ContactSearch } from "../hooks/useContactSearch.ts";
+import { useSkeletonGate } from "@projective/ui/feedback";
 import type { RankedContact } from "../types/messaging-types.ts";
 import { UserAvatar } from "@web/components/UserAvatar.tsx";
+import { ContactListSkeleton } from "./ContactListSkeleton.tsx";
 
 /**
  * ContactList — the ranked people list every picker renders: a search field over the suggestions
@@ -45,6 +47,11 @@ export function ContactList(props: ContactListProps): JSX.Element {
 	const listId = useId();
 	const q = search.query.value;
 	const on = new Set(selected);
+	/** A read with no rows on screen, past the gate: the placeholder rows stand in the list. */
+	const placeholder = useSkeletonGate({
+		pending: () =>
+			search.loading.value && search.contacts.value.length === 0 && !search.error.value,
+	});
 
 	const rows = (contacts: readonly RankedContact[]) =>
 		contacts.map((c) => {
@@ -85,7 +92,7 @@ export function ContactList(props: ContactListProps): JSX.Element {
 			);
 		});
 
-	let body: JSX.Element;
+	let body: JSX.Element | null;
 	if (search.error.value) {
 		body = (
 			<div class="msg-picker__failed" role="alert">
@@ -100,7 +107,7 @@ export function ContactList(props: ContactListProps): JSX.Element {
 			</div>
 		);
 	} else if (search.loading.value && search.contacts.value.length === 0) {
-		body = <p class="msg-picker__empty">Finding people…</p>;
+		body = placeholder.visible.value ? <ContactListSkeleton grouped={q.trim() === ""} /> : null;
 	} else if (search.contacts.value.length === 0) {
 		body = (
 			<p class="msg-picker__empty">
@@ -164,6 +171,11 @@ export function ContactList(props: ContactListProps): JSX.Element {
 					)
 					: undefined}
 			/>
+
+			{/* Mounted from the first render, so the placeholder's arrival is announced (`SkeletonRegion`). */}
+			<p class="ui-visually-hidden" role="status">
+				{placeholder.visible.value ? "Finding people…" : ""}
+			</p>
 
 			{/* The list — grouped suggestions, or a flat search result. */}
 			<div

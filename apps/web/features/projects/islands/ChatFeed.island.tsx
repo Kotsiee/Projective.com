@@ -3,7 +3,7 @@ import { useSignal, useSignalEffect } from "@preact/signals";
 import { useCallback, useEffect, useLayoutEffect, useRef } from "preact/hooks";
 import "../styles/chat-feed.css";
 import { useIntersectionObserver, useIsMobile, useVirtualScroll } from "@projective/ui/hooks";
-import { InlineNotice } from "@projective/ui/feedback";
+import { InlineNotice, useSkeletonGate } from "@projective/ui/feedback";
 import { OFFLINE_NOTICE_TEXT } from "@web/utils/offline.ts";
 import { logger } from "@web/utils/logger.ts";
 import { useOfflineStall } from "@web/utils/use-offline-stall.ts";
@@ -31,7 +31,7 @@ import {
 } from "@features/messaging/core/live-poll.ts";
 import { playChatSound } from "@features/messaging/core/chat-sound.ts";
 import { ChatMessageSchema } from "@projective/types/projects";
-import { ProjectSkeleton, useSkeletonDelay } from "../components/ProjectSkeletons.tsx";
+import { ProjectSkeleton } from "../components/ProjectSkeletons.tsx";
 import { MessageBubble } from "../components/MessageBubble.tsx";
 import {
 	claimEchoes,
@@ -196,7 +196,7 @@ export default function ChatFeed(
 	 * re-entrancy guard and has to flip the instant a fetch starts, while this one only decides
 	 * whether the wait has lasted long enough to be worth drawing.
 	 */
-	const skeleton = useSkeletonDelay();
+	const skeleton = useSkeletonGate();
 	const highlightId = useSignal<string | null>(null);
 	const preview = useSignal<ChatPreviewRequest | null>(null);
 	const canPin = initial?.permissions.canPin ?? false;

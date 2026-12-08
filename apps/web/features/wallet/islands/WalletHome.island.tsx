@@ -20,7 +20,6 @@ import type { WalletHomeData, WalletRead } from "../core/wallet-ssr.ts";
 import {
 	mergeLedger,
 	resolveAction,
-	resolveHeroActions,
 	type UpcomingAction,
 	upcomingItems,
 } from "../core/wallet-home.ts";
@@ -35,18 +34,20 @@ import {
 	ledgerFiltersFrom,
 	ledgerParamsOf,
 	periodRange,
+	viewOfPath,
 	walletPageHref,
 	type WalletView,
 	withLedgerFilters,
 } from "../core/wallet-model.ts";
 import {
 	openWalletDialog,
+	walletDisplayLive,
 	walletFlowLive,
 	walletOverviewLive,
 	type WalletSchedules,
 	walletSchedulesLive,
+	walletSwitcherLive,
 } from "../core/wallet-state.ts";
-import { tintHero } from "../core/hero-tint.ts";
 import {
 	backLabelFor,
 	intentDialog,
@@ -69,7 +70,6 @@ import type {
 	WalletSwitcher,
 } from "../types/wallet-types.ts";
 import { scopeHref } from "../core/scope-deck.ts";
-import { WalletHero } from "../components/WalletHero.tsx";
 import { WalletCashFlow } from "../components/CashFlow.tsx";
 import { UpcomingList } from "../components/UpcomingList.tsx";
 import { LedgerFeed, LedgerPreview } from "../components/LedgerList.tsx";
@@ -115,12 +115,6 @@ const UNFILTERED: Filters = {
 	period: defaultPeriodFor("transactions"),
 };
 
-function reducedMotion(): boolean {
-	if (typeof document === "undefined") return true;
-	if (document.documentElement.dataset.motion === "reduced") return true;
-	return globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
-}
-
 /** The schedules the lane's rail lists, from the page's own funding and payout reads. */
 function schedulesOf(
 	funding: Part<FundingView> | null,
@@ -131,24 +125,25 @@ function schedulesOf(
 	return rules || schedule ? { rules, schedule } : null;
 }
 
+/**
+ * The page when the wallet itself could not be read: a hero of its own saying why, with a retry. The
+ * persistent hero hides while this body is on screen (Decision #704), so it heads the page alone.
+ */
 function Failure({ message }: { message: string }): JSX.Element {
 	return (
-		// A named region, not a second `<main>`: the shell's canvas is the page's one main landmark.
-		<section class="wlt" aria-labelledby="wlt-title">
-			<section class="wlt-hero wlt-hero--failed">
-				<div class="wlt-hero__inner">
-					<h1 id="wlt-title" class="wlt-hero__failtitle">Wallet</h1>
-					<p class="wlt-hero__note" role="alert">{message}</p>
-					<div class="wlt-actions">
-						<button type="button" class="wlt-pill" onClick={() => location.reload()}>
-							<span class="wlt-pill__icon" aria-hidden="true">
-								<Icon name="refresh" size="sm" />
-							</span>
-							<span class="wlt-pill__label">Try again</span>
-						</button>
-					</div>
+		<section class="wlt-hero wlt-hero--failed">
+			<div class="wlt-hero__inner">
+				<h1 id="wlt-title" class="wlt-hero__failtitle">Wallet</h1>
+				<p class="wlt-hero__note" role="alert">{message}</p>
+				<div class="wlt-actions">
+					<button type="button" class="wlt-pill" onClick={() => location.reload()}>
+						<span class="wlt-pill__icon" aria-hidden="true">
+							<Icon name="refresh" size="sm" />
+						</span>
+						<span class="wlt-pill__label">Try again</span>
+					</button>
 				</div>
-			</section>
+			</div>
 		</section>
 	);
 }
@@ -203,8 +198,6 @@ function Home({ data }: { data: WalletHomeData }): JSX.Element {
 	const mounted = useSignal(false);
 	/** Where a movement opened by a link (`?back=`) returns when it is done; `null` without one. */
 	const returnTo = useSignal<{ href: string; label: string } | null>(null);
-	const heroRef = useRef<HTMLElement>(null);
-	const sheetRef = useRef<HTMLDivElement>(null);
 
 	const query = (): WalletContext => ({
 		wallet: data.wallet,
@@ -452,26 +445,23 @@ function Home({ data }: { data: WalletHomeData }): JSX.Element {
 		});
 	}, []);
 
-	// The lane follows what the page shows, so its rails and gate agree after a money movement.
+	// The lane and the hero sit outside this body (Decision #704): they follow what it shows, on every
+	// mount and after every money movement, so their figures, rails and gate agree with the page.
 	useSignalEffect(() => {
 		walletOverviewLive.value = overview.value;
 	});
 
 	useSignalEffect(() => {
-		walletSchedulesLive.value = schedulesOf(funding.value, payouts.value);
+		walletSwitcherLive.value = switcher.value;
 	});
 
-	// A team's or a business's hero takes its colour from the vault's picture.
-	useEffect(() => {
-		const host = heroRef.current;
-		const { scope, avatar } = switcher.peek().active;
-		if (!host || !avatar || scope === "personal" || scope === "aggregate") return;
-		let live = true;
-		void tintHero(host, avatar, () => live);
-		return () => {
-			live = false;
-		};
-	}, []);
+	useSignalEffect(() => {
+		walletDisplayLive.value = display.value;
+	});
+
+	useSignalEffect(() => {
+		walletSchedulesLive.value = schedulesOf(funding.value, payouts.value);
+	});
 
 	/*
 	 * A link INTO an action (`?do=top_up&back=/checkout/…` — the checkout's "Add money", Decision #243)
@@ -490,25 +480,12 @@ function Home({ data }: { data: WalletHomeData }): JSX.Element {
 		if (dialog) openWalletDialog(dialog);
 	}, []);
 
-	useEffect(() => {
-		const hero = heroRef.current;
-		if (!hero) return;
-		const onFocus = (e: FocusEvent) => {
-			const sheet = sheetRef.current;
-			const target = e.target as HTMLElement | null;
-			if (!sheet || !target) return;
-			if (target.getBoundingClientRect().bottom > sheet.getBoundingClientRect().top) {
-				globalThis.scrollTo({ top: 0, behavior: reducedMotion() ? "auto" : "smooth" });
-			}
-		};
-		hero.addEventListener("focusin", onFocus);
-		return () => hero.removeEventListener("focusin", onFocus);
-	}, []);
-
-	// Back/forward between filtered addresses re-reads the filters the address names.
+	// Back/forward between filtered addresses re-reads the filters the address names. A traversal to
+	// another wallet page is the swap's (Decision #704): this body is on its way out, so it reads nothing.
 	useEffect(() => {
 		if (view !== "transactions") return;
 		const onPop = () => {
+			if (viewOfPath(location.pathname) !== "transactions") return;
 			const next = ledgerFiltersFrom(new URL(location.href).searchParams);
 			filters.value = next;
 			period.value = next.period;
@@ -590,7 +567,6 @@ function Home({ data }: { data: WalletHomeData }): JSX.Element {
 	// #endregion
 
 	const o = overview.value;
-	const actions = resolveHeroActions(o);
 	const resolve = (action: WalletAction) => resolveAction(action, o.unavailable, o.verification);
 	const upcoming = upcomingItems({
 		overview: o,
@@ -616,18 +592,8 @@ function Home({ data }: { data: WalletHomeData }): JSX.Element {
 	const businesses = switcher.value.accounts.filter((ref) => ref.scope === "business");
 
 	return (
-		<section class="wlt" data-view={view} aria-labelledby="wlt-title">
-			<WalletHero
-				view={view}
-				overview={o}
-				switcher={switcher.value}
-				actions={actions}
-				display={display.value}
-				flow={period.value}
-				heroRef={heroRef}
-				onAction={(item) => openAction(item.action)}
-			/>
-			<div class="wlt-sheet" ref={sheetRef}>
+		<>
+			<div class="wlt-sheet" data-view={view}>
 				{
 					/* On a phone the shell removes the lane, so its page links and verification gate move to
 					   the top of the sheet — shown there only below the lane's breakpoint, never twice. */
@@ -676,7 +642,7 @@ function Home({ data }: { data: WalletHomeData }): JSX.Element {
 									onPeriodChange={choosePeriod}
 									hrefFor={windowHref}
 									headerAction={
-										<a class="wlt-textlink" href={pageHref("analytics")}>
+										<a class="wlt-textlink" href={pageHref("analytics")} f-client-nav>
 											Analytics
 											<Icon name="chevron-right" size="xs" class="wlt-mirror" />
 										</a>
@@ -827,18 +793,22 @@ function Home({ data }: { data: WalletHomeData }): JSX.Element {
 					void refresh(fresh);
 				}}
 			/>
-		</section>
+		</>
 	);
 }
 
 /**
- * Every `/wallet` page: a luminous hero under a dashboard sheet, with every money action in a dialog.
+ * Every `/wallet` page's body: the dashboard sheet under the hero, and every money action's dialog.
  * The overview's sheet is the two-column board (Decision #681): the allocation meter, the cash flow
  * beside what is upcoming and pending, recent transactions beside the payment methods;
  * `/wallet/transactions` the filtered, windowed ledger under a head carrying its window and Download;
  * `/wallet/analytics` the KPI strip and the analytics board; `/wallet/invoices` a business vault's
- * bills, or the one step to a vault that has them. One
- * island serves all four so the dialogs the lane opens are hosted on whichever page is open.
+ * bills, or the one step to a vault that has them. One island serves all four so the dialogs the hero
+ * opens are hosted on whichever page is open.
+ *
+ * It is the one part of the page a swap replaces (Decision #704): `WalletBody` renders it inside the
+ * `wallet-body` partial, keyed per request, beside the persistent hero (`WalletHeroHost`), which follows
+ * the overview, switcher and display currency it publishes.
  */
 export default function WalletHome({ home }: WalletHomeProps): JSX.Element {
 	return home.ok ? <Home data={home.data} /> : <Failure message={home.message} />;

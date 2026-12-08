@@ -1,11 +1,12 @@
 import type { JSX } from "preact";
 import { useSignal } from "@preact/signals";
 import "../styles/conversation-context.css";
-import { Drawer } from "@projective/ui/feedback";
+import { Drawer, useSkeletonGate } from "@projective/ui/feedback";
 import { Button } from "@projective/ui/fields";
 import { useMediaQuery } from "@projective/ui/navigation";
 import { RequestService } from "@web/features/projects/core/RequestService.ts";
 import { ConversationContextDrawer } from "../components/ConversationContextDrawer.tsx";
+import { ConversationContextSkeleton } from "../components/ConversationContextSkeleton.tsx";
 import { MessagingService } from "../core/MessagingService.ts";
 import { moveConversation } from "../core/folder-moves.ts";
 import { ensureClientTrustConsent } from "@features/reviews/core/client-trust.ts";
@@ -56,16 +57,19 @@ export default function ConversationContextPanel(
 	const busy = useSignal<ContextActionKind | null>(null);
 	const error = useSignal<string | null>(null);
 	const errorDetails = useSignal<unknown>(null);
-	const loadFailed = useSignal(props.initial === null);
+	/** A context read is in flight (a retry after a failed SSR read, or a re-read after an answer). */
+	const reading = useSignal(false);
 	const inflow = useMediaQuery(CONTEXT_PANEL_INFLOW_QUERY);
+	/** A read with no details on screen, past the gate: the placeholder stands in the panel. */
+	const placeholder = useSkeletonGate({ pending: () => reading.value && !context.value });
 
 	async function reload(): Promise<void> {
-		const res = await MessagingService.context(props.conversationId);
-		if (res.ok && res.data) {
-			context.value = res.data.context;
-			loadFailed.value = false;
-		} else if (!context.value) {
-			loadFailed.value = true;
+		reading.value = true;
+		try {
+			const res = await MessagingService.context(props.conversationId);
+			if (res.ok && res.data) context.value = res.data.context;
+		} finally {
+			reading.value = false;
 		}
 	}
 
@@ -114,31 +118,40 @@ export default function ConversationContextPanel(
 		}
 	}
 
-	const body = () =>
-		context.value
-			? (
-				<ConversationContextDrawer
-					context={context.value}
-					busy={busy.value}
-					error={error.value}
-					errorDetails={errorDetails.value}
-					onAction={(a) => void run(a)}
-				/>
-			)
-			: (
-				<div class="msg-ctx msg-ctx--failed">
-					<p class="msg-ctx__empty" role="alert">
-						{loadFailed.value ? "This conversation's details couldn't be loaded." : "Loading…"}
-					</p>
-					<Button
-						label="Try again"
-						variant="text"
-						severity="secondary"
-						size="sm"
-						onClick={() => void reload()}
+	const body = () => (
+		<>
+			{/* Mounted with the panel, so the placeholder's arrival is announced (`SkeletonRegion`). */}
+			<p class="ui-visually-hidden" role="status">
+				{placeholder.visible.value ? "Loading this conversation's details…" : ""}
+			</p>
+			{context.value
+				? (
+					<ConversationContextDrawer
+						context={context.value}
+						busy={busy.value}
+						error={error.value}
+						errorDetails={errorDetails.value}
+						onAction={(a) => void run(a)}
 					/>
-				</div>
-			);
+				)
+				: placeholder.visible.value
+				? <ConversationContextSkeleton />
+				: (
+					<div class="msg-ctx msg-ctx--failed">
+						<p class="msg-ctx__empty" role="alert">
+							This conversation's details couldn't be loaded.
+						</p>
+						<Button
+							label="Try again"
+							variant="text"
+							severity="secondary"
+							size="sm"
+							onClick={() => void reload()}
+						/>
+					</div>
+				)}
+		</>
+	);
 
 	return (
 		<>

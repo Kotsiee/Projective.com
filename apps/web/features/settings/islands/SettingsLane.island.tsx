@@ -8,9 +8,11 @@ import type { UserContext } from "@projective/types/auth";
 import type { SettingsSectionKey } from "@projective/types/settings";
 import { SidebarToggleIcon } from "@web/features/shell/core/nav-icons.tsx";
 import { MIDDLE_LANE_TOGGLE_EVENT } from "@web/utils/lane-events.ts";
+import { clientNavigate } from "@web/utils/client-nav.ts";
 import { useEffectiveContext } from "@features/shell/core/effective-context.ts";
 import { entryByAnchor, settingsHref, visibleSections } from "../core/settings-registry.ts";
 import { requestSettingsFocus } from "../core/settings-bridge.ts";
+import { onSettingsNav, onSettingsNavStart, type SettingsNavTarget } from "../core/settings-nav.ts";
 import type { AttentionTone } from "../core/attention-model.ts";
 import { type SettingsLocation, SettingsNavigator } from "../components/SettingsNavigator.tsx";
 
@@ -27,12 +29,25 @@ import "../styles/settings-lane.css";
  * Choosing a section NAVIGATES to its page; choosing an entry of the section already open asks the
  * page body to bring it into view (the two are separate islands). Ctrl/Cmd+Shift+/ focuses the search,
  * as it does every lane's (Decision #418).
+ *
+ * The lane is the console's persistent half (Decision #699): it sits outside the header and body
+ * partials and opts its links into client navigation, so moving between sections swaps the body while
+ * the lane keeps its search, its open groups and its scroll. Because a swap never re-renders it, the
+ * section it marks and each section's attention mark come from the body's `SettingsNavSync` after the
+ * first paint, not from these props. The tree's rows are buttons, so a move to another section goes
+ * through `clientNavigate`, the same path a link takes.
+ *
+ * While a swap runs, the lane already marks its destination (`pj:settings-nav-start`): the highlight
+ * moves with the click, not with the answer. Only the drawing follows it; deciding whether a choice is
+ * the section already open still reads the body's own section, so choosing the destination again
+ * mid-swap asks for it again rather than scrolling a page that has not arrived.
  */
 
 export interface SettingsLaneProps {
 	context: UserContext;
-	/** The section the page shows, or `null` on the console root. */
+	/** The section the first paint shows, or `null` on the console root. */
 	section: SettingsSectionKey | null;
+	/** Each section's attention mark at the first paint. */
 	marks: Partial<Record<SettingsSectionKey, AttentionTone>>;
 }
 
@@ -41,6 +56,11 @@ export default function SettingsLane(props: SettingsLaneProps): JSX.Element {
 	const collapsed = useSignal(false);
 	const query = useSignal("");
 	const anchor = useSignal<string | null>(null);
+	/** The section the body shows now — the first paint's, then each swap's. */
+	const current = useSignal<SettingsSectionKey | null>(props.section);
+	/** Where a running swap is going; `null` once the body has arrived. */
+	const pending = useSignal<SettingsNavTarget | null>(null);
+	const marks = useSignal(props.marks);
 
 	useEffect(() => {
 		try {
@@ -49,11 +69,24 @@ export default function SettingsLane(props: SettingsLaneProps): JSX.Element {
 		} catch { /* no DOM — non-fatal */ }
 		const readHash = () => {
 			const hash = decodeURIComponent(location.hash.replace(/^#/, ""));
-			anchor.value = hash && entryByAnchor(hash)?.section === props.section ? hash : null;
+			anchor.value = hash && entryByAnchor(hash)?.section === current.peek() ? hash : null;
 		};
 		readHash();
+		const offNav = onSettingsNav((detail) => {
+			pending.value = null;
+			current.value = detail.section;
+			marks.value = detail.marks;
+			readHash();
+		});
+		const offStart = onSettingsNavStart((target) => {
+			pending.value = target;
+		});
 		globalThis.addEventListener("hashchange", readHash);
-		return () => globalThis.removeEventListener("hashchange", readHash);
+		return () => {
+			offNav();
+			offStart();
+			globalThis.removeEventListener("hashchange", readHash);
+		};
 	}, []);
 
 	const setCollapsed = (next: boolean) => {
@@ -66,7 +99,7 @@ export default function SettingsLane(props: SettingsLaneProps): JSX.Element {
 	};
 
 	function select(location: SettingsLocation, focus: boolean): void {
-		if (location.section === props.section) {
+		if (location.section === current.peek()) {
 			const hash = location.anchor ? `#${location.anchor}` : "";
 			const state = history.state && typeof history.state === "object" ? history.state : {};
 			history.replaceState(
@@ -78,31 +111,33 @@ export default function SettingsLane(props: SettingsLaneProps): JSX.Element {
 			requestSettingsFocus(location.anchor, focus);
 			return;
 		}
-		globalThis.location.assign(settingsHref(location.section, location.anchor));
+		clientNavigate(settingsHref(location.section, location.anchor));
 	}
 
 	const ctx = effective.value.context;
-	const selected = props.section ? { section: props.section, anchor: anchor.value } : null;
+	const going = pending.value;
+	const section = going ? going.section : current.value;
+	const marked = marks.value;
+	const selected = section ? { section, anchor: going ? going.anchor : anchor.value } : null;
 
 	return (
-		<div class="stg-lane">
+		// Every link in the lane stays in the console, so all of it opts into client navigation.
+		<div class="stg-lane" f-client-nav>
 			<div class="stg-rail" aria-label="Settings (collapsed)">
 				<nav class="stg-rail__group" aria-label="Settings sections">
-					{visibleSections(ctx).map((section) => (
-						<Tooltip key={section.key} content={section.label} placement="right">
+					{visibleSections(ctx).map((item) => (
+						<Tooltip key={item.key} content={item.label} placement="right">
 							<a
 								class="stg-rail__item"
-								href={settingsHref(section.key)}
-								aria-label={props.marks[section.key]
-									? `${section.label}, needs attention`
-									: section.label}
-								aria-current={section.key === props.section ? "page" : undefined}
+								href={settingsHref(item.key)}
+								aria-label={marked[item.key] ? `${item.label}, needs attention` : item.label}
+								aria-current={item.key === section ? "page" : undefined}
 							>
-								<Icon name={section.icon} size="md" />
-								{props.marks[section.key]
+								<Icon name={item.icon} size="md" />
+								{marked[item.key]
 									? (
 										<span
-											class={`stg-rail__pip stg-rail__pip--${props.marks[section.key]}`}
+											class={`stg-rail__pip stg-rail__pip--${marked[item.key]}`}
 											aria-hidden="true"
 										/>
 									)
@@ -126,7 +161,7 @@ export default function SettingsLane(props: SettingsLaneProps): JSX.Element {
 					<a
 						class="stg-lane__title"
 						href="/settings"
-						aria-current={props.section === null ? "page" : undefined}
+						aria-current={section === null ? "page" : undefined}
 					>
 						Settings
 					</a>
@@ -137,7 +172,7 @@ export default function SettingsLane(props: SettingsLaneProps): JSX.Element {
 							context={ctx}
 							selected={selected}
 							query={query}
-							marks={props.marks}
+							marks={marked}
 							onSelect={select}
 						/>
 					</div>

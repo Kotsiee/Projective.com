@@ -1,0 +1,56 @@
+/*
+ * A catalogue listing's in-place swap (Decision #704). `ListingBody` wraps the body of the listing
+ * workspace and of each Edit sub-page in `.cat-swap-frame`, which draws no box of its own
+ * (`display: contents`), so the body lays out exactly as it did before it had a frame. The persistent
+ * `ListingSwap` island sits first in the frame; once a swap has been in flight for the skeleton's
+ * gate, it sets `data-swap="skeleton"` on the frame, which takes the old body out of the flow and the
+ * accessibility tree, and draws the destination's placeholder in its place.
+ *
+ * The placeholders (`ListingSkeleton`) are the real body's own elements and classes with a `1em`
+ * shimmer line set inside each text element (#697 (E)), so the swap to the answer moves nothing.
+ * Every size, colour and duration is a token.
+ */
+
+/* #region Frame */
+.cat-swap-frame,
+.cat-swap {
+	display: contents;
+}
+
+.cat-swap-frame[data-swap="skeleton"] > :not(.cat-swap) {
+	display: none;
+}
+/* #endregion */
+
+/* #region Placeholders */
+.cat-skel {
+	pointer-events: none;
+}
+
+/* One text line: `1em` tall, on the middle of the line box of the type element around it. Two
+   classes, so the Skeleton's own `display: block` never wins on bundle order. */
+.cat-skel .cat-skel__ph {
+	display: inline-block;
+	vertical-align: middle;
+}
+
+/* A line inside a flex box or a stacked paragraph: a block of its own, so the strut keeps the real
+   line's height rather than collapsing to the shimmer's `1em`. */
+.cat-skel__line {
+	display: block;
+	inline-size: 100%;
+}
+
+/* A glyph's slot, at the size of the small icon it stands in for. */
+.cat-skel__glyph {
+	display: inline-block;
+	flex: none;
+	inline-size: var(--icon-sm);
+	block-size: var(--icon-sm);
+}
+
+/* The section rail's mark shows only on the active row; a placeholder has none. */
+.cat-skel .cat-secnav__mark {
+	visibility: hidden;
+}
+/* #endregion */

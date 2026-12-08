@@ -1,0 +1,121 @@
+/*
+ * home-swap.css — `/home`'s in-place tab swap (Decision #704, on #699's rules). `HomeBody` wraps each
+ * tab's body in `.home-frame`, which draws no box of its own (`display: contents`), so the body lays out
+ * as a child of `.home` exactly as it did unframed. The persistent `HomeSwap` island sits first in the
+ * frame; once a swap has been in flight for the skeleton's gate, the engine sets `data-swap="skeleton"`
+ * on the frame, which takes the old body out of the flow and the accessibility tree, and the host draws
+ * the destination tab's placeholder in its place.
+ *
+ * The placeholders (`HomeTabSkeleton`) are the real tab's own elements and classes with a `1em` shimmer
+ * line set inside each text element (#697 (E)), so the swap to the answer moves nothing. Every size,
+ * colour and duration is a token.
+ */
+
+/* #region Frame */
+.home-frame,
+.home-swap {
+	display: contents;
+}
+
+.home-frame[data-swap="skeleton"] > :not(.home-swap) {
+	display: none;
+}
+
+/* The page tabs' client-nav container: a sticky bar pins only within its parent, so the wrapper draws
+   no box and `.home` stays that parent. */
+.home-tabnav {
+	display: contents;
+}
+/* #endregion */
+
+/* #region Placeholders */
+.home-skel {
+	pointer-events: none;
+}
+
+/* `home.css` spans the strip with a child selector (`.home-overview > .home-readiness`); here its parent
+   is the region's body, which draws no box but still sits between them in the tree. */
+.home-skel .home-readiness {
+	grid-column: 1 / -1;
+}
+
+/* One text line: `1em` tall, on the middle of the line box of the type element around it. Two
+   classes, so the Skeleton's own `display: block` never wins on bundle order. */
+.home-skel .home-ph {
+	display: inline-block;
+	vertical-align: middle;
+}
+
+/* A tile, a project card and the readiness strip are `--surface-1`, the shimmer's default ground:
+   lift it one step (#697 (F)). */
+.home-skel .home-sec--tile,
+.home-skel .home-proj,
+.home-skel .home-skel__strip {
+	--skeleton-ground: var(--surface-2);
+	--skeleton-band: var(--surface-3);
+}
+
+/* The readiness strip's row: the ring, the title and its facts, on the strip's own padding and tone. */
+.home-skel__strip {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2) var(--space-3);
+	padding: var(--space-3) var(--space-4);
+	border-radius: var(--card-radius);
+	background: var(--surface-1);
+	line-height: var(--leading-snug);
+}
+
+/* The ring keeps its size in the row; every block's own size is its Skeleton's width and height. */
+.home-skel__ring {
+	flex: none;
+}
+
+/* Activity's filter strip: its tabs on one line over the strip's hairline. */
+.home-skel__filters {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-4);
+	padding-block: var(--space-2);
+	border-block-end: var(--hairline);
+	font-size: var(--text-sm);
+}
+
+/* Analytics' money chart, on the cash-flow chart's own rhythm: head, legend, plot. */
+.home-skel__chart {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-4);
+}
+
+.home-skel__chart-head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-3) var(--space-4);
+}
+
+.home-skel__chart-title {
+	font-size: var(--text-base);
+	line-height: var(--leading-snug);
+}
+
+.home-skel__legend {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-2) var(--space-5);
+}
+
+.home-skel__legend-item {
+	padding-block: var(--space-1);
+	font-size: var(--text-sm);
+}
+
+/* A project card's three links. */
+.home-skel__links {
+	display: flex;
+	gap: var(--space-3);
+	font-size: var(--text-sm);
+}
+/* #endregion */

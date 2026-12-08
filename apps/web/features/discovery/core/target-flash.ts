@@ -1,4 +1,4 @@
-import { motionReduced } from "@projective/ui/display";
+import { motionReduced } from "@ui/display/core/scroll-spy.ts";
 import { SessionKeys } from "@web/utils/storage-keys.ts";
 
 /**

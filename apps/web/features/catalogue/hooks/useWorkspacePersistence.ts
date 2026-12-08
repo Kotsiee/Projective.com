@@ -5,11 +5,12 @@ import {
 	holdsUnsavedEdits,
 	hydrateAutoSave,
 	hydrateWorkspace,
-	markSubPage,
+	markBodyPage,
 	resume,
 	startWorkspaceSync,
 } from "../core/workspace-store.ts";
 import { catalogueApiPath } from "../core/api-scope.ts";
+import type { ListingPage } from "../core/listing-nav.ts";
 
 function sendBeacon(url: string, body: string): boolean {
 	const blob = new Blob([body], { type: "application/json" });
@@ -19,16 +20,18 @@ function sendBeacon(url: string, body: string): boolean {
 /**
  * Hydrate the workspace store from the SSR read and own the page's persistence: under auto-save,
  * unsaved edits are flushed through a beacon when the page is hidden or left; with it off, leaving
- * with unsaved edits asks first. `subPage` marks one of the listing's Edit sub-pages (Decision
- * #525), whose workspace moves are navigations. Mount once per page, in the canvas island.
+ * with unsaved edits asks first. `page` names the body: the workspace (the default) or one of the
+ * listing's Edit sub-pages (Decision #525), whose workspace moves are navigations. Mount once per
+ * body, in its canvas island; a partial swap (Decision #704) unmounts one body and mounts the next
+ * under the same store, which carries the draft across.
  */
 export function useWorkspacePersistence(
 	initial: ListingDetail,
 	url: WorkspaceUrlState,
-	options: { subPage?: boolean } = {},
+	options: { page?: ListingPage } = {},
 ): void {
 	useEffect(() => {
-		if (options.subPage) markSubPage();
+		markBodyPage(options.page ?? "workspace");
 		hydrateWorkspace(initial, url);
 		hydrateAutoSave();
 		startWorkspaceSync();

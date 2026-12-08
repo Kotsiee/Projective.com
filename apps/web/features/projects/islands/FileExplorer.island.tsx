@@ -6,7 +6,7 @@ import "../styles/file-explorer.css";
 import "../styles/file-card.css";
 import "../styles/attachment-modal.css";
 import { VirtualGrid } from "@projective/ui/display";
-import { InlineNotice, Toast, useToast } from "@projective/ui/feedback";
+import { InlineNotice, Toast, useSkeletonGate, useToast } from "@projective/ui/feedback";
 import { FilesFrame } from "@features/files/components/FilesFrame.tsx";
 import { OFFLINE_NOTICE_TEXT } from "@web/utils/offline.ts";
 import { offlineOr, useOfflineStall } from "@web/utils/use-offline-stall.ts";
@@ -47,7 +47,7 @@ import {
 	viewMode,
 	displayZoom,
 } from "../core/view-state.ts";
-import { ProjectSkeleton, useSkeletonDelay } from "../components/ProjectSkeletons.tsx";
+import { ProjectSkeleton } from "../components/ProjectSkeletons.tsx";
 import { FileCard } from "../components/FileCard.tsx";
 import { FileTable } from "../components/FileTable.tsx";
 import { FileChannelTree, type FileTreeSelection } from "../components/FileChannelTree.tsx";
@@ -243,7 +243,7 @@ export default function FileExplorer(props: FileExplorerProps): JSX.Element {
 	 * starts; this only decides whether the wait has been long enough to draw, so the stubbed backend
 	 * (which resolves within a tick) never strobes a skeleton on every debounced keystroke.
 	 */
-	const skeleton = useSkeletonDelay();
+	const skeleton = useSkeletonGate();
 
 	const reqId = useRef(0);
 	const workspaceRef = useRef<HTMLDivElement>(null);

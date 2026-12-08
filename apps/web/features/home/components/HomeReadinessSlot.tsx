@@ -1,4 +1,6 @@
+import { useContext } from "preact/hooks";
 import type { HomeViewModel } from "@projective/types/home";
+import { homeIslandKey, HomeStampContext } from "../core/home-nav.ts";
 import { HomeNotice, HomeSection } from "./HomeSection.tsx";
 import HomeSetupStrip from "../islands/HomeSetupStrip.island.tsx";
 import DiscoveryScoreStrip from "@features/discovery/islands/DiscoveryScoreStrip.island.tsx";
@@ -24,11 +26,14 @@ function scoreShown(discovery: Overview["overview"]["discovery"]): boolean {
 
 /** The readiness strip: a seller's Discovery Score, or a buyer's setup checklist. */
 export function HomeReadinessSlot({ overview }: { overview: Overview["overview"] }) {
+	// Both strips are islands inside the swapped body: each takes the request's key (Decision #704).
+	const stamp = useContext(HomeStampContext);
 	const discovery = overview.discovery;
 	if (discovery && scoreShown(discovery)) {
 		return (
 			<div class="home-readiness">
 				<DiscoveryScoreStrip
+					key={homeIslandKey(stamp, "readiness")}
 					score={discovery.score}
 					note={discovery.note}
 					subjectType={discovery.subjectType}
@@ -49,7 +54,7 @@ export function HomeReadinessSlot({ overview }: { overview: Overview["overview"]
 	if (list.totalCount === 0 || list.completedCount === list.totalCount) return null;
 	return (
 		<div class="home-readiness">
-			<HomeSetupStrip list={list} />
+			<HomeSetupStrip key={homeIslandKey(stamp, "readiness")} list={list} />
 		</div>
 	);
 }

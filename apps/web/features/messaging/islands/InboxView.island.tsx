@@ -3,6 +3,7 @@ import { batch, useComputed, useSignal, useSignalEffect } from "@preact/signals"
 import { useEffect, useRef } from "preact/hooks";
 import "../styles/inbox.css";
 import { Button } from "@projective/ui/fields";
+import { SKELETON_DELAY_MS } from "@projective/ui/feedback";
 import { LocalKeys, readStored, writeStored } from "@web/utils/storage-keys.ts";
 import { DeleteConversationDialog } from "../components/DeleteConversationDialog.tsx";
 import { MessagingIcon } from "../components/messaging-glyphs.tsx";
@@ -99,16 +100,6 @@ export interface InboxViewProps {
 	path: string;
 }
 // #endregion
-
-/**
- * How long a fetch must stay in flight before the placeholder replaces the list.
- *
- * The header band's search is debounced at 220ms and the fixtures answer in single-digit
- * milliseconds, so a threshold-free skeleton would flash between one keystroke and the next — a
- * strobe that reads as breakage rather than progress. Past this point the wait is long enough to be
- * worth explaining.
- */
-const SKELETON_DELAY_MS = 180;
 
 export default function InboxView(props: InboxViewProps): JSX.Element {
 	// #region Local state

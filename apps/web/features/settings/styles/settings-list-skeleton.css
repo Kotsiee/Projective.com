@@ -1,0 +1,25 @@
+/*
+ * A Settings list still loading (Decision #704 (D)): Billing's saved cards and Workspaces' lists.
+ * `SettingsListSkeleton` draws the real list's `ul` and rows, so the list's own rules lay it out;
+ * this sheet adds only what a placeholder needs. The pilot's `.stg-skel` rules (settings-swap.css)
+ * set the text lines. Every size and colour is a token.
+ */
+
+/* #region List placeholder */
+/* Before the gate opens, the rows keep their space but are not drawn, so a quick answer never
+   flashes and the reveal moves nothing. */
+.stg-skel__held {
+	visibility: hidden;
+}
+
+/* The page's group cards are `--surface-1`, the shimmer's default ground: lift it one step, as the
+   swap placeholder's cards do (#697 (F)). The modal's flat blocks keep the default pair. */
+.stg-block--card .stg-skel--list {
+	--skeleton-ground: var(--surface-2);
+	--skeleton-band: var(--surface-3);
+}
+
+.stg-skel__action {
+	max-inline-size: 100%;
+}
+/* #endregion */

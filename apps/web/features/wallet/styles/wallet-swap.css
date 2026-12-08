@@ -1,0 +1,30 @@
+/*
+ * The Wallet's in-place swap (Decision #704). `WalletBody` wraps the page's sheet in `.wlt-frame`,
+ * which draws no box of its own (`display: contents`), so the sheet stays a flex child of `.wlt` and
+ * slides over the pinned hero exactly as it did before it had a frame. The persistent `WalletSwap`
+ * island sits first in the frame; once a swap has been in flight for the skeleton's gate, it sets
+ * `data-swap="skeleton"` on the frame, which takes the old sheet out of the flow and the accessibility
+ * tree, and draws the destination's sheet placeholder in its place.
+ *
+ * The placeholders (`WalletSheetSkeleton`) are the real regions' own elements and classes with a `1em`
+ * shimmer line inside each text element (#697 (E)); the tile tones they step to come from
+ * `wallet-board.css`. Every size, colour and duration is a token.
+ */
+
+/* #region Frame */
+.wlt-frame,
+.wlt-swap {
+	display: contents;
+}
+
+.wlt-frame[data-swap="skeleton"] > :not(.wlt-swap) {
+	display: none;
+}
+/* #endregion */
+
+/* #region Placeholder */
+/* A placeholder takes no pointer: its page strip and its slots are drawings, never controls. */
+.wlt-skel {
+	pointer-events: none;
+}
+/* #endregion */

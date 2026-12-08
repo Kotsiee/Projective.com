@@ -36,13 +36,17 @@ export const VIEW_ICON: Readonly<Record<WalletView, IconName>> = {
  * The wallet's four page links — real addresses, each carrying the wallet and the currency — as the
  * lanes' shared `NavItem` rows on a wide screen and as a horizontal strip on a phone, where the shell
  * removes the lane. Invoices is listed for every wallet: a wallet that is not billed reads its page as
- * the sentence saying so, so the lane reads the same whichever wallet the carousel lands on.
+ * the sentence saying so, so the lane reads the same whichever wallet the carousel lands on. The list
+ * carries `f-client-nav`: every link swaps the sheet in place (Decision #704).
  */
 export function WalletPageNav(props: WalletPageNavProps): JSX.Element {
 	return (
+		// Every link stays on the wallet, so the list opts into client navigation (Decision #704): a move
+		// swaps the sheet in place; the swap host refuses one that would leave this wallet.
 		<nav
 			class={props.variant === "lane" ? "wlt-pages" : "wlt-pagestrip"}
 			aria-label="Wallet pages"
+			f-client-nav
 		>
 			<ul class={props.variant === "lane" ? "wlt-pages__list" : "wlt-pagestrip__list"}>
 				{WALLET_VIEWS.map((view) => {

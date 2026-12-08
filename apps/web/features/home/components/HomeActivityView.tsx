@@ -1,3 +1,4 @@
+import { useContext } from "preact/hooks";
 import type { HomeActivityEvent, HomeViewModel } from "@projective/types/home";
 import { MetaLine, MoneyView } from "@projective/ui/display";
 import { Button } from "@projective/ui/fields";
@@ -11,6 +12,7 @@ import {
 	dayLabel,
 	formatTime,
 } from "../core/home-view.ts";
+import { homeIslandKey, HomeStampContext } from "../core/home-nav.ts";
 import { HomeEmpty, HomeNotice, HomeSection } from "./HomeSection.tsx";
 
 /**
@@ -115,6 +117,7 @@ function byDay(
 }
 
 export function HomeActivityView({ home }: { home: Activity }) {
+	const stamp = useContext(HomeStampContext);
 	const read = home.activity;
 	const now = Date.parse(home.generatedAt);
 	const { locale, timeZone } = home.viewer;
@@ -131,6 +134,7 @@ export function HomeActivityView({ home }: { home: Activity }) {
 				{read.ok
 					? (
 						<HomeTabStrip
+							key={homeIslandKey(stamp, "filters")}
 							class="home-feed__filters"
 							label="Activity filters"
 							tone="lane"
@@ -183,6 +187,7 @@ export function HomeActivityView({ home }: { home: Activity }) {
 														{event.amount
 															? (
 																<MoneyView
+																	key={homeIslandKey(stamp, `event:${event.id}`)}
 																	minor={event.amount.cents}
 																	currency={event.amount.currency}
 																	displayCurrency={event.amount.currency}

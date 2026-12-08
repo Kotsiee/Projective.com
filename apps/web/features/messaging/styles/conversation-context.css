@@ -168,6 +168,53 @@
 	align-items: flex-start;
 	padding: var(--space-4) var(--space-5);
 }
+
+/* #region Loading placeholder */
+/*
+ * `ConversationContextSkeleton` (Decision #704 (D)) is the drawer's own column and sections, so the
+ * padding, the hairlines between sections and every line box are the live panel's. These rules only
+ * make the stand-ins inert, seat each bar in the line box of the text it stands in for, and fill the
+ * status tag's real box with the shimmer.
+ */
+.msg-ctx-skel {
+	pointer-events: none;
+}
+/* Docked, the panel's ground is `--surface-1`, the shimmer's own: lift it one step (#697 (F)). */
+.msg-ctx-panel .msg-ctx-skel {
+	--skeleton-ground: var(--surface-2);
+	--skeleton-band: var(--surface-3);
+}
+/* Two classes, so the Skeleton's own `display: block` never wins on bundle order. */
+.msg-ctx-skel .msg-ctx__ph {
+	display: inline-block;
+	vertical-align: middle;
+}
+/* A line inside a flex row (`__meta`) or a multi-line block (`__body`): a block of its own, so the
+   strut keeps the real line's height rather than collapsing to the shimmer's `1em`. */
+.msg-ctx__ph-line {
+	display: block;
+	inline-size: 100%;
+}
+.msg-ctx-skel .msg-ctx__disc {
+	flex: none;
+}
+/* The status tag: the real `.ui-tag` box, its label line held open by a no-break space, the shimmer
+   filling it edge to edge. */
+.msg-ctx__tag-ph {
+	position: relative;
+	overflow: hidden;
+}
+.msg-ctx__tag-ph .msg-ctx__tag-fill {
+	position: absolute;
+	inset: 0;
+	inline-size: auto;
+	block-size: auto;
+	border-radius: inherit;
+}
+.msg-ctx__tag-room {
+	inline-size: 4.5em;
+}
+/* #endregion */
 .msg-ctx__rig {
 	flex: none;
 	display: flex;

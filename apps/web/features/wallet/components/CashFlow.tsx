@@ -1,8 +1,10 @@
 import type { ComponentChildren, JSX } from "preact";
 import { CashFlowChart, type CashFlowPoint } from "@projective/ui/display";
 import { MoneyView } from "@projective/ui/display/money";
+import { Skeleton } from "@projective/ui/feedback";
 import type { ActivityView, MoneyView as Money } from "../types/wallet-types.ts";
 import { type FlowPeriod, periodLabel, rangeChoicesFor } from "../core/wallet-model.ts";
+import { PhLine, PhMoney } from "./WalletSkeletons.tsx";
 
 /** Props for {@link WalletCashFlow}. */
 export interface WalletCashFlowProps {
@@ -122,5 +124,60 @@ export function WalletCashFlow(props: WalletCashFlowProps): JSX.Element {
 				)
 				: undefined}
 		/>
+	);
+}
+
+/** The three series a cash flow toggles, in the chart's order. */
+const SERIES_PLACEHOLDERS = ["In", "Out", "Net"] as const;
+
+/**
+ * The cash flow with no window on hand — a sheet still on its way (Decision #704): `CashFlowChart`'s
+ * own head, toggles and area frame, so the answer lands without moving a line. The title is known and
+ * drawn as text; the period switch is its control's slot, each toggle its name over a `1em` figure,
+ * and the plot one shimmer block at the chart's height over its axis line. `tools` names how many
+ * controls the real head carries at its end (the overview's link, the analytics page's Download).
+ */
+export function CashFlowSkeleton({ tools = 1 }: { tools?: number }): JSX.Element {
+	return (
+		<section class="ui-cashflow wlt-cashflow" aria-hidden="true">
+			<header class="ui-cashflow__head">
+				<div class="ui-cashflow__titles">
+					<h2 class="ui-cashflow__title">Cash flow</h2>
+				</div>
+				<div class="ui-cashflow__tools">
+					{Array.from({ length: tools }, (_, i) => (
+						<Skeleton
+							key={i}
+							shape="rect"
+							animation="shimmer"
+							width={i === tools - 1 ? "12rem" : "6rem"}
+							height="var(--fld-h-sm)"
+							radius="var(--radius-full)"
+						/>
+					))}
+				</div>
+			</header>
+			<div class="ui-cashflow__toggles">
+				{SERIES_PLACEHOLDERS.map((name) => (
+					<span key={name} class="ui-cashflow__toggle">
+						<span class="ui-cashflow__toggle-name">{name}</span>
+						<span class="ui-cashflow__toggle-figure">
+							<PhMoney size="body" width="4em" />
+						</span>
+					</span>
+				))}
+			</div>
+			<figure class="ui-chart ui-chart--area">
+				<div class="ui-chart__frame">
+					<div class="ui-chart__yaxis" />
+					<div class="ui-chart__plot">
+						<Skeleton shape="rect" animation="shimmer" width="100%" height="100%" />
+					</div>
+					<div class="ui-chart__xaxis">
+						<PhLine width="100%" />
+					</div>
+				</div>
+			</figure>
+		</section>
 	);
 }

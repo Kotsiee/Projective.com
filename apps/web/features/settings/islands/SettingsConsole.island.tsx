@@ -4,6 +4,7 @@ import { useSignal } from "@preact/signals";
 import type { UserContext } from "@projective/types/auth";
 import type { SettingsSectionEnvelope, SettingsSectionKey } from "@projective/types/settings";
 import { useEffectiveContext } from "@features/shell/core/effective-context.ts";
+import { clientNavigate } from "@web/utils/client-nav.ts";
 import { entryByAnchor, settingsHref } from "../core/settings-registry.ts";
 import { SETTINGS_FOCUS_EVENT, type SettingsFocusDetail } from "../core/settings-bridge.ts";
 import { SettingsSectionView } from "../components/SettingsSectionView.tsx";
@@ -18,6 +19,10 @@ import "../styles/settings.css";
  * (a separate island) navigates between sections and asks this body to bring an anchor into view;
  * the URL hash (`/settings/appearance#contrast`) does the same on arrival — including from the modal's
  * "Expand to full page", which lands here with any unsaved draft adopted from session storage.
+ *
+ * It renders inside the console's `settings-body` partial (Decision #699), keyed per request, so every
+ * swap mounts it fresh: its mount-only hash read runs again for the section that arrived. An
+ * escalation to another section's page swaps in place too.
  */
 
 export interface SettingsConsoleProps {
@@ -59,7 +64,7 @@ export default function SettingsConsole(props: SettingsConsoleProps): JSX.Elemen
 				initial={props.initial}
 				anchor={anchor.value}
 				focusRequest={focusRequest.value}
-				onEscalate={(section, target) => globalThis.location.assign(settingsHref(section, target))}
+				onEscalate={(section, target) => clientNavigate(settingsHref(section, target))}
 			/>
 		</div>
 	);

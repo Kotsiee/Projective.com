@@ -65,7 +65,7 @@ import {
 	BoardSortKey,
 } from "@projective/types/projects";
 import { BoardService } from "../core/BoardService.ts";
-import { ProjectSkeleton, useSkeletonDelay } from "../components/ProjectSkeletons.tsx";
+import { ProjectSkeleton } from "../components/ProjectSkeletons.tsx";
 import { SearchIcon } from "../components/file-glyphs.tsx";
 import { TICKET_ASSIGNEE_PX, TicketCard } from "../components/TicketCard.tsx";
 import { claimCapacityLine } from "../core/workload-copy.ts";
@@ -132,7 +132,7 @@ import {
 } from "@web/features/checkout/core/basket-state.ts";
 import { buyNowOpen, requestBuyNow } from "@web/features/checkout/core/buy-now-state.ts";
 import BuyNowModal from "@web/features/checkout/islands/BuyNowModal.island.tsx";
-import { InlineNotice, Tooltip } from "@projective/ui/feedback";
+import { InlineNotice, Tooltip, useSkeletonGate } from "@projective/ui/feedback";
 import { fundingRollup, prepaidRefundNotice, previewFunding } from "../core/funding-ui.ts";
 import { PaymentsService } from "@web/features/payments/core/PaymentsService.ts";
 import { FundStageDialog } from "@web/features/payments/components/FundStageDialog.tsx";
@@ -260,7 +260,7 @@ export default function ProjectBoard(props: ProjectBoardProps): JSX.Element {
 	 * produced no page. Every other narrowing on this surface is client-side over `cards`, so there is
 	 * nothing else to wait for and no per-refine placeholder to draw.
 	 */
-	const skeleton = useSkeletonDelay();
+	const skeleton = useSkeletonGate();
 	/**
 	 * Why the board could not be read (a lapsed session, an unreachable database), or `null`. Set only
 	 * by a failed fallback read, so the empty columns below it are never mistaken for "no tickets"

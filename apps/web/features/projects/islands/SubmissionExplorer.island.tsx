@@ -11,7 +11,7 @@ import "../styles/submission-card.css";
 import "../styles/attachment-modal.css";
 import { MetaLine, VirtualGrid } from "@projective/ui/display";
 import { createModalStack } from "@projective/ui/overlay";
-import { InlineNotice, Message } from "@projective/ui/feedback";
+import { InlineNotice, Message, useSkeletonGate } from "@projective/ui/feedback";
 import { FilesFrame } from "@features/files/components/FilesFrame.tsx";
 import { OFFLINE_NOTICE_TEXT } from "@web/utils/offline.ts";
 import { useOfflineStall } from "@web/utils/use-offline-stall.ts";
@@ -92,7 +92,7 @@ import {
 	listShowsThumbnails,
 	viewMode,
 } from "../core/view-state.ts";
-import { ProjectSkeleton, useSkeletonDelay } from "../components/ProjectSkeletons.tsx";
+import { ProjectSkeleton } from "../components/ProjectSkeletons.tsx";
 import { FileCard } from "../components/FileCard.tsx";
 import { FileTable } from "../components/FileTable.tsx";
 import { FreelancerCard } from "../components/FreelancerCard.tsx";
@@ -382,7 +382,7 @@ export default function SubmissionExplorer(props: SubmissionExplorerProps): JSX.
 	 * this only decides whether the wait has been long enough to draw, so the stubbed backend (which
 	 * resolves within a tick) never strobes a skeleton on every debounced keystroke or tree click.
 	 */
-	const skeleton = useSkeletonDelay();
+	const skeleton = useSkeletonGate();
 
 	// The DEV Context Switcher override (null = the real session); tracked so capabilities live-update.
 	const seam = useSignal<DevSeamState | null>(null);

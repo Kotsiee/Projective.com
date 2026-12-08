@@ -49,7 +49,7 @@ export function LedgerPreview(props: LedgerPreviewProps): JSX.Element {
 			<header class="wlt-section__head">
 				<h2 id="wlt-ledger-title" class="wlt-section__title">Recent transactions</h2>
 				{props.lines.length > 0 && (
-					<a class="wlt-textlink" href={props.href}>
+					<a class="wlt-textlink" href={props.href} f-client-nav>
 						View all
 						<Icon name="chevron-right" size="xs" class="wlt-mirror" />
 					</a>

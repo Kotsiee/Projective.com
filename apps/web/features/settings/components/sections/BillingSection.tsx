@@ -2,7 +2,7 @@ import type { JSX } from "preact";
 import { useEffect } from "preact/hooks";
 import { useSignal } from "@preact/signals";
 import { Button } from "@projective/ui/fields";
-import { InlineNotice } from "@projective/ui/feedback";
+import { InlineNotice, useSkeletonGate } from "@projective/ui/feedback";
 import { type CardsPayload, CardsService } from "@features/checkout/core/CardsService.ts";
 import type { CheckoutContext, SavedCard } from "@features/checkout/types/checkout-types.ts";
 import {
@@ -16,6 +16,7 @@ import {
 } from "../SettingsParts.tsx";
 import { sectionMeta } from "../../core/settings-registry.ts";
 import type { SettingsSectionDataOf } from "@projective/types/settings";
+import { SettingsListSkeleton, settingsPlaceholderShowing } from "../SettingsListSkeleton.tsx";
 import { PlanBlock } from "./billing/PlanBlock.tsx";
 
 // #region Stylesheet carrier
@@ -73,12 +74,20 @@ export function BillingSection(props: BillingSectionProps): JSX.Element {
 	const busy = useSignal<string | null>(null);
 	const confirming = useSignal<string | null>(null);
 	const status = useSignal<SaveState>(IDLE);
+	/**
+	 * Holds the saved cards' placeholder back until the read has been slow (Decision #704 (D)), or opens
+	 * at once when it takes over from another Settings placeholder.
+	 */
+	const skeleton = useSkeletonGate({ delayMs: settingsPlaceholderShowing() ? 0 : undefined });
 
 	useEffect(() => {
+		skeleton.begin();
 		CardsService.list(ACTING).then((res) => {
 			if (res.ok && res.data) payload.value = res.data;
 			else loadError.value = res.message ?? "Your saved cards couldn't be loaded just now.";
+			skeleton.end();
 		});
+		return () => skeleton.end();
 	}, []);
 
 	async function act(
@@ -112,7 +121,13 @@ export function BillingSection(props: BillingSectionProps): JSX.Element {
 				{loadError.value
 					? <InlineNotice align="start" text={loadError.value} />
 					: p === null
-					? <p class="stg-note">Loading…</p>
+					? (
+						<SettingsListSkeleton
+							list="cards"
+							label="Loading your saved cards"
+							shown={skeleton.visible.value}
+						/>
+					)
 					: p.cards.length === 0
 					? <p class="stg-note">No saved cards. You can save one the next time you pay by card.</p>
 					: (

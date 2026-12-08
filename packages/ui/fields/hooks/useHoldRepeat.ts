@@ -90,7 +90,8 @@ export function useHoldRepeat(options: HoldRepeatOptions): HoldRepeat {
 		if (intervalRef.current !== undefined) clearInterval(intervalRef.current);
 		timerRef.current = undefined;
 		intervalRef.current = undefined;
-		if (holding.value) holding.value = false;
+		// `peek`: this also runs as the unmount cleanup, which must subscribe nothing (see `useScrub`).
+		if (holding.peek()) holding.value = false;
 		globalThis.removeEventListener("pointerup", release);
 		globalThis.removeEventListener("pointercancel", release);
 		globalThis.removeEventListener("blur", release);
