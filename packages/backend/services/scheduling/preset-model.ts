@@ -260,9 +260,13 @@ function isWeeklyBand(rule: AvailabilityRuleDraft, today: IsoDate): boolean {
 		rule.endsOn === null && rule.startsOn <= today && rule.condition.unlessWeekdays.length === 0;
 }
 
-/** One band of a weekday and the price a paid call starting in it costs, or `null` to inherit. */
+/**
+ * One band of a weekday, the price a paid call starting in it costs (`null` inherits), and the swatch
+ * it is drawn in on the owner's `/calendar` (`null` is the default fill).
+ */
 export interface PricedBand extends Band {
 	fee: RuleFee | null;
+	colorToken: string | null;
 }
 
 function morePricey(a: RuleFee | null, b: RuleFee | null): RuleFee | null {
@@ -276,39 +280,54 @@ function sameFee(a: RuleFee | null, b: RuleFee | null): boolean {
 }
 
 /**
- * The union of `rules`' bands, split where the price changes (Decision #408): each piece carries the
- * price of the rules whose bands cover it — the higher where two disagree, none where no covering rule
- * names one — and touching pieces that cost the same are merged.
+ * The one swatch every covering rule shares, else `null`: a piece two colours claim is neither of
+ * them, which is the scheduler grid's own rule for a span joining rules (`CalendarView.accentOf`).
+ */
+function sharedColour(rules: readonly Pick<AvailabilityRuleDraft, "colorToken">[]): string | null {
+	const tokens = new Set(rules.map((r) => r.colorToken ?? null));
+	const [only] = tokens;
+	return tokens.size === 1 ? only : null;
+}
+
+/**
+ * The union of `rules`' bands, split where the price or the colour changes (Decision #408): each
+ * piece carries the price of the rules whose bands cover it — the higher where two disagree, none
+ * where no covering rule names one — and the swatch they share, and touching pieces that cost the same
+ * and look the same are merged.
  */
 export function pricedBands(
-	rules: readonly Pick<AvailabilityRuleDraft, "bands" | "fee">[],
+	rules: readonly Pick<AvailabilityRuleDraft, "bands" | "fee" | "colorToken">[],
 ): PricedBand[] {
 	const covering = unionBands(...rules.map((r) => r.bands));
 	const cuts = [
 		...new Set([
 			...covering.flatMap((b) => [b.start, b.end]),
-			...rules.filter((r) => r.fee).flatMap((r) => r.bands.flatMap((b) => [b.start, b.end])),
+			...rules.filter((r) => r.fee || r.colorToken).flatMap((r) =>
+				r.bands.flatMap((b) => [b.start, b.end])
+			),
 		]),
 	].sort((a, b) => a - b);
 	const out: PricedBand[] = [];
 	for (let i = 0; i + 1 < cuts.length; i++) {
 		const [start, end] = [cuts[i], cuts[i + 1]];
 		if (!covering.some((b) => b.start <= start && end <= b.end)) continue;
-		const fee = rules
-			.filter((r) => r.bands.some((b) => b.start <= start && end <= b.end))
-			.reduce<RuleFee | null>((best, r) => morePricey(best, r.fee), null);
+		const over = rules.filter((r) => r.bands.some((b) => b.start <= start && end <= b.end));
+		const fee = over.reduce<RuleFee | null>((best, r) => morePricey(best, r.fee), null);
+		const colorToken = sharedColour(over);
 		const last = out[out.length - 1];
-		if (last && last.end === start && sameFee(last.fee, fee)) last.end = end;
-		else out.push({ start, end, fee });
+		if (
+			last && last.end === start && sameFee(last.fee, fee) && last.colorToken === colorToken
+		) last.end = end;
+		else out.push({ start, end, fee, colorToken });
 	}
 	return out;
 }
 
 /**
  * Project a preset onto the weekly bands `/[handle]/availability` and discovery calls still read
- * (plan §5.6 step 4). A day's bands are merged, then split where the price a paid call costs changes
- * ({@link pricedBands}); the call gate reads touching bands as one span, so the split moves no
- * booking. `full` tells the editor whether to explain the gap.
+ * (plan §5.6 step 4). A day's bands are merged, then split where the price a paid call costs or the
+ * rule colour changes ({@link pricedBands}); the call gate reads touching bands as one span, so the
+ * split moves no booking. `full` tells the editor whether to explain the gap.
  */
 export function mirrorProjection(preset: PresetLike, today: IsoDate): MirrorProjection {
 	const active = preset.rules.filter((r) => r.active);
@@ -327,6 +346,7 @@ export function mirrorProjection(preset: PresetLike, today: IsoDate): MirrorProj
 				kind: "working_hours",
 				feeAmountMinor: b.fee?.amountMinor ?? null,
 				feeCurrency: b.fee?.currency ?? null,
+				colorToken: b.colorToken,
 			});
 		}
 	}

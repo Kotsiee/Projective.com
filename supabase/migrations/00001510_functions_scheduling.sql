@@ -5174,7 +5174,8 @@ BEGIN
                     MESSAGE = format('rules.%s.fee_amount_minor: a price is a whole number of minor units above 0, with its currency', v_i);
             END IF;
             INSERT INTO scheduling.availability_rules (
-                schedule_id, kind, weekday, start_minute, end_minute, fee_amount_minor, fee_currency
+                schedule_id, kind, weekday, start_minute, end_minute, fee_amount_minor, fee_currency,
+                color_token
             )
             VALUES (
                 v_schedule,
@@ -5183,7 +5184,8 @@ BEGIN
                 (v_rule ->> 'start_minute')::integer,
                 (v_rule ->> 'end_minute')::integer,
                 NULLIF(v_rule ->> 'fee_amount_minor', '')::bigint,
-                upper(NULLIF(v_rule ->> 'fee_currency', ''))
+                upper(NULLIF(v_rule ->> 'fee_currency', '')),
+                lower(NULLIF(v_rule ->> 'color_token', ''))
             );
             v_i := v_i + 1;
         END LOOP;

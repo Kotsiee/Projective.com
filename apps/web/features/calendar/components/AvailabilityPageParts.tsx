@@ -9,7 +9,6 @@ import {
 	type AvailabilityPreset,
 	isoDateOf,
 	type PresetListResult,
-	type PresetUser,
 	type ScheduleSettings,
 } from "@projective/types/scheduling";
 import type { SchedulerPreset } from "@projective/ui/calendar";
@@ -37,7 +36,7 @@ import {
 	working,
 	writesSettled,
 } from "@features/catalogue/core/availability-store.ts";
-import { calendarModeHref } from "../core/availability-view.ts";
+import { calendarModeHref, templateUsageMeta } from "../core/availability-view.ts";
 
 /**
  * AvailabilityPageParts — the pieces of `/calendar?view=availability` that live outside the scheduler:
@@ -85,12 +84,6 @@ export function pageValueOf(
 		(first ? schedulerPresetOf(first) : starterPreset(fallbackZone(initial?.schedule ?? null)));
 }
 
-/** A follower as one muted word: the service's title, or the owner the default mirrors into. */
-function followerLabel(user: PresetUser): string {
-	if (user.kind === "service") return user.name;
-	return user.kind === "profile" ? "Profile" : user.kind === "team" ? "Team" : "Business";
-}
-
 /** One library template as the page lists it. */
 export interface PresetRow {
 	id: string;
@@ -108,8 +101,7 @@ export function presetRows(list: PresetListResult | null): PresetRow[] {
 		id: p.id,
 		slug: p.slug,
 		name: p.id === open?.id ? open.name : p.name,
-		meta: [p.isDefault ? "Default" : "", ...(list?.usage[p.id] ?? []).map(followerLabel)]
-			.filter(Boolean).join(" · "),
+		meta: templateUsageMeta(p.isDefault, list?.usage[p.id] ?? []),
 		unsaved: Boolean(pending[p.id]) || (p.id === open?.id && isUnsaved(open)),
 	}));
 	const fresh = open?.id === UNSAVED_PRESET_ID ? open : pending[UNSAVED_PRESET_ID];

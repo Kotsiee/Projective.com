@@ -928,7 +928,9 @@ function paintCard(
 	const titleStyle: TextStyle = { ...palette.titleText, color: ink || palette.titleText.color };
 	const metaStyle: TextStyle = {
 		...palette.metaText,
-		color: washed ? palette.metaText.color : (ink || palette.metaText.color),
+		color: washed
+			? palette.metaText.color
+			: (accent.onAccentMuted || ink || palette.metaText.color),
 	};
 	const markColour = ink || accent.accent;
 	const titleH = lineHeightOf(titleStyle);
@@ -1025,8 +1027,13 @@ function paintCard(
 			mid + palette.avatarSize / 2 <= rect.y + rect.h &&
 			fitsWhole(ctx, ev.time, maxW - stackW - CARD.gap);
 		const textW = fitsBeside ? maxW - stackW - CARD.gap : maxW;
+		// The longest line that fits whole wins: time · count · note, then time · count, then the time.
 		const withCount = ev.attendees ? `${ev.time} · ${ev.attendees}` : "";
-		if (!withCount || !drawWhole(ctx, withCount, contentX, mid, textW, box)) {
+		const withNote = ev.timeNote ? `${withCount || ev.time} · ${ev.timeNote}` : "";
+		if (
+			!(withNote && drawWhole(ctx, withNote, contentX, mid, textW, box)) &&
+			!(withCount && drawWhole(ctx, withCount, contentX, mid, textW, box))
+		) {
 			drawWhole(ctx, ev.time, contentX, mid, textW, box);
 		}
 		if (fitsBeside) {

@@ -66,6 +66,7 @@ Deno.test("mirror: an all-weekly preset mirrors fully, as working hours", () => 
 			kind: "working_hours",
 			feeAmountMinor: null,
 			feeCurrency: null,
+			colorToken: null,
 		},
 	]);
 	assertEquals(bands.some((b) => b.weekday === 0 || b.weekday === 6), false);
@@ -95,6 +96,7 @@ Deno.test("mirror: overlapping weekly rules merge; future, ending and non-add ru
 			kind: "working_hours",
 			feeAmountMinor: null,
 			feeCurrency: null,
+			colorToken: null,
 		},
 	]);
 
@@ -152,6 +154,7 @@ Deno.test("mirror: a priced rule splits the day where its price changes; an over
 			kind: "working_hours",
 			feeAmountMinor: null,
 			feeCurrency: null,
+			colorToken: null,
 		},
 		{
 			weekday: 1,
@@ -160,6 +163,7 @@ Deno.test("mirror: a priced rule splits the day where its price changes; an over
 			kind: "working_hours",
 			feeAmountMinor: 8000,
 			feeCurrency: "GBP",
+			colorToken: null,
 		},
 		{
 			weekday: 1,
@@ -168,6 +172,7 @@ Deno.test("mirror: a priced rule splits the day where its price changes; an over
 			kind: "working_hours",
 			feeAmountMinor: 6000,
 			feeCurrency: "GBP",
+			colorToken: null,
 		},
 		{
 			weekday: 1,
@@ -176,6 +181,7 @@ Deno.test("mirror: a priced rule splits the day where its price changes; an over
 			kind: "working_hours",
 			feeAmountMinor: null,
 			feeCurrency: null,
+			colorToken: null,
 		},
 	]);
 });
@@ -188,11 +194,28 @@ Deno.test("priced bands: touching pieces at one price join, gaps stay gaps", () 
 			rule({ id: "eve", bands: [{ start: 1080, end: 1200 }] }),
 		]),
 		[
-			{ start: 540, end: 1020, fee: GBP(5000) },
-			{ start: 1080, end: 1200, fee: null },
+			{ start: 540, end: 1020, fee: GBP(5000), colorToken: null },
+			{ start: 1080, end: 1200, fee: null, colorToken: null },
 		],
 	);
 	assertEquals(pricedBands([]), []);
+});
+
+Deno.test("priced bands: the day splits where the rule colour changes; a shared piece of two colours has none", () => {
+	assertEquals(
+		pricedBands([
+			rule({ id: "am", bands: [{ start: 540, end: 720 }], colorToken: "--swatch-blue" }),
+			rule({ id: "pm", bands: [{ start: 720, end: 1020 }], colorToken: "--swatch-teal" }),
+			rule({ id: "late", bands: [{ start: 960, end: 1080 }], colorToken: "--swatch-teal" }),
+			rule({ id: "eve", bands: [{ start: 1050, end: 1200 }], colorToken: "--swatch-amber" }),
+		]),
+		[
+			{ start: 540, end: 720, fee: null, colorToken: "--swatch-blue" },
+			{ start: 720, end: 1050, fee: null, colorToken: "--swatch-teal" },
+			{ start: 1050, end: 1080, fee: null, colorToken: null },
+			{ start: 1080, end: 1200, fee: null, colorToken: "--swatch-amber" },
+		],
+	);
 });
 // #endregion
 

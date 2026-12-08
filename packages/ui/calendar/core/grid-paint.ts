@@ -4,9 +4,9 @@
  * painted with, and the pure paint routine itself.
  *
  * The `dom` lib reference above is explicit for the same reason `hooks/overlay-registry.ts` carries
- * one: this module imports nothing, so it never receives the DOM globals transitively through
- * Preact's type definitions, and `CanvasRenderingContext2D` would be unresolved the moment it is
- * type-checked on its own — which is exactly what `deno test` does to reach the colour tests.
+ * one: this module imports nothing from Preact, so it never receives the DOM globals transitively
+ * through Preact's type definitions, and `CanvasRenderingContext2D` would be unresolved the moment it
+ * is type-checked on its own — which is exactly what `deno test` does to reach the colour tests.
  *
  * WHY A CANVAS. The backdrop used to be an ELEMENT per drawn thing — one per visible hour rule, one
  * per working-hours window of every visible day, one per blacked-out day — so its node count tracked
@@ -37,6 +37,7 @@
  * inputs, so the grid a reader is asked to trust is complete the instant those inputs are, whether or
  * not a frame ever runs.
  */
+import { parseCssColor, type Rgba } from "../../core/colour.ts";
 
 // #region Scene
 /** One horizontal rule across the grid — an hour, emphasised where a day begins. */
@@ -55,6 +56,20 @@ export interface GridRegion {
 	y: number;
 	/** Region height (px). */
 	h: number;
+	/**
+	 * A working-hours band's own swatch, a custom-property NAME (`"--swatch-blue"`) — the colour of the
+	 * availability rule that drew it. Absent, the band takes the palette's default (`--primary`) pair.
+	 */
+	accent?: string;
+}
+
+/**
+ * One band colour resolved: the 12% wash it is filled with and the solid bar at its leading edge,
+ * both read off the probe's `.cal-grid__swatch--band-accent` for that token.
+ */
+export interface BandPaint {
+	fill: string;
+	edge: string;
 }
 
 /**
@@ -319,6 +334,8 @@ export interface SceneEvent {
 	title: string;
 	/** The time range line. */
 	time: string;
+	/** A note trailing the time after a middot (`CalendarEvent.timeNote`), drawn only whole; or `""`. */
+	timeNote?: string;
 	/** An optional third line (location), drawn only when the card is tall enough. */
 	location: string;
 	/** An attendee counter (`"6 / 12"`), or `""`. */
@@ -461,6 +478,11 @@ export interface GridPalette {
 	/** The band's leading edge — the bar that says where a bookable window opens. */
 	bandEdge: string;
 	bandEdgeWidth: number;
+	/**
+	 * Per-rule band colours, keyed by the token a {@link GridRegion.accent} names. A band whose token
+	 * is missing here (not yet probed) falls back to {@link bandFill} / {@link bandEdge}.
+	 */
+	bandAccents?: Readonly<Record<string, BandPaint>>;
 	/** The blacked-out day's hatch. */
 	blackout: string;
 	/** Hatch stripe thickness (px), measured perpendicular to the stripe. */
@@ -520,6 +542,12 @@ export interface AccentPaint {
 	accent: string;
 	/** The verified-contrast ink for text/glyph/avatar-ring drawn ON {@link fill} or {@link fillHover}. */
 	onAccent: string;
+	/**
+	 * The quieter ink for a card's secondary lines (time, place, price) — `getContrastForeground`'s
+	 * `fgMuted`, which is {@link onAccent} itself wherever a quieter ink would fall under 4.5:1. Absent,
+	 * those lines take {@link onAccent}.
+	 */
+	onAccentMuted?: string;
 	/**
 	 * The card's OPTIONAL border colour, and its width in px.
 	 *
@@ -785,84 +813,12 @@ export interface GridBox {
 // #endregion
 
 // #region Colour normalisation
-/** A colour resolved to canvas-ready sRGB channels (`r`/`g`/`b` 0–255, `a` 0–1). */
-export interface Rgba {
-	r: number;
-	g: number;
-	b: number;
-	a: number;
-}
-
-const HEX = /^#([0-9a-f]+)$/i;
-const FUNCTIONAL = /^(rgba?|color)\(([^)]*)\)$/i;
-
-function clamp(n: number, lo: number, hi: number): number {
-	return n < lo ? lo : n > hi ? hi : n;
-}
-
-/**
- * One channel token. A percentage is a fraction of the notation's own full-scale value — 255 for the
- * legacy `rgb()` channels, 1 for `color(srgb …)` and for every alpha — and `none` (CSS Color 4's
- * missing component) resolves to zero, which is what it composites as in sRGB.
+/*
+ * The parser lives in `core/colour.ts`, beside the contrast utility that reads the same notations;
+ * it is re-exported here so every existing import of it keeps resolving.
  */
-function channel(token: string, scale: number): number {
-	if (token === "none") return 0;
-	const n = parseFloat(token);
-	if (!Number.isFinite(n)) return NaN;
-	return token.endsWith("%") ? (n / 100) * scale : n;
-}
-
-/**
- * Parse a resolved CSS colour.
- *
- * The `color(srgb r g b / a)` form with 0–1 components is not an edge case here: this app generates
- * its palette through the Material colour engine and `getComputedStyle` hands back exactly that
- * notation for a `color-mix()` result, so a parser that only knew `rgb()` would fail on every token
- * the calendar actually draws with. Hex and the legacy/modern `rgb()`/`rgba()` forms are accepted too
- * because a consumer outside this app may well author them.
- *
- * Returns `null` for anything else — a named colour, `display-p3`, a gradient — so the caller can
- * hand the original string to the 2D context untouched rather than guess.
- */
-export function parseCssColor(value: string): Rgba | null {
-	const v = value.trim().toLowerCase();
-	if (!v) return null;
-	if (v === "transparent") return { r: 0, g: 0, b: 0, a: 0 };
-
-	const hex = HEX.exec(v);
-	if (hex) {
-		const digits = hex[1];
-		const short = digits.length === 3 || digits.length === 4;
-		if (!short && digits.length !== 6 && digits.length !== 8) return null;
-		const size = short ? 1 : 2;
-		const at = (i: number): number => {
-			const part = digits.slice(i * size, i * size + size);
-			return parseInt(short ? part + part : part, 16);
-		};
-		const hasAlpha = digits.length === 4 || digits.length === 8;
-		return { r: at(0), g: at(1), b: at(2), a: hasAlpha ? at(3) / 255 : 1 };
-	}
-
-	const fn = FUNCTIONAL.exec(v);
-	if (!fn) return null;
-	const name = fn[1];
-	// A slash separates the alpha in every modern form; the legacy comma form leaves it as a fourth
-	// positional token. Normalising both here is what lets one token walk cover all five notations.
-	const [head, afterSlash] = fn[2].split("/");
-	const parts = head.trim().split(/[\s,]+/).filter(Boolean);
-	if (name === "color" && parts.shift() !== "srgb") return null;
-	let alphaToken = afterSlash?.trim() ?? "";
-	if (!alphaToken && parts.length === 4) alphaToken = parts.pop() as string;
-	if (parts.length !== 3) return null;
-
-	const scale = name === "color" ? 1 : 255;
-	const raw = parts.map((p) => channel(p, scale));
-	const alpha = alphaToken ? channel(alphaToken, 1) : 1;
-	if (!raw.every(Number.isFinite) || !Number.isFinite(alpha)) return null;
-
-	const to255 = (n: number) => clamp(Math.round(name === "color" ? n * 255 : n), 0, 255);
-	return { r: to255(raw[0]), g: to255(raw[1]), b: to255(raw[2]), a: clamp(alpha, 0, 1) };
-}
+export { parseCssColor };
+export type { Rgba };
 
 /**
  * A canvas-ready colour string.
@@ -949,17 +905,21 @@ export function paintGrid(
 		}
 	}
 
-	// Working-hours bands — a tinted window plus the bar that marks where it opens.
+	// Working-hours bands — a tinted window plus the bar that marks where it opens, each in the colour
+	// of the availability rule that drew it where it has one.
 	for (const region of scene.bands) {
 		const s = slice(region);
 		if (!s) continue;
 		const x = snap(gutter + region.column * colW);
-		if (palette.bandFill) {
-			ctx.fillStyle = palette.bandFill;
+		const own = region.accent ? palette.bandAccents?.[region.accent] : undefined;
+		const fill = own?.fill || palette.bandFill;
+		const edge = own?.edge || palette.bandEdge;
+		if (fill) {
+			ctx.fillStyle = fill;
 			ctx.fillRect(x, s.y0, colW, s.y1 - s.y0);
 		}
-		if (palette.bandEdge && palette.bandEdgeWidth > 0) {
-			ctx.fillStyle = palette.bandEdge;
+		if (edge && palette.bandEdgeWidth > 0) {
+			ctx.fillStyle = edge;
 			ctx.fillRect(x, s.y0, thin(palette.bandEdgeWidth), s.y1 - s.y0);
 		}
 	}

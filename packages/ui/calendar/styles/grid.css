@@ -432,13 +432,23 @@
 }
 
 /* The two region tints ride `color` — the one inherited paint property a swatch can carry without
-   also painting itself, which a `background-color` probe would. */
+   also painting itself, which a `background-color` probe would.
+
+   A working-hours band is a `--tint` (12%) wash of its colour with a SOLID bar at its leading edge.
+   The default pair below is `--primary`, for a band whose availability rule names no colour; a rule
+   that does gets its own pair from `.cal-grid__swatch--band-accent`, the same two declarations
+   against `--cal-band-accent`, so a coloured and an uncoloured band differ in hue and nothing else. */
 .cal-grid__swatch--band {
-	color: color-mix(in srgb, var(--primary) var(--tint-subtle), transparent);
+	color: color-mix(in srgb, var(--primary) var(--tint), transparent);
 }
 
 .cal-grid__swatch--band-edge {
-	border-block-start: 2px solid color-mix(in srgb, var(--primary) 35%, transparent);
+	border-block-start: 2px solid var(--primary);
+}
+
+.cal-grid__swatch--band-accent {
+	color: color-mix(in srgb, var(--cal-band-accent) var(--tint), transparent);
+	border-block-start: 2px solid var(--cal-band-accent);
 }
 
 /* Stripe and pitch are measured PERPENDICULAR to the hatch, exactly as a repeating-linear-gradient
@@ -788,11 +798,13 @@
 	}
 
 	.cal-grid__swatch--band,
+	.cal-grid__swatch--band-accent,
 	.cal-grid__swatch--lift {
 		color: transparent;
 	}
 
 	.cal-grid__swatch--band-edge,
+	.cal-grid__swatch--band-accent,
 	.cal-grid__swatch--now {
 		border-block-start-color: Highlight;
 	}

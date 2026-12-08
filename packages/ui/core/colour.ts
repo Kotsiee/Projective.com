@@ -1,0 +1,258 @@
+/**
+ * @projective/ui/core — colour: read a RESOLVED CSS colour, and pick the ink that stays readable on it.
+ *
+ * Pure: no DOM, no signals, no clock. A caller that holds a token resolves it first (a canvas reads it
+ * off a probe with `getComputedStyle`), then asks here. Nothing in this module decides what a colour
+ * IS — the token layer does that — only whether text on it can be read.
+ *
+ * The contrast maths is WCAG 2.x (relative luminance, SC 1.4.3's 4.5:1 floor for body-size text),
+ * because that is the measure the platform's accessibility gates are written against. It is a
+ * measurement, not a taste: on the shipped mid-tone swatches (blue `#3b82f6`, purple `#8e5cf0`) white
+ * reads at 3.7:1 and 4.3:1 and fails the floor, so the ink this picks there is the dark one.
+ */
+
+// #region Parse
+/** A colour resolved to sRGB channels (`r`/`g`/`b` 0–255, `a` 0–1). */
+export interface Rgba {
+	r: number;
+	g: number;
+	b: number;
+	a: number;
+}
+
+const HEX = /^#([0-9a-f]+)$/i;
+const FUNCTIONAL = /^(rgba?|color)\(([^)]*)\)$/i;
+
+function clamp(n: number, lo: number, hi: number): number {
+	return n < lo ? lo : n > hi ? hi : n;
+}
+
+/**
+ * One channel token. A percentage is a fraction of the notation's own full-scale value — 255 for the
+ * legacy `rgb()` channels, 1 for `color(srgb …)` and for every alpha — and `none` (CSS Color 4's
+ * missing component) resolves to zero, which is what it composites as in sRGB.
+ */
+function channel(token: string, scale: number): number {
+	if (token === "none") return 0;
+	const n = parseFloat(token);
+	if (!Number.isFinite(n)) return NaN;
+	return token.endsWith("%") ? (n / 100) * scale : n;
+}
+
+/**
+ * Parse a resolved CSS colour.
+ *
+ * The `color(srgb r g b / a)` form with 0–1 components is not an edge case here: this app generates
+ * its palette through the Material colour engine and `getComputedStyle` hands back exactly that
+ * notation for a `color-mix()` result, so a parser that only knew `rgb()` would fail on every token
+ * the calendar actually draws with. Hex and the legacy/modern `rgb()`/`rgba()` forms are accepted too
+ * because a consumer outside this app may well author them.
+ *
+ * Returns `null` for anything else — a named colour, `display-p3`, a gradient — so the caller can
+ * hand the original string on untouched rather than guess.
+ */
+export function parseCssColor(value: string): Rgba | null {
+	const v = value.trim().toLowerCase();
+	if (!v) return null;
+	if (v === "transparent") return { r: 0, g: 0, b: 0, a: 0 };
+
+	const hex = HEX.exec(v);
+	if (hex) {
+		const digits = hex[1];
+		const short = digits.length === 3 || digits.length === 4;
+		if (!short && digits.length !== 6 && digits.length !== 8) return null;
+		const size = short ? 1 : 2;
+		const at = (i: number): number => {
+			const part = digits.slice(i * size, i * size + size);
+			return parseInt(short ? part + part : part, 16);
+		};
+		const hasAlpha = digits.length === 4 || digits.length === 8;
+		return { r: at(0), g: at(1), b: at(2), a: hasAlpha ? at(3) / 255 : 1 };
+	}
+
+	const fn = FUNCTIONAL.exec(v);
+	if (!fn) return null;
+	const name = fn[1];
+	// A slash separates the alpha in every modern form; the legacy comma form leaves it as a fourth
+	// positional token. Normalising both here is what lets one token walk cover all five notations.
+	const [head, afterSlash] = fn[2].split("/");
+	const parts = head.trim().split(/[\s,]+/).filter(Boolean);
+	if (name === "color" && parts.shift() !== "srgb") return null;
+	let alphaToken = afterSlash?.trim() ?? "";
+	if (!alphaToken && parts.length === 4) alphaToken = parts.pop() as string;
+	if (parts.length !== 3) return null;
+
+	const scale = name === "color" ? 1 : 255;
+	const raw = parts.map((p) => channel(p, scale));
+	const alpha = alphaToken ? channel(alphaToken, 1) : 1;
+	if (!raw.every(Number.isFinite) || !Number.isFinite(alpha)) return null;
+
+	const to255 = (n: number) => clamp(Math.round(name === "color" ? n * 255 : n), 0, 255);
+	return { r: to255(raw[0]), g: to255(raw[1]), b: to255(raw[2]), a: clamp(alpha, 0, 1) };
+}
+// #endregion
+
+// #region Contrast
+/** WCAG 2.x SC 1.4.3: the least contrast body-size text may have against what it sits on. */
+export const TEXT_CONTRAST_FLOOR = 4.5;
+
+/** White — what a translucent fill is composited over when the caller names no backdrop. */
+const WHITE: Rgba = { r: 255, g: 255, b: 255, a: 1 };
+
+/** Lay `top` over an OPAQUE `under` (source-over), returning the opaque result. */
+export function composite(top: Rgba, under: Rgba): Rgba {
+	const a = clamp(top.a, 0, 1);
+	const mix = (t: number, u: number) => Math.round(t * a + u * (1 - a));
+	return { r: mix(top.r, under.r), g: mix(top.g, under.g), b: mix(top.b, under.b), a: 1 };
+}
+
+/** WCAG 2.x relative luminance of an sRGB colour: 0 for black, 1 for white. Alpha is ignored. */
+export function relativeLuminance(c: Pick<Rgba, "r" | "g" | "b">): number {
+	const lin = (v: number) => {
+		const s = v / 255;
+		return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+	};
+	return 0.2126 * lin(c.r) + 0.7152 * lin(c.g) + 0.0722 * lin(c.b);
+}
+
+/**
+ * The WCAG contrast ratio of text `fg` on fill `bg`, 1–21. A translucent fill is first laid over
+ * `backdrop` (white unless named), and translucent text over the resulting fill — which is what the
+ * reader's eye actually receives.
+ */
+export function contrastRatio(fg: Rgba, bg: Rgba, backdrop: Rgba = WHITE): number {
+	const ground = bg.a < 1 ? composite(bg, composite(backdrop, WHITE)) : bg;
+	const ink = fg.a < 1 ? composite(fg, ground) : fg;
+	const [hi, lo] = [relativeLuminance(ink), relativeLuminance(ground)].sort((x, y) => y - x);
+	return (hi + 0.05) / (lo + 0.05);
+}
+
+/**
+ * The candidate inks {@link getContrastForeground} chooses between. `darkest` is the fallback when
+ * the softer `dark` ink falls under the floor on a mid-tone (it does on `#8e5cf0` and `#a8703f`); pure
+ * black and pure white between them always clear 4.5:1 on any opaque fill, so a choice always exists.
+ */
+export interface ContrastInks {
+	light: string;
+	dark: string;
+	darkest: string;
+	/** The secondary-text alpha of {@link light} (meta lines on a dark fill). */
+	lightMutedAlpha: number;
+	/** The secondary-text alpha of {@link dark}. */
+	darkMutedAlpha: number;
+}
+
+/**
+ * The default inks: white, the slate-900 near-black, and black. They are computed TEXT colours, not
+ * design tokens — a token names a role and this is the measured answer to "which side of this fill
+ * is readable" — so they live with the maths rather than in the theme.
+ */
+export const CONTRAST_INKS: Readonly<ContrastInks> = {
+	light: "#ffffff",
+	dark: "#111827",
+	darkest: "#000000",
+	lightMutedAlpha: 0.85,
+	darkMutedAlpha: 0.72,
+};
+
+/** The ink for text on a coloured fill, and a quieter one for its secondary line. */
+export interface ContrastForeground {
+	/** The ink, as a CSS colour string. */
+	fg: string;
+	/**
+	 * A quieter ink for meta text (`rgba(…)`). It is {@link fg} itself wherever the quieter one would
+	 * fall under the floor: a muted line nobody can read is not quieter, it is missing.
+	 */
+	fgMuted: string;
+	/** Which side of the fill the ink sits on: light text on a dark fill, or dark on a light one. */
+	tone: "light" | "dark";
+	/** {@link fg}'s contrast against the fill. */
+	ratio: number;
+}
+
+function rgbaText(c: Rgba, alpha: number): string {
+	return `rgba(${c.r}, ${c.g}, ${c.b}, ${alpha})`;
+}
+
+/** {@link ContrastForeground} for a chosen ink, its muted line derived on the same side. */
+function foregroundOf(
+	fg: string,
+	ink: Rgba,
+	ground: Rgba,
+	tone: "light" | "dark",
+	inks: Readonly<ContrastInks>,
+): ContrastForeground {
+	const alpha = tone === "light" ? inks.lightMutedAlpha : inks.darkMutedAlpha;
+	const muted = { ...ink, a: alpha };
+	return {
+		fg,
+		fgMuted: contrastRatio(muted, ground) >= TEXT_CONTRAST_FLOOR ? rgbaText(ink, alpha) : fg,
+		tone,
+		ratio: contrastRatio(ink, ground),
+	};
+}
+
+/** Options for {@link getContrastForeground}. */
+export interface ContrastOptions {
+	/** What a translucent fill sits on (default white). */
+	backdrop?: string | Rgba;
+	/** The candidate inks (default {@link CONTRAST_INKS}). */
+	inks?: Readonly<ContrastInks>;
+}
+
+function rgbaOf(value: string | Rgba): Rgba | null {
+	return typeof value === "string" ? parseCssColor(value) : value;
+}
+
+/**
+ * The readable ink for text on `color` — the shared decision behind every coloured block the
+ * calendar draws (Availability rule blocks and Events chips alike).
+ *
+ * Light text where light beats black (the fill's luminance is under WCAG's 0.179 crossover, which
+ * guarantees ≥ 4.58:1); otherwise the softer dark ink where it clears 4.5:1, else black. Returns
+ * `null` for a colour it cannot parse, so the caller keeps whatever it had rather than a guess.
+ */
+export function getContrastForeground(
+	color: string | Rgba,
+	options: ContrastOptions = {},
+): ContrastForeground | null {
+	const inks = options.inks ?? CONTRAST_INKS;
+	const bg = rgbaOf(color);
+	const backdrop = options.backdrop === undefined ? WHITE : rgbaOf(options.backdrop) ?? WHITE;
+	const light = parseCssColor(inks.light);
+	const dark = parseCssColor(inks.dark);
+	const darkest = parseCssColor(inks.darkest);
+	if (!bg || !light || !dark || !darkest) return null;
+	const ground = bg.a < 1 ? composite(bg, composite(backdrop, WHITE)) : bg;
+
+	if (contrastRatio(light, ground) >= contrastRatio(darkest, ground)) {
+		return foregroundOf(inks.light, light, ground, "light", inks);
+	}
+	return contrastRatio(dark, ground) >= TEXT_CONTRAST_FLOOR
+		? foregroundOf(inks.dark, dark, ground, "dark", inks)
+		: foregroundOf(inks.darkest, darkest, ground, "dark", inks);
+}
+
+/**
+ * Keep `ink` where it already clears the floor on `fill`, else fall back to
+ * {@link getContrastForeground}. This is how a token-verified pair (`--swatch-*` / `--on-swatch-*`)
+ * stays the source of truth while a fill nobody verified — a theme-generated tone, a consumer's own
+ * accent — still gets a readable ink. Returns `null` only when `fill` cannot be parsed.
+ */
+export function ensureReadable(
+	ink: string,
+	fill: string | Rgba,
+	options: ContrastOptions = {},
+): ContrastForeground | null {
+	const bg = rgbaOf(fill);
+	const given = parseCssColor(ink);
+	if (!bg) return null;
+	const backdrop = options.backdrop === undefined ? WHITE : rgbaOf(options.backdrop) ?? WHITE;
+	const ground = bg.a < 1 ? composite(bg, composite(backdrop, WHITE)) : bg;
+	if (given && given.a === 1 && contrastRatio(given, ground) >= TEXT_CONTRAST_FLOOR) {
+		const tone = relativeLuminance(given) > relativeLuminance(ground) ? "light" : "dark";
+		return foregroundOf(ink, given, ground, tone, options.inks ?? CONTRAST_INKS);
+	}
+	return getContrastForeground(ground, options);
+}
+// #endregion

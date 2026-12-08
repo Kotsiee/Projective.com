@@ -35,6 +35,11 @@ export interface GridProbeProps {
 	 */
 	accents?: readonly string[];
 	/**
+	 * Availability-rule colours (custom-property NAMES) the working-hours bands are drawn in — one
+	 * `--band-accent` swatch each, resolved to a wash and a solid bar (`GridPalette.bandAccents`).
+	 */
+	bandAccents?: readonly string[];
+	/**
 	 * Whether to render the swatches the FULL viewport pass needs — the text styles, the chrome and
 	 * the card metrics. A lattice-only host omits them and their computed styles are never read.
 	 */
@@ -42,7 +47,7 @@ export interface GridProbeProps {
 }
 
 export function GridProbe(
-	{ probeRef, accents = [], scene = false }: GridProbeProps,
+	{ probeRef, accents = [], bandAccents = [], scene = false }: GridProbeProps,
 ): JSX.Element {
 	return (
 		<div ref={probeRef} class="cal-grid__probe" aria-hidden="true">
@@ -51,6 +56,14 @@ export function GridProbe(
 			<span class="cal-grid__swatch cal-grid__swatch--band" />
 			<span class="cal-grid__swatch cal-grid__swatch--band-edge" />
 			<span class="cal-grid__swatch cal-grid__swatch--blackout" />
+			{bandAccents.map((token) => (
+				<span
+					key={token}
+					class="cal-grid__swatch cal-grid__swatch--band-accent"
+					data-accent={token}
+					style={styleVars({ "--cal-band-accent": `var(${token})` })}
+				/>
+			))}
 			{scene
 				? (
 					<>

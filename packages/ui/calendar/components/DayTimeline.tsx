@@ -905,10 +905,14 @@ export function DayTimeline(props: DayTimelineProps): JSX.Element {
 				column: 0,
 				y: dayTop + (r.startMinute / 60) * pph,
 				h: ((r.endMinute - r.startMinute) / 60) * pph,
+				accent: r.accent,
 			});
 		}
 	}
 	const scene: GridScene = { scrollTop: top, columns: 1, rules, bands, blackouts: [] };
+	const bandAccents = Array.from(
+		new Set((props.availability?.rules ?? []).flatMap((r) => r.accent ? [r.accent] : [])),
+	).sort();
 	// #endregion
 
 	return (
@@ -918,7 +922,7 @@ export function DayTimeline(props: DayTimelineProps): JSX.Element {
 		// inside the same block).
 		<div class="cal-tg">
 			{/* First, so the scroller and everything in it paints over it in document order. */}
-			<GridCanvas scene={scene} />
+			<GridCanvas scene={scene} bandAccents={bandAccents} />
 			<div
 				class={cx("cal-tg__scroll", viewport.panning.value && "cal-tg__scroll--panning")}
 				ref={viewport.scrollRef}

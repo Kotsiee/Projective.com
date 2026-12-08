@@ -16,7 +16,7 @@ import { addMonths, monthMatrix, parseMinutes, startOfWeek, weekdayOf } from "./
 import { dragOutcome } from "./drag.ts";
 import { type KeyInput, keyToAction } from "./keymap.ts";
 import { bucketByDate, explanationLines, summarise } from "./month.ts";
-import { HISTORY_DEPTH, initialState, reduce, type SchedulerState } from "./reducer.ts";
+import { HISTORY_DEPTH, initialState, reduce, type SchedulerState, splitBand } from "./reducer.ts";
 import type { Preset, RuleDraft } from "./types.ts";
 
 // #region Fixtures
@@ -89,6 +89,30 @@ Deno.test("civil: weekdays, week starts, month grid and time parsing", () => {
 });
 // #endregion
 
+// #region Band split
+Deno.test("splitBand: a lunch hour on the hour nearest the middle", () => {
+	assertEquals(splitBand({ start: 540, end: 1050 }, 15), [
+		{ start: 540, end: 780 },
+		{ start: 840, end: 1050 },
+	]);
+	assertEquals(splitBand({ start: 540, end: 1020 }, 30), [
+		{ start: 540, end: 780 },
+		{ start: 840, end: 1020 },
+	]);
+});
+
+Deno.test("splitBand: off the hour when the hour would starve a shift, and never below 30 minutes", () => {
+	// 09:00–11:15: a 10:00 break leaves 11:00–11:15, so it falls back to the 15-minute grid.
+	assertEquals(splitBand({ start: 540, end: 675 }, 15), [
+		{ start: 540, end: 585 },
+		{ start: 645, end: 675 },
+	]);
+	// An hour's band has no room for two shifts around an hour's break.
+	assertEquals(splitBand({ start: 540, end: 600 }, 15), null);
+	assertEquals(splitBand({ start: 540, end: 645 }, 15), null);
+});
+// #endregion
+
 // #region Reducer: create
 Deno.test("reduce: create on a day with no weekly rule mints a weekly add rule", () => {
 	const s = reduce(start(), { type: "createBand", day: 3, start: 360, end: 720 });
@@ -100,8 +124,12 @@ Deno.test("reduce: create on a day with no weekly rule mints a weekly add rule",
 	assertEquals(rule.effect, "add");
 	assertEquals(rule.startsOn, "2026-10-12");
 	assertEquals(s.selection, { ruleId: rule.id, bandIndex: 0, day: 3 });
+	assertEquals(s.editing, rule.id);
 	assertEquals(s.past.length, 1);
-	assertEquals(s.announcement, "Created Wednesday, 06:00 to 12:00.");
+	assertEquals(
+		s.announcement,
+		"Created Wednesday, 06:00 to 12:00. The new rule is open in the editor.",
+	);
 });
 
 Deno.test("reduce: create on a day a weekly add rule covers adds the band to that rule", () => {
@@ -114,6 +142,7 @@ Deno.test("reduce: create on a day a weekly add rule covers adds the band to tha
 	assertEquals(s.draft.rules.length, 1);
 	assertEquals(s.draft.rules[0].bands, [{ start: 540, end: 1050 }, { start: 1080, end: 1140 }]);
 	assertEquals(s.selection, { ruleId: "w", bandIndex: 1, day: 3 });
+	assertEquals(s.editing, null);
 });
 
 Deno.test("reduce: create merges an overlapping band and snaps to the grid", () => {
@@ -148,9 +177,10 @@ Deno.test("reduce: an overnight create is stored as two bands on two days", () =
 	assertEquals(wed.bands, [{ start: 1380, end: 1440 }]);
 	assertEquals(thu.bands, [{ start: 0, end: 60 }]);
 	assertEquals(s.past.length, 1);
+	assertEquals(s.editing, wed.id);
 	assertEquals(
 		s.announcement,
-		"Created Wednesday 23:00 to Thursday 01:00, stored as two bands.",
+		"Created Wednesday 23:00 to Thursday 01:00, stored as two bands. The new rule is open in the editor.",
 	);
 });
 

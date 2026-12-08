@@ -289,6 +289,7 @@ export function buildSceneEvents(
 				glyph: CALENDAR_KIND_PATH[shown],
 				title: masked ? maskLabel(event.status) : event.title,
 				time: event.allDay ? "All day" : fmtRange(event.start, event.end, tz, hour12),
+				timeNote: masked ? "" : (event.timeNote ?? ""),
 				location: masked ? "" : (event.location ?? ""),
 				attendees: masked || typeof event.attendees !== "number"
 					? ""
@@ -346,6 +347,8 @@ export function eventAccessibleName(ev: SceneEvent, dayLabel: string): string {
 	// announces "Available: Available" — a listener hears the mask twice and the time once.
 	const lead = ev.kindLabel === ev.title ? ev.title : `${ev.kindLabel}: ${ev.title}`;
 	const parts = [lead, ev.time, dayLabel];
+	// The time line's note (a call's price) is said whether or not the card had room to draw it.
+	if (ev.timeNote) parts.push(ev.timeNote);
 	if (ev.location) parts.push(ev.location);
 	if (ev.attendees) parts.push(`${ev.attendees} attending`);
 	// The stack is a visual shorthand only — a listener gets the fact in words instead, on every

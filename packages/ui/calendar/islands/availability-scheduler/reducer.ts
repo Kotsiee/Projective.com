@@ -143,6 +143,27 @@ export function normaliseBands(bands: readonly Band[]): Band[] {
 	return out;
 }
 
+/** The break {@link splitBand} cuts, in minutes: a lunch hour. */
+export const BREAK_MINUTES = 60;
+
+/**
+ * One band as two shifts with a {@link BREAK_MINUTES} break in the middle — the editor's one-click
+ * "Add a break" (`09:00–17:30` → `09:00–13:00` and `14:00–17:30`).
+ *
+ * The break starts on the hour nearest the band's middle, so it reads as a lunch hour rather than
+ * 12:45; where that would leave a shift shorter than `2 × snap` it falls back to the snap grid, and a
+ * band too short to keep two such shifts around an hour's break is not split (`null`).
+ */
+export function splitBand(band: Band, snap: number): [Band, Band] | null {
+	const least = Math.max(2 * snap, 30);
+	const fits = (at: number) => at - band.start >= least && band.end - (at + BREAK_MINUTES) >= least;
+	const centred = (band.start + band.end - BREAK_MINUTES) / 2;
+	const candidates = [Math.round(centred / 60) * 60, Math.round(centred / snap) * snap];
+	const at = candidates.find(fits);
+	if (at === undefined) return null;
+	return [{ start: band.start, end: at }, { start: at + BREAK_MINUTES, end: band.end }];
+}
+
 function indexHolding(bands: readonly Band[], minute: number): number {
 	const i = bands.findIndex((b) => b.start <= minute && minute < b.end);
 	return i < 0 ? 0 : i;
@@ -321,13 +342,18 @@ function createBand(
 
 	const owner = draft.rules.find((r) => r.id === first.ruleId);
 	const bandIndex = owner ? indexHolding(owner.bands, start) : first.bandIndex;
+	// A drag on a day no weekly rule covers MINTS a rule for that weekday and those times, and opens
+	// it in the editor so it can be named, coloured or repeated straight away. A band that joined the
+	// day's existing rule (one layer, Decision #408) selects that band and leaves the editor alone.
+	const minted = !state.draft.rules.some((r) => r.id === first.ruleId);
 	const next = withDraft(state, draft);
 	return say({
 		...next,
 		seq,
 		selection: { ruleId: first.ruleId, bandIndex, day },
 		cursor: { day, minute: start },
-	}, text);
+		editing: minted ? first.ruleId : next.editing,
+	}, minted ? `${text} The new rule is open in the editor.` : text);
 }
 
 function moveBand(

@@ -1,0 +1,103 @@
+import { assert, assertEquals } from "@std/assert";
+import {
+	CONTRAST_INKS,
+	contrastRatio,
+	ensureReadable,
+	getContrastForeground,
+	parseCssColor,
+	relativeLuminance,
+	TEXT_CONTRAST_FLOOR,
+} from "./colour.ts";
+
+/**
+ * The shared contrast decision (Decision #698): Availability rule blocks and Events chips take their
+ * ink from one function, so these pin the measured answers rather than a taste.
+ */
+
+const rgba = (v: string) => parseCssColor(v)!;
+
+/** The eleven shipped swatches (`styles/index.css`), as the token layer declares them. */
+const SWATCHES: Record<string, string> = {
+	blue: "#3b82f6",
+	emerald: "#22a06b",
+	coral: "#e5484d",
+	amber: "#f5a524",
+	purple: "#8e5cf0",
+	rose: "#ec5aa5",
+	teal: "#14b8a6",
+	orange: "#f76b15",
+	cyan: "#0ea5e9",
+	bronze: "#a8703f",
+	slate: "#7c8598",
+};
+
+Deno.test("luminance and ratio: the WCAG endpoints", () => {
+	assertEquals(relativeLuminance(rgba("#000")), 0);
+	assertEquals(relativeLuminance(rgba("#fff")), 1);
+	assertEquals(Math.round(contrastRatio(rgba("#000"), rgba("#fff")) * 100) / 100, 21);
+	assertEquals(contrastRatio(rgba("#777"), rgba("#777")), 1);
+});
+
+Deno.test("every shipped swatch gets an ink at or above the 4.5:1 text floor", () => {
+	for (const [name, hex] of Object.entries(SWATCHES)) {
+		const out = getContrastForeground(hex)!;
+		assert(out.ratio >= TEXT_CONTRAST_FLOOR, `${name}: ${out.ratio.toFixed(2)}:1`);
+		assert(
+			contrastRatio(rgba(out.fgMuted), rgba(hex)) >= TEXT_CONTRAST_FLOOR,
+			`${name} muted line`,
+		);
+	}
+});
+
+Deno.test("white is chosen only where it beats black — the mid-tone swatches measure dark", () => {
+	// White on the shipped blue is 3.68:1 and on purple 4.25:1: under the floor, so not offered.
+	assert(contrastRatio(rgba("#ffffff"), rgba(SWATCHES.blue)) < TEXT_CONTRAST_FLOOR);
+	assertEquals(getContrastForeground(SWATCHES.blue)?.tone, "dark");
+	assertEquals(getContrastForeground(SWATCHES.blue)?.fg, CONTRAST_INKS.dark);
+	// Deep fills do take white.
+	for (const deep of ["#1e3a8a", "#581c87", "#7f1d1d", "#3f2a1d", "#1f2937"]) {
+		const out = getContrastForeground(deep)!;
+		assertEquals(out.tone, "light", deep);
+		assertEquals(out.fg, CONTRAST_INKS.light, deep);
+		assert(out.ratio >= TEXT_CONTRAST_FLOOR, deep);
+	}
+	// Bright fills take the soft near-black.
+	assertEquals(getContrastForeground("#f5a524")?.fg, CONTRAST_INKS.dark);
+	assertEquals(getContrastForeground("#e5e7eb")?.fg, CONTRAST_INKS.dark);
+});
+
+Deno.test("a mid-tone the soft dark ink cannot clear falls to black, never under the floor", () => {
+	// #111827 on purple is 4.17:1 and on bronze 4.27:1.
+	assertEquals(getContrastForeground(SWATCHES.purple)?.fg, CONTRAST_INKS.darkest);
+	assertEquals(getContrastForeground(SWATCHES.bronze)?.fg, CONTRAST_INKS.darkest);
+});
+
+Deno.test("the muted line is the quieter ink where it still reads, else the ink itself", () => {
+	const deep = getContrastForeground("#1e3a8a")!;
+	assertEquals(deep.fgMuted, "rgba(255, 255, 255, 0.85)");
+	const pale = getContrastForeground("#ffffff")!;
+	assertEquals(pale.fgMuted, "rgba(17, 24, 39, 0.72)");
+	// On the shipped blue a 72% near-black would be 3.2:1, so the muted line keeps the full ink.
+	const blue = getContrastForeground(SWATCHES.blue)!;
+	assertEquals(blue.fgMuted, blue.fg);
+});
+
+Deno.test("a translucent fill is judged over its backdrop, white unless named", () => {
+	const wash = "rgba(59, 130, 246, 0.12)";
+	assertEquals(getContrastForeground(wash)?.tone, "dark");
+	assertEquals(getContrastForeground(wash, { backdrop: "#0b0f19" })?.tone, "light");
+});
+
+Deno.test("an unparseable colour answers null rather than a guess", () => {
+	assertEquals(getContrastForeground("var(--primary)"), null);
+	assertEquals(getContrastForeground("rebeccapurple"), null);
+});
+
+Deno.test("ensureReadable keeps a passing token ink and replaces a failing one", () => {
+	const kept = ensureReadable("#000000", SWATCHES.blue)!;
+	assertEquals(kept.fg, "#000000");
+	assertEquals(kept.tone, "dark");
+	const replaced = ensureReadable("#ffffff", SWATCHES.amber)!;
+	assertEquals(replaced.fg, CONTRAST_INKS.dark);
+	assertEquals(ensureReadable("#000", "not a colour"), null);
+});

@@ -1,4 +1,6 @@
 import type { ComponentChildren, JSX, RefObject } from "preact";
+import { useEffect, useRef } from "preact/hooks";
+import { useSignal } from "@preact/signals";
 import "../styles/hint-popover.css";
 import { cx } from "../../core/cx.ts";
 import { Icon } from "../../icons/components/Icon.tsx";
@@ -23,7 +25,19 @@ export interface HintPopoverProps {
 	placement?: Placement;
 	/** Extra class(es) merged onto the panel. */
 	class?: string;
+	/**
+	 * Also reveal the panel while the trigger is HOVERED or has KEYBOARD focus (default `false`, click
+	 * only). The reveal is a preview: focus stays on the trigger, the panel stays open while the
+	 * pointer travels onto it, and a click (or Enter) on the trigger then moves focus into the panel so
+	 * its link is a Tab away. A touch still opens it with a tap.
+	 */
+	openOnHover?: boolean;
 }
+
+/** Hover intent before a preview opens, so a pointer crossing the glyph does not flash it (ms). */
+const OPEN_DELAY = 150;
+/** Grace before a preview closes, long enough for the pointer to travel onto the panel (ms). */
+const CLOSE_DELAY = 200;
 // #endregion
 
 /**
@@ -58,25 +72,98 @@ export interface HintPopoverProps {
  * ```
  */
 export function HintPopover(props: HintPopoverProps): JSX.Element {
-	const { children, label = "More information", placement = "top", class: className } = props;
+	const {
+		children,
+		label = "More information",
+		placement = "top",
+		class: className,
+		openOnHover = false,
+	} = props;
+	const open = useSignal(false);
+	/** Opened by a click: focus moves in. A hover or focus PREVIEW leaves focus on the trigger. */
+	const engaged = useSignal(false);
+	const timer = useRef<number | undefined>(undefined);
+	const panelId = useRef("");
+
+	const clear = () => {
+		if (timer.current !== undefined) clearTimeout(timer.current);
+		timer.current = undefined;
+	};
+	const later = (run: () => void, ms: number) => {
+		clear();
+		timer.current = setTimeout(run, ms) as unknown as number;
+	};
+	const panel = () => (panelId.current ? document.getElementById(panelId.current) : null);
+	/** Close a preview — unless the pointer is now over the panel, in which case once it leaves it. */
+	const leave = () =>
+		later(() => {
+			if (engaged.peek()) return;
+			const el = panel();
+			if (el?.matches(":hover")) {
+				el.addEventListener("pointerleave", leave, { once: true });
+				return;
+			}
+			open.value = false;
+		}, CLOSE_DELAY);
+	useEffect(() => clear, []);
+
+	const preview: JSX.HTMLAttributes<HTMLButtonElement> = openOnHover
+		? {
+			onPointerEnter: (e) => {
+				if (e.pointerType === "mouse") later(() => (open.value = true), OPEN_DELAY);
+			},
+			onPointerLeave: (e) => {
+				if (e.pointerType === "mouse" && !engaged.peek()) leave();
+			},
+			onFocus: (e) => {
+				if (!e.currentTarget.matches(":focus-visible")) return;
+				clear();
+				open.value = true;
+			},
+			onBlur: (e) => {
+				const to = e.relatedTarget as Node | null;
+				if (engaged.peek() || (to && panel()?.contains(to))) return;
+				leave();
+			},
+		}
+		: {};
+
 	return (
 		<Popover
 			label={label}
 			placement={placement}
 			class={cx("ui-hint__panel", className)}
-			trigger={(api) => (
-				<button
-					type="button"
-					ref={api.ref as RefObject<HTMLButtonElement>}
-					class="ui-hint__trigger ui-hit"
-					aria-label={label}
-					aria-expanded={api.expanded}
-					aria-controls={api.panelId}
-					onClick={api.toggle}
-				>
-					<Icon name="help" size="xs" />
-				</button>
-			)}
+			open={open}
+			trapFocus={!openOnHover || engaged.value}
+			onOpenChange={(next) => {
+				if (!next) engaged.value = false;
+			}}
+			trigger={(api) => {
+				panelId.current = api.panelId;
+				return (
+					<button
+						type="button"
+						ref={api.ref as RefObject<HTMLButtonElement>}
+						class="ui-hint__trigger ui-hit"
+						aria-label={label}
+						aria-expanded={api.expanded ? "true" : "false"}
+						aria-controls={api.panelId}
+						onClick={() => {
+							clear();
+							// A preview already showing is ENGAGED by the click rather than closed by it.
+							if (openOnHover && open.peek() && !engaged.peek()) {
+								engaged.value = true;
+								return;
+							}
+							engaged.value = !open.peek();
+							api.toggle();
+						}}
+						{...preview}
+					>
+						<Icon name="help" size="xs" />
+					</button>
+				);
+			}}
 		>
 			<div class="ui-hint__body">{children}</div>
 		</Popover>

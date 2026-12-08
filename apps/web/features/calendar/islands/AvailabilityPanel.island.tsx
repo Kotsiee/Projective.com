@@ -22,6 +22,7 @@ import {
 	usePageScheduler,
 } from "../core/availability-page.ts";
 import { schedulerPricing } from "../core/availability-pricing.ts";
+import { RRULE_HELP_HREF } from "../core/availability-help.ts";
 import { pageValueOf, presetListOf, ServiceLinks } from "../components/AvailabilityPageParts.tsx";
 import { SchedulerMenu } from "../components/AvailabilityMenus.tsx";
 
@@ -68,6 +69,7 @@ export default function AvailabilityPanel(props: AvailabilityPanelProps): JSX.El
 			store={store}
 			weekStartsOn={viewer.weekStartsOn}
 			pricing={schedulerPricing(list?.schedule ?? null)}
+			rruleHelpHref={RRULE_HELP_HREF}
 			satellite
 			label={`Settings and rules · ${value.name}`}
 			class="cal-avpanel__scheduler"

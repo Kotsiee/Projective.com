@@ -72,7 +72,8 @@ Settings save the schedule without them.
 | `fee_amount_minor` · `fee_currency` | bigint · char(3)               | Decision #408: the price of a paid call that STARTS in this band, carried from the template rule it mirrors; NULL charges `call_settings`' fee. `CHECK > 0` · `CHECK ~ '^[A-Z]{3}$'`. Read by `fn_resolved_slot_fee` ([Functions.md](Functions.md) §2b). |
 | CHECK                               | —                              | `end_minute > start_minute` · `ck_availability_rule_fee`: both price columns or neither.                                        |
 
-> **Touching bands are one span.** The mirror splits a working day where its price changes, so two
+> **Touching bands are one span.** The mirror splits a working day where its price or its colour
+> (Decision #698) changes, so two
 > bands of a day may touch (09:00–12:00 and 12:00–17:00). The booking gate joins every run of
 > touching bands before it asks whether a slot fits (`fn_band_covers`, [Functions.md](Functions.md)
 > §2), and so do the slot grid and every reader that shows hours (`joinTouchingBands`), so the split

@@ -281,6 +281,12 @@ export const AvailabilityRuleSchema = z.object({
 	 * pre-existing payload stays valid.
 	 */
 	kind: z.literal("working_hours").optional(),
+	/**
+	 * The colour of the availability rule the band mirrors (`availability_rules.color_token`, a stored
+	 * swatch name such as `--swatch-blue`). The owner's own `/calendar` draws the band as a `--tint`
+	 * wash of it with a solid leading bar; absent, the band takes `--primary`.
+	 */
+	accent: SwatchAccentSchema.optional(),
 });
 export type AvailabilityRule = z.infer<typeof AvailabilityRuleSchema>;
 

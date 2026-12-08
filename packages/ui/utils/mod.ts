@@ -68,3 +68,18 @@ export type { AnimateOnScrollProps, ScrollAnimation } from "./islands/AnimateOnS
 export { Ripple } from "./components/Ripple.tsx";
 export type { RippleProps } from "./components/Ripple.tsx";
 // #endregion
+
+// #region Colour
+// The readable ink for text on a coloured fill (WCAG 2.x relative luminance), shared by every
+// coloured block the calendar draws (Decision #698).
+export {
+	CONTRAST_INKS,
+	contrastRatio,
+	ensureReadable,
+	getContrastForeground,
+	parseCssColor,
+	relativeLuminance,
+	TEXT_CONTRAST_FLOOR,
+} from "../core/colour.ts";
+export type { ContrastForeground, ContrastInks, ContrastOptions, Rgba } from "../core/colour.ts";
+// #endregion

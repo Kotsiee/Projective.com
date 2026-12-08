@@ -115,6 +115,12 @@ export interface CalendarEvent {
 	/** A CSS custom-property NAME (e.g. `"--primary"`) to accent the block; defaults per {@link kind}. */
 	accent?: string;
 	location?: string;
+	/**
+	 * A short note that trails the time line after a middot ("9:00 – 17:00 · £8.00"), drawn only where
+	 * it fits whole: the price of a call inside an availability span, say. Never drawn on a masked
+	 * block.
+	 */
+	timeNote?: string;
 	/** A small secondary line (time range, host, etc.). */
 	meta?: string;
 	/** Current attendee count — rendered as a counter on public group sessions only. */
@@ -197,6 +203,11 @@ export interface AvailabilityRule {
 	endMinute: number;
 	/** Optional human label (e.g. "Core hours"). */
 	label?: string;
+	/**
+	 * The availability rule's colour, a custom-property NAME (`"--swatch-blue"`): the band is a
+	 * `--tint` wash of it with a solid leading bar. Absent, the band takes `--primary`.
+	 */
+	accent?: string;
 }
 
 /**
@@ -212,6 +223,8 @@ export interface WorkingWindow {
 	startMinute: number;
 	/** Minutes from local midnight the window closes (> startMinute). */
 	endMinute: number;
+	/** The rule's colour token, carried from {@link AvailabilityRule.accent}. */
+	accent?: string;
 }
 
 /** A holiday / blackout / time-off span the schedule is unavailable. */

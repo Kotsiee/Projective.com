@@ -26,7 +26,8 @@ import { CALENDAR_ZOOM_DEFAULT } from "../../core/zoom.ts";
 import { addDays, todayIn } from "./civil.ts";
 import { useScheduler } from "./context.ts";
 import { isCanvasRule } from "./reducer.ts";
-import type { Occurrence, RuleDraft, Weekday } from "./types.ts";
+import { feeText } from "./RuleEditor.tsx";
+import type { Occurrence, RuleDraft, SchedulerPricing, Weekday } from "./types.ts";
 
 /** Days evaluated either side of the focus: wider than the Month view's ten weeks. */
 const BEFORE_DAYS = 42;
@@ -44,11 +45,52 @@ function accentOf(ruleIds: readonly string[], rules: readonly RuleDraft[]): stri
 	return tokens.size === 1 && only ? only : "--cal-ev-hours";
 }
 
+/** The rules that drew a span, in the order the engine names them. */
+function rulesOf(ruleIds: readonly string[], rules: readonly RuleDraft[]): RuleDraft[] {
+	return ruleIds.flatMap((id) => rules.find((r) => r.id === id) ?? []);
+}
+
+/**
+ * A span's title: the label its rules share ("Weekdays"), else "Working hours" — a span joining rules
+ * of different names, or an unnamed one, is none of them.
+ */
+function titleOf(drew: readonly RuleDraft[]): string {
+	const labels = new Set(drew.map((r) => r.label.trim()));
+	const [only] = labels;
+	return labels.size === 1 && only ? only : "Working hours";
+}
+
+/**
+ * The price of a call starting inside the span ("Free", "£8.00"), where its rules agree on one: a
+ * rule's own fee, else the host's inherited call price (Decision #408). Nothing while paid calls are
+ * not live (no `pricing`), or where the span's rules price differently.
+ */
+function priceOf(
+	drew: readonly RuleDraft[],
+	pricing: SchedulerPricing | null,
+	locale: string,
+): string | undefined {
+	if (!pricing || drew.length === 0) return undefined;
+	const fees = new Set(drew.map((r) => {
+		const fee = r.fee ?? pricing.inherited;
+		return fee && fee.amountMinor > 0 ? feeText(fee, locale) : "Free";
+	}));
+	const [only] = fees;
+	return fees.size === 1 ? only : undefined;
+}
+
 /** One evaluated span as a calendar entry; its id keys back to the rules that made it. */
-function toEvent(o: Occurrence, rules: readonly RuleDraft[]): CalendarEvent {
+function toEvent(
+	o: Occurrence,
+	rules: readonly RuleDraft[],
+	pricing: SchedulerPricing | null,
+	locale: string,
+): CalendarEvent {
+	const drew = rulesOf(o.ruleIds, rules);
 	return {
 		id: `${o.kind}:${o.startsAt}`,
-		title: "Working hours",
+		title: titleOf(drew),
+		timeNote: priceOf(drew, pricing, locale),
 		kind: "availability",
 		accent: accentOf(o.ruleIds, rules),
 		start: o.startsAt,
@@ -98,7 +140,7 @@ export interface CalendarViewProps {
  * that band.
  */
 export function CalendarView(props: CalendarViewProps = {}): JSX.Element {
-	const { store, timezone } = useScheduler();
+	const { store, timezone, pricing, locale } = useScheduler();
 	const tz = timezone;
 	const ownFocus = useSignal(Date.now());
 	const ownView = useSignal<CalendarViewMode>("week");
@@ -114,10 +156,12 @@ export function CalendarView(props: CalendarViewProps = {}): JSX.Element {
 			to: addDays(from, BEFORE_DAYS + AFTER_DAYS),
 		});
 	});
-	const rulesOf = useComputed(() =>
+	const ruleIdsOf = useComputed(() =>
 		new Map(spans.value.map((o) => [`${o.kind}:${o.startsAt}`, o.ruleIds]))
 	);
-	const events = useComputed(() => spans.value.map((o) => toEvent(o, store.draft.value.rules)));
+	const events = useComputed(() =>
+		spans.value.map((o) => toEvent(o, store.draft.value.rules, pricing, locale))
+	);
 
 	const v = view.value;
 	const f = focus.value || Date.now();
@@ -145,7 +189,7 @@ export function CalendarView(props: CalendarViewProps = {}): JSX.Element {
 	};
 
 	const onOpenEvent = (event: CalendarEvent) => {
-		const ruleId = rulesOf.value.get(event.id)?.[0];
+		const ruleId = ruleIdsOf.value.get(event.id)?.[0];
 		if (ruleId) store.dispatch({ type: "edit", ruleId });
 	};
 
@@ -153,7 +197,7 @@ export function CalendarView(props: CalendarViewProps = {}): JSX.Element {
 		((t: CalendarContextTarget) => {
 			const r = t.range;
 			props.onContextTarget?.({
-				ruleId: t.event ? rulesOf.value.get(t.event.id)?.[0] ?? null : null,
+				ruleId: t.event ? ruleIdsOf.value.get(t.event.id)?.[0] ?? null : null,
 				slot: r
 					? {
 						day: zonedWeekday(r.start, tz) as Weekday,
@@ -164,7 +208,7 @@ export function CalendarView(props: CalendarViewProps = {}): JSX.Element {
 		});
 
 	const onMoveEvent = (event: CalendarEvent, range: CalendarRange) => {
-		const ids = rulesOf.value.get(event.id) ?? [];
+		const ids = ruleIdsOf.value.get(event.id) ?? [];
 		const rule = ids.length === 1
 			? store.draft.peek().rules.find((r) => r.id === ids[0])
 			: undefined;

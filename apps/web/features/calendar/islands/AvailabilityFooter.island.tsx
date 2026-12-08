@@ -1,4 +1,5 @@
 import type { JSX } from "preact";
+import { useRef } from "preact/hooks";
 import "../styles/calendar-chrome.css";
 import "../styles/availability-page.css";
 import { CalendarZoom } from "@projective/ui/calendar";
@@ -27,8 +28,24 @@ import { availabilityZoom } from "../core/availability-page.ts";
  * counted, so a reader moving between them knows what Save does not cover. A page that opened on a
  * restored local draft says so ("Local draft restored"), and its Discard becomes Discard changes,
  * which drops every unsaved template back to what is stored, and the draft with them.
+ *
+ * Discard and Save are drawn only while there is something for them to do (Decision #698): a clean
+ * template shows a quiet "Saved" in their place, so the band never offers a commit that commits
+ * nothing. Save stays drawn while it is in flight, so its spinner is seen through to "Saved".
  */
 export default function AvailabilityFooter(): JSX.Element {
+	const statusRef = useRef<HTMLParagraphElement>(null);
+	/*
+	 * A commit takes its own button away with the changes it settled, so focus would fall to the page.
+	 * Once the band has redrawn, focus lands on the line saying what happened instead.
+	 */
+	const settle = async (commit: () => unknown) => {
+		await commit();
+		requestAnimationFrame(() => {
+			const at = document.activeElement;
+			if (!at || at === document.body) statusRef.current?.focus();
+		});
+	};
 	const value = working.value;
 	const dirty = value ? isUnsaved(value) : false;
 	const others = Object.keys(drafts.value).filter((id) => id !== value?.id).length;
@@ -41,7 +58,10 @@ export default function AvailabilityFooter(): JSX.Element {
 			? "Unsaved changes"
 			: others
 			? `${others} other template${others === 1 ? "" : "s"} not saved`
+			: value && !busy
+			? "Saved"
 			: "");
+	const pending = restored ? hasPending() : dirty;
 
 	return (
 		<div class="cal-rig cal-avfoot">
@@ -53,16 +73,16 @@ export default function AvailabilityFooter(): JSX.Element {
 			/>
 
 			<div class="cal-rig__actions">
-				<p class="cal-avfoot__status" role="status">{status}</p>
-				{restored
+				<p class="cal-avfoot__status" role="status" tabIndex={-1} ref={statusRef}>{status}</p>
+				{pending && (restored
 					? (
 						<Button
 							label="Discard changes"
 							size="sm"
 							variant="text"
 							severity="secondary"
-							disabled={!hasPending() || busy}
-							onClick={discardDraft}
+							disabled={busy}
+							onClick={() => void settle(discardDraft)}
 						/>
 					)
 					: (
@@ -71,18 +91,20 @@ export default function AvailabilityFooter(): JSX.Element {
 							size="sm"
 							variant="text"
 							severity="secondary"
-							disabled={!dirty || busy}
-							onClick={discardWorking}
+							disabled={busy}
+							onClick={() => void settle(discardWorking)}
 						/>
-					)}
-				<Button
-					label="Save"
-					size="sm"
-					severity="primary"
-					loading={busy}
-					disabled={!dirty}
-					onClick={() => void saveDraft()}
-				/>
+					))}
+				{(dirty || busy) && (
+					<Button
+						label="Save"
+						size="sm"
+						severity="primary"
+						loading={busy}
+						disabled={!dirty}
+						onClick={() => void settle(saveDraft)}
+					/>
+				)}
 			</div>
 		</div>
 	);

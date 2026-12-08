@@ -331,10 +331,150 @@ const startWorkingAsAFreelancer = helpArticle({
 	],
 });
 
+/**
+ * Setting the hours clients can book. Grounded in PRODUCT_SPEC §Sessions & Scheduling → The Proactive
+ * Calendar (an entry's colour, Decision #408) and §Profiles → account-level settings (the default
+ * availability template is the one source of weekly working hours, Decision #408), and
+ * `documentation/flows/CATALOGUE_REBUILD.md` §5 (rule effects, priority, the RFC 5545 subset: `COUNT` is
+ * refused, `UNTIL` is a date). The rule colour on the Events grid, the effect labels, the break button and
+ * the call-price caption are Decision #698. The RRULE section is the `#rrule` anchor the rule editor's
+ * help links to.
+ */
+const setYourAvailability = helpArticle({
+	slug: "set-your-availability",
+	category: "getting-started",
+	position: 4,
+	title: "Set your availability: templates, rules, time off and call prices",
+	summary:
+		"Your bookable hours come from your default availability template on the calendar's Availability tab: rules add hours, replace a day's hours or block them out, time off closes whole days, and a rule can carry its own call price.",
+	updatedAt: "2026-12-08",
+	roles: ["freelancer", "team"],
+	related: [
+		"start-working-as-a-freelancer",
+		"session-cancellations",
+		"paying-by-card-and-currencies",
+	],
+	sections: [
+		{
+			id: "templates",
+			heading: "Templates",
+			body: [
+				{
+					type: "p",
+					content: [
+						"Open ",
+						{ type: "link", href: "/calendar?view=availability", text: "Calendar → Availability" },
+						". A template is a named set of weekly rules, such as Weekdays 9–5 or Evenings only. The one marked Default is your profile's working hours and the hours discovery calls are booked inside. A session service can use the default or a template of its own, and the list of templates shows which services and profiles use each one.",
+					],
+				},
+				{
+					type: "p",
+					content:
+						"Drag across empty time on the grid to add hours. A new rule opens in the editor, ready to name and adjust. Changes are kept as a draft until you choose Save. When there is nothing to save, the footer says Saved.",
+				},
+			],
+		},
+		{
+			id: "working-hours-and-date-overrides",
+			heading: "Working hours and date overrides",
+			body: [
+				{
+					type: "p",
+					content: "Every rule has an effect, which says what it does to the days it falls on:",
+				},
+				{
+					type: "list",
+					items: [
+						{
+							content: [
+								{ type: "strong", text: "Available for booking" },
+								" adds its hours. Two rules on the same day add up.",
+							],
+						},
+						{
+							content: [
+								{ type: "strong", text: "Only these hours (replaces the day)" },
+								" is a date override: on its days, only its hours count. If two of them fall on the same day, the one with the higher priority wins.",
+							],
+						},
+						{
+							content: [
+								{ type: "strong", text: "Unavailable (block out hours)" },
+								" takes its hours away, such as a weekly lunch. A block-out rule with no times closes the whole day.",
+							],
+						},
+					],
+				},
+				{
+					type: "p",
+					content:
+						"A rule can hold up to six time ranges, so a split day like 9:00–12:00 and 13:00–17:00 is one rule. The cup button beside a range adds a 1-hour break in the middle of it. Give a rule a name and a colour, and its hours show in that colour on your Events calendar too.",
+				},
+			],
+		},
+		{
+			id: "time-off",
+			heading: "Time off",
+			body: [
+				{
+					type: "p",
+					content:
+						"For holidays and days away, use Book time off instead of a rule. Pick the dates and, if you like, a reason. Nobody can book you on those days, whatever your rules say. Visitors see Unavailable unless you choose to show the reason. Time off belongs to your saved schedule, so save a template first.",
+				},
+			],
+		},
+		{
+			id: "call-pricing",
+			heading: "Call pricing",
+			body: [
+				{
+					type: "p",
+					content: [
+						"Whether you take discovery calls, and the price of a paid call, are set in ",
+						{ type: "link", href: "/settings/scheduling", text: "Settings → Scheduling & calls" },
+						". When you take paid calls, each rule also has a Call price. A paid call costs the price of the rule it starts in. Leave the field empty to use your default call price. The grid shows each block's price, or Free, when it fits.",
+					],
+				},
+			],
+		},
+		{
+			id: "rrule",
+			heading: "RRULE reference",
+			body: [
+				{
+					type: "p",
+					content:
+						"Under Advanced, each rule shows its RRULE. This is the standard repeat code used by calendar apps (RFC 5545). The form writes it for you. You can also paste one from another calendar and choose Apply RRULE to copy its pattern. Some examples:",
+				},
+				{ type: "p", content: "Every other Monday and Wednesday:" },
+				{ type: "code", lang: "text", text: "FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE" },
+				{ type: "p", content: "The first Monday of every month:" },
+				{ type: "code", lang: "text", text: "FREQ=MONTHLY;BYDAY=1MO" },
+				{ type: "p", content: "The last Friday of every month:" },
+				{ type: "code", lang: "text", text: "FREQ=MONTHLY;BYDAY=-1FR" },
+				{ type: "p", content: "Every Tuesday until 31 March 2027:" },
+				{ type: "code", lang: "text", text: "FREQ=WEEKLY;BYDAY=TU;UNTIL=20270331" },
+				{
+					type: "callout",
+					tone: "tip",
+					body: [
+						{
+							type: "p",
+							content:
+								"UNTIL takes a date (YYYYMMDD) and becomes the rule's end date. COUNT, which ends a rule after a number of repeats, is not supported. Use an end date instead. The time of day always comes from the rule's times, never from the RRULE.",
+						},
+					],
+				},
+			],
+		},
+	],
+});
+
 /** Every `getting-started` article. */
 export const GETTING_STARTED_ARTICLES: readonly HelpCentreArticle[] = [
 	whatIsProjective,
 	chooseAProjectType,
 	hireYourFirstFreelancer,
 	startWorkingAsAFreelancer,
+	setYourAvailability,
 ];

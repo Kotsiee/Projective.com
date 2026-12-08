@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { SwatchAccentSchema } from "./swatches.ts";
 
 /**
  * scheduling.owner-availability — the Zod SSOT for the profile OWNER's Availability editor
@@ -34,6 +35,11 @@ export const OwnerBandSchema = z.object({
 	 */
 	feeAmountMinor: z.number().int().min(1).nullable().default(null),
 	feeCurrency: z.string().regex(/^[A-Z]{3}$/).nullable().default(null),
+	/**
+	 * The swatch of the template rule the band mirrors (`./swatches.ts`), so the owner's `/calendar`
+	 * draws the band in it; `null` is the default fill.
+	 */
+	colorToken: SwatchAccentSchema.nullable().default(null),
 }).refine((b) => b.endMinute > b.startMinute, {
 	message: "The end time must be after the start time.",
 	path: ["endMinute"],
@@ -60,15 +66,25 @@ export interface WeeklySpan {
  * Weekly bands for SHOWING hours: each day's bands sorted, and every run of touching or overlapping
  * bands joined into its first. The default template's mirror splits a day where its price changes
  * (Decision #408), and a reader that shows hours shows the day, not its prices.
+ *
+ * `sameLook` keeps two touching bands apart when it says they are drawn differently — the owner's
+ * `/calendar` passes one comparing the rule colour, so a blue morning and a teal afternoon stay two
+ * bands. Overlapping bands are always joined (the mirror never writes one).
  */
-export function joinTouchingBands<T extends WeeklySpan>(bands: readonly T[]): T[] {
+export function joinTouchingBands<T extends WeeklySpan>(
+	bands: readonly T[],
+	sameLook: (a: T, b: T) => boolean = () => true,
+): T[] {
 	const sorted = [...bands].sort((a, b) =>
 		a.weekday - b.weekday || a.startMinute - b.startMinute || a.endMinute - b.endMinute
 	);
 	const out: T[] = [];
 	for (const band of sorted) {
 		const last = out[out.length - 1];
-		if (last && last.weekday === band.weekday && band.startMinute <= last.endMinute) {
+		const joins = last && last.weekday === band.weekday &&
+			(band.startMinute < last.endMinute ||
+				(band.startMinute === last.endMinute && sameLook(last, band)));
+		if (last && joins) {
 			out[out.length - 1] = { ...last, endMinute: Math.max(last.endMinute, band.endMinute) };
 		} else {
 			out.push({ ...band });
@@ -174,6 +190,7 @@ export function defaultBands(): OwnerBand[] {
 		kind: "working_hours" as const,
 		feeAmountMinor: null,
 		feeCurrency: null,
+		colorToken: null,
 	}));
 }
 

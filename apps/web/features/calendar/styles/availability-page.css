@@ -249,6 +249,11 @@
 	flex-direction: column;
 	gap: var(--space-6);
 }
+
+/* In the drawer the rule editor's pinned head takes the drawer's own surface. */
+.cal-panel--drawer.cal-avpanel {
+	--avsched-head-bg: var(--surface);
+}
 /* #endregion */
 
 /* #region Footer band */

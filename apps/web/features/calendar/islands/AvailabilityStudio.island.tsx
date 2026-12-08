@@ -13,6 +13,8 @@ import {
 	working,
 } from "@features/catalogue/core/availability-store.ts";
 import { calendarModeHref } from "../core/availability-view.ts";
+import { RRULE_HELP_HREF } from "../core/availability-help.ts";
+import { schedulerPricing } from "../core/availability-pricing.ts";
 import { restoreDraft, syncDraft } from "../core/availability-draft.ts";
 import { SchedulerMenu } from "../components/AvailabilityMenus.tsx";
 import {
@@ -114,6 +116,8 @@ export default function AvailabilityStudio(props: AvailabilityStudioProps): JSX.
 					engine={workspaceSchedulerEngine}
 					store={store}
 					weekStartsOn={viewer.weekStartsOn}
+					pricing={schedulerPricing(list?.schedule ?? null)}
+					rruleHelpHref={RRULE_HELP_HREF}
 					label={`Availability · ${value.name}`}
 				>
 					<AvailabilityScheduler.Calendar

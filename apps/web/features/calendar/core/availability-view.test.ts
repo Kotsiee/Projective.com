@@ -1,5 +1,10 @@
 import { assertEquals } from "@std/assert";
-import { calendarModeHref, calendarModeOf, presetSlugOf } from "./availability-view.ts";
+import {
+	calendarModeHref,
+	calendarModeOf,
+	presetSlugOf,
+	templateUsageMeta,
+} from "./availability-view.ts";
 
 const at = (path: string) => new URL(path, "https://projective.test");
 
@@ -26,4 +31,15 @@ Deno.test("the mode links round-trip through the reader", () => {
 	assertEquals(href, "/calendar?view=availability&preset=avp-eysnqbcxpo");
 	assertEquals(calendarModeOf(at(href)), "availability");
 	assertEquals(presetSlugOf(at(href)), "avp-eysnqbcxpo");
+});
+
+Deno.test("a template's row counts the services on it and names its owners", () => {
+	const svc = (name: string) => ({ kind: "service" as const, name, listing: "svc-x" });
+	assertEquals(templateUsageMeta(false, []), "Not in use");
+	assertEquals(templateUsageMeta(true, []), "Default");
+	assertEquals(
+		templateUsageMeta(true, [{ kind: "profile", name: "" }, svc("Yoga"), svc("Coaching")]),
+		"Default · Profile · 2 services",
+	);
+	assertEquals(templateUsageMeta(false, [svc("Yoga")]), "1 service");
 });

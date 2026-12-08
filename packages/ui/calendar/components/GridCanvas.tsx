@@ -34,18 +34,27 @@ export interface GridCanvasProps {
 	class?: string;
 	/** Optional per-frame cost report. Absent by default; see `UseGridCanvasOptions.onFrame`. */
 	onFrame?: (stats: FrameStats) => void;
+	/** The availability-rule colours the scene's bands name (`GridRegion.accent`). */
+	bandAccents?: readonly string[];
 }
 
 export function GridCanvas(props: GridCanvasProps): JSX.Element {
 	const canvasRef = useRef<HTMLCanvasElement>(null);
 	const probeRef = useRef<HTMLDivElement>(null);
-	useGridCanvas({ canvasRef, probeRef, scene: () => props.scene, onFrame: props.onFrame });
+	useGridCanvas({
+		canvasRef,
+		probeRef,
+		scene: () => props.scene,
+		onFrame: props.onFrame,
+		// The band colours are DATA, like a card's accent: a new one must re-resolve the palette.
+		accentKey: () => (props.bandAccents ?? []).join(","),
+	});
 
 	return (
 		<>
 			<canvas ref={canvasRef} class={cx("cal-grid", props.class)} aria-hidden="true" />
 			{/* The palette probe — see `GridProbe`. Lattice swatches only: this backdrop draws no text. */}
-			<GridProbe probeRef={probeRef} />
+			<GridProbe probeRef={probeRef} bandAccents={props.bandAccents} />
 		</>
 	);
 }

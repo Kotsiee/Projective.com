@@ -477,6 +477,15 @@ MS Teams or Google Calendar, but with integrated financial protection.
   keeps the colour its kind is drawn in, and the eleven hues a folder can take in Files. Everyone
   the entry is shown to sees it in that colour, and the rules of an availability template take the
   same palette, so a week's hours read apart at a glance.
+- **Availability is edited in plain words** (Decision #698). A template rule is Available for
+  booking, Only these hours (replaces the day) or Unavailable (block out hours). A block on the
+  availability grid is titled with its rule's name and shows the price of a call that starts in it
+  (Free, or the amount) where it fits. The open rule keeps its name, its sentence and Close pinned
+  while the form scrolls. A time range splits around a 1-hour break in one press. Hours drawn on a
+  day no weekly rule covers become a new rule, which opens in the editor. Save and Discard appear only
+  when there is something to save, and each template says how many services and profiles use it. The
+  RRULE field explains itself and links to the availability guide in the help centre
+  (`/help/getting-started/set-your-availability`).
 - **Invitations** (Decision #390). The host of an entry can invite anyone on Projective to it, up to
   50 people, and each hears in the app, by push and by email. An invitation waits under Invitations
   beside the search, and as a hatched ghost on the grid, holding none of the reader's time until they

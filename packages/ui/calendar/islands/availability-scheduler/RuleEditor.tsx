@@ -1,6 +1,7 @@
 import type { JSX } from "preact";
 import { useEffect } from "preact/hooks";
 import { type Signal, useSignal } from "@preact/signals";
+import { HintPopover } from "../../../feedback/islands/HintPopover.tsx";
 import { Tooltip } from "../../../feedback/islands/Tooltip.tsx";
 import { Button } from "../../../fields/components/Button.tsx";
 import { currencyAdornment, formatMoneyInput } from "../../../fields/core/money-input.ts";
@@ -24,7 +25,7 @@ import {
 	weekdayOf,
 } from "./civil.ts";
 import { pickOption, useScheduler } from "./context.ts";
-import { MAX_BANDS } from "./reducer.ts";
+import { BREAK_MINUTES, MAX_BANDS, splitBand } from "./reducer.ts";
 import type {
 	Band,
 	RuleDraft,
@@ -70,10 +71,14 @@ const MONTH_MODES: { label: string; value: RulePatternType }[] = [
 	{ label: "A weekday of the month", value: "monthly_weekday" },
 ];
 
+/**
+ * What a rule does to its days, in the words a booker would use: open hours are "Available for
+ * booking", a removal is "Unavailable", and a replacement says it is the ONLY hours that day.
+ */
 const EFFECTS: { label: string; value: RuleEffect }[] = [
-	{ label: "Add these hours", value: "add" },
-	{ label: "Replace the day", value: "replace" },
-	{ label: "Remove these hours", value: "subtract" },
+	{ label: "Available for booking", value: "add" },
+	{ label: "Only these hours (replaces the day)", value: "replace" },
+	{ label: "Unavailable (block out hours)", value: "subtract" },
 ];
 
 const ORDINALS = [
@@ -195,11 +200,13 @@ interface TimeRangeRowProps {
 	step: number;
 	onChange: (band: Band) => void;
 	onRemove: () => void;
+	/** Split the band around a lunch hour; absent where it cannot split or the rule is full. */
+	onSplit?: () => void;
 }
 
 /** One band as two time selects on the snap grid; moving the start past the end carries the end. */
 function TimeRangeRow(props: TimeRangeRowProps): JSX.Element {
-	const { band, index, step, onChange, onRemove } = props;
+	const { band, index, step, onChange, onRemove, onSplit } = props;
 	const start = useSynced(String(band.start));
 	const end = useSynced(String(band.end));
 	const n = index + 1;
@@ -227,6 +234,21 @@ function TimeRangeRow(props: TimeRangeRowProps): JSX.Element {
 				aria-label={`Time ${n} ends`}
 				onValueChange={(v) => onChange({ start: band.start, end: Number(v) })}
 			/>
+			{onSplit && (
+				<Tooltip content={`Add a ${BREAK_MINUTES / 60}-hour break`} density="compact">
+					<Button
+						variant="text"
+						size="sm"
+						iconOnly
+						class="ui-hit"
+						icon={<Icon name="coffee" />}
+						aria-label={`Split time ${n}, ${fmtMinutes(band.start)} to ${
+							fmtMinutes(band.end)
+						}, with a ${BREAK_MINUTES / 60}-hour break`}
+						onClick={onSplit}
+					/>
+				</Tooltip>
+			)}
 			<Tooltip content="Remove" density="compact">
 				<Button
 					variant="text"
@@ -557,7 +579,7 @@ function OnField({ rule, patch, ids, dayMode }: PatternFieldsProps): JSX.Element
 
 // #region Price
 /** A fee as the reader's money text, mark included: "£60.00". */
-function feeText(fee: RuleFee, locale: string): string {
+export function feeText(fee: RuleFee, locale: string): string {
 	const mark = currencyAdornment(fee.currency, locale);
 	const amount = formatMoneyInput(fee.amountMinor, fee.currency, locale);
 	return mark.position === "start" ? `${mark.symbol}${amount}` : `${amount} ${mark.symbol}`;
@@ -603,8 +625,8 @@ function PriceField({ rule, patch, ids, pricing }: PriceFieldProps): JSX.Element
 			/>
 			<p class="ui-avsched__meta" id={ids("price-inherit")}>
 				{inherited
-					? `Empty charges your call price, ${feeText(inherited, locale)}.`
-					: "Empty charges your call price."}
+					? `Leave empty to use your default call price (${feeText(inherited, locale)}).`
+					: "Leave empty to use your default call price, set in Scheduling settings."}
 			</p>
 		</div>
 	);
@@ -616,7 +638,7 @@ function PriceField({ rule, patch, ids, pricing }: PriceFieldProps): JSX.Element
 function Advanced(
 	{ rule, patch, ids }: Pick<PatternFieldsProps, "rule" | "patch" | "ids">,
 ): JSX.Element {
-	const { store, pricing } = useScheduler();
+	const { store, pricing, rruleHelpHref } = useScheduler();
 	const written = store.engine.draftToRRule(rule);
 	const compiled = written.ok ? written.rrule : "";
 	const text = useSynced(compiled);
@@ -666,13 +688,32 @@ function Advanced(
 					</div>
 				)}
 				<div class="ui-avsched__field">
-					<span class="ui-avsched__label" aria-hidden="true">RRULE</span>
+					<span class="ui-avsched__label ui-avsched__label--hint">
+						<span aria-hidden="true">RRULE</span>
+						<HintPopover label="About RRULEs" placement="bottom-start" openOnHover>
+							<p>
+								An RRULE is the standard code calendar apps use for how something repeats.{" "}
+								<code>FREQ=WEEKLY;BYDAY=MO,WE</code>{" "}
+								means every Monday and Wednesday. The form above writes it for you. To copy a
+								pattern from another calendar, paste its RRULE here and choose Apply RRULE.
+							</p>
+							{rruleHelpHref && (
+								<p>
+									<a href={rruleHelpHref}>Learn how to set RRULEs →</a>
+								</p>
+							)}
+						</HintPopover>
+					</span>
+					<span class="ui-visually-hidden" id={ids("rrule-hint")}>
+						The standard calendar code for how this rule repeats, such as FREQ=WEEKLY;BYDAY=MO,WE.
+					</span>
 					<InputText
 						size="sm"
 						variant="bare"
 						class="ui-avsched__rrule"
 						value={text}
 						aria-label="RRULE"
+						aria-describedby={ids("rrule-hint")}
 						fluid
 						status={error.value ? "invalid" : "default"}
 						onValueChange={() => {
@@ -725,6 +766,13 @@ function RuleForm({ rule }: RuleFormProps): JSX.Element {
 	const firstDay = weekStartsOn === 0 ? 0 : 1;
 
 	const setBands = (bands: Band[]) => patch({ bands });
+	/** The one-click lunch split for band `i`, where it fits and the rule has room for a band. */
+	const splitOf = (band: Band, i: number) => {
+		const parts = rule.bands.length < MAX_BANDS ? splitBand(band, step) : null;
+		return parts
+			? () => setBands([...rule.bands.slice(0, i), ...parts, ...rule.bands.slice(i + 1)])
+			: undefined;
+	};
 	const addBand = () => {
 		const last = rule.bands[rule.bands.length - 1];
 		const start = last ? Math.min(last.end, DAY_MINUTES - 60) : 9 * 60;
@@ -733,7 +781,6 @@ function RuleForm({ rule }: RuleFormProps): JSX.Element {
 
 	return (
 		<div class="ui-avsched__form">
-			<p class="ui-avsched__sentence">{store.engine.describe(rule)}</p>
 			{!written.ok && (
 				<p class="ui-avsched__issue ui-avsched__issue--error" role="alert">{written.message}</p>
 			)}
@@ -770,6 +817,7 @@ function RuleForm({ rule }: RuleFormProps): JSX.Element {
 									step={step}
 									onChange={(b) => setBands(rule.bands.map((x, j) => j === i ? b : x))}
 									onRemove={() => setBands(rule.bands.filter((_, j) => j !== i))}
+									onSplit={splitOf(band, i)}
 								/>
 							))}
 						</ul>
@@ -898,8 +946,17 @@ export function RuleEditor(): JSX.Element {
 
 	return (
 		<div class="ui-avsched__editor">
-			<div class="ui-avsched__section-head">
-				<h3 class="ui-avsched__heading">{rule ? "Edit rule" : "Rule"}</h3>
+			{
+				/*
+				 * The head stays pinned while the form scrolls (down to Advanced), so the rule's name, its
+				 * live sentence and the way out are never scrolled away.
+				 */
+			}
+			<div class="ui-avsched__section-head ui-avsched__editor-head">
+				<div class="ui-avsched__editor-title">
+					<h3 class="ui-avsched__heading">{rule ? "Edit rule" : "Rule"}</h3>
+					{rule && <p class="ui-avsched__sentence">{store.engine.describe(rule)}</p>}
+				</div>
 				{rule && (
 					<Tooltip content="Close" density="compact">
 						<Button

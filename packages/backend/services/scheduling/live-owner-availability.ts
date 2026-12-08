@@ -5,6 +5,8 @@ import {
 	type OwnerBand,
 	type OwnerCallSettings,
 	type SaveOwnerAvailability,
+	swatchAccent,
+	swatchOf,
 } from "@projective/types/scheduling";
 import type { ProfileOwnerType } from "@projective/types/profile";
 
@@ -56,6 +58,7 @@ interface RuleRow {
 	is_active: boolean;
 	fee_amount_minor: number | string | null;
 	fee_currency: string | null;
+	color_token: string | null;
 }
 
 /** One `scheduling.call_settings` row as selected by {@link CALL_COLUMNS}. */
@@ -174,7 +177,9 @@ export async function fetchOwnerAvailability(
 		}
 		const [rules, call] = await Promise.all([
 			client.schema("scheduling").from("availability_rules")
-				.select("weekday, start_minute, end_minute, is_active, fee_amount_minor, fee_currency")
+				.select(
+					"weekday, start_minute, end_minute, is_active, fee_amount_minor, fee_currency, color_token",
+				)
 				.eq("schedule_id", schedule.id)
 				.eq("kind", "working_hours")
 				.order("weekday")
@@ -197,6 +202,7 @@ export async function fetchOwnerAvailability(
 					kind: "working_hours" as const,
 					feeAmountMinor: priced ? feeAmountMinor : null,
 					feeCurrency: priced ? feeCurrency : null,
+					colorToken: swatchAccent(swatchOf(r.color_token)),
 				};
 			});
 		return {
@@ -235,6 +241,7 @@ export function availabilityPayload(
 			kind: b.kind,
 			fee_amount_minor: b.feeAmountMinor,
 			fee_currency: b.feeCurrency,
+			color_token: b.colorToken ?? null,
 		}));
 	}
 	if (value.call) {

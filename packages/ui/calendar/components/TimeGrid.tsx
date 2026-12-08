@@ -531,7 +531,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
 		const wd = zonedWeekday(dayStart, tz);
 		return props.availability.rules
 			.filter((r) => r.weekday === wd)
-			.map((r) => ({ startMinute: r.startMinute, endMinute: r.endMinute }));
+			.map((r) => ({ startMinute: r.startMinute, endMinute: r.endMinute, accent: r.accent }));
 	}
 	function isBlackout(dayStart: number): boolean {
 		if (!props.availability) return false;
@@ -597,7 +597,12 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
 				const from = Math.max(0, w.startMinute);
 				const to = Math.min(BLOCK_MIN, w.endMinute);
 				if (to > from) {
-					bands.push({ column, y: blockTop + (from / 60) * pph, h: ((to - from) / 60) * pph });
+					bands.push({
+						column,
+						y: blockTop + (from / 60) * pph,
+						h: ((to - from) / 60) * pph,
+						accent: w.accent,
+					});
 				}
 			}
 		}
@@ -670,11 +675,18 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
 	const eventById = useMemo(() => new Map(props.events.map((e) => [e.id, e])), [props.events]);
 
 	/** The accent tokens actually on screen — what the probe resolves card paints for. */
-	const accentKey = useMemo(
+	const cardKey = useMemo(
 		() => Array.from(new Set(cards.map((c) => c.accent))).sort().join(","),
 		[cards],
 	);
-	const accents = useMemo(() => accentKey ? accentKey.split(",") : [], [accentKey]);
+	const accents = useMemo(() => cardKey ? cardKey.split(",") : [], [cardKey]);
+	/** The availability-rule colours the working-hours bands are drawn in. */
+	const bandKey = Array.from(
+		new Set((props.availability?.rules ?? []).flatMap((r) => r.accent ? [r.accent] : [])),
+	).sort().join(",");
+	const bandAccents = useMemo(() => bandKey ? bandKey.split(",") : [], [bandKey]);
+	// Either set changing invalidates the cached palette (`UseGridCanvasOptions.accentKey`).
+	const accentKey = `${cardKey}|${bandKey}`;
 
 	const progress = viewport.maxScroll.value > 0 ? top / viewport.maxScroll.value : 0;
 	const live = gestureNow;
@@ -1865,7 +1877,7 @@ export function TimeGrid(props: TimeGridProps): JSX.Element {
 			</div>
 
 			{/* The palette probe — a SIBLING, so the viewport above stays genuinely empty. */}
-			<GridProbe probeRef={probeRef} accents={accents} scene />
+			<GridProbe probeRef={probeRef} accents={accents} bandAccents={bandAccents} scene />
 
 			{
 				/*

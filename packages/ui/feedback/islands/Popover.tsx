@@ -81,6 +81,13 @@ export interface PopoverProps {
 	 * message field at its caret, and an outside click leaves it where the click put it.
 	 */
 	restoreFocus?: boolean;
+	/**
+	 * Move focus into the panel and keep Tab inside it while open (default `true`). `false` for a
+	 * panel shown as a PREVIEW — a hint revealed on hover or on keyboard focus of its trigger — where
+	 * pulling focus away from the trigger would hijack the reader's place; it may flip to `true` while
+	 * open (the reader then clicks the trigger), which moves focus in at that moment.
+	 */
+	trapFocus?: boolean;
 	/** Fired whenever the open state changes. */
 	onOpenChange?: (open: boolean) => void;
 	/** Extra class(es) merged onto the panel. */
@@ -119,6 +126,7 @@ export function Popover(props: PopoverProps): JSX.Element {
 		initialFocusRef,
 		initialFocusSelf = false,
 		restoreFocus = true,
+		trapFocus = true,
 		onOpenChange,
 		class: className,
 		children,
@@ -152,7 +160,7 @@ export function Popover(props: PopoverProps): JSX.Element {
 	// for keyboard convenience only and the background is NOT marked inert. Hiding a live page from
 	// assistive tech would misdescribe what is actually interactive.
 	useFocusTrap({
-		active: mounted,
+		active: mounted && trapFocus,
 		containerRef: panelRef,
 		initialFocusRef,
 		initialFocusSelf,

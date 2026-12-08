@@ -18,6 +18,8 @@ export interface SchedulerContextValue {
 	viewerOwns: boolean;
 	/** The rule editor's price field, or `null` while paid calls are off and it is not drawn. */
 	pricing: SchedulerPricing | null;
+	/** The RRULE hint's "Learn how to set RRULEs" link, or `null` for none. */
+	rruleHelpHref: string | null;
 	/** Prefix for element ids, unique per Root. */
 	idBase: string;
 	/** Run a keyboard command (an action, or opening the shortcut sheet). */

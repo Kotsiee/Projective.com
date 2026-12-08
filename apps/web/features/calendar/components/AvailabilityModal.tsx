@@ -15,6 +15,7 @@ import { SCHEDULER_TEMPLATES } from "@features/catalogue/core/scheduler-engine.t
 import { workspaceSchedulerEngine } from "@features/catalogue/core/availability-conflict-store.ts";
 import { pageViewerOf } from "../core/availability-page.ts";
 import { schedulerPricing } from "../core/availability-pricing.ts";
+import { RRULE_HELP_HREF } from "../core/availability-help.ts";
 import { TimeOffManager } from "./AvailabilityPageParts.tsx";
 import {
 	bindingView,
@@ -152,6 +153,7 @@ export function AvailabilityModal(props: AvailabilityModalProps): JSX.Element {
 					today={dateInZone(Date.now(), value.timezone)}
 					weekStartsOn={viewer.weekStartsOn}
 					pricing={schedulerPricing(schedule.value)}
+					rruleHelpHref={RRULE_HELP_HREF}
 					label={`Availability · ${value.name}`}
 				>
 					<AvailabilityScheduler.Studio

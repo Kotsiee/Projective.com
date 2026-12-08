@@ -9,6 +9,7 @@ const band = (weekday: number, start: number, end: number): OwnerBand => ({
 	kind: "working_hours",
 	feeAmountMinor: null,
 	feeCurrency: null,
+	colorToken: null,
 });
 
 Deno.test("clock labels run to 24:00", () => {

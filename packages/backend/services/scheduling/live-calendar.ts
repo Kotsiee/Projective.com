@@ -30,6 +30,8 @@ import {
 	MEETING_PROVIDER_LABEL,
 	normalizeReminders,
 	lockoutHoursFor,
+	swatchAccent,
+	swatchOf,
 	RESCHEDULE_PROPOSALS_MAX,
 	rescheduleModeFor,
 	type RescheduleWindows,
@@ -1470,7 +1472,7 @@ export async function readPersonalCalendar(
 			readInvolvement(actor),
 			own
 				? sched.from("availability_rules")
-					.select("weekday, start_minute, end_minute, kind, label")
+					.select("weekday, start_minute, end_minute, kind, label, color_token")
 					.eq("schedule_id", own.id)
 					.eq("kind", "working_hours")
 					.eq("is_active", true)
@@ -1713,21 +1715,28 @@ export async function readPersonalCalendar(
 		viewerCanBook: true,
 		availability: {
 			timezone: tz,
-			rules: joinTouchingBands(((rules.data ?? []) as {
-				weekday: number;
-				start_minute: number;
-				end_minute: number;
-				label: string | null;
-			}[]).map((r) => {
-				const rule: AvailabilityRule = {
-					weekday: r.weekday,
-					startMinute: r.start_minute,
-					endMinute: r.end_minute,
-					kind: "working_hours",
-				};
-				if (r.label) rule.label = clamp(r.label, 80);
-				return rule;
-			})),
+			// Each band in its rule's colour, so a touching blue morning and teal afternoon stay two.
+			rules: joinTouchingBands(
+				((rules.data ?? []) as {
+					weekday: number;
+					start_minute: number;
+					end_minute: number;
+					label: string | null;
+					color_token: string | null;
+				}[]).map((r) => {
+					const rule: AvailabilityRule = {
+						weekday: r.weekday,
+						startMinute: r.start_minute,
+						endMinute: r.end_minute,
+						kind: "working_hours",
+					};
+					if (r.label) rule.label = clamp(r.label, 80);
+					const accent = swatchAccent(swatchOf(r.color_token));
+					if (accent) rule.accent = accent;
+					return rule;
+				}),
+				(a, b) => a.accent === b.accent,
+			),
 			// The owner's own leave, so every label is theirs to read.
 			blackouts: ((blackouts.data ?? []) as { starts_at: string; ends_at: string; label: string }[])
 				.map((b): BlackoutDate => ({

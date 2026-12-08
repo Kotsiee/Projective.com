@@ -36,6 +36,11 @@ export interface AvailabilitySchedulerRootProps {
 	 * the field is not drawn, and a rule's stored price is kept as it is.
 	 */
 	pricing?: SchedulerPricing;
+	/**
+	 * Where the rule editor's RRULE hint links for the full reference (the host's help article). The
+	 * hint explains the field either way; without it, it carries no link.
+	 */
+	rruleHelpHref?: string;
 	/** The region's accessible name. */
 	label?: string;
 	/** Mount the built-in shortcut sheet (default `true`). */
@@ -118,6 +123,7 @@ export function Root(props: AvailabilitySchedulerRootProps): JSX.Element {
 		blackouts,
 		viewerOwns,
 		pricing: props.pricing ?? null,
+		rruleHelpHref: props.rruleHelpHref ?? null,
 		idBase,
 		run,
 	};

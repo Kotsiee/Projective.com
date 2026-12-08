@@ -29,8 +29,15 @@
  */
 import type { RefObject } from "preact";
 import { useCallback, useEffect, useLayoutEffect, useRef } from "preact/hooks";
-import type { AccentPaint, GridScene, ScenePalette, TextStyle } from "../core/grid-paint.ts";
+import type {
+	AccentPaint,
+	BandPaint,
+	GridScene,
+	ScenePalette,
+	TextStyle,
+} from "../core/grid-paint.ts";
 import { toCanvasColor } from "../core/grid-paint.ts";
+import { ensureReadable, parseCssColor } from "../../core/colour.ts";
 import type { FrameStats } from "../core/scene-paint.ts";
 import { paintScene, sceneCost } from "../core/scene-paint.ts";
 import { watchAvatarLoads } from "../core/avatar-cache.ts";
@@ -220,6 +227,7 @@ function readPalette(probe: HTMLElement): ScenePalette | null {
 		bandFill: toCanvasColor(bandCs.getPropertyValue("color")),
 		bandEdge: toCanvasColor(decl(edgeCs, "border-block-start-color", "border-top-color")),
 		bandEdgeWidth: len(decl(edgeCs, "border-block-start-width", "border-top-width")),
+		bandAccents: readBandAccents(probe),
 		blackout: toCanvasColor(blackoutCs.getPropertyValue("color")),
 		hatchStripe: len(blackoutCs.getPropertyValue("--cal-hatch-stripe")),
 		hatchPitch: len(blackoutCs.getPropertyValue("--cal-hatch-pitch")),
@@ -362,14 +370,26 @@ function readAccents(probe: HTMLElement): Record<string, AccentPaint> {
 		const token = el.getAttribute("data-accent");
 		if (!token) continue;
 		const cs = getComputedStyle(el);
+		const fill = toCanvasColor(cs.backgroundColor);
+		const tokenInk = toCanvasColor(cs.textDecorationColor);
+		/*
+		 * The token's own "on-" ink stays the ink wherever it clears 4.5:1 on the resolved fill; a fill
+		 * it does not clear — a theme-generated tone, an overlay's remap, a consumer's own accent — gets
+		 * `getContrastForeground`'s choice instead. Availability rule blocks and Events chips are both
+		 * painted from this one read, so they can never disagree about which ink a colour takes. A
+		 * translucent fill is left to its token: what shows through it (a light or a dark surface) is not
+		 * something this read can see, and judging it against white would flip the ink in dark mode.
+		 */
+		const readable = parseCssColor(fill)?.a === 1 ? ensureReadable(tokenInk, fill) : null;
 		out[token] = {
 			accent: toCanvasColor(cs.color),
-			fill: toCanvasColor(cs.backgroundColor),
+			fill,
 			fillHover: toCanvasColor(
 				cs.getPropertyValue("border-block-start-color") || cs.getPropertyValue("border-top-color"),
 			),
 			fillMasked: toCanvasColor(cs.outlineColor),
-			onAccent: toCanvasColor(cs.textDecorationColor),
+			onAccent: readable ? toCanvasColor(readable.fg) : tokenInk,
+			onAccentMuted: readable ? toCanvasColor(readable.fgMuted) : undefined,
 			// The OPTIONAL edge. The colour comes off `column-rule-color`; the WIDTH comes off
 			// `column-gap`, because a computed border-like width snaps to whole device pixels and read
 			// the design's 1.5px back as 1px. An accent with no `--x-edge` declared resolves the probe's
@@ -377,6 +397,25 @@ function readAccents(probe: HTMLElement): Record<string, AccentPaint> {
 			// "draw nothing", so no caller downstream needs a test.
 			edge: toCanvasColor(cs.getPropertyValue("column-rule-color")),
 			edgeWidth: len(cs.columnGap),
+		};
+	}
+	return out;
+}
+
+/**
+ * Resolve one band paint per availability-rule colour the probe is rendering: the wash
+ * (`color-mix(in srgb, <rule colour> var(--cal-band-wash), transparent)`, on `color`) and the solid
+ * leading bar (on the block-start border), both declared in `grid.css` against `--cal-band-accent`.
+ */
+function readBandAccents(probe: HTMLElement): Record<string, BandPaint> {
+	const out: Record<string, BandPaint> = {};
+	for (const el of Array.from(probe.querySelectorAll(".cal-grid__swatch--band-accent"))) {
+		const token = el.getAttribute("data-accent");
+		if (!token) continue;
+		const cs = getComputedStyle(el);
+		out[token] = {
+			fill: toCanvasColor(cs.color),
+			edge: toCanvasColor(decl(cs, "border-block-start-color", "border-top-color")),
 		};
 	}
 	return out;
