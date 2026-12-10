@@ -34,6 +34,8 @@
  *   cannot be parsed two different ways. {@link ./ics-recurrence.ts} expands a repeating entry and
  *   {@link ./vcal.ts} holds the 1.0 differences. {@link ./export-formats.ts} writes a set of entries
  *   as one `.ics` document, as jCal (RFC 7265) from the same component tree, or as CSV.
+ * - {@link ./series-edit.ts} — what an edit to a repeating entry does to its rows: the whole series
+ *   moved and re-laid, or one occurrence detached, with the gaps it keeps (Decision #712).
  * - {@link ./civil.ts}, {@link ./rrule.ts}, {@link ./recurrence.ts}, {@link ./evaluate.ts} — the
  *   availability RECURRENCE ENGINE (Decision #217 (d)): timezone-free civil dates, an RFC 5545 RRULE
  *   subset, the authored rule/preset shapes and the one pure evaluator that compiles a preset into
@@ -63,6 +65,7 @@ export * from "./lobby.ts";
 export * from "./booking.ts";
 export * from "./ics.ts";
 export * from "./ics-recurrence.ts";
+export * from "./series-edit.ts";
 export * from "./vcal.ts";
 export * from "./export-formats.ts";
 export * from "./owner-availability.ts";

@@ -3,6 +3,7 @@ import { useSignalEffect } from "@preact/signals";
 import { useEffect } from "preact/hooks";
 import { Button } from "@projective/ui/fields";
 import { Icon } from "@projective/ui/icons";
+import { Tooltip } from "@projective/ui/feedback";
 import { openSettings } from "@features/settings/core/settings-bridge.ts";
 import "../styles/profile.css";
 import {
@@ -115,51 +116,55 @@ export default function OwnerBar(
 		writePreviewParam(chosen);
 	});
 
+	// Icon-only: a real `aria-label` and a `Tooltip`, never a native `title` (Decision #715).
 	const toggle = edit
 		? (
-			<Button
-				severity="neutral"
-				variant="outlined"
-				rounded
-				iconOnly
-				icon={<Icon name={preview ? "eye-off" : "eye"} />}
-				class="pf-ownerbar__circle pf-ownerbar__preview"
-				aria-label="Visitor preview"
-				aria-pressed={preview ? "true" : "false"}
-				title={preview ? "Back to editing" : "Preview as a visitor"}
-				onClick={() => (ownerPreview.value = !isOwnerPreview(edit))}
-			/>
+			<Tooltip content={preview ? "Back to editing" : "View as a visitor"} placement="bottom">
+				<Button
+					severity="neutral"
+					variant="outlined"
+					rounded
+					iconOnly
+					icon={<Icon name={preview ? "eye-off" : "eye"} />}
+					class="pf-ownerbar__circle pf-ownerbar__preview"
+					aria-label="View as a visitor"
+					aria-pressed={preview ? "true" : "false"}
+					onClick={() => (ownerPreview.value = !isOwnerPreview(edit))}
+				/>
+			</Tooltip>
 		)
 		: null;
 
 	const settings = personal
 		? (
-			<Button
-				severity="neutral"
-				variant="outlined"
-				rounded
-				iconOnly
-				icon={<Icon name="settings" />}
-				class="pf-ownerbar__circle"
-				aria-label="Profile settings"
-				title="Profile settings"
-				aria-haspopup="dialog"
-				onClick={() => openSettings("profile")}
-			/>
+			<Tooltip content="Profile settings" placement="bottom">
+				<Button
+					severity="neutral"
+					variant="outlined"
+					rounded
+					iconOnly
+					icon={<Icon name="settings" />}
+					class="pf-ownerbar__circle"
+					aria-label="Profile settings"
+					aria-haspopup="dialog"
+					onClick={() => openSettings("profile")}
+				/>
+			</Tooltip>
 		)
 		: consoleSettingsHref
 		? (
-			<Button
-				href={consoleSettingsHref}
-				severity="neutral"
-				variant="outlined"
-				rounded
-				iconOnly
-				icon={<Icon name="settings" />}
-				class="pf-ownerbar__circle"
-				aria-label="Settings"
-				title="Settings"
-			/>
+			<Tooltip content="Settings" placement="bottom">
+				<Button
+					href={consoleSettingsHref}
+					severity="neutral"
+					variant="outlined"
+					rounded
+					iconOnly
+					icon={<Icon name="settings" />}
+					class="pf-ownerbar__circle"
+					aria-label="Settings"
+				/>
+			</Tooltip>
 		)
 		: null;
 	if (!settings && !toggle && !note) return <span class="pf-ownerbar__end" hidden />;

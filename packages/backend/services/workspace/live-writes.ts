@@ -3,6 +3,8 @@ import {
 	type CreateWorkspaceInput,
 	type InviteActionInput,
 	type InviteMemberInput,
+	PUBLISH_INCOMPLETE_REASON,
+	PublishBlockerSchema,
 	type RespondInviteInput,
 	RESTORE_TARGET_REASON,
 	RestoreTarget,
@@ -146,8 +148,19 @@ function restoreTargetFromDetail(detail: string | null | undefined): RestoreTarg
 	}
 }
 
+/** The {@link PublishBlockerSchema} a `publish_incomplete:` refusal's DETAIL names as `next`, or `null`. */
+function publishBlockerFromDetail(detail: string | null | undefined) {
+	if (!detail) return null;
+	try {
+		const parsed = PublishBlockerSchema.safeParse((JSON.parse(detail) as { next?: unknown })?.next);
+		return parsed.success ? parsed.data : null;
+	} catch {
+		return null;
+	}
+}
+
 /**
- * Map `org.set_workspace_status`'s refusal onto the result Settings reads. Two are named more precisely
+ * Map `org.set_workspace_status`'s refusal onto the result Settings reads. Three are named more precisely
  * than {@link refusalFrom} can, because only this door raises them:
  *
  *   - A TEAM's archive blockers — `55000 status: money is held in escrow …` / `… still assigned to live
@@ -157,9 +170,21 @@ function restoreTargetFromDetail(detail: string | null | undefined): RestoreTarg
  *     refusal already reaches the same shape through {@link refusalFrom}.
  *   - `22023 restore_target: …` — a restore that named the target the server did not decide — becomes a
  *     409 with `details { reason: "restore_target", target }`.
+ *   - `55000 publish_incomplete: …` — a Publish of a draft whose profile is not complete (Decision #720)
+ *     — becomes a 409 with `details { reason: "publish_incomplete", key, label, href }`, the part to
+ *     finish next and its editor's address.
  */
 export function statusRefusal(error: DbError): ServiceResult<never> {
 	const parts = splitRefusal(error.message ?? "");
+	if (error.code === "55000" && parts?.field === PUBLISH_INCOMPLETE_REASON) {
+		const next = publishBlockerFromDetail(error.details);
+		return fail(409, {
+			message: sentence(parts.reason),
+			details: next
+				? { reason: PUBLISH_INCOMPLETE_REASON, key: next.key, label: next.label, href: next.href }
+				: { reason: PUBLISH_INCOMPLETE_REASON },
+		});
+	}
 	if (error.code === "55000" && parts?.field === "status") {
 		const fromDetail = blockersFromDetail(error.details).map((b) => b.code);
 		const codes = fromDetail.length > 0

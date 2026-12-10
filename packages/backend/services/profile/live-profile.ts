@@ -138,6 +138,8 @@ export interface RawPresence {
 	status: string;
 	note: string | null;
 	until: string | null;
+	/** Whether the status follows the calendar (Decision #718); absent from an older read. */
+	auto_from_calendar?: boolean;
 	/** The owner's copy only. */
 	show_publicly?: boolean;
 	calendar_now: { state: string; until: string } | null;
@@ -153,6 +155,7 @@ export function mapPresence(raw: RawPresence | null | undefined): PresenceDocume
 		availabilityStatus: raw.status,
 		availabilityNote: raw.note ?? null,
 		availabilityUntil: raw.until ?? null,
+		autoFromCalendar: raw.auto_from_calendar ?? true,
 		...(raw.show_publicly === undefined ? {} : { showAvailabilityStatus: raw.show_publicly }),
 		calendarNow: raw.calendar_now ?? null,
 	});

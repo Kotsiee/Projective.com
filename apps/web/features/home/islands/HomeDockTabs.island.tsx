@@ -1,6 +1,8 @@
 import { useEffect } from "preact/hooks";
 import { useSignal } from "@preact/signals";
 import { Icon, type IconName } from "@projective/ui/icons";
+import { Button } from "@projective/ui/fields";
+import { Tooltip } from "@projective/ui/feedback";
 import { DockTabs } from "@projective/ui/navigation";
 import { onHomeNav, onHomeNavStart } from "../core/home-nav.ts";
 
@@ -38,6 +40,20 @@ export interface HomeDockTabsProps {
 	items: HomeDockTabItem[];
 	/** The tab the first paint shows. */
 	activeKey: string;
+	/** The bar's accessible name (default "Home pages"). */
+	label?: string;
+	/**
+	 * Swap the body in place through Home's partial (default `true`). A host without Home's `home-body`
+	 * partial — a team's or business's console (Decision #715) — passes `false`, so a tab is a plain
+	 * link the server answers.
+	 */
+	clientNav?: boolean;
+	/**
+	 * The principal's settings (`/settings`, or the console's), drawn as a bare icon-only button (no
+	 * circle) flush to the bar's inline end on the tabs' own line, from 40rem up (Decision #718); a phone
+	 * reaches Settings through the kebab. `null` or absent draws none.
+	 */
+	settingsHref?: string | null;
 }
 
 export default function HomeDockTabs(props: HomeDockTabsProps) {
@@ -61,10 +77,10 @@ export default function HomeDockTabs(props: HomeDockTabsProps) {
 	}, []);
 
 	return (
-		<div class="home-tabnav" f-client-nav>
+		<div class="home-tabnav" f-client-nav={props.clientNav === false ? "false" : true}>
 			<DockTabs
 				class="home-tabs"
-				aria-label="Home pages"
+				aria-label={props.label ?? "Home pages"}
 				activeKey={pending.value ?? current.value}
 				items={props.items.map((item) => ({
 					key: item.key,
@@ -72,6 +88,24 @@ export default function HomeDockTabs(props: HomeDockTabsProps) {
 					href: item.href,
 					icon: <Icon name={item.icon} size="sm" />,
 				}))}
+				end={props.settingsHref
+					? (
+						// Settings leaves Home, so it is a full load, never Home's in-place swap.
+						<span class="home-tabs__end" f-client-nav={false}>
+							<Tooltip content="Settings" placement="bottom">
+								<Button
+									href={props.settingsHref}
+									severity="secondary"
+									variant="text"
+									rounded
+									iconOnly
+									icon={<Icon name="settings" />}
+									aria-label="Settings"
+								/>
+							</Tooltip>
+						</span>
+					)
+					: null}
 			/>
 		</div>
 	);

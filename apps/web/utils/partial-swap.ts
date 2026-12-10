@@ -107,6 +107,13 @@ export function untrackedUnmount(
  * reloaded the page. With this guard no cleanup can subscribe anything, wherever it lives, so a
  * surface no longer depends on every cleanup in its body reading with `peek()`. Called by
  * {@link startPartialSwap}, which every Partials surface runs before its first swap.
+ *
+ * Unmount work under this guard must never start a Preact render synchronously. The unmount runs
+ * inside the parent's diff, while @preact/signals still tracks the component that is rendering, and
+ * a nested `render()` would end that tracking from this untracked context: signals throws
+ * "Out-of-order effect" and leaves the component marked as running, so each later render of it
+ * throws "Cycle detected". `BodyPortal`, the one component that renders its own root, unmounts its
+ * projected subtree in a microtask for this reason.
  */
 export function installUntrackedUnmount(): void {
 	const hooks = preactOptions as typeof preactOptions & { [UNTRACKED_UNMOUNT]?: true };

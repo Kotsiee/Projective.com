@@ -55,6 +55,7 @@ Deno.test("entries: the static pages, help, the changelog and the articles, each
 	assertEquals(entries.map((e) => e.path), [
 		...STATIC_SITEMAP_PATHS,
 		"/help",
+		"/help/discovery-score",
 		"/help/getting-started",
 		"/help/getting-started/what-is-projective",
 		"/help/getting-started/choose-a-project-type",
@@ -96,6 +97,7 @@ Deno.test("entries: empty sources still list every hub, with no lastmod; legal p
 	assertEquals(entries.map((e) => e.path), [
 		...STATIC_SITEMAP_PATHS,
 		"/help",
+		"/help/discovery-score",
 		"/changelog",
 		"/articles",
 		"/legal",

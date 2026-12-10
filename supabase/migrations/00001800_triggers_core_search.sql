@@ -178,7 +178,7 @@ AFTER UPDATE ON org.teams
 FOR EACH ROW WHEN (
     OLD.status IS DISTINCT FROM NEW.status OR OLD.visibility IS DISTINCT FROM NEW.visibility
     OR OLD.headline IS DISTINCT FROM NEW.headline OR OLD.bio IS DISTINCT FROM NEW.bio
-    OR OLD.banner_file_id IS DISTINCT FROM NEW.banner_file_id OR OLD.slug IS DISTINCT FROM NEW.slug
+    OR OLD.avatar_file_id IS DISTINCT FROM NEW.avatar_file_id OR OLD.slug IS DISTINCT FROM NEW.slug
 )
 EXECUTE FUNCTION search.trg_discovery_readiness('team');
 

@@ -1,4 +1,5 @@
-import type { ProfileEditModel } from "@projective/types/profile";
+import type { UserContext } from "@projective/types/auth";
+import type { ProfileEditModel, ProfileView } from "@projective/types/profile";
 import type { State } from "@web/utils/state.ts";
 import { isRestrictedRequest } from "@web/utils/age-gate.ts";
 import { opensInPreview, type OwnerEdit, ownerEditFor } from "./owner-edit.ts";
@@ -8,6 +9,26 @@ import { activeTabOf, defaultTabFor } from "./profile-model.ts";
 export interface OwnerContext {
 	edit: OwnerEdit;
 	model: ProfileEditModel;
+}
+
+/**
+ * The owner context for a profile read AS THE VIEWER, given their stored edit model — the one rule
+ * both hosts of the owner's editors share (Decision #439; ruling R1 of Decision #713): the
+ * `/[handle]` page ({@link ownerOf}) and the team ⁄ business console's Profile tab
+ * (`console-profile-ssr.ts`). `null` unless the database says the viewer owns the profile. An
+ * under-18 owner's rights carry no availability block (Decision #208); `preview` is the mode the
+ * host opens in (Decision #689).
+ */
+export function ownerContextFor(
+	profile: ProfileView,
+	model: ProfileEditModel,
+	request: { req: Request; userContext?: UserContext | null; preview: boolean },
+): OwnerContext | null {
+	const edit = ownerEditFor(profile, {
+		scheduling: !isRestrictedRequest(request.req, request.userContext),
+		preview: request.preview,
+	});
+	return edit ? { edit, model } : null;
 }
 
 /**
@@ -24,9 +45,9 @@ export function ownerOf(
 	if (!profile || !profileEdit) return null;
 	const url = new URL(ctx.req.url);
 	const active = activeTabOf(url.pathname) ?? defaultTabFor(profile.kind);
-	const edit = ownerEditFor(profile, {
-		scheduling: !isRestrictedRequest(ctx.req, ctx.state.userContext),
+	return ownerContextFor(profile, profileEdit, {
+		req: ctx.req,
+		userContext: ctx.state.userContext,
 		preview: opensInPreview(url, active),
 	});
-	return edit ? { edit, model: profileEdit } : null;
 }

@@ -1643,4 +1643,53 @@ Deno.test("statusRefusal: a restore that names the wrong target says where it la
 	);
 });
 
+Deno.test("statusRefusal (#720): a Publish refused for an unfinished profile names the part and its editor", () => {
+	const next = {
+		key: "brand_mark",
+		label: "Upload the brand mark",
+		href: "/businesses/acme/profile#photo",
+	};
+	const res = statusRefusal({
+		code: "55000",
+		message:
+			"publish_incomplete: finish the business's profile before publishing it — upload the brand mark",
+		details: JSON.stringify({ next }),
+	});
+	assertEquals([res.status, res.message], [
+		409,
+		"Finish the business's profile before publishing it — upload the brand mark.",
+	]);
+	assertEquals(res.details, { reason: "publish_incomplete", ...next });
+	// A DETAIL that does not parse still says why, without a place to go.
+	assertEquals(
+		statusRefusal({ code: "55000", message: "publish_incomplete: x", details: "{}" }).details,
+		{ reason: "publish_incomplete" },
+	);
+});
+
+Deno.test("readDetail (#720): what a draft must finish before Publish is read only while it is a draft", async () => {
+	const next = { key: "headline", label: "Write a headline", href: "/teams/fern/profile#headline" };
+	const draft = await readStubbed({
+		...rawTeamDetail(true),
+		entity_status: "draft",
+		publish_blocker: next,
+	});
+	assertEquals(draft.detail?.publishBlocker, next);
+	const complete = await readStubbed({
+		...rawTeamDetail(true),
+		entity_status: "draft",
+		publish_blocker: null,
+	});
+	assertStrictEquals(complete.detail?.publishBlocker, null);
+	// A live entity has nothing to publish, whatever the read says; a drifted answer is dropped.
+	const live = await readStubbed({ ...rawTeamDetail(true), publish_blocker: next });
+	assertStrictEquals(live.detail?.publishBlocker, null);
+	const drifted = await readStubbed({
+		...rawTeamDetail(true),
+		entity_status: "draft",
+		publish_blocker: { key: "headline", href: "https://elsewhere.example" },
+	});
+	assertStrictEquals(drifted.detail?.publishBlocker, null);
+});
+
 // #endregion

@@ -1,50 +1,34 @@
 import type { ComponentChildren, JSX } from "preact";
-import { type Signal, useSignal } from "@preact/signals";
-import { useEffect } from "preact/hooks";
 import { RichTextEditor } from "@projective/ui/editor";
-import { SwatchPicker, ToggleSwitch } from "@projective/ui/fields";
-import { Icon } from "@projective/ui/icons";
+import { ToggleSwitch } from "@projective/ui/fields";
 import { Tooltip } from "@projective/ui/feedback";
 import { calendarTime } from "@projective/ui/calendar";
 import type { CalendarEvent, EntryReminder } from "@projective/types/scheduling";
-import { DEFAULT_ENTRY_REMINDERS, entryClassOf, pickedAccent } from "@projective/types/scheduling";
-import { normalizeLink } from "@projective/types/links";
+import { DEFAULT_ENTRY_REMINDERS, entryClassOf } from "@projective/types/scheduling";
 import { sanitizeRichText } from "@projective/types/richtext";
 import { calendarPage } from "../../core/calendar-state.ts";
 import { repeatSentence, seriesMasterOf } from "../../core/event-recurrence.ts";
 import { durationLabel, type EventMode } from "../../core/event-view.ts";
-import { meetingOf, ROOMLESS } from "../../core/meeting-link.ts";
-import { type EntryOrganisation, organisedPatch } from "../../core/routine-view.ts";
-import { MeetingRoomField, type StreamVerdict } from "../MeetingRoomField.tsx";
-import { EventOrganiseFields } from "../EventOrganiseFields.tsx";
+import type { StreamVerdict } from "../MeetingRoomField.tsx";
 import { EventRecurrenceField } from "../EventRecurrenceField.tsx";
 import { EventRemindersField } from "../EventRemindersField.tsx";
 
 /**
- * EventDetailsTab — the agenda, where it happens, and how to get in.
+ * EventDetailsTab — when the entry runs, what it is for, and who hears about it (Decision #711).
  *
- * Three regions in reading order, because that is the order the questions arrive in: what is this
- * meeting about, where is the room, and what do I need to get through the door.
+ * **Editing is one column, read top to bottom:** When & Repeats, the Agenda, the Reminders, and
+ * whether it stays on Projective. What the entry is drawn in and how it sits in the week (its colour,
+ * its availability, its routine) moved to the modal's header beside the entry type, and the room, the
+ * guest list and the answers moved to the Meeting tab, so this tab holds only what the entry says.
  *
- * **Editing is a two-column workspace, the same one a new entry is composed in.** The left column is
- * what the entry IS — when it runs, what it is for and the colour it is drawn in, which on an entry that
- * exists is written as it is picked (Decision #441); the right column is how people reach it — the
- * room, whether it can be booked over and what routine it is in, whether it repeats, and who hears
- * about it. The facts about the occurrence itself move to the
- * modal's footer, so nothing on this side restates a value the reader is editing a column away. An
- * existing entry's repeat reads as a sentence: a series is laid down when it is created, and a rule
- * edited here would reach no write path.
- *
- * **Only a meeting has a room, and a meeting is opt-in** (Decision #700). A Reminder or a Deadline is a
- * moment, not a gathering, so neither shows the room at all (Decision #378). An Event starts with none;
- * its host adds one in {@link MeetingRoomField}: a room made on Meet, Zoom or Teams, shown read-only with
- * Copy and Regenerate, or a link of their own that passes the allow-list.
+ * **Any Event may repeat, routine or not.** The Repeats control sits under the times: the common
+ * cadences, a Custom rule, and a copy of an Availability template's days. A standalone entry that
+ * exists can be given a cadence too, which lays its series down on Save; an entry already in a series,
+ * one from a connected calendar, or one with guests reads its repeat as a sentence instead, because a
+ * rule edited there would reach no write path.
  *
  * **A seat that cannot change something sees the ANSWER, never a disabled control.** The host writes
- * the agenda in a real editor; everybody else reads prose. The join details are the same fact drawn
- * two ways — an editable field for the person who arranges the room, a copyable line for the people
- * walking into it — and a greyed-out provider dropdown would offer an attendee a choice and then take
- * it back.
+ * the agenda in a real editor; everybody else reads prose and the occurrence's facts.
  */
 export interface EventDetailsTabProps {
 	event: CalendarEvent;
@@ -56,7 +40,14 @@ export interface EventDetailsTabProps {
 	canEdit: boolean;
 	/** Whether the entry is a moment (a Reminder or a deadline), by its kind; absent, read from its span. */
 	moment?: boolean;
-	/** While editing: the When row (the modal's meta bar), drawn at the head of the left column. */
+	/**
+	 * Whether an entry that exists may have its cadence set here: a standalone, unshared entry's first,
+	 * or its series' rule (Decision #712). A new entry always may.
+	 */
+	canRepeat?: boolean;
+	/** Said in place of how the entry repeats, when it cannot be changed here (an occurrence leaving). */
+	repeatNote?: string;
+	/** While editing: the When row (the modal's meta bar), drawn at the head of the column. */
 	when?: ComponentChildren;
 	onPatch: (patch: Partial<CalendarEvent>) => void;
 	/**
@@ -64,32 +55,18 @@ export interface EventDetailsTabProps {
 	 * part of the staged working copy. Absent, a surface offers none.
 	 */
 	onReminders?: (reminders: EntryReminder[] | null) => void;
-	/** Write a colour straight away rather than stage it: an entry that exists (Decision #441). */
-	onRecolour?: (accent: string | null) => void;
-	/** Write its routine and behaviour straight away rather than stage them, as {@link onRecolour}. */
-	onOrganise?: (change: EntryOrganisation) => void;
-	/** Replace the generated meeting link now (Decision #700). Absent on a new entry. */
-	onRegenerate?: () => Promise<void>;
-	/** A write from the modal is in flight. */
-	regenerating?: boolean;
-	/** A pasted stream's live check, which the modal's footer waits on. */
-	stream?: Signal<StreamVerdict | null>;
 }
 
 export type { StreamVerdict };
 
 export function EventDetailsTab(props: EventDetailsTabProps): JSX.Element {
 	const { event, tz, hour12, canEdit } = props;
-	const meeting = meetingOf(event);
 	const page = calendarPage.value?.events ?? [];
-	const repeat = repeatSentence(event, page, tz);
+	const repeat = props.repeatNote ?? repeatSentence(event, page, tz);
 	// A series' later occurrences leave an agenda they share with their master to it.
 	const agendaText = event.description ?? seriesMasterOf(event, page)?.description;
-	// Only an http(s) address becomes a link — a `javascript:` "room" would run in this origin.
-	const joinHref = meeting?.joinUrl ? normalizeLink(meeting.joinUrl) : null;
 	const creating = props.mode === "create";
-	// A moment has no room; nor, for a reader, does an entry its host gave none.
-	const roomless = ROOMLESS.has(event.kind) && !event.meeting;
+	const moment = props.moment ?? entryClassOf(event) === "reminder";
 
 	// #region Agenda
 	const agenda = (
@@ -124,80 +101,9 @@ export function EventDetailsTab(props: EventDetailsTabProps): JSX.Element {
 	);
 	// #endregion
 
-	// #region The room
-	const room = roomless ? null : canEdit
-		? (
-			<MeetingRoomField
-				event={event}
-				creating={creating}
-				tz={tz}
-				hour12={hour12}
-				onPatch={props.onPatch}
-				onRegenerate={props.onRegenerate}
-				regenerating={props.regenerating}
-				stream={props.stream}
-			/>
-		)
-		: !meeting
-		? null
-		: (
-			<section class="evm-doc__sec">
-				<h3 class="evm-h">Meeting</h3>
-				<dl class="evm-facts">
-					<div class="evm-facts__row">
-						<dt>Provider</dt>
-						<dd>{meeting.providerLabel}</dd>
-					</div>
-					<div class="evm-facts__row">
-						<dt>Join link</dt>
-						<dd>
-							{joinHref
-								? (
-									<a
-										class="evm-link"
-										href={joinHref}
-										target="_blank"
-										rel="noopener noreferrer"
-									>
-										{meeting.joinUrl}
-										<Icon name="external-link" size="2xs" />
-									</a>
-								)
-								: meeting.joinUrl
-								? <span class="evm-facts__note">{meeting.joinUrl}</span>
-								: meeting.pending
-								? (
-									<span class="evm-facts__note">
-										Not created yet — it appears here once the session is confirmed.
-									</span>
-								)
-								: <span class="evm-facts__note">Not shared with you.</span>}
-						</dd>
-					</div>
-					{meeting.passcode
-						? (
-							<div class="evm-facts__row">
-								<dt>Passcode</dt>
-								<dd class="evm-facts__code">{meeting.passcode}</dd>
-							</div>
-						)
-						: null}
-					{meeting.details
-						? (
-							<div class="evm-facts__row">
-								<dt>Details</dt>
-								<dd>{meeting.details}</dd>
-							</div>
-						)
-						: null}
-				</dl>
-			</section>
-		);
-	// #endregion
-
 	// #region Connected calendars
 	// A Reminder has no span, so it never goes out and there is nothing to keep back.
-	const projectiveOnly = canEdit && !(props.moment ?? entryClassOf(event) === "reminder")
+	const projectiveOnly = canEdit && !moment
 		? (
 			<section class="evm-doc__sec">
 				<ToggleSwitch
@@ -227,87 +133,30 @@ export function EventDetailsTab(props: EventDetailsTabProps): JSX.Element {
 		: null;
 	// #endregion
 
-	// #region Colour
-	// A swatch of the host's own (Decision #408), or a colour of their own (Decision #701).
-	const ownAccent = pickedAccent(event.accent);
-	const accent = useSignal<string | null>(ownAccent);
-	useEffect(() => {
-		accent.value = ownAccent;
-	}, [ownAccent]);
-	const colourId = `evm-colour-${event.id}`;
-	const colour = canEdit
-		? (
-			<section class="evm-doc__sec">
-				<h3 class="evm-h" id={colourId}>Colour</h3>
-				<SwatchPicker
-					size="sm"
-					allowCustom
-					value={accent}
-					aria-labelledby={colourId}
-					onValueChange={(token) =>
-						props.onRecolour
-							? props.onRecolour(token)
-							: props.onPatch({ accent: token ?? undefined })}
-				/>
-			</section>
-		)
-		: null;
-	// #endregion
-
-	// Only the personal agenda has routines, and only it publishes its page to this module.
-	const organise = calendarPage.value
-		? (
-			<EventOrganiseFields
-				event={event}
-				onChange={(change) =>
-					props.onOrganise ? props.onOrganise(change) : props.onPatch(organisedPatch(change))}
-				// A new entry takes its routine's cadence unless it already has one of its own.
-				onJoin={(routine) => {
-					if (creating && routine.recurrenceRule && !event.recurrenceRule) {
-						props.onPatch({ recurrenceRule: routine.recurrenceRule });
-					}
-				}}
-			/>
-		)
-		: null;
-
 	if (canEdit) {
+		// A Reminder repeats as readily as an Event ("every weekday at 9"), so the kind does not gate it.
+		const repeats = creating || props.canRepeat
+			? (
+				<EventRecurrenceField
+					event={event}
+					tz={tz}
+					withTemplates
+					onPatch={props.onPatch}
+				/>
+			)
+			: repeat
+			? <p class="evm-room__note">{repeat}</p>
+			: null;
 		return (
-			<div class="evm-compose">
-				<div class="evm-compose__main">
-					<section class="evm-doc__sec">
-						<h3 class="evm-h">When</h3>
-						{props.when}
-					</section>
-					{agenda}
-					{colour}
-				</div>
-				<div class="evm-compose__side">
-					{room}
-					{organise}
-					{creating
-						? (
-							<section class="evm-doc__sec">
-								<h3 class="evm-h">Repeats</h3>
-								<EventRecurrenceField
-									event={event}
-									tz={tz}
-									withTemplates
-									onPatch={props.onPatch}
-								/>
-							</section>
-						)
-						: repeat
-						? (
-							<section class="evm-doc__sec">
-								<h3 class="evm-h">Repeats</h3>
-								<p class="evm-room__note">{repeat}</p>
-							</section>
-						)
-						: null}
-					{reminders}
-					{projectiveOnly}
-				</div>
+			<div class="evm-doc evm-doc--edit">
+				<section class="evm-doc__sec evm-when">
+					<h3 class="evm-h">{repeats ? "When & repeats" : "When"}</h3>
+					{props.when}
+					{repeats}
+				</section>
+				{agenda}
+				{reminders}
+				{projectiveOnly}
 			</div>
 		);
 	}
@@ -315,7 +164,6 @@ export function EventDetailsTab(props: EventDetailsTabProps): JSX.Element {
 	return (
 		<div class="evm-doc">
 			{agenda}
-			{room}
 			{reminders}
 
 			{/* #region The occurrence itself */}

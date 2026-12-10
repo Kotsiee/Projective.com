@@ -1,0 +1,179 @@
+{
+	"common": {
+		"actions": {
+			"save": "Speichern",
+			"saveChanges": "Änderungen speichern",
+			"cancel": "Abbrechen",
+			"close": "Schließen",
+			"delete": "Löschen",
+			"edit": "Bearbeiten",
+			"back": "Zurück",
+			"next": "Weiter",
+			"continue": "Fortfahren",
+			"done": "Fertig",
+			"retry": "Erneut versuchen",
+			"search": "Suchen",
+			"filter": "Filtern",
+			"copy": "Kopieren",
+			"copied": "Kopiert",
+			"share": "Teilen",
+			"invite": "Einladen",
+			"archive": "Archivieren",
+			"restore": "Wiederherstellen",
+			"upload": "Hochladen",
+			"download": "Herunterladen",
+			"showMore": "Mehr anzeigen",
+			"showLess": "Weniger anzeigen",
+			"seeAll": "Alle anzeigen",
+			"learnMore": "Mehr erfahren"
+		},
+		"status": {
+			"loading": "Wird geladen…",
+			"saving": "Wird gespeichert…",
+			"saved": "Gespeichert",
+			"draft": "Entwurf",
+			"active": "Aktiv",
+			"pending": "Ausstehend",
+			"completed": "Abgeschlossen",
+			"cancelled": "Abgebrochen",
+			"archived": "Archiviert"
+		},
+		"fields": {
+			"name": "Name",
+			"email": "E-Mail-Adresse",
+			"password": "Passwort",
+			"optional": "Optional",
+			"required": "Erforderlich"
+		},
+		"time": {
+			"today": "Heute",
+			"yesterday": "Gestern",
+			"tomorrow": "Morgen",
+			"weekend": "Wochenende",
+			"updated": "Aktualisiert {time}"
+		},
+		"devices": {
+			"computer": "Computer",
+			"mobile": "Mobilgerät",
+			"tablet": "Tablet"
+		},
+		"counts": {
+			"items": {
+				"one": "{count} Element",
+				"other": "{count} Elemente"
+			},
+			"results": {
+				"one": "{count} Ergebnis",
+				"other": "{count} Ergebnisse"
+			},
+			"members": {
+				"one": "{count} Mitglied",
+				"other": "{count} Mitglieder"
+			},
+			"files": {
+				"one": "{count} Datei",
+				"other": "{count} Dateien"
+			},
+			"unreadMessages": {
+				"one": "{count} ungelesene Nachricht",
+				"other": "{count} ungelesene Nachrichten"
+			},
+			"daysLeft": {
+				"one": "Noch {count} Tag",
+				"other": "Noch {count} Tage"
+			}
+		}
+	},
+	"nav": {
+		"home": "Startseite",
+		"explore": "Entdecken",
+		"messages": "Nachrichten",
+		"projects": "Projekte",
+		"calendar": "Kalender",
+		"files": "Dateien",
+		"catalogue": "Katalog",
+		"teams": "Teams",
+		"businesses": "Unternehmen",
+		"wallet": "Wallet",
+		"settings": "Einstellungen",
+		"helpCentre": "Hilfecenter",
+		"signIn": "Anmelden",
+		"signOut": "Abmelden",
+		"join": "Projective beitreten",
+		"skipToContent": "Zum Inhalt springen"
+	},
+	"settings": {
+		"language": {
+			"title": "Sprache und Region",
+			"description": "Sprache, Datumsformat, Anzeigewährung und Textrichtung",
+			"locale": {
+				"label": "Sprache und Region",
+				"description": "Die Sprache und Region, nach denen sich Zahlen und Preise richten"
+			},
+			"dateFormat": {
+				"label": "Datumsformat",
+				"description": "Wie Datumsangaben geschrieben werden",
+				"followLanguage": "Meiner Sprache folgen"
+			},
+			"currency": {
+				"label": "Anzeigewährung",
+				"description": "Die Währung, in der Preise angezeigt werden"
+			},
+			"direction": {
+				"label": "Textrichtung",
+				"description": "Layout von links nach rechts oder von rechts nach links",
+				"auto": "Automatisch",
+				"ltr": "Von links nach rechts",
+				"rtl": "Von rechts nach links"
+			}
+		},
+		"appearance": {
+			"title": "Darstellung",
+			"theme": {
+				"label": "Design",
+				"description": "Hell, dunkel oder wie Ihr Gerät",
+				"system": "Wie mein Gerät",
+				"light": "Hell",
+				"dark": "Dunkel"
+			},
+			"colour": "Farbe",
+			"highContrast": "Hoher Kontrast",
+			"dyslexicFont": "Legasthenie-freundliche Schrift",
+			"reducedMotion": "Bewegung reduzieren"
+		}
+	},
+	"workspace": {
+		"organisation": "Organisation",
+		"favourite": "Favorit",
+		"optimise": "Optimieren Sie Ihre Arbeitslast",
+		"licence": "Lizenz"
+	},
+	"projects": {
+		"stages": {
+			"one": "{count} Phase",
+			"other": "{count} Phasen"
+		},
+		"tickets": {
+			"one": "{count} Ticket",
+			"other": "{count} Tickets"
+		},
+		"createProject": "Projekt erstellen",
+		"createTeam": "Team erstellen",
+		"createBusiness": "Unternehmen erstellen",
+		"stageOf": "Phase {current} von {total}"
+	},
+	"errors": {
+		"generic": "Etwas ist schiefgelaufen. Bitte versuchen Sie es erneut.",
+		"offline": "Sie sind offline. Wir versuchen es erneut, sobald Sie wieder online sind.",
+		"notFound": "Diese Seite wurde nicht gefunden.",
+		"forbidden": "Sie haben keinen Zugriff darauf.",
+		"sessionExpired": "Ihre Sitzung ist abgelaufen. Melden Sie sich erneut an, um fortzufahren.",
+		"loadFailed": "Diese Inhalte konnten gerade nicht geladen werden"
+	},
+	"a11y": {
+		"openMenu": "Menü öffnen",
+		"closeDialog": "Dialog schließen",
+		"loadingContent": "Inhalt wird geladen",
+		"externalLink": "{label} (wird in einem neuen Tab geöffnet)"
+	}
+}

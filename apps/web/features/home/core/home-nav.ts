@@ -52,6 +52,12 @@ export function homeStamp(): string {
 export const HomeStampContext = createContext<string | null>(null);
 
 /**
+ * Where each tab's own links lead (a range, a filter, the next page): `/home`'s addresses, or a team's
+ * or business's console tabs when it draws the same views (Decision #713).
+ */
+export const HomeTabPathContext = createContext<Readonly<Record<HomeTab, string>>>(HOME_TAB_PATH);
+
+/**
  * The key of one island inside the body: the stamp and the island's part, so no two siblings share a
  * key. `undefined` without a stamp.
  */

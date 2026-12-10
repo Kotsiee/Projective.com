@@ -85,6 +85,7 @@ import {
 	SettingsGlyph,
 } from "../core/workspace-glyphs.tsx";
 import { EntityMark } from "../components/EntityMark.tsx";
+import { PublishWorkspaceButton } from "../components/PublishWorkspaceButton.tsx";
 import { EntityMenu } from "../components/EntityMenu.tsx";
 import {
 	ContextSwitchControl,
@@ -700,6 +701,15 @@ function ConsoleLane(props: ConsoleLaneProps): JSX.Element {
 						{detail.verification !== "verified" && (
 							<VerificationLine kind={props.kind} state={detail.verification} />
 						)}
+						{zones.header.publish && (
+							<PublishWorkspaceButton
+								kind={props.kind}
+								id={detail.id}
+								label={zones.header.publish.label}
+								fluid
+								class="wsp-lane__publish"
+							/>
+						)}
 					</LaneHead>
 				);
 			case "context":
@@ -783,7 +793,7 @@ function ConsoleLane(props: ConsoleLaneProps): JSX.Element {
 							detail.handle,
 							props.activeModule ?? "overview",
 						)}
-						settingsSignal={signals.verification?.dot === true}
+						settingsSignal={signals.settings?.dot === true}
 						chrome={props.chrome}
 					/>
 				);

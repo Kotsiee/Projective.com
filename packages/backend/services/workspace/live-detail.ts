@@ -9,8 +9,11 @@ import {
 	ArchiveBlockerSchema,
 	type BusinessManagers,
 	BusinessManagersSchema,
+	businessReadinessOf,
 	canOpenFinance,
 	effectivePermissions,
+	type PublishBlocker,
+	PublishBlockerSchema,
 	RestoreTarget,
 	type WorkspaceDetail,
 	type WorkspaceFinance,
@@ -300,6 +303,16 @@ export function restoreTargetOf(status: WorkspaceStatus, raw: unknown): RestoreT
 	return parsed.success ? parsed.data : null;
 }
 
+/**
+ * What a draft must finish before Publish, from the read — only while the entity is a draft; `null`
+ * otherwise, and for an answer that does not parse (Publish then asks the server, which still refuses).
+ */
+export function publishBlockerOf(status: WorkspaceStatus, raw: unknown): PublishBlocker | null {
+	if (status !== "draft") return null;
+	const parsed = PublishBlockerSchema.safeParse(raw);
+	return parsed.success ? parsed.data : null;
+}
+
 /** The raw detail, resolved and mapped onto the SSOT projection. */
 async function assemble(
 	kind: WorkspaceKind,
@@ -415,6 +428,7 @@ async function assemble(
 	const active = mapped.length;
 	const status = parseStatus(raw.entity_status);
 	const restoreTarget = restoreTargetOf(status, raw.restore_target);
+	const publishBlocker = publishBlockerOf(status, raw.publish_blocker);
 	const avatarRef = raw.avatar_file_id ? media.get(raw.avatar_file_id) : undefined;
 	const bannerRef = raw.banner_file_id ? media.get(raw.banner_file_id) : undefined;
 
@@ -457,11 +471,13 @@ async function assemble(
 		moneyTiles: kind === "business" ? (raw.money_tiles ?? []).map(toMoneyTile) : [],
 		viewerCan: kind === "business" ? viewerCan : null,
 		kyb: kind === "business" ? toKyb(raw.kyb, raw.id, viewerCan.startKyb, isPaymentsLive()) : null,
+		readiness: kind === "business" ? businessReadinessOf(raw.readiness) : null,
 		projects: projects.map((p) => toProject(p, counterpartyOf(p), nowMs)),
 		engagements: engagements.map((e) => toEngagement(e, people, byUser)),
 		allowance: kind === "team" ? allowanceOf(raw.allowance) : null,
 		archiveBlockers: archiveBlockersOf(raw.archive_blockers),
 		restoreTarget,
+		publishBlocker,
 		channels: toChannels(raw.channels, (id) => mediaUrl(media.get(id), "sm")),
 		activity: visibleActivity(raw.activity ?? [], canOpenFinance(kind, viewerCaps)).map((a, i) =>
 			toActivity(a, i, a.actor_user_id ? people.get(a.actor_user_id) : undefined, nowMs)

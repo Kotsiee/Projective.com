@@ -2336,11 +2336,9 @@ Every write returns the RE-READ console so an island adopts the server's state. 
   KYB · Add money · publish. Add money (`fund`) is actionable for `contribute_funds` (the vault's
   `add_funds`), and the Overview points it at the wallet intent
   (`/wallet?w=business:<id>&do=top_up&back=/businesses/<handle>`). A business's Publish is not
-  gated by its earlier steps — `setupHero` lets it carry the band's one fill whenever it is the
-  viewer's first open step and draws it tier 3 `outlined` otherwise (a team keeps C1's at-hand rule) — and it
-  publishes through the existing door (`POST /api/workspace/update` → `org.set_workspace_status`,
-  `manage_settings`). A dismissed hero on a draft business hands its Publish to a not-active notice
-  worded from `BUSINESS_REFUSAL_COPY.business_not_active`. The Finance module of a business is
+  gated by its earlier steps: since Decision #713 it is, as a team's, the header band's commit on
+  its Settings while draft (the Overview's setup step links there), and it publishes through the
+  existing door (`POST /api/workspace/update` → `org.set_workspace_status`, `manage_settings`). The Finance module of a business is
   `BusinessFinanceHead` (a server component): the page head, a balance MetaLine from the same tiles
   (`walletBalanceFacts`) and a tier-4 "Open the business wallet".
 - **The acting context is written only by the switch RPCs.** (Its enterprise targets are listed by
@@ -3916,6 +3914,36 @@ in the document from its own immutable origin attributes, persists to `localStor
 then PATCHes the durable preference and reconciles against what the server actually stored. The
 sweep converts from the ORIGIN every time, never from the previous conversion, so flipping
 GBP → EUR → GBP returns the exact starting figure rather than one rounding away from it.
+
+### Interface language (`@projective/i18n`)
+
+The words of the interface come from `packages/i18n` (Decision #717). **Not wired yet:** no route,
+layout or island reads it, and `_app.tsx` still writes `lang="en"`.
+
+- **Two vocabularies, one preference.** A _dictionary_ locale (`LocaleCode`, 11: `en-GB` · `en-US` ·
+  `en-CA` · `fr-FR` · `fr-CA` · `es-ES` · `es-419` · `de-DE` · `it-IT` · `pt-PT` · `ar`) decides the
+  words. The stored `locale` above stays a _formatting_ locale, and `dictionaryLocaleFor()` derives
+  the dictionary from it (`es-MX` → `es-419`, `pt-BR` → `pt-PT`, `ar-AE` → `ar`, `nl-NL` → `en-GB`).
+  Numbers and dates keep the formatting locale. No column is added.
+- **Fallback chain.** A regional dictionary falls back to its language's base, and every base falls
+  back to `en-GB`: `fr-CA` → `fr-FR` → `en-GB`, `es-419` → `es-ES` → `en-GB`, `en-US` → `en-GB`.
+  `resolveCatalog` deep-merges the chain over `en-GB`, which is the schema: a key it lacks is dropped,
+  and a plural message is replaced whole, never mixed across languages.
+- **Type-safe keys.** `TranslationKey` is every dotted path of `en-GB.json`; a plural key requires a
+  numeric `count`. A misspelt key fails `deno task check`.
+- **Formatters never write money.** `@projective/i18n` formats numbers, percentages, lists, dates,
+  times and relative times, and refuses `style: "currency"`. A price is `MoneyView`'s (above).
+  Dates honour the `date_format` override through `formatDateValue`; direction delegates to
+  `resolveLayoutDirection` (§Layout direction).
+- **Server and client.** `@projective/i18n/dictionaries` (`i18nFor(preferences)`, `catalogFor`) is
+  server-side and loads every dictionary. `@projective/i18n` and `@projective/i18n/hooks` load none.
+  `useT()` reads a provider, then the host's ambient resolver (server rendering, as the currency
+  context does), then the live client signal (`setI18n`), then the page's
+  `<script type="application/json" id="pj-i18n">` payload (`I18n#payload`).
+- **Development workflow.** Only `en-GB.json` must be complete; every other file is a sparse
+  overlay. `deno task i18n:audit` prints each locale's coverage and fails on a structural fault (a
+  key `en-GB` lacks, a wrong kind, malformed plural forms, an empty message, a foreign
+  `{placeholder}`); `--min <percent>` also fails low coverage.
 
 ### Financial idempotency
 

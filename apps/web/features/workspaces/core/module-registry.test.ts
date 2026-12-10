@@ -57,30 +57,39 @@ Deno.test("registry: every module but channels sits in exactly one hub", () => {
 Deno.test("registry: a team owner's hubs, in lane order", () => {
 	assertEquals(hubKeys("team", OWNER), [
 		"overview",
+		"profile",
 		"projects",
 		"calendar",
 		"files",
 		"catalogue",
 		"roster",
 		"vault",
-		"insights",
 		"settings",
 	]);
 	const vault = hubsForViewer("team", OWNER).find((h) => h.hub.key === "vault");
 	assertEquals(keys(vault?.modules ?? []), ["finance", "payouts"]);
 	assertEquals(vault?.label, "Wallet");
+	// Decision #715: the Overview hub is the canvas's three tabs; Profile is its own lane row below it.
+	const overview = hubsForViewer("team", OWNER).find((h) => h.hub.key === "overview");
+	assertEquals(keys(overview?.modules ?? []), ["overview", "analytics", "activity"]);
+	const profile = hubsForViewer("team", OWNER).find((h) => h.hub.key === "profile");
+	assertEquals(keys(profile?.modules ?? []), ["profile"]);
+	assertEquals(profile?.hub.zone, "operations");
+	const settings = hubsForViewer("team", OWNER).find((h) => h.hub.key === "settings");
+	assertEquals(keys(settings?.modules ?? []), ["settings"]);
+	assertEquals(settings?.label, "Team settings");
 });
 
 Deno.test("registry: a business owner's hubs, in lane order", () => {
 	assertEquals(hubKeys("business", OWNER), [
 		"overview",
+		"profile",
 		"projects",
 		"calendar",
 		"files",
 		"talent",
 		"roster",
 		"vault",
-		"insights",
 		"settings",
 	]);
 	const vault = hubsForViewer("business", OWNER).find((h) => h.hub.key === "vault");
@@ -111,8 +120,10 @@ Deno.test("registry: a capability-less member keeps the permissionless hubs", ()
 			"calendar",
 			"files",
 			"roster",
-			"insights",
 		]);
+		// The Overview hub keeps its permissionless Activity tab for a member who holds nothing.
+		const overview = hubsForViewer(kind, []).find((h) => h.hub.key === "overview");
+		assertEquals(keys(overview?.modules ?? []), ["overview", "activity"]);
 	}
 	assertEquals(keys(modulesForViewer("team", [])).includes("channels"), true);
 	assertEquals(keys(modulesForViewer("team", [])).includes("messages"), false);

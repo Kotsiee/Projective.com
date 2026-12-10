@@ -106,9 +106,10 @@ const STEP_DONE: Readonly<Record<string, string>> = {
 	setup_first_service: "First service is live",
 	setup_first_product: "First product is live",
 	setup_first_proposal: "First proposal sent",
-	setup_team_profile: "Team introduced and public",
+	setup_team_profile: "Team profile complete",
 	setup_roster: "Two verified members seated",
-	setup_team_identity: "Team identity complete",
+	setup_team_payout: "Payout split agreed",
+	setup_team_publish: "Team published",
 };
 
 /** The milestones that get their own words. */

@@ -18,6 +18,7 @@ import {
 	kindCopy,
 	WORKSPACE_NAME_MAX,
 	type WorkspaceDetail,
+	workspaceHref,
 	type WorkspaceStatusChange,
 	WorkspaceVisibility,
 } from "@projective/types/workspace";
@@ -26,6 +27,7 @@ import { WorkspaceService } from "../core/WorkspaceService.ts";
 import { archiveRefusal, publishDetail, saveState } from "../core/workspace-state.ts";
 import { usePolicyBridge } from "../hooks/usePolicyBridge.ts";
 import { useModuleCommit } from "../hooks/useModuleCommit.ts";
+import { usePublishFlow } from "../hooks/usePublishFlow.ts";
 import {
 	type BlockerLine,
 	identityDirty,
@@ -73,6 +75,12 @@ import {
 /** Props for {@link TeamSettingsScreen} — the console read, serialisable. */
 export interface TeamSettingsScreenProps {
 	workspace: WorkspaceDetail;
+	/**
+	 * Which section of the console's Settings to draw (Decision #713): `general` (Identity and
+	 * Visibility) or `lifecycle`. `null` draws no fields — on another section the island still owns the
+	 * header band's Publish, so the band's one control is the same on every section. Omitted, all three.
+	 */
+	section?: "general" | "lifecycle" | null;
 }
 
 /** The lifecycle write in flight, if any. */
@@ -291,15 +299,26 @@ export default function TeamSettingsScreen(props: TeamSettingsScreenProps): JSX.
 		focusLater(statusRef);
 	}
 
+	// Publish is the lane's and the hero's flow (Decision #720): the next profile part's editor while
+	// one is left, else the confirm; the published detail is adopted here rather than reloaded.
+	const publish = usePublishFlow({
+		kind: detail.value.kind,
+		id: detail.value.id,
+		onPublished: (next) => {
+			adopt(next, true);
+			focusLater(statusRef);
+		},
+	});
+
 	useModuleCommit(() => {
 		const commit = model.value.commit;
 		if (!commit) return null;
 		const busy = moving.value;
 		return {
 			...commit,
-			busy: busy === "publish",
+			busy: busy === "publish" || publish.busy.value,
 			disabled: busy !== null && busy !== "publish",
-			run: () => void move("publish", "active"),
+			run: () => void publish.start(),
 		};
 	});
 	// #endregion
@@ -307,124 +326,130 @@ export default function TeamSettingsScreen(props: TeamSettingsScreenProps): JSX.
 	const view = model.value;
 	const ws = detail.value;
 	const copy = kindCopy(ws.kind);
+	const showGeneral = props.section === undefined || props.section === "general";
+	const showLifecycle = props.section === undefined || props.section === "lifecycle";
 	const control = view.lifecycle.control;
-	const failed = failure.value;
+	const failed = failure.value ?? publish.failure.value;
+	const publishConfirm = publish.confirm.value;
 	const visibilityLabel = view.visibility.options.find((o) => o.value === ws.visibility)?.label ??
 		ws.visibility;
 	/** The visibility field's visible label — also the radiogroup's accessible name (label in name). */
 	const whoCanSee = `Who can see /@${ws.handle}`;
 
 	return (
-		<div class="wsp" data-kind={ws.kind}>
+		<div class="wsp-settings__form" data-kind={ws.kind}>
 			<div class="wsp__stack">
-
-				<div class="wsp-band wsp-band--page wsp-band--tail" data-i={1}>
-					<div class="wsp-band__inner wsp-settings">
-						{/* #region Identity */}
-						<section class="wsp-settings__section" aria-labelledby="wsp-settings-identity">
-							<h2 class="wsp-settings__title" id="wsp-settings-identity">Identity</h2>
-							<div class="wsp-settings__body">
-								{view.identity.editable
-									? (
-										<FormControl
-											class="wsp-settings__field"
-											label="Display name"
-											hint={`How the ${copy.noun} is named on /@${ws.handle} and across Projective.`}
-											status={nameField.hintStatus.value}
-											error={nameField.message.value ?? undefined}
-										>
-											{({ id, describedBy }) => (
-												<InputText
-													id={id}
-													aria-describedby={describedBy}
-													value={name}
-													onValueChange={() => {
-														nameRefusal.value = null;
-														saveError.value = null;
-													}}
-													status={nameField.status.value}
-													onFocus={nameField.handlers.onFocus}
-													onBlur={nameField.handlers.onBlur}
-													maxLength={WORKSPACE_NAME_MAX}
-													autoComplete="off"
-													block
-												/>
-											)}
-										</FormControl>
-									)
-									: (
-										<Fact
-											label="Display name"
-											value={ws.name}
-											note={`Members who may edit the ${copy.noun}'s profile can rename it`}
-										/>
-									)}
-								<Fact
-									label="Handle"
-									value={view.identity.handleText}
-									note={view.identity.handleNote}
-								/>
-								{view.identity.editable && (
-									<p class="wsp-settings__note">
-										<MetaLine
-											as="span"
-											items={["Mark, banner and story are edited on the public profile"]}
-										/>{" "}
-										<Link href={`/@${ws.handle}`}>Edit the profile</Link>
-									</p>
-								)}
-								{saveError.value && (
-									<InlineNotice
-										class="wsp-settings__failure"
-										assertive
-										align="start"
-										text={saveError.value}
+				{/* #region Identity */}
+				{showGeneral && (
+					<section class="wsp-settings__section" aria-labelledby="wsp-settings-identity">
+						<h2 class="wsp-settings__title" id="wsp-settings-identity">Identity</h2>
+						<div class="wsp-settings__body">
+							{view.identity.editable
+								? (
+									<FormControl
+										class="wsp-settings__field"
+										label="Display name"
+										hint={`How the ${copy.noun} is named on /@${ws.handle} and across Projective.`}
+										status={nameField.hintStatus.value}
+										error={nameField.message.value ?? undefined}
+									>
+										{({ id, describedBy }) => (
+											<InputText
+												id={id}
+												aria-describedby={describedBy}
+												value={name}
+												onValueChange={() => {
+													nameRefusal.value = null;
+													saveError.value = null;
+												}}
+												status={nameField.status.value}
+												onFocus={nameField.handlers.onFocus}
+												onBlur={nameField.handlers.onBlur}
+												maxLength={WORKSPACE_NAME_MAX}
+												autoComplete="off"
+												block
+											/>
+										)}
+									</FormControl>
+								)
+								: (
+									<Fact
+										label="Display name"
+										value={ws.name}
+										note={`Members who may edit the ${copy.noun}'s profile can rename it`}
 									/>
 								)}
-							</div>
-						</section>
-						{/* #endregion */}
+							<Fact
+								label="Handle"
+								value={view.identity.handleText}
+								note={view.identity.handleNote}
+							/>
+							{view.identity.editable && (
+								<p class="wsp-settings__note">
+									<MetaLine
+										as="span"
+										items={["The mark, headline, story and showcase are edited on the Profile page"]}
+									/>{" "}
+									<Link href={workspaceHref(ws.kind, ws.handle, "profile")}>Edit the profile</Link>
+								</p>
+							)}
+							{saveError.value && (
+								<InlineNotice
+									class="wsp-settings__failure"
+									assertive
+									align="start"
+									text={saveError.value}
+								/>
+							)}
+						</div>
+					</section>
+				)}
+				{/* #endregion */}
 
-						{/* #region Visibility */}
-						<section class="wsp-settings__section" aria-labelledby="wsp-settings-visibility">
-							<h2 class="wsp-settings__title" id="wsp-settings-visibility">Visibility</h2>
-							<div class="wsp-settings__body">
-								{view.visibility.editable
-									? (
-										<FormControl
-											class="wsp-settings__field"
-											label={whoCanSee}
-											hint={visibilityHint(visibility.value, ws.handle)}
-										>
-											{({ id, describedBy }) => (
-												<SelectButton
-													id={id}
-													aria-label={whoCanSee}
-													aria-describedby={describedBy}
-													options={view.visibility.options}
-													value={visibilityPick}
-													onValueChange={() => {
-														saveError.value = null;
-													}}
-												/>
-											)}
-										</FormControl>
-									)
-									: (
-										<Fact
-											label={whoCanSee}
-											value={visibilityLabel}
-											note={view.visibility.hint}
-										/>
-									)}
-								{view.visibility.statusNote && (
-									<MetaLine class="wsp-settings__note" items={[view.visibility.statusNote]} />
+				{/* #region Visibility */}
+				{showGeneral && (
+					<section class="wsp-settings__section" aria-labelledby="wsp-settings-visibility">
+						<h2 class="wsp-settings__title" id="wsp-settings-visibility">Visibility</h2>
+						<div class="wsp-settings__body">
+							{view.visibility.editable
+								? (
+									<FormControl
+										class="wsp-settings__field"
+										label={whoCanSee}
+										hint={visibilityHint(visibility.value, ws.handle)}
+									>
+										{({ id, describedBy }) => (
+											<SelectButton
+												id={id}
+												aria-label={whoCanSee}
+												aria-describedby={describedBy}
+												options={view.visibility.options}
+												value={visibilityPick}
+												onValueChange={() => {
+													saveError.value = null;
+												}}
+											/>
+										)}
+									</FormControl>
+								)
+								: (
+									<Fact
+										label={whoCanSee}
+										value={visibilityLabel}
+										note={view.visibility.hint}
+									/>
 								)}
-							</div>
-						</section>
-						{/* #endregion */}
+							{view.visibility.statusNote && (
+								<MetaLine class="wsp-settings__note" items={[view.visibility.statusNote]} />
+							)}
+						</div>
+					</section>
+				)}
+				{/* #endregion */}
 
-						{/* #region Lifecycle */}
+				{/* #region Lifecycle */}
+				{showLifecycle
+					? (
 						<section class="wsp-settings__section" aria-labelledby="wsp-settings-lifecycle">
 							<h2 class="wsp-settings__title" id="wsp-settings-lifecycle">Lifecycle</h2>
 							<div class="wsp-settings__body">
@@ -485,9 +510,19 @@ export default function TeamSettingsScreen(props: TeamSettingsScreenProps): JSX.
 								)}
 							</div>
 						</section>
-						{/* #endregion */}
-					</div>
-				</div>
+					)
+					: failed && (
+						// A refused Publish (the band's) is said here when Lifecycle is not on screen.
+						<div class="wsp-settings__refusal" ref={failureRef} tabIndex={-1}>
+							<InlineNotice
+								class="wsp-settings__failure"
+								assertive
+								align="start"
+								text={failed}
+							/>
+						</div>
+					)}
+				{/* #endregion */}
 			</div>
 
 			{/* #region Overlays */}
@@ -500,6 +535,16 @@ export default function TeamSettingsScreen(props: TeamSettingsScreenProps): JSX.
 					rejectLabel={control.confirm.reject}
 					acceptSeverity="danger"
 					onAccept={() => void move("archive", "archived")}
+				/>
+			)}
+			{publishConfirm && (
+				<ConfirmDialog
+					visible={publish.open}
+					header={publishConfirm.header}
+					message={publishConfirm.message}
+					acceptLabel={publishConfirm.accept}
+					rejectLabel={publishConfirm.reject}
+					onAccept={() => void publish.accept()}
 				/>
 			)}
 			{/* #endregion */}

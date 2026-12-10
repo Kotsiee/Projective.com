@@ -42,6 +42,7 @@ export function HomePage({ home }: { home: HomeViewModel }) {
 					href: tab.href,
 					icon: TAB_ICON[tab.key] ?? "dashboard",
 				}))}
+				settingsHref={home.header.links.settings}
 			/>
 			<HomeBody stamp={homeStamp()} tab={home.tab} seller={seller}>
 				{home.tab === "overview"

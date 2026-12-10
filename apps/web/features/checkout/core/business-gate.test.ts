@@ -249,7 +249,8 @@ Deno.test("kyb_required: the Verification module for a startKyb holder, the ask 
 	assertEquals(holder?.kind, "kyb_required");
 	assertEquals(holder?.action, {
 		type: "verify",
-		href: "/businesses/heliafinance/verification",
+		// Verification is a section of Settings (Decision #713).
+		href: "/businesses/heliafinance/settings?view=verification",
 		label: "See verification",
 	});
 	assertEquals(

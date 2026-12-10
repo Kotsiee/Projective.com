@@ -9,6 +9,7 @@ import {
 	relativeLuminance,
 	TEXT_CONTRAST_FLOOR,
 	toHsl,
+	TONAL_INK_TARGET,
 } from "./colour.ts";
 
 /**
@@ -18,7 +19,10 @@ import {
 
 const rgba = (v: string) => parseCssColor(v)!;
 
-/** The eleven shipped swatches (`styles/index.css`), as the token layer declares them. */
+/**
+ * The eleven `/files` folder hues, which the swatches shipped as until #701 (G) deepened ten of them:
+ * the mid-tones #698's measurements are about, and colours a host may still pick.
+ */
 const SWATCHES: Record<string, string> = {
 	blue: "#3b82f6",
 	emerald: "#22a06b",
@@ -110,40 +114,73 @@ function hueGap(a: string, b: string): number {
 	return Math.min(d, 360 - d);
 }
 
-Deno.test("tonal ink (#701 G): every shipped swatch's text is its own hue, dark, at the floor", () => {
-	for (const [name, hex] of Object.entries(SWATCHES)) {
+/** The swatch fills `styles/index.css` ships since #701 (G): ten deepened for white, Amber kept. */
+const SHIPPED: Record<string, string> = {
+	blue: "#2b71e4",
+	emerald: "#008754",
+	coral: "#d73a42",
+	amber: "#f5a524",
+	purple: "#8957ea",
+	rose: "#cd3c8a",
+	teal: "#008575",
+	orange: "#d14700",
+	cyan: "#007bbd",
+	bronze: "#a16938",
+	slate: "#6d7689",
+};
+
+Deno.test("block ink (#701 G): a strong fill takes white wherever white clears the floor", () => {
+	for (const [name, hex] of Object.entries(SHIPPED)) {
+		if (name === "amber") continue;
 		const out = getTonalForeground(hex)!;
-		assertEquals(out.tone, getContrastForeground(hex)?.tone, name);
+		assertEquals(out.fg, CONTRAST_INKS.light, name);
+		assertEquals(out.tone, "light", name);
 		assert(out.ratio >= TEXT_CONTRAST_FLOOR, `${name}: ${out.ratio.toFixed(2)}:1`);
-		assert(out.ratio < TEXT_CONTRAST_FLOOR + 0.25, `${name} sits near the floor, keeping its hue`);
-		assert(out.fg !== "#000000", `${name} is not flattened to black`);
-		assert(hueGap(out.fg, hex) <= 4, `${name}: hue moved ${hueGap(out.fg, hex).toFixed(1)}°`);
-		assertEquals(out.fgMuted, out.fg, name);
-		// A monochrome glyph or a face's initials painted in the ink clear the 3:1 non-text floor too.
-		assert(contrastRatio(rgba(out.fg), rgba(hex)) >= 3, name);
+		// Each is the folder menu's hue, deepened: the hue holds within a few degrees.
+		assert(hueGap(hex, SWATCHES[name]) <= 4, `${name}: hue moved ${hueGap(hex, SWATCHES[name])}°`);
 	}
-	assertEquals(getTonalForeground(SWATCHES.blue)?.fg, "#031d46");
+	// White wins on the deepened blue even though black measures a little higher there.
+	assert(
+		contrastRatio(rgba("#000000"), rgba(SHIPPED.blue)) > getTonalForeground(SHIPPED.blue)!.ratio,
+	);
+	for (const deep of ["#1e3a8a", "#581c87", "#7f1d1d"]) {
+		assertEquals(getTonalForeground(deep)?.fg, CONTRAST_INKS.light, deep);
+	}
 });
 
-Deno.test("tonal ink: a deep fill takes a pale tint of its hue, a grey a grey", () => {
-	for (const deep of ["#1e3a8a", "#581c87", "#7f1d1d"]) {
-		const out = getTonalForeground(deep)!;
-		assertEquals(out.tone, "light", deep);
-		assert(out.fg !== "#ffffff", deep);
-		assert(out.ratio >= TEXT_CONTRAST_FLOOR, deep);
-		assert(hueGap(out.fg, deep) <= 4, deep);
+Deno.test("block ink: a pale fill takes a deep tone of its own hue at 7:1", () => {
+	for (const pale of [SHIPPED.amber, "#a0c2ff", "#bfe8d3", "#f8c9cb", "#fde68a"]) {
+		const out = getTonalForeground(pale)!;
+		assertEquals(out.tone, "dark", pale);
+		assert(out.ratio >= TONAL_INK_TARGET, `${pale}: ${out.ratio.toFixed(2)}:1`);
+		assert(out.ratio < TONAL_INK_TARGET + 0.3, `${pale} stops at the target, keeping its hue`);
+		assert(hueGap(out.fg, pale) <= 5, `${pale}: hue moved ${hueGap(out.fg, pale).toFixed(1)}°`);
 	}
-	const grey = rgba(getTonalForeground("#777777")!.fg);
+	assertEquals(getTonalForeground("#a0c2ff")?.fg, "#002c7c");
+	assertEquals(getTonalForeground(SHIPPED.amber)?.fg, "#3b2603");
+	// A grey keeps a grey.
+	const grey = rgba(getTonalForeground("#eeeeee")!.fg);
 	assert(grey.r === grey.g && grey.g === grey.b);
 });
 
-Deno.test("tonal ink: a target the fill cannot carry is its side's end; nonsense is null", () => {
-	// Black is 5.71:1 on the shipped blue, so a 7:1 ask lands on black itself.
-	assertEquals(getTonalForeground(SWATCHES.blue, { target: 7 })?.fg, "#000000");
+Deno.test("block ink: a mid-tone white fails on keeps a trace of hue a hair under black", () => {
+	// The folder menu's own blue, picked as a colour: white is 3.68:1, black 5.71:1.
+	const out = getTonalForeground(SWATCHES.blue)!;
+	assertEquals(out.tone, "dark");
+	assert(out.fg !== "#000000", "not flattened to black");
+	assert(out.ratio >= TEXT_CONTRAST_FLOOR && out.ratio < 5.71, out.ratio.toFixed(2));
+	// Never under the floor, even where black itself is close to it.
+	assert(getTonalForeground(SWATCHES.purple)!.ratio >= TEXT_CONTRAST_FLOOR);
+	// A lower target gives a lighter tone; it is the dark side's aim, never the floor's.
+	const soft = getTonalForeground("#a0c2ff", { target: 4.5 })!;
+	assert(soft.ratio >= TEXT_CONTRAST_FLOOR && soft.ratio < TONAL_INK_TARGET);
+});
+
+Deno.test("block ink: nonsense is null; a wash is judged over its backdrop", () => {
 	assertEquals(getTonalForeground("var(--swatch-blue)"), null);
-	// A wash is judged over its backdrop, as the contrast rule judges it.
 	assertEquals(
 		getTonalForeground("rgba(59, 130, 246, 0.12)", { backdrop: "#0b0f19" })?.tone,
 		"light",
 	);
+	assertEquals(getTonalForeground("rgba(59, 130, 246, 0.12)")?.tone, "dark");
 });

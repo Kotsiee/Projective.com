@@ -170,7 +170,8 @@ export const DISCOVERY_STEP_STAGES: Readonly<Record<string, DiscoveryStage>> = {
 	setup_first_proposal: "go_live",
 	setup_team_profile: "trust",
 	setup_roster: "trust",
-	setup_team_identity: "trust",
+	setup_team_payout: "trust",
+	setup_team_publish: "go_live",
 	setup_first_offer: "go_live",
 };
 
@@ -184,11 +185,16 @@ export const FREELANCER_STEP_GROUPS: Readonly<Record<string, string>> = {
 	setup_first_proposal: DISCOVERY_FIRST_OFFER_GROUP,
 };
 
-/** A team's Phase 1 steps, in order (5 · 12 · 10 · 13 = 40). */
+/**
+ * A team's Phase 1 steps, in personal onboarding's order (Decision #719): the profile (photo, headline,
+ * story, two showcase pieces; 2 each), the roster, the payout split, publishing, the first offer
+ * (8 · 12 · 4 · 3 · 13 = 40).
+ */
 export const TEAM_SETUP_STEPS: readonly DiscoveryWeight[] = [
-	{ id: "setup_team_profile", points: 5 },
+	{ id: "setup_team_profile", points: 8 },
 	{ id: "setup_roster", points: 12 },
-	{ id: "setup_team_identity", points: 10 },
+	{ id: "setup_team_payout", points: 4 },
+	{ id: "setup_team_publish", points: 3 },
 	{ id: "setup_first_offer", points: 13 },
 ];
 
@@ -271,6 +277,14 @@ export const FREELANCER_PROFILE_PARTS: readonly DiscoveryWeight[] = [
 	{ id: "bio", points: 2 },
 	{ id: "skills", points: 2 },
 	{ id: "hours", points: 2 },
+];
+
+/** A team's `setup_team_profile` parts, in the SQL's order (Decision #719): 2 each, 8 in all. */
+export const TEAM_PROFILE_PARTS: readonly DiscoveryWeight[] = [
+	{ id: "photo", points: 2 },
+	{ id: "headline", points: 2 },
+	{ id: "bio", points: 2 },
+	{ id: "showcase", points: 2 },
 ];
 
 /** One Phase 1 step as the SQL emits it (`search.fn_discovery_step`). */

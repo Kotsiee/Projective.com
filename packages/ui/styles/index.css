@@ -370,34 +370,35 @@
 	--on-file-protools: var(--file-ink-light);
 
 	/* --- Swatches (Decision #408) — a calendar colour, mode-invariant so a colour reads the same to
-	everyone who sees it. Each ink is the swatch's own hue at the lightness nearest it that clears 4.5:1
-	(`getTonalForeground`, Decision #701 (G)): a deep navy on blue rather than one black on every hue.
-	Under high contrast `--tone-ink-dark` / `--tone-ink-light` are set, and a block's text leaves its
-	hue for pure black or white, the most contrast its fill can carry. --- */
+	everyone who sees it. Each keeps the `/files` folder menu's hue. Ten are deepened in OKLCH just far
+	enough that white text clears 4.5:1, and carry white (Decision #701 (G), owner: "white text on strong
+	fills"); Amber, a light colour that would turn bronze, keeps its fill and carries a deep tone of its
+	own hue at 7:1 (`getTonalForeground`). Under high contrast `--tone-ink-dark` is set, and a deep
+	tone gives way to black. --- */
 	--swatch-ink: #000000;
 	--swatch-ink-light: #ffffff;
-	--swatch-blue: #3b82f6;
-	--on-swatch-blue: var(--tone-ink-dark, #031d46);
-	--swatch-emerald: #22a06b;
-	--on-swatch-emerald: var(--tone-ink-dark, #092c1e);
-	--swatch-coral: #e5484d;
-	--on-swatch-coral: var(--tone-ink-dark, #350809);
+	--swatch-blue: #2b71e4;
+	--on-swatch-blue: var(--swatch-ink-light);
+	--swatch-emerald: #008754;
+	--on-swatch-emerald: var(--swatch-ink-light);
+	--swatch-coral: #d73a42;
+	--on-swatch-coral: var(--swatch-ink-light);
 	--swatch-amber: #f5a524;
-	--on-swatch-amber: var(--tone-ink-dark, #644005);
-	--swatch-purple: #8e5cf0;
-	--on-swatch-purple: var(--tone-ink-dark, #140532);
-	--swatch-rose: #ec5aa5;
-	--on-swatch-rose: var(--tone-ink-dark, #530a30);
-	--swatch-teal: #14b8a6;
-	--on-swatch-teal: var(--tone-ink-dark, #07423c);
-	--swatch-orange: #f76b15;
-	--on-swatch-orange: var(--tone-ink-dark, #512103);
-	--swatch-cyan: #0ea5e9;
-	--on-swatch-cyan: var(--tone-ink-dark, #05384e);
-	--swatch-bronze: #a8703f;
-	--on-swatch-bronze: var(--tone-ink-dark, #191009);
-	--swatch-slate: #7c8598;
-	--on-swatch-slate: var(--tone-ink-dark, #1b1e23);
+	--on-swatch-amber: var(--tone-ink-dark, #3b2603);
+	--swatch-purple: #8957ea;
+	--on-swatch-purple: var(--swatch-ink-light);
+	--swatch-rose: #cd3c8a;
+	--on-swatch-rose: var(--swatch-ink-light);
+	--swatch-teal: #008575;
+	--on-swatch-teal: var(--swatch-ink-light);
+	--swatch-orange: #d14700;
+	--on-swatch-orange: var(--swatch-ink-light);
+	--swatch-cyan: #007bbd;
+	--on-swatch-cyan: var(--swatch-ink-light);
+	--swatch-bronze: #a16938;
+	--on-swatch-bronze: var(--swatch-ink-light);
+	--swatch-slate: #6d7689;
+	--on-swatch-slate: var(--swatch-ink-light);
 
 	/* --- Container max-widths (§C.3) --- */
 	--container-sm: 40rem;

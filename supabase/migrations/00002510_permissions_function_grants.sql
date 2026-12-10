@@ -2949,6 +2949,9 @@ REVOKE ALL ON FUNCTION scheduling.fn_event_holds_time (scheduling.events) FROM P
 GRANT EXECUTE ON FUNCTION scheduling.fn_event_holds_time (scheduling.events) TO authenticated, service_role;
 REVOKE ALL ON FUNCTION scheduling.organise_event (uuid, jsonb) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION scheduling.organise_event (uuid, jsonb) TO authenticated, service_role;
+-- An edit to a series, written whole (00001510 §5a, Decision #712). SECURITY INVOKER, so RLS is its gate.
+REVOKE ALL ON FUNCTION scheduling.write_series (uuid, jsonb) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION scheduling.write_series (uuid, jsonb) TO authenticated, service_role;
 -- #endregion
 
 -- #region Invitations and clashes (00001510 §5c, 00001520)

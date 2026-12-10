@@ -22,25 +22,30 @@ import {
 	rememberProvider,
 } from "../core/meeting-link.ts";
 import { roomAccount } from "../hooks/room-accounts.ts";
-import { MeetingProviderRail } from "./MeetingProviderRail.tsx";
+import { MeetingProviderMark, MeetingProviderRail } from "./MeetingProviderRail.tsx";
 import { CopyButton } from "./CopyButton.tsx";
 
 /**
- * MeetingRoomField — the host's Video meeting section in the event modal (Decision #700).
+ * MeetingRoomField — the host's Video meeting section, on the event modal's Meeting tab (Decisions
+ * #700, #711).
  *
- * **Opt-in.** The rail rests on None: a new entry is a plain Event, and only a provider or a pasted
- * link that passes the allow-list makes it a meeting.
+ * **Opt-in.** The rail rests on None, which says so in words ("No video meeting added"): a new entry
+ * is a plain Event, and only a provider or a pasted link that passes the allow-list makes it a meeting.
  *
- * **A generated room is shown, not edited.** Meet, Zoom and Teams rooms are made on the host's own
- * account, so the link sits in a read-only field with Copy and Regenerate. Regenerate replaces the
- * room (the old link stops working), is confirmed first, and is limited per entry by the server: inside
- * the limit the button stays put, says when it opens in its tooltip, and does nothing.
+ * **A made room is a status, never a field.** Meet, Zoom and Teams rooms are made on the host's own
+ * account, so there is nothing to type: the section names the room ("Google Meet link ready", or
+ * "Generated automatically on save" until it exists) with its provider's mark, and offers Copy link and
+ * Regenerate. Regenerate replaces the room (the old link stops working), is confirmed first, and is
+ * limited per entry by the server: inside the limit the button stays put, says when it opens in its
+ * tooltip, and does nothing.
  *
- * **Connect without leaving.** With no account to make the room on, "Connect" opens Settings over this
- * modal (`openSettings`), so the draft is kept, and the account is read again when Settings closes.
+ * **Not connected is a prompt, never a disabled field.** With no account to make the room on, the
+ * section says so and offers Connect, which opens Settings over this modal (`openSettings`) so the draft
+ * is kept and the account is read again when Settings closes, and Use a custom link instead.
  *
- * **A pasted link is checked as it is typed** against the shared allow-list, and a YouTube or Twitch
- * link is asked of the server whether it is live or scheduled. The modal holds Save on both answers.
+ * **Only a custom link is typed.** The Meeting link and Passcode fields exist for Custom link alone; the
+ * link is checked as it is typed against the shared allow-list, and a YouTube or Twitch link is asked
+ * of the server whether it is live or scheduled. The modal holds Save on both answers.
  */
 export interface MeetingRoomFieldProps {
 	event: CalendarEvent;
@@ -77,7 +82,7 @@ export function MeetingRoomField(props: MeetingRoomFieldProps): JSX.Element {
 	const { event, creating, tz, hour12 } = props;
 	const meeting = meetingOf(event);
 	// A pasted link keeps the provider it names (a pasted Meet link is a Meet room) but is still a link
-	// the host typed, so it stays in the link field and the rail stays on Link.
+	// the host typed, so it stays in the link field and the rail stays on Custom link.
 	const pastedLink = !!meeting?.joinUrl && !isRoomAddress(meeting.joinUrl);
 	const linkMode = !!meeting && (meeting.provider === "custom" || pastedLink);
 	const generated = !!meeting && !linkMode && isGenerated(meeting.provider);
@@ -103,42 +108,46 @@ export function MeetingRoomField(props: MeetingRoomFieldProps): JSX.Element {
 	return (
 		<section class="evm-doc__sec evm-meeting" tabIndex={-1} aria-labelledby={railLabelId}>
 			<h3 class="evm-h" id={railLabelId}>Video meeting</h3>
-			<div class="evm-form">
-				<div class="evm-field evm-field--wide">
-					<MeetingProviderRail value={railValue} labelledBy={railLabelId} onChange={pick} />
-				</div>
-				{meeting && generated
-					? (
-						<GeneratedRoom
-							meeting={meeting}
-							creating={creating}
-							tz={tz}
-							hour12={hour12}
-							onRegenerate={props.onRegenerate}
-							regenerating={props.regenerating ?? false}
-							onUseLink={() => pick("custom")}
-							eventId={event.id}
-						/>
-					)
-					: null}
-				{meeting && linkMode
-					? (
+			<MeetingProviderRail value={railValue} labelledBy={railLabelId} onChange={pick} />
+			{!meeting
+				? (
+					<p class="evm-meeting__none" role="status">
+						<span class="evm-meeting__none-title">No video meeting added</span>
+						<span class="evm-room__note">
+							Pick Google Meet, Zoom or Teams to have a room made on your account, or add a custom
+							link.
+						</span>
+					</p>
+				)
+				: null}
+			{meeting && generated
+				? (
+					<GeneratedRoom
+						meeting={meeting}
+						creating={creating}
+						tz={tz}
+						hour12={hour12}
+						onRegenerate={props.onRegenerate}
+						regenerating={props.regenerating ?? false}
+						onUseLink={() => pick("custom")}
+					/>
+				)
+				: null}
+			{meeting && linkMode
+				? (
+					<div class="evm-form">
 						<PastedRoom
 							meeting={meeting}
 							eventId={event.id}
 							stream={props.stream}
 							onPatch={(next) => props.onPatch({ meeting: { ...meeting, ...next } })}
 						/>
-					)
-					: null}
-				{railValue === "microsoft_teams"
-					? (
-						<p class="evm-field evm-field--wide evm-room__note">
-							Teams rooms need a work or school Microsoft account.
-						</p>
-					)
-					: null}
-			</div>
+					</div>
+				)
+				: null}
+			{railValue === "microsoft_teams"
+				? <p class="evm-room__note">Teams rooms need a work or school Microsoft account.</p>
+				: null}
 		</section>
 	);
 }
@@ -146,7 +155,6 @@ export function MeetingRoomField(props: MeetingRoomFieldProps): JSX.Element {
 // #region Generated
 function GeneratedRoom(props: {
 	meeting: EventMeeting;
-	eventId: string;
 	creating: boolean;
 	tz: string;
 	hour12: boolean;
@@ -156,61 +164,72 @@ function GeneratedRoom(props: {
 }): JSX.Element {
 	const { meeting, creating } = props;
 	const name = MEETING_PROVIDER_LABEL[meeting.provider];
+	const short = SHORT[meeting.provider] ?? name;
 	const account = roomAccount(meeting.provider);
 	const link = meeting.joinUrl && isRoomAddress(meeting.joinUrl) ? meeting.joinUrl : null;
-	const labelId = `evm-roomlink-${props.eventId}`;
-	const placeholder = account === "missing" && !link
-		? `Connect ${SHORT[meeting.provider] ?? name} to create a link`
+
+	if (account === "missing" && !link) {
+		return (
+			<div class="evm-meeting__connect">
+				<p class="evm-room__note">
+					{name} isn’t connected, so a link can’t be made for you yet.
+				</p>
+				<div class="evm-meeting__connect-acts">
+					<Button
+						variant="outlined"
+						severity="neutral"
+						size="sm"
+						label={`Connect ${short}`}
+						onClick={() => openSettings("integrations", "conferencing")}
+					/>
+					<Button
+						variant="text"
+						severity="secondary"
+						size="sm"
+						label="Use a custom link instead"
+						onClick={props.onUseLink}
+					/>
+				</div>
+			</div>
+		);
+	}
+
+	const title = link
+		? `${short} link ready`
 		: creating || !meeting.pending
-		? "Created when you save"
+		? "Generated automatically on save"
 		: "Being created…";
+	const note = link
+		? link
+		: creating || !meeting.pending
+		? `A ${short} room is made on your account when you save, and its link appears here.`
+		: `The ${short} room is being made. Its link appears here in a moment.`;
 
 	return (
-		<div class="evm-field evm-field--wide evm-meeting__field">
-			<span class="evm-field__label" id={labelId}>Meeting link</span>
-			<div class="evm-meeting__row">
-				<InputText
-					// Read-only and seeded once, so a new link re-seeds it.
-					key={link ?? "none"}
-					size="sm"
-					block
-					readOnly
-					value={link ?? ""}
-					placeholder={placeholder}
-					aria-labelledby={labelId}
-					class="evm-meeting__link"
-				/>
-				{link
-					? <CopyButton text={link} label="Copy meeting link" done="Link copied" icon="copy" />
-					: null}
-				{link && props.onRegenerate
-					? (
-						<RegenerateButton
-							after={meeting.regenerateAfter ?? null}
-							busy={props.regenerating}
-							tz={props.tz}
-							hour12={props.hour12}
-							onRegenerate={props.onRegenerate}
-						/>
-					)
-					: null}
-			</div>
-			{account === "missing" && !link
+		<div class="evm-roomstatus" data-ready={link ? "true" : undefined}>
+			<span class="evm-roomstatus__mark" aria-hidden="true">
+				<MeetingProviderMark provider={meeting.provider} />
+			</span>
+			<span class="evm-roomstatus__text">
+				<span class="evm-roomstatus__title" role="status">{title}</span>
+				<span class="evm-roomstatus__note" title={link ?? undefined}>{note}</span>
+			</span>
+			{link
 				? (
-					<p class="evm-room__note evm-meeting__connect">
-						<span>{name} isn’t connected.</span>
-						<Button
-							variant="outlined"
-							severity="neutral"
-							size="sm"
-							onClick={() => openSettings("integrations", "conferencing")}
-						>
-							Connect {SHORT[meeting.provider] ?? name}
-						</Button>
-						<Button variant="text" severity="secondary" size="sm" onClick={props.onUseLink}>
-							Use a link instead
-						</Button>
-					</p>
+					<span class="evm-roomstatus__acts">
+						<CopyButton text={link} label="Copy link" done="Link copied" icon="copy" labelled />
+						{props.onRegenerate
+							? (
+								<RegenerateButton
+									after={meeting.regenerateAfter ?? null}
+									busy={props.regenerating}
+									tz={props.tz}
+									hour12={props.hour12}
+									onRegenerate={props.onRegenerate}
+								/>
+							)
+							: null}
+					</span>
 				)
 				: null}
 		</div>
@@ -243,8 +262,8 @@ function RegenerateButton(props: {
 	const tip = cooling && props.after !== null
 		? `You can make a new link again at ${
 			calendarTime.fmtTime(props.after, props.tz, props.hour12)
-		}`
-		: "Make a new link";
+		}. A link can be replaced once every 15 minutes, three times an hour.`
+		: "Make a new link. A link can be replaced once every 15 minutes, three times an hour.";
 
 	return (
 		<ConfirmPopup
@@ -261,8 +280,8 @@ function RegenerateButton(props: {
 						variant="outlined"
 						severity="neutral"
 						size="sm"
-						iconOnly
 						icon={<Icon name="refresh" size="sm" />}
+						label="Regenerate"
 						aria-label={cooling ? tip : "Make a new meeting link"}
 						aria-disabled={inert ? "true" : undefined}
 						aria-expanded={api.expanded ? "true" : "false"}
@@ -300,7 +319,10 @@ function PastedRoom(props: {
 	// A stream is asked about once the host stops typing; the save door asks again regardless.
 	useEffect(() => {
 		if (!stream || !streamUrl) return;
-		if (stream.peek()?.url === streamUrl) return;
+		// A check that was still waiting out its debounce when the field unmounted (the host left the
+		// Meeting tab) never ran, so a "checking" verdict for this link is asked again, not trusted.
+		const known = stream.peek();
+		if (known?.url === streamUrl && known.state !== "checking") return;
 		stream.value = { url: streamUrl, state: "checking", message: null };
 		const id = setTimeout(() => {
 			void ScheduleService.checkMeetingLink(streamUrl).then((res) => {
@@ -355,7 +377,12 @@ function PastedRoom(props: {
 							{verdict.state === "checking" ? "Checking the stream…" : verdict.message}
 						</p>
 					)
-					: null}
+					: (
+						<p class="evm-room__note">
+							Meet, Zoom, Teams, Webex, Jitsi and other vetted rooms, or a YouTube or Twitch stream
+							that is live or scheduled.
+						</p>
+					)}
 			</label>
 
 			<label class="evm-field">

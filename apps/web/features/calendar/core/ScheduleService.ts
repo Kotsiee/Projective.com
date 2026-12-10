@@ -5,6 +5,7 @@ import type {
 	CallActionInput,
 	ClashQuery,
 	CreateRoutineInput,
+	EntryEditScope,
 	EntryFields,
 	EntryReminder,
 	EntryRoom,
@@ -19,6 +20,25 @@ import type {
 	UpdateRoutineInput,
 } from "@projective/types/scheduling";
 import type { CalendarResult } from "../types/results.ts";
+
+/**
+ * How far an edit reaches, and what it says about the series (Decision #712). `series` reaches every
+ * occurrence; `occurrence` takes the entry out of its series. `rule` is the series' rule from now on,
+ * absent to keep it (moved with any change of day) and `null` to stop it; `reminders` are the caller's
+ * own alerts for every row the edit reaches, absent to leave them.
+ */
+export interface EntryReach {
+	scope: EntryEditScope;
+	rule?: string | null;
+	reminders?: EntryReminder[] | null;
+}
+
+/** What an edit answers: the entry, every other row it changed, and the rows it took off. */
+export interface EntryEdit {
+	event: CalendarEvent;
+	series?: CalendarEvent[];
+	removed?: string[];
+}
 
 /**
  * ScheduleService — the THIN client service the calendar islands use to (re)fetch a page or record a
@@ -133,15 +153,26 @@ export const ScheduleService = {
 		);
 	},
 
-	/** Edit one of the caller's own entries; resolves with it, and the series it moved, re-read. */
+	/**
+	 * Edit one of the caller's own entries, as far as `reach` says; without one, this row alone. Resolves
+	 * with it, every other row the edit changed, and the ones it took off, re-read.
+	 */
 	update(
 		eventId: string,
 		fields: EntryFields,
 		room?: EntryRoom | null,
-	): Promise<CalendarResult<{ event: CalendarEvent; series?: CalendarEvent[] }>> {
-		return postScheduling<{ event: CalendarEvent; series?: CalendarEvent[] }>(
+		reach?: EntryReach,
+	): Promise<CalendarResult<EntryEdit>> {
+		return postScheduling<EntryEdit>(
 			"/api/scheduling/events",
-			{ ...fields, eventId, room },
+			{
+				...fields,
+				eventId,
+				room,
+				...(reach
+					? { scope: reach.scope, recurrenceRule: reach.rule, reminders: reach.reminders }
+					: {}),
+			},
 			"PATCH",
 		);
 	},

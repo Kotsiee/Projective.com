@@ -5,10 +5,10 @@ import "@web/features/projects/styles/fx-toolbar.css";
 import "@web/features/projects/styles/channel-header.css";
 import "../styles/workspace.css";
 import { MetaLine } from "@projective/ui/display";
-import { Button, Select } from "@projective/ui/fields";
+import { Select } from "@projective/ui/fields";
 import { TabStrip } from "@projective/ui/navigation";
 import { kindCopy, type WorkspaceDetail, type WorkspaceKind } from "@projective/types/workspace";
-import { moduleFor, type ModuleKey } from "../core/module-registry.tsx";
+import { hubOf, moduleFor, type ModuleKey } from "../core/module-registry.tsx";
 import { headerBand, type ModuleCommit } from "../core/header-model.ts";
 import { hubTabs } from "../core/hub-tabs.ts";
 import {
@@ -26,6 +26,7 @@ import {
 	viewOr,
 } from "../core/workspace-state.ts";
 import { EntityMenu } from "../components/EntityMenu.tsx";
+import { ModuleCommitButton } from "../components/ModuleCommitButton.tsx";
 
 /**
  * WorkspaceHeaderBand — the middle-nav frame's header band on a `/teams/[handle]` or
@@ -97,7 +98,11 @@ export default function WorkspaceHeaderBand(props: WorkspaceHeaderBandProps): JS
 	const room = props.channel ?? null;
 	const model = headerBand({
 		kind,
-		title: room ? `# ${room.slug}` : strip?.title ?? moduleFor(module)?.label ?? copy.Noun,
+		// Settings is titled by its hub — "Team settings" / "Business settings" (Decision #713).
+		title: room
+			? `# ${room.slug}`
+			: strip?.title ?? (module === "settings" ? hubOf(module)?.label(kind) : null) ??
+				moduleFor(module)?.label ?? copy.Noun,
 		module,
 		name: ws.name,
 		handle: ws.handle,
@@ -185,20 +190,8 @@ export default function WorkspaceHeaderBand(props: WorkspaceHeaderBandProps): JS
 }
 
 // #region The commit
-/**
- * The module's commit at its own filled tier (§B.8.1): 1 amber money movement, 2 the monochrome
- * structural tone, 3 the primary workflow commit.
- */
+/** The module's commit, at its own filled tier (`ModuleCommitButton`). */
 function CommitButton({ commit }: { commit: ModuleCommit }): JSX.Element {
-	const shared = {
-		size: "sm" as const,
-		label: commit.label,
-		loading: commit.busy,
-		disabled: commit.disabled,
-		onClick: commit.run,
-	};
-	if (commit.tier === 1) return <Button {...shared} severity="accent" rounded />;
-	if (commit.tier === 2) return <Button {...shared} structural />;
-	return <Button {...shared} />;
+	return <ModuleCommitButton commit={commit} />;
 }
 // #endregion

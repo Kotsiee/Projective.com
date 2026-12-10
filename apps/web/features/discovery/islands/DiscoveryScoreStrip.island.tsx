@@ -49,6 +49,11 @@ export interface DiscoveryScoreStripProps {
 	subjectType: DiscoverySubjectType;
 	/** The person's username or the team's slug, for a simulation's routes. */
 	handle: string;
+	/**
+	 * A team's id, so the modal this strip opens re-reads THIS team's score (`?team=`) whoever the
+	 * viewer is acting as (Decision #716). Omitted for a team, the host reads its acting principal's.
+	 */
+	teamId?: string;
 	/** A toolbar's content-sized form (the `/[handle]` owner bar, the settings header). */
 	compact?: boolean;
 	/**
@@ -70,11 +75,16 @@ export default function DiscoveryScoreStrip(props: DiscoveryScoreStripProps): JS
 			position.value = readDevSeam()?.discoveryScore ?? "auto";
 		};
 		apply();
-		// A person's own score names its subject; a team's is the acting team the host already reads.
+		// A person's own score names its subject, and a team's names the team when the page knows it;
+		// otherwise the host reads its acting principal's.
 		if (props.score) {
 			publishScore(
 				props.score,
-				props.subjectType === "freelancer" ? { type: "freelancer" } : undefined,
+				props.subjectType === "freelancer"
+					? { type: "freelancer" }
+					: props.teamId
+					? { type: "team", teamId: props.teamId }
+					: undefined,
 			);
 		}
 		// After this task, so the account island's host has hydrated and registered.

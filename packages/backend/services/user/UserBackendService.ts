@@ -518,6 +518,7 @@ export class UserBackendService {
 		if (input.availabilityStatus !== undefined) changes.status = input.availabilityStatus;
 		if (input.availabilityNote !== undefined) changes.note = input.availabilityNote || null;
 		if (input.availabilityUntil !== undefined) changes.until = input.availabilityUntil;
+		if (input.autoFromCalendar !== undefined) changes.auto_from_calendar = input.autoFromCalendar;
 		if (input.showAvailabilityStatus !== undefined) {
 			changes.show_publicly = input.showAvailabilityStatus;
 		}

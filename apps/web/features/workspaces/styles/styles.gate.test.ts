@@ -154,15 +154,12 @@ Deno.test("workspace styles: figure classes are tabular", () => {
 		".wsp-ledger__rate",
 		".wsp-ledger__amount",
 		".wsp-payout__notice.ui-inline-notice",
-		// Text that carries a count or an amount: the lane's queue count, a band's live queue count
-		// ("2 requests waiting") and a feed line's sum. (A projects-preview row's facts and the roles
-		// page head are MetaLines, and a role's member count is the PermissionMatrix's column meta —
-		// each sets its own `tabular-nums`.)
+		// Text that carries a count or an amount: the lane's queue count and a band's live queue count
+		// ("2 requests waiting"). (The roles page head is a MetaLine, and a role's member count is the
+		// PermissionMatrix's column meta — each sets its own `tabular-nums`; the Overview's figures are
+		// `/home`'s own, Decision #713.)
 		".wsp-lane__navcount",
 		".wsp-band__title",
-		".wsp-activity__text",
-		// A metric tile's caption: "of 50 this week", "1 invitation out".
-		".wsp-tiles .ui-stat__caption",
 	]
 		.filter((selector) => {
 			const at = all.search(new RegExp(`(^|\\n)${selector.replace(/[.-]/g, "\\$&")}\\s*\\{`));

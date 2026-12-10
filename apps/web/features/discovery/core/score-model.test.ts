@@ -19,10 +19,10 @@ import {
 	scoreBar,
 	scoreCardModel,
 	scoreGate,
-	scoringRules,
 	setupSections,
 	signalCopy,
 	simulatedScore,
+	TEAM_PROFILE_PART_COPY,
 	TEAM_STEP_COPY,
 	unlockLine,
 	weekDeltaLabel,
@@ -317,15 +317,49 @@ Deno.test("journeySteps — each phase's state and note, in order (Decision #690
 	assertEquals(states("gated", "team").map((p) => p[0]), ["Phase 2", "Phase 3", "Phase 4"]);
 });
 
-Deno.test("scoringRules — each setup phase's points from the checklist, then growth and the rails", () => {
-	const rules = scoringRules(simulatedScore("gated", "freelancer", "ren")!);
+Deno.test("helpHref — the footer link opens the help page at the subject's own section (#716)", () => {
 	assertEquals(
-		rules[0],
-		"Setup earns up to 40: Phase 1 Account 5 pts · Phase 2 Profile & trust 22 pts · Phase 3 Go live 13 pts. Each step counts the moment it is done.",
+		scoreCardModel(simulatedScore("gated", "freelancer", "ren")!).helpHref,
+		"/help/discovery-score",
 	);
-	assert(rules.some((r) => r.includes("adds up to 60")));
-	assert(rules.some((r) => r.includes("rails open at 50")));
-	assert(rules.at(-1)!.startsWith("Points are earned only"));
+	assertEquals(
+		scoreCardModel(simulatedScore("gated", "team", "studio")!).helpHref,
+		"/help/discovery-score#teams",
+	);
+});
+
+Deno.test("every row and part wears its step's glyph, never the plain ring (#716)", () => {
+	for (const subject of ["freelancer", "team"] as const) {
+		for (
+			const position of [
+				"account",
+				"gated",
+				"setup",
+				"emerging",
+				"established",
+				"top_tier",
+			] as const
+		) {
+			const s = simulatedScore(position, subject, "ren");
+			if (!s) continue;
+			const model = scoreCardModel(s);
+			for (const row of [...model.rows, ...model.sections.flatMap((x) => x.rows)]) {
+				assert(row.icon !== "circle", `${subject} ${position}: ${row.id} has no glyph`);
+				for (const part of row.parts) {
+					assert(part.icon !== "circle", `${subject} ${position}: ${part.id} has no glyph`);
+				}
+			}
+		}
+	}
+	const s = simulatedScore("gated", "freelancer", "ren")!;
+	const profile = scoreCardModel(s).rows.find((r) => r.id === "setup_profile")!;
+	assertEquals(profile.parts.map((p) => p.icon), [
+		"image",
+		"font-type",
+		"document",
+		"tag",
+		"clock",
+	]);
 });
 
 Deno.test("checklistRow — a done step unlocks nothing and is no longer required", () => {
@@ -355,13 +389,12 @@ Deno.test("any one first offer finishes setup; the rest stay open as extra point
 	assertEquals(model.complete, false);
 });
 
-Deno.test("growth: at most three actions, all actionable, with the factor breakdown", () => {
+Deno.test("growth: at most three actions, all actionable", () => {
 	const s = simulatedScore("established", "freelancer", "ren")!;
 	const model = scoreCardModel(s);
 	assertEquals(model.phase, "growth");
 	assert(model.rows.length > 0 && model.rows.length <= 3);
 	assert(model.rows.every((r) => r.href.startsWith("/") && !r.done));
-	assertEquals(model.factors.map((f) => f.id), ["catalog", "ratings", "standing", "search"]);
 	assertEquals(model.delta, "+2 pts this week");
 	assertEquals(model.rail, "Shown in Explore");
 	assertEquals(model.complete, false);
@@ -391,6 +424,31 @@ Deno.test("the simulation's part titles are the SQL's, part for part", () => {
 		Object.entries(FREELANCER_PROFILE_PART_COPY).map(([id, c]) => [id, c.title]),
 	);
 	assertEquals(sim, sql);
+});
+
+Deno.test("a team's simulated profile parts are the SQL's, opening the console Profile (Decision #719)", () => {
+	const sql = Object.fromEntries(
+		[
+			...fnBody("fn_compute_team_discovery_score").matchAll(
+				/fn_discovery_part\('([a-z_]+)', '((?:[^']|'')+)'/g,
+			),
+		].map((m) => [m[1], unquote(m[2])]),
+	);
+	assertEquals(
+		Object.fromEntries(Object.entries(TEAM_PROFILE_PART_COPY).map(([id, c]) => [id, c.title])),
+		sql,
+	);
+	const team = simulatedScore("gated", "team", "studio")!;
+	const profile = team.checklist.find((i) => i.id === "setup_team_profile")!;
+	assertEquals(
+		profile.parts.map((p) => [p.id, p.done, p.href]),
+		[
+			["photo", true, "/teams/studio/profile#photo"],
+			["headline", true, "/teams/studio/profile#headline"],
+			["bio", false, "/teams/studio/profile#story"],
+			["showcase", false, "/teams/studio/profile#showcase"],
+		],
+	);
 });
 
 Deno.test("parts: the profile step is a group of five 2-point rows, earned in the SQL's order", () => {

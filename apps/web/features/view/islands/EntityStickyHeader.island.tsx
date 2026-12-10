@@ -18,7 +18,7 @@ import { scrollToId } from "../core/scroll-to.ts";
 import { BackLink } from "../components/BackLink.tsx";
 import type { ExploreItem } from "@projective/types/explore";
 import type { HrefContext } from "@features/explore/core/routing.ts";
-import { personFallbackImage } from "@web/components/UserAvatar.tsx";
+import { kindFallbackImage } from "@web/components/UserAvatar.tsx";
 import { Button } from "@projective/ui/fields";
 import { Icon } from "@projective/ui/icons";
 import { ctaMirror, type MirroredCta, pastFrame } from "../core/cta-mirror.ts";
@@ -112,7 +112,7 @@ export default function EntityStickyHeader(
 				<a class="evp-stickyhead__seller" href={`/${owner.handle}`}>
 					<Avatar
 						image={owner.avatar}
-						fallbackImage={personFallbackImage(owner.kind)}
+						fallbackImage={kindFallbackImage(owner.kind)}
 						label={owner.name}
 						size={24}
 						shape={owner.kind === "business" ? "square" : "circle"}

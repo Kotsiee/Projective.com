@@ -188,18 +188,23 @@ export const ACTIVITY_ICON: Readonly<Record<HomeActivityKind, HomeGlyph>> = {
 };
 
 /** The address of a filter's first page. */
-export function activityCategoryHref(category: HomeActivityCategory): string {
-	return category === "all"
-		? HOME_TAB_PATH.activity
-		: `${HOME_TAB_PATH.activity}?category=${category}`;
+export function activityCategoryHref(
+	category: HomeActivityCategory,
+	base: string = HOME_TAB_PATH.activity,
+): string {
+	return category === "all" ? base : `${base}?category=${category}`;
 }
 
 /** The address of the page after this one. */
-export function activityNextHref(category: HomeActivityCategory, cursor: string): string {
+export function activityNextHref(
+	category: HomeActivityCategory,
+	cursor: string,
+	base: string = HOME_TAB_PATH.activity,
+): string {
 	const params = new URLSearchParams();
 	if (category !== "all") params.set("category", category);
 	params.set("before", cursor);
-	return `${HOME_TAB_PATH.activity}?${params.toString()}`;
+	return `${base}?${params.toString()}`;
 }
 // #endregion
 

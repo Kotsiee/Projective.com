@@ -7,8 +7,11 @@ import {
 	EntryRemindersSchema,
 	nextReminder,
 	normalizeReminders,
+	REMINDER_CHANNEL_DELIVERIES,
+	REMINDER_CHANNEL_LABEL,
 	REMINDER_LEAD_MAX_MINUTES,
 	REMINDER_LEADS,
+	ReminderChannel,
 	reminderLabel,
 	reminderLeadLabel,
 	REMINDERS_MAX,
@@ -40,9 +43,22 @@ Deno.test("reminderLeadLabel — says the largest whole unit, and the singular",
 	assertEquals(reminderLeadLabel(2880), "2 days before");
 	assertEquals(reminderLeadLabel(10_080), "1 week before");
 	assertEquals(reminderLabel({ minutes: 60, channel: "email" }), "1 hour before · Email");
+	assertEquals(
+		reminderLabel({ minutes: 10, channel: "both" }),
+		"10 minutes before · In-app & Email",
+	);
 });
 
-Deno.test("normalizeReminders — nearest first, no two alike, capped", () => {
+Deno.test("REMINDER_CHANNEL_LABEL — every channel has its word, the dropdown's order", () => {
+	assertEquals(REMINDER_CHANNEL_LABEL, {
+		in_app: "In-app",
+		email: "Email",
+		both: "In-app & Email",
+	});
+	assertEquals(Object.keys(REMINDER_CHANNEL_LABEL), [...ReminderChannel.options]);
+});
+
+Deno.test("normalizeReminders — nearest first, one alert per lead, capped", () => {
 	assertEquals(
 		normalizeReminders([
 			{ minutes: 60, channel: "email" },
@@ -51,13 +67,60 @@ Deno.test("normalizeReminders — nearest first, no two alike, capped", () => {
 			{ minutes: 10, channel: "email" },
 		]),
 		[
-			{ minutes: 10, channel: "email" },
-			{ minutes: 10, channel: "in_app" },
+			{ minutes: 10, channel: "both" },
 			{ minutes: 60, channel: "email" },
 		],
 	);
 	const many = REMINDER_LEADS.map((minutes) => ({ minutes, channel: "email" as const }));
 	assertEquals(normalizeReminders(many).length, REMINDERS_MAX);
+});
+
+Deno.test("normalizeReminders — a both absorbs either way at its lead, and stays as written", () => {
+	assertEquals(normalizeReminders([{ minutes: 10, channel: "both" }]), [
+		{ minutes: 10, channel: "both" },
+	]);
+	for (const other of ["in_app", "email", "both"] as const) {
+		assertEquals(
+			normalizeReminders([{ minutes: 10, channel: "both" }, { minutes: 10, channel: other }]),
+			[{ minutes: 10, channel: "both" }],
+			`both + ${other}`,
+		);
+		assertEquals(
+			normalizeReminders([{ minutes: 10, channel: other }, { minutes: 10, channel: "both" }]),
+			[{ minutes: 10, channel: "both" }],
+			`${other} + both`,
+		);
+	}
+	// One way alone at a lead is left as it is; the union is per lead, never across leads.
+	assertEquals(
+		normalizeReminders([
+			{ minutes: 30, channel: "in_app" },
+			{ minutes: 5, channel: "both" },
+			{ minutes: 15, channel: "email" },
+		]),
+		[
+			{ minutes: 5, channel: "both" },
+			{ minutes: 15, channel: "email" },
+			{ minutes: 30, channel: "in_app" },
+		],
+	);
+	// Merging first, so two ways at one lead take one of the five places, not two.
+	const crowded = [5, 10, 15, 30, 60].flatMap((minutes) => [
+		{ minutes, channel: "in_app" as const },
+		{ minutes, channel: "email" as const },
+	]);
+	assertEquals(
+		normalizeReminders(crowded),
+		[5, 10, 15, 30, 60].map((minutes) => ({ minutes, channel: "both" as const })),
+	);
+});
+
+Deno.test("REMINDER_CHANNEL_DELIVERIES — a both is the two ways, each other channel itself", () => {
+	assertEquals(REMINDER_CHANNEL_DELIVERIES, {
+		in_app: ["in_app"],
+		email: ["email"],
+		both: ["in_app", "email"],
+	});
 });
 
 Deno.test("nextReminder — the nearest in-app lead not in use, skipping at-the-time", () => {
@@ -66,18 +129,29 @@ Deno.test("nextReminder — the nearest in-app lead not in use, skipping at-the-
 		minutes: 10,
 		channel: "in_app",
 	});
-	// An email at that lead does not use the in-app one.
+	// An email at a lead takes it too: one alert per lead, so a new row there would only merge into it.
 	assertEquals(nextReminder([{ minutes: 5, channel: "email" }]), {
-		minutes: 5,
+		minutes: 10,
 		channel: "in_app",
 	});
 	const all = REMINDER_LEADS.map((minutes) => ({ minutes, channel: "in_app" as const }));
 	assertEquals(nextReminder(all), null);
 });
 
+Deno.test("nextReminder — a both uses its lead for in-app", () => {
+	assertEquals(nextReminder([{ minutes: 5, channel: "both" }]), {
+		minutes: 10,
+		channel: "in_app",
+	});
+	const all = REMINDER_LEADS.map((minutes) => ({ minutes, channel: "both" as const }));
+	assertEquals(nextReminder(all), null);
+});
+
 Deno.test("EntryRemindersSchema — refuses what the producer would drop", () => {
 	assert(EntryRemindersSchema.safeParse([]).success);
 	assert(EntryRemindersSchema.safeParse([{ minutes: 0, channel: "email" }]).success);
+	assert(EntryRemindersSchema.safeParse([{ minutes: 10, channel: "both" }]).success);
+	assertFalse(EntryRemindersSchema.safeParse([{ minutes: 10, channel: "BOTH" }]).success);
 	assertFalse(
 		EntryRemindersSchema.safeParse([{ minutes: REMINDER_LEAD_MAX_MINUTES + 1, channel: "email" }])
 			.success,
@@ -128,6 +202,7 @@ Deno.test("ui_settings — the calendar keys are accepted, an unknown value is n
 		UserPreferencesUpdateSchema.safeParse({ uiSettings }).success;
 	assert(accepts({ calendar_inspect_mode: "popover" }));
 	assert(accepts({ calendar_reminders: [{ minutes: 60, channel: "email" }] }));
+	assert(accepts({ calendar_reminders: [{ minutes: 10, channel: "both" }] }));
 	assertFalse(accepts({ calendar_inspect_mode: "drawer" }));
 	assertFalse(accepts({ calendar_reminders: [{ minutes: 60, channel: "sms" }] }));
 });
@@ -150,9 +225,26 @@ Deno.test("contract — the producer's default is the one a surface shows", () =
 
 Deno.test("contract — the producer keeps the schema's caps and channels", () => {
 	const rows = functionBody("scheduling.fn_reminder_rows");
+	const sqlList = (values: readonly string[]) => values.map((v) => `'${v}'`).join(", ");
 	assert(rows.includes(`m <= ${REMINDER_LEAD_MAX_MINUTES}`));
 	assert(rows.includes(`LIMIT ${REMINDERS_MAX}`));
-	assert(rows.includes(`IN ('in_app', 'email')`));
+	assert(rows.includes(`IN (${sqlList(ReminderChannel.options)})`), "a channel left the SQL list");
+});
+
+Deno.test("contract — the producer expands a both as REMINDER_CHANNEL_DELIVERIES does", () => {
+	const rows = functionBody("scheduling.fn_reminder_rows");
+	assert(
+		rows.includes(
+			`WHEN 'both' THEN ARRAY['${REMINDER_CHANNEL_DELIVERIES.both.join("', '")}'] ELSE ARRAY[a.c]`,
+		),
+		"fn_reminder_rows no longer expands a both into the deliveries the schema names",
+	);
+	// Every other channel is its own one delivery, which is what `ELSE ARRAY[a.c]` passes through.
+	for (const channel of ReminderChannel.options.filter((c) => c !== "both")) {
+		assertEquals(REMINDER_CHANNEL_DELIVERIES[channel], [channel]);
+	}
+	// The cap is taken before the expansion, so it counts alerts as the person set them.
+	assert(rows.indexOf(`LIMIT ${REMINDERS_MAX}`) < rows.indexOf("WHEN 'both' THEN"));
 });
 
 Deno.test("contract — the database's eligibility is takesReminders", () => {

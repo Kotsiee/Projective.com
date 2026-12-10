@@ -23,6 +23,7 @@ import { calendarTime } from "@projective/ui/calendar";
 import type {
 	CalendarEvent,
 	CalendarEventKind,
+	EntryEditScope,
 	EntryReminder,
 	RescheduleAction,
 	RsvpResponse,
@@ -31,12 +32,14 @@ import type {
 import { type CallActionInput, eventLiveStatus, isRoomAddress } from "@projective/types/scheduling";
 import { readDevSeam } from "@web/utils/dev-seam.ts";
 import { callViewOf } from "../core/call-view.ts";
-import { ScheduleService } from "../core/ScheduleService.ts";
+import { type EntryReach, ScheduleService } from "../core/ScheduleService.ts";
 import type { EventAccess } from "../core/event-access.ts";
 import { checkJoinLink } from "../core/meeting-link.ts";
-import { pastNotice } from "../core/event-recurrence.ts";
+import { pastNotice, withSeriesRule } from "../core/event-recurrence.ts";
+import { inSeries } from "../core/event-series.ts";
 import {
 	canAnswer,
+	canTakeCadence,
 	composesAsMoment,
 	durationLabel,
 	entryEditable,
@@ -51,6 +54,7 @@ import {
 	panelFor,
 	rescheduleView,
 	RSVP_ACTIONS,
+	stagedFingerprint,
 	timesLabel,
 	viewerSeat,
 } from "../core/event-view.ts";
@@ -59,12 +63,16 @@ import { EventAttendeePanel } from "./EventAttendeePanel.tsx";
 import { EventClashWarning } from "./EventClashNote.tsx";
 import { CallActionBar, CallProposePanel } from "./CallActionBar.tsx";
 import { EventDetailsTab, type StreamVerdict } from "./tabs/EventDetailsTab.tsx";
+import { EventMeetingTab } from "./tabs/EventMeetingTab.tsx";
+import { EventColourTrigger } from "./EventColourTrigger.tsx";
+import { EventHeaderOrganise } from "./EventOrganiseFields.tsx";
 import { EventRescheduleTab } from "./tabs/EventRescheduleTab.tsx";
 import { EventAttachmentsTab } from "./tabs/EventAttachmentsTab.tsx";
 import { EventFinanceTab } from "./tabs/EventFinanceTab.tsx";
 import { EventHistoryTab } from "./tabs/EventHistoryTab.tsx";
 import { UserAvatarStack } from "@web/components/UserAvatar.tsx";
 import { type EntryOrganisation, organisedPatch } from "../core/routine-view.ts";
+import { calendarPage } from "../core/calendar-state.ts";
 
 /**
  * EventModal — the ONE calendar-event surface. Creating an entry, reading one, and negotiating a new
@@ -159,8 +167,11 @@ export interface EventModalProps {
 	 * staged copy and the whole point of the round trip is that nothing they wrote is lost.
 	 */
 	onMinimise?: (event: CalendarEvent) => void;
-	/** Commit the working copy — creates the entry, or saves the staged edits. */
-	onSubmit: (event: CalendarEvent) => void;
+	/**
+	 * Commit the working copy — creates the entry, or saves the staged edits. On an entry in a series,
+	 * `reach` says whether they reach the series or this occurrence alone (Decision #712).
+	 */
+	onSubmit: (event: CalendarEvent, reach?: EntryReach) => void;
 	/** Take a bookable slot. */
 	onBook: (event: CalendarEvent) => void;
 	/** A server write returned a refreshed event — replace it on the grid. */
@@ -188,6 +199,12 @@ export interface EventModalProps {
 	 */
 	onOrganise?: (event: CalendarEvent, change: EntryOrganisation) => void;
 }
+
+/** Where a Save on an entry in a series reaches (Decision #712): the series unless the host says so. */
+const REACH_OPTIONS: { value: EntryEditScope; label: string }[] = [
+	{ value: "series", label: "All events" },
+	{ value: "occurrence", label: "This event only" },
+];
 
 const tabId = (t: EventTab) => `evm-tab-${t}`;
 const panelId = (t: EventTab) => `evm-panel-${t}`;
@@ -273,13 +290,18 @@ export function EventModal(props: EventModalProps): JSX.Element {
 	 * plain `useSignal`. The WORKING COPY is cached with the rest: a half-written agenda must still be
 	 * there when the reader comes back.
 	 */
-	const draft = useFrameState<CalendarEvent>(eventStack, uid, "draft", props.event);
+	// An occurrence opens with its series' rule, so the repeat field speaks for the series (#712).
+	const draft = useFrameState<CalendarEvent>(eventStack, uid, "draft", withSeriesRule(props.event));
 	const baseline = useFrameState<string>(
 		eventStack,
 		uid,
 		"baseline",
 		eventFingerprint(props.event),
 	);
+	/** The saved copy the staged fields are measured against ({@link stagedFingerprint}). */
+	const kept = useFrameState<CalendarEvent>(eventStack, uid, "kept", withSeriesRule(props.event));
+	/** How far a Save on an entry in a series reaches: every occurrence, or this one alone. */
+	const reach = useFrameState<EntryEditScope>(eventStack, uid, "reach", "series");
 	const tab = useFrameState<EventTab>(eventStack, uid, "tab", props.initialTab ?? "details");
 	const showPanel = useFrameState<boolean>(eventStack, uid, "panel", true);
 	/*
@@ -314,7 +336,13 @@ export function EventModal(props: EventModalProps): JSX.Element {
 	/** The one clock. Read here, so a tick re-evaluates every gate below it and the badge together. */
 	const nowMs = useEventClock(props.nowMs);
 
-	const dirty = eventFingerprint(event) !== baseline.value;
+	/**
+	 * An entry in a series stages its colour, routine, behaviour and alerts with the rest, because they
+	 * save to the reach its host picks rather than at once (Decision #712).
+	 */
+	const series = !creating && inSeries(props.event);
+	const dirty = eventFingerprint(event) !== baseline.value ||
+		stagedFingerprint(event, series) !== stagedFingerprint(kept.value, series);
 	const canEdit = creating || (props.editable !== false && entryEditable(event));
 	const seat = viewerSeat(event);
 	const party = isEventPartyView(event);
@@ -394,19 +422,64 @@ export function EventModal(props: EventModalProps): JSX.Element {
 		);
 	}
 
+	/** Take `next` as what is saved: the working copy and both measures of it. */
+	function settle(next: CalendarEvent): void {
+		draft.value = next;
+		baseline.value = eventFingerprint(next);
+		kept.value = next;
+	}
+
+	/**
+	 * What a Save on an entry in a series says beside the entry (Decision #712): its reach, the series'
+	 * rule when it changed (`null` stops the series), and the reader's alerts when they changed.
+	 */
+	function reachOf(saved: CalendarEvent): EntryReach {
+		const opened = withSeriesRule(props.event);
+		const alerts =
+			JSON.stringify(saved.reminders ?? null) === JSON.stringify(opened.reminders ?? null)
+				? undefined
+				: saved.reminders ?? null;
+		if (reach.value === "occurrence") return { scope: "occurrence", reminders: alerts };
+		const rule = saved.recurrenceRule ?? null;
+		return {
+			scope: "series",
+			rule: rule === (opened.recurrenceRule ?? null) ? undefined : rule,
+			reminders: alerts,
+		};
+	}
+
 	function commit(): void {
 		if (!canEdit || unsaveable) return;
 		const committed: CalendarEvent = { ...draft.value, title: draft.value.title.trim() };
-		draft.value = committed;
-		baseline.value = eventFingerprint(committed);
-		props.onSubmit(committed);
+		const how = series ? reachOf(committed) : undefined;
+		settle(committed);
+		props.onSubmit(committed, how);
 	}
 
 	function discard(): void {
-		draft.value = props.event;
-		baseline.value = eventFingerprint(props.event);
+		settle(withSeriesRule(props.event));
+		reach.value = "series";
 		formRev.value++;
 	}
+
+	/*
+	 * After a save the server's copy is the truth, so a clean working copy takes it: an occurrence that
+	 * left its series stops offering the series' rule, and a series whose days moved shows its new rule.
+	 * The form re-mounts only when the entry joined or left a series, or its rule changed.
+	 */
+	useEffect(() => {
+		if (creating) return;
+		const was = draft.value;
+		const clean = eventFingerprint(was) === baseline.value &&
+			stagedFingerprint(was, series) === stagedFingerprint(kept.value, series);
+		if (!clean) return;
+		const next = withSeriesRule(props.event);
+		settle(next);
+		if (inSeries(was) !== inSeries(next) || was.recurrenceRule !== next.recurrenceRule) {
+			reach.value = "series";
+			formRev.value++;
+		}
+	}, [props.event]);
 
 	/*
 	 * Ctrl+S / Cmd+S is the footer's Create or Save while the modal is on top. The browser's own Save
@@ -454,8 +527,8 @@ export function EventModal(props: EventModalProps): JSX.Element {
 		if (res.ok && res.data) {
 			const next = res.data.event;
 			const stale = eventFingerprint(draft.value) !== baseline.value;
-			draft.value = stale ? { ...draft.value, meeting: next.meeting } : next;
-			if (!stale) baseline.value = eventFingerprint(next);
+			if (stale) draft.value = { ...draft.value, meeting: next.meeting };
+			else settle(withSeriesRule(next));
 			props.onServerUpdate(next);
 			return;
 		}
@@ -485,16 +558,15 @@ export function EventModal(props: EventModalProps): JSX.Element {
 		// keystroke that landed while it was in flight would otherwise be judged against a fingerprint
 		// taken before it — and then discarded.
 		const stale = eventFingerprint(draft.value) !== baseline.value;
-		draft.value = stale
-			? {
+		if (stale) {
+			draft.value = {
 				...next,
 				title: draft.value.title,
 				description: draft.value.description,
 				meeting: draft.value.meeting,
 				attachments: draft.value.attachments,
-			}
-			: next;
-		if (!stale) baseline.value = eventFingerprint(next);
+			};
+		} else settle(withSeriesRule(next));
 		props.onServerUpdate(next);
 	}
 
@@ -586,6 +658,16 @@ export function EventModal(props: EventModalProps): JSX.Element {
 						<div class="evm__ident">
 							{canEdit
 								? (
+									<EventColourTrigger
+										accent={event.accent}
+										onPick={!creating && !series && props.onRecolour
+											? recolour
+											: (accent) => patch({ accent: accent ?? undefined })}
+									/>
+								)
+								: null}
+							{canEdit
+								? (
 									<InputText
 										// Uncontrolled, so a Discard has to re-seed it as it does the Details form.
 										key={formRev.value}
@@ -602,18 +684,47 @@ export function EventModal(props: EventModalProps): JSX.Element {
 								: <h2 class="evm__title">{event.title || "Untitled event"}</h2>}
 						</div>
 
-						{canEdit && props.createKinds.some((k) => k.value === event.kind) &&
-								props.createKinds.length > 1
+						{canEdit
 							? (
-								<SelectButton
-									key={formRev.value}
-									class="evm__kind"
-									size="sm"
-									value={event.kind}
-									options={props.createKinds}
-									aria-label="Entry type"
-									onValueChange={(v) => setKind(v as CalendarEventKind)}
-								/>
+								<div class="evm__controls">
+									{props.createKinds.some((k) => k.value === event.kind) &&
+											props.createKinds.length > 1
+										? (
+											<SelectButton
+												key={formRev.value}
+												class="evm__kind"
+												size="sm"
+												value={event.kind}
+												options={props.createKinds}
+												aria-label="Entry type"
+												onValueChange={(v) => setKind(v as CalendarEventKind)}
+											/>
+										)
+										: null}
+									{
+										// Only the personal agenda has routines and a bookable week, and only it
+										// publishes its page to this module.
+										calendarPage.value
+											? (
+												<EventHeaderOrganise
+													event={event}
+													onChange={!creating && !series && props.onOrganise
+														? organise
+														: (change) => patch(organisedPatch(change))}
+													// A new entry takes its routine's cadence unless it has one of its own.
+													onJoin={(routine) => {
+														if (
+															creating && routine.recurrenceRule &&
+															!draft.value.recurrenceRule
+														) {
+															patch({ recurrenceRule: routine.recurrenceRule });
+														}
+													}}
+												/>
+											)
+											: null
+									}
+								</div>
 							)
 							: null}
 
@@ -781,6 +892,13 @@ export function EventModal(props: EventModalProps): JSX.Element {
 												hour12={hour12}
 												canEdit={canEdit}
 												moment={moment}
+												// Only the host's own agenda reaches the door a cadence is saved through, and an
+												// occurrence leaving its series takes none of the series' rule with it.
+												canRepeat={!creating && canEdit && props.target.scope === "personal" &&
+													canTakeCadence(props.event) && !(series && reach.value === "occurrence")}
+												repeatNote={series && reach.value === "occurrence"
+													? "Saved on its own, this event leaves its series. The rest keep repeating."
+													: undefined}
 												when={canEdit
 													? (
 														<>
@@ -811,11 +929,25 @@ export function EventModal(props: EventModalProps): JSX.Element {
 												onReminders={props.onReminders
 													? (next) => {
 														patch({ reminders: next });
-														props.onReminders?.(event, next);
+														// An entry in a series saves them with the series, to its reach.
+														if (!series) props.onReminders?.(event, next);
 													}
 													: undefined}
-												onRecolour={!creating && props.onRecolour ? recolour : undefined}
-												onOrganise={!creating && props.onOrganise ? organise : undefined}
+											/>
+										)
+										: null}
+									{activeTab === "meeting"
+										? (
+											<EventMeetingTab
+												key={`${event.id}:${formRev.value}`}
+												event={event}
+												mode={mode}
+												tz={tz}
+												hour12={hour12}
+												canEdit={canEdit}
+												nowMs={nowMs}
+												onPatch={patch}
+												onServerUpdate={applyServer}
 												onRegenerate={!creating && canEdit ? regenerate : undefined}
 												regenerating={busy.value}
 												stream={stream}
@@ -963,6 +1095,21 @@ export function EventModal(props: EventModalProps): JSX.Element {
 									{refusal.value ?? pastWarning}
 								</Message>
 							)
+							: (linkRefused || streamHeld) && activeTab !== "meeting"
+							? (
+								<span class="evm__gate">
+									<Button
+										variant="text"
+										severity="warning"
+										size="sm"
+										icon={<Icon name="video" size="sm" />}
+										label={streamHeld && !linkRefused
+											? "Checking the meeting link"
+											: "The meeting link needs a look"}
+										onClick={() => (tab.value = "meeting")}
+									/>
+								</span>
+							)
 							: callView?.note
 							? <span class="evm__gate evm-callnote">{callView.note}</span>
 							: <span class="evm__gate evm__gate--spacer" />}
@@ -1034,6 +1181,17 @@ export function EventModal(props: EventModalProps): JSX.Element {
 								: dirty
 								? (
 									<>
+										{series && canEdit
+											? (
+												<SelectButton
+													size="sm"
+													value={reach.value}
+													aria-label="Save changes to"
+													options={REACH_OPTIONS}
+													onValueChange={(v) => (reach.value = v as EntryEditScope)}
+												/>
+											)
+											: null}
 										<Button variant="text" size="sm" onClick={discard}>Discard changes</Button>
 										<Button variant="filled" size="sm" disabled={unsaveable} onClick={commit}>
 											Save changes

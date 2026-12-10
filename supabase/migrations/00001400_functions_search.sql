@@ -1730,10 +1730,13 @@ DECLARE
     v_console text;
     v_ready_members integer;
     v_ready_roles integer;
-    v_intro boolean;
+    v_profile text;
+    v_photo boolean;
+    v_headline boolean;
+    v_story boolean;
+    v_missing text[];
     v_live boolean;
     v_showcase integer;
-    v_cover boolean;
     v_split boolean;
     v_listings integer;
     v_proposals integer;
@@ -1767,13 +1770,23 @@ BEGIN
         v_blockers := v_blockers || 'members'::text;
     END IF;
 
-    -- Phase 1.
-    v_intro := btrim(COALESCE(v_team.headline, '')) <> '' AND org.fn_bio_has_text(v_team.bio);
-    v_live := v_team.status IS NOT DISTINCT FROM 'active' AND v_team.visibility IS NOT DISTINCT FROM 'public';
+    -- Phase 1, in personal onboarding's order (Decision #719): the profile, scored part by part like a
+    -- freelancer's (each part opens its own editor on the console's Profile), the roster, the payout
+    -- split, then going live — publishing, and the first offer.
+    v_profile := v_console || '/profile';
+    v_photo := v_team.avatar_file_id IS NOT NULL;
+    v_headline := btrim(COALESCE(v_team.headline, '')) <> '';
+    v_story := org.fn_bio_has_text(v_team.bio);
     SELECT count(*)::integer INTO v_showcase
     FROM org.profile_showcase_items s
     WHERE s.owner_type = 'team' AND s.owner_id = p_team_id;
-    v_cover := v_team.banner_file_id IS NOT NULL;
+    v_missing := array_remove(ARRAY[
+        CASE WHEN NOT v_photo THEN 'photo' END,
+        CASE WHEN NOT v_headline THEN 'headline' END,
+        CASE WHEN NOT v_story THEN 'story' END,
+        CASE WHEN v_showcase < 2 THEN 'showcase' END
+    ], NULL);
+    v_live := v_team.status IS NOT DISTINCT FROM 'active' AND v_team.visibility IS NOT DISTINCT FROM 'public';
     v_split := EXISTS (SELECT 1 FROM finance.split_rules r WHERE r.team_id = p_team_id AND r.active);
     SELECT count(*)::integer INTO v_listings
     FROM catalogue.listings l
@@ -1783,16 +1796,28 @@ BEGIN
     WHERE a.applicant_type = 'team' AND a.applicant_profile_id = p_team_id;
 
     v_checklist := jsonb_build_array(
-        -- Five points that do not halve: the headline and story 3, active and public 2.
-        search.fn_discovery_step('setup_team_profile', 'Introduce the team and make it public',
+        -- Eight points, two a part.
+        search.fn_discovery_step('setup_team_profile', 'Complete the team profile',
             CASE
-                WHEN v_intro AND v_live THEN 'Headline and story written; the team is public'
-                WHEN NOT v_intro AND NOT v_live THEN 'Write a headline and story, then publish the team'
-                WHEN NOT v_intro THEN 'Write the team''s headline and story'
-                ELSE 'Publish the team and make it public'
+                WHEN cardinality(v_missing) = 0 THEN 'Photo, headline, story and showcase are all in'
+                ELSE 'Still to add: ' || array_to_string(v_missing, ', ')
             END,
-            5, CASE WHEN v_intro THEN 3 ELSE 0 END + CASE WHEN v_live THEN 2 ELSE 0 END,
-            CASE WHEN NOT v_intro OR v_live THEN v_console || '/profile' ELSE v_console || '/settings' END,
+            8, 2 * (v_photo::integer + v_headline::integer + v_story::integer + (v_showcase >= 2)::integer),
+            CASE
+                WHEN NOT v_photo THEN v_profile || '#photo'
+                WHEN NOT v_headline THEN v_profile || '#headline'
+                WHEN NOT v_story THEN v_profile || '#story'
+                WHEN v_showcase < 2 THEN v_profile || '#showcase'
+                ELSE v_profile
+            END,
+            NULL,
+            jsonb_build_array(
+                search.fn_discovery_part('photo', 'Add the team photo', 2, v_photo, v_profile || '#photo'),
+                search.fn_discovery_part('headline', 'Write a headline', 2, v_headline, v_profile || '#headline'),
+                search.fn_discovery_part('bio', 'Write the team''s story', 2, v_story, v_profile || '#story'),
+                search.fn_discovery_part('showcase', 'Show two pieces of work', 2, v_showcase >= 2,
+                    v_profile || '#showcase')
+            ),
             p_stage => 'trust'),
         search.fn_discovery_step('setup_roster', 'Seat two verified members in different roles',
             CASE
@@ -1804,24 +1829,24 @@ BEGIN
             12, 4 * LEAST(v_ready_members, 2) + CASE WHEN v_ready_roles >= 2 THEN 4 ELSE 0 END,
             v_console || '/members',
             'explore', p_stage => 'trust'),
-        -- A cover 3, the showcase 3 (2 for the first piece, 3 for two), a payout split 4.
-        search.fn_discovery_step('setup_team_identity', 'Add a cover, two showcase pieces and a payout split',
+        search.fn_discovery_step('setup_team_payout', 'Agree the payout split',
             CASE
-                WHEN v_cover AND v_showcase >= 2 AND v_split THEN 'Cover, showcase and payout split are in'
-                ELSE 'Still to add: ' || array_to_string(array_remove(ARRAY[
-                    CASE WHEN NOT v_cover THEN 'cover image' END,
-                    CASE WHEN v_showcase < 2 THEN 'showcase pieces' END,
-                    CASE WHEN NOT v_split THEN 'payout split' END
-                ], NULL), ', ')
+                WHEN v_split THEN 'Every member knows their share of a payout'
+                ELSE 'Set how the team''s earnings divide between its members'
             END,
-            10, CASE WHEN v_cover THEN 3 ELSE 0 END + round(1.5 * LEAST(v_showcase, 2))::integer
-                + CASE WHEN v_split THEN 4 ELSE 0 END,
-            CASE
-                WHEN NOT v_cover OR v_showcase < 2 THEN v_console || '/profile'
-                WHEN NOT v_split THEN v_console || '/payouts'
-                ELSE v_console || '/profile'
-            END,
+            4, CASE WHEN v_split THEN 4 ELSE 0 END,
+            v_console || '/payouts',
             p_stage => 'trust'),
+        -- Live and public together: a draft cannot be found, and neither can an invite-only team.
+        search.fn_discovery_step('setup_team_publish', 'Publish the team',
+            CASE
+                WHEN v_live THEN 'The team is live and public'
+                WHEN v_team.status IS NOT DISTINCT FROM 'active' THEN 'Make the team public so buyers can find it'
+                ELSE 'Publish the team and make it public'
+            END,
+            3, CASE WHEN v_live THEN 3 ELSE 0 END,
+            v_console || '/settings',
+            p_stage => 'go_live'),
         -- A Pipeline is a service too: any published team listing counts.
         search.fn_discovery_step('setup_first_offer', 'Publish a team service or product, or send a team proposal',
             CASE

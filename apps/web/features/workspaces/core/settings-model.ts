@@ -15,6 +15,7 @@ import {
 	type WorkspaceVisibility,
 } from "@projective/types/workspace";
 import type { FilledTier } from "./header-model.ts";
+import { publishAction } from "./publish-model.ts";
 
 /**
  * settings-model — the Settings module as a pure function of the entity and the viewer (Teams work
@@ -463,18 +464,15 @@ export function lifecycleControl(input: SettingsInput): LifecycleControl {
 
 /**
  * What the roster says once a restore has landed, for the status the server put the entity in. A
- * draft team is pointed at its Settings, where Publish lives; a business has no publish surface yet
- * (its Settings is still a placeholder), so its line states the fact alone.
+ * draft is pointed at its Settings, where Publish lives — on both kinds since Decision #713.
  */
 export function restoredNotice(
-	kind: WorkspaceKind,
+	_kind: WorkspaceKind,
 	name: string,
 	status: WorkspaceStatus | undefined,
 ): string {
 	if (status !== "draft") return `${name} is active again.`;
-	return kind === "team"
-		? `${name} is back as a draft — publish it from its settings.`
-		: `${name} is back as a draft.`;
+	return `${name} is back as a draft — publish it from its settings.`;
 }
 
 /** What the status means, as MetaLine facts. */
@@ -494,9 +492,9 @@ function lifecycleFacts(input: SettingsInput): MetaLineEntry[] {
 // #region Composition
 /** The Settings screen for an entity and a viewer. Total: every input yields a model. */
 export function settingsModel(input: SettingsInput): SettingsModel {
-	const copy = kindCopy(input.kind);
 	const editable = input.capabilities.includes("edit_profile");
-	const publishes = input.status === "draft" && input.capabilities.includes("manage_settings");
+	// One rule with the lane's and the hero's Publish (Decision #719).
+	const publish = publishAction(input);
 	return {
 		identity: { editable, handleText: `@${input.handle}`, handleNote: HANDLE_NOTE },
 		visibility: {
@@ -510,7 +508,7 @@ export function settingsModel(input: SettingsInput): SettingsModel {
 			facts: lifecycleFacts(input),
 			control: lifecycleControl(input),
 		},
-		commit: publishes ? { key: "publish", label: `Publish ${copy.noun}`, tier: 3 } : null,
+		commit: publish ? { key: "publish", label: publish.label, tier: 3 } : null,
 	};
 }
 

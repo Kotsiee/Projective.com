@@ -46,6 +46,7 @@ import {
 	pendingInvitations,
 	requestCreate,
 	requestCreateEntry,
+	requestCreateInRoutine,
 	requestNewRoutine,
 	requestOrganise,
 	requestRoutineEntries,
@@ -98,7 +99,9 @@ const AUTHORING = authoringFor("personal");
  * **A routine lists once** ({@link RoutineSection}, Decision #389). Its entries fold under it rather
  * than scattering through the list, which is the clutter a routine exists to end, and a row drags
  * between the two through `@projective/ui/dnd`, by pointer or by its grip from the keyboard; a drag
- * held near the scroller's edge scrolls it, so a routine above the fold is still in reach.
+ * held near the scroller's edge scrolls it, so a routine above the fold is still in reach. A routine
+ * row's "+" opens a new entry already in it, on its behaviour and cadence, through the same handshake
+ * as New event ({@link requestCreateInRoutine}).
  *
  * **A right-click is the grid's** (Decision #441): a row opens the same {@link EntryActionMenu} an
  * entry has on the grid, colour and routine included, and anywhere else the lane's own rows — New
@@ -215,6 +218,20 @@ export default function CalendarLane(props: CalendarLaneProps): JSX.Element {
 		pointed.value = { event, routine: rid ? routines.find((r) => r.id === rid) ?? null : null };
 	}
 
+	/**
+	 * A routine row's add: a new entry already in it, on its behaviour and cadence, through the same
+	 * body handshake as New event. The routine unfolds, so the entry lands in view once it is saved.
+	 */
+	function addToRoutine(routine: Routine): void {
+		if (!openRoutines.peek().includes(routine.id)) {
+			openRoutines.value = [...openRoutines.peek(), routine.id];
+		}
+		requestCreateInRoutine(routine);
+	}
+
+	const narrowed = activeFilterCount(props.address) > 0 || calendarQuery.value.trim() !== "" ||
+		invitesOn;
+
 	const laneMenu = laneRows(pointed.value.routine, routines, {
 		create: requestCreateEntry,
 		newRoutine: () => requestNewRoutine(),
@@ -326,23 +343,22 @@ export default function CalendarLane(props: CalendarLaneProps): JSX.Element {
 						<RoutineSection
 							groups={groups}
 							selected={selected}
-							narrowed={activeFilterCount(props.address) > 0 ||
-								calendarQuery.value.trim() !== "" || invitesOn}
+							narrowed={narrowed}
 							renderRow={rowFor}
+							onAdd={AUTHORING.has("create") ? addToRoutine : undefined}
 						/>
 						<EventsSection>
 							<LooseEntries>
 								<LaneList label="Events" class="cal-lane__list">
-									{listed.length === 0
+									{loose.length > 0
+										? loose.map(rowFor)
+										: listed.length > 0
 										? (
-											<LaneEmpty
-												title={invitesOn ? "No invitations" : "No events"}
-												note={invitesOn
-													? "Anything you are invited to waits here for your answer."
-													: "Nothing matches the search and filters you have set."}
-											/>
+											<p class="cal-lane__hint">
+												Everything listed is in a routine. Drag an entry here to take it out.
+											</p>
 										)
-										: loose.map(rowFor)}
+										: <EventsEmpty invitations={invitesOn} narrowed={narrowed} />}
 								</LaneList>
 							</LooseEntries>
 						</EventsSection>
@@ -396,6 +412,39 @@ function LaneScroller(
 ): JSX.Element {
 	useLaneEdgeScroll(scrollRef);
 	return <div class="cal-lane__scroll" ref={scrollRef}>{children}</div>;
+}
+
+/**
+ * The Events section with nothing to list, in words that say why: nothing is waiting on an answer,
+ * the search and filters left nothing, or there is nothing on the calendar yet.
+ */
+function EventsEmpty(
+	{ invitations, narrowed }: { invitations: boolean; narrowed: boolean },
+): JSX.Element {
+	if (invitations) {
+		return (
+			<LaneEmpty
+				icon={<Icon name="inbox" />}
+				title="No invitations"
+				note="Anything you are invited to waits here for your answer."
+			/>
+		);
+	}
+	return narrowed
+		? (
+			<LaneEmpty
+				icon={<Icon name="search" />}
+				title="No events match"
+				note="Nothing matches the search and filters you have set."
+			/>
+		)
+		: (
+			<LaneEmpty
+				icon={<Icon name="calendar" />}
+				title="No events yet"
+				note="New event, or a drag across the grid, puts one here."
+			/>
+		);
 }
 
 /**

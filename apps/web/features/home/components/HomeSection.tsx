@@ -2,6 +2,7 @@ import type { ComponentChildren } from "preact";
 import { Button } from "@projective/ui/fields";
 import { InlineNotice } from "@projective/ui/feedback";
 import { Icon, type IconName } from "@projective/ui/icons";
+import HomeHint from "../islands/HomeHint.island.tsx";
 
 /**
  * HomeSection — one region of `/home`: a section header in the label register (uppercase
@@ -23,12 +24,18 @@ export interface HomeSectionProps {
 	link?: { label: string; href: string };
 	/** Draw the region as a bento tile: a solid tonal step, never a bordered box. */
 	tile?: boolean;
+	/**
+	 * What the section is for and how it works, as plain text: a `?` `HintPopover` beside the heading
+	 * (Decision #715), the same text kept in the DOM as the section's description.
+	 */
+	hint?: string;
 	class?: string;
 	children?: ComponentChildren;
 }
 
 export function HomeSection(props: HomeSectionProps) {
 	const titleId = `${props.id}-title`;
+	const hintId = props.hint ? `${props.id}-hint` : undefined;
 	return (
 		<section
 			id={props.id}
@@ -36,9 +43,18 @@ export function HomeSection(props: HomeSectionProps) {
 				" ",
 			)}
 			aria-labelledby={titleId}
+			aria-describedby={hintId}
 		>
 			<header class="home-sec__head">
-				<h2 id={titleId} class="home-sec__title">{props.title}</h2>
+				{props.hint
+					? (
+						<div class="home-sec__heading">
+							<h2 id={titleId} class="home-sec__title">{props.title}</h2>
+							<HomeHint label={`About ${props.title}`} text={props.hint} />
+							<span id={hintId} class="ui-visually-hidden">{props.hint}</span>
+						</div>
+					)
+					: <h2 id={titleId} class="home-sec__title">{props.title}</h2>}
 				{props.aside || props.link
 					? (
 						<div class="home-sec__aside">
@@ -75,8 +91,11 @@ export interface HomeEmptyProps {
 	icon: IconName;
 	/** One line: what is (not) here. */
 	title: string;
-	/** One sentence: why, or what lands here. */
-	text: string;
+	/**
+	 * At most one short line. Explanations belong in the section's `hint` (Decision #715), so most
+	 * empty states are the icon and the title alone.
+	 */
+	text?: string | null;
 	/** The one way onward, as a text link. */
 	action?: { label: string; href: string } | null;
 }
@@ -94,7 +113,7 @@ export function HomeEmpty(props: HomeEmptyProps) {
 			</span>
 			<div class="home-empty__body">
 				<p class="home-empty__title">{props.title}</p>
-				<p class="home-empty__text">{props.text}</p>
+				{props.text ? <p class="home-empty__text">{props.text}</p> : null}
 				{props.action
 					? (
 						<Button

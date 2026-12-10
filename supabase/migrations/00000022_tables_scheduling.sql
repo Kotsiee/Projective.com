@@ -161,8 +161,16 @@ CREATE TABLE scheduling.events (
     -- (Decision #217 (d)), the scheduling service materialises occurrences. Only the shape is checked,
     -- as for recurrence_rules.rrule; ics-recurrence.ts (over rrule.ts) owns the meaning, COUNT
     -- included. fn_guard_event_recurrence (00001510) keeps a series on one anchor, one level deep.
+    -- An edit to a series is written whole by scheduling.write_series (Decision #712).
     recurrence_rule text CHECK (char_length(recurrence_rule) <= 400 AND recurrence_rule ~ '^FREQ='),
     recurrence_parent_id uuid REFERENCES scheduling.events (id) ON DELETE CASCADE,
+    -- A master's gaps (RFC 5545 EXDATE, Decision #712): the civil dates, in the schedule's zone, on
+    -- which the series lays nothing because the occurrence there was detached to stand alone. A DATE
+    -- rather than an instant, so a gap survives the series' time changing, and the planner
+    -- (@projective/types series-edit.ts) moves it when the series' days move. A series never repeats
+    -- twice in a day, so a date names one occurrence. An occurrence taken off on its own stays linked
+    -- and archived, and is folded in here at the series' next edit. Only a master carries any.
+    recurrence_exdates date[] NOT NULL DEFAULT '{}',
     -- The routine this entry is organised under (fk_event_routine below). A whole series moves together
     -- (scheduling.organise_event), and an entry read from a connected calendar can join one: nothing
     -- here reaches its provider, because trg_event_mirrors never watches a row with a connection.
@@ -218,6 +226,10 @@ CREATE TABLE scheduling.events (
     -- An occurrence belongs to a series and never heads one, and never names itself.
     CONSTRAINT ck_event_recurrence_shape CHECK (recurrence_parent_id IS NULL OR recurrence_rule IS NULL),
     CONSTRAINT ck_event_recurrence_not_self CHECK (recurrence_parent_id <> id),
+    CONSTRAINT ck_event_recurrence_exdates CHECK (
+        cardinality(recurrence_exdates) <= 500
+        AND (recurrence_rule IS NOT NULL OR cardinality(recurrence_exdates) = 0)
+    ),
     -- Composite so a routine on somebody else's schedule cannot be named, and the column list on SET NULL
     -- keeps schedule_id, which the row still needs. MATCH SIMPLE skips a NULL schedule_id, which is
     -- half of why ck_event_routine_anchor exists.

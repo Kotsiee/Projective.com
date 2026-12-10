@@ -1,0 +1,17 @@
+{
+	"common": {
+		"devices": {
+			"computer": "Computadora",
+			"mobile": "Celular"
+		}
+	},
+	"nav": {
+		"wallet": "Billetera"
+	},
+	"errors": {
+		"generic": "Algo salió mal. Inténtalo de nuevo.",
+		"offline": "Estás sin conexión. Volveremos a intentarlo cuando te reconectes.",
+		"notFound": "No encontramos esa página.",
+		"loadFailed": "No se pudieron cargar en este momento"
+	}
+}

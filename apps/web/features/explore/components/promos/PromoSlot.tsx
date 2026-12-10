@@ -1,7 +1,7 @@
 import type { JSX } from "preact";
 import { Avatar, ProgressiveImage } from "@projective/ui/display";
 import { Icon } from "@projective/ui/icons";
-import { personFallbackImage } from "@web/components/UserAvatar.tsx";
+import { kindFallbackImage } from "@web/components/UserAvatar.tsx";
 import { RailHeading } from "../RailHeading.tsx";
 import { PromotedLabel } from "./PromotedLabel.tsx";
 import { ConversionBanner } from "./ConversionBanner.tsx";
@@ -54,7 +54,7 @@ function SponsoredVariant({ slot }: { slot: SponsoredPromo }): JSX.Element {
 				<span class="ex-owner ex-promo__owner">
 					<Avatar
 						image={slot.owner.avatar}
-						fallbackImage={personFallbackImage(slot.owner.kind)}
+						fallbackImage={kindFallbackImage(slot.owner.kind)}
 						label={slot.owner.name}
 						alt=""
 						size="sm"

@@ -59,7 +59,7 @@ import { useReturnFocus } from "../hooks/useReturnFocus.ts";
 import type { ProfileView, ServiceItem } from "../types/profile-types.ts";
 import { settingsOf } from "@projective/types/profile";
 import ProfileMessagePopover from "./ProfileMessagePopover.island.tsx";
-import { personFallbackImage } from "@web/components/UserAvatar.tsx";
+import { kindFallbackImage } from "@web/components/UserAvatar.tsx";
 
 /**
  * ProfileHero — the split hero of the `/[handle]` profile: the identity column (the contextual Back
@@ -150,10 +150,23 @@ export interface ProfileHeroProps {
 	ownerEdit?: OwnerEdit | null;
 	/** The owner's stored edit model; `null` for a visitor. */
 	ownerModel?: ProfileEditModel | null;
+	/**
+	 * Where the hero is mounted (ruling R1 of Decision #713). `page`, the default, is the `/[handle]`
+	 * hero. `console` is the team ⁄ business console's Profile tab (`ConsoleProfileHost`), which hosts
+	 * the owner's block editors and nothing else — the mark, the name and the showcase — with no
+	 * handle line, trust marks, rig, metrics or connections list, and no scroll probe (the console
+	 * registers no sticky band for it to reveal). The name is a second-level heading there, under the
+	 * console's own.
+	 */
+	host?: "page" | "console";
 }
 
 export default function ProfileHero(props: ProfileHeroProps): JSX.Element {
 	const { preview, authed, services, spend, hireProjects, defaultCurrency, scopeId } = props;
+	/** The console's Profile tab: the owner's editors only (ruling R1 of Decision #713). */
+	const consoleHost = props.host === "console";
+	/** The name is the page's heading on `/[handle]`, and a section's under the console's own. */
+	const NameTag = consoleHost ? "h2" : "h1";
 	/** The owner's page redraws from the re-read projection after an edit; a visitor's never changes. */
 	const profile = props.profile.viewer?.isOwner === true ? liveProfile(props.profile) : props.profile;
 	const avatar = profile.avatar;
@@ -304,10 +317,10 @@ export default function ProfileHero(props: ProfileHeroProps): JSX.Element {
 		? adornmentItems(shownAdornments(profile.adornments, trustOverride.adornments))
 		: [];
 	const nameHeading = (
-		<h1 class="pf-hero__name">
+		<NameTag class="pf-hero__name">
 			<span class="pf-hero__nametext">{profile.name}</span>
 			<VerificationStampBadge stamp={stamp} size="md" class="pf-hero__crest" />
-		</h1>
+		</NameTag>
 	);
 	const showcaseColumn = canShowcase || !!showcase;
 
@@ -337,7 +350,7 @@ export default function ProfileHero(props: ProfileHeroProps): JSX.Element {
 									name={profile.name}
 									image={avatar || undefined}
 									placeholder={profile.avatarPlaceholder}
-									fallbackImage={personFallbackImage(profile.kind)}
+									fallbackImage={kindFallbackImage(profile.kind)}
 									avatarUserId={profile.owner?.type === "user" ? profile.userId : null}
 									size={72}
 									class="pf-hero__avatar"
@@ -355,7 +368,7 @@ export default function ProfileHero(props: ProfileHeroProps): JSX.Element {
 								>
 									<Avatar
 										image={avatar}
-										fallbackImage={personFallbackImage(profile.kind)}
+										fallbackImage={kindFallbackImage(profile.kind)}
 										placeholder={profile.avatarPlaceholder}
 										label={profile.name}
 										size={72}
@@ -367,7 +380,7 @@ export default function ProfileHero(props: ProfileHeroProps): JSX.Element {
 							: (
 								<Avatar
 									image={avatar}
-									fallbackImage={personFallbackImage(profile.kind)}
+									fallbackImage={kindFallbackImage(profile.kind)}
 									placeholder={profile.avatarPlaceholder}
 									label={profile.name}
 									size={72}
@@ -402,7 +415,7 @@ export default function ProfileHero(props: ProfileHeroProps): JSX.Element {
 								stub=""
 								editor={() => (
 									<>
-										<h1 class="ui-visually-hidden">{profile.name}</h1>
+										<NameTag class="ui-visually-hidden">{profile.name}</NameTag>
 										<NameEditor
 											handle={editHandle}
 											profile={profile}
@@ -415,52 +428,68 @@ export default function ProfileHero(props: ProfileHeroProps): JSX.Element {
 						)
 						: nameHeading}
 
-					<p class="pf-hero__meta">
-						<span class="pf-hero__handle">{profile.handle}</span>
-						<span class="pf-hero__dot" aria-hidden="true">·</span>
-						<span>{ENTITY_META[profile.kind].label}</span>
-						<span class="pf-hero__dot" aria-hidden="true">·</span>
-						<button type="button" class="pf-hero__count" onClick={() => showConnections("followers")}>
-							{followers} {followers === 1 ? "follower" : "followers"}
-						</button>
-						{person && (
-							<>
-								<span class="pf-hero__dot" aria-hidden="true">·</span>
-								<button type="button" class="pf-hero__count" onClick={() => showConnections("following")}>
-									{profile.following} following
-								</button>
-							</>
-						)}
-					</p>
-
-					<TrustAdornments items={adornments} class="pf-hero__trust" />
-
 					{
-						/* The probe's subject is the wrapper, not the rig: the rig renders its own root and
-					    a ref on a function component never reaches a DOM node. */
+						/* The console hosts the editors only: the reader's line, the trust marks, the
+					    rig and the metrics are the page's (ruling R1 of Decision #713). Leaving the rig's
+					    slot unrendered there also leaves the band's scroll probe with nothing to watch. */
 					}
-					<div ref={rigHost} class="pf-hero__rigslot">
-						{
-							/* The visitor's controls — absent while the owner edits (Decision #689). */
-						}
-						{!editMode && (
-							<ProfileRig
-								profile={profile}
-								canEdit={false}
-								preview={preview}
-								authed={authed}
-								restricted={props.restricted}
-								services={services}
-								consultation={consultation}
-								hireProjects={hireProjects}
-								variant="hero"
-								class="pf-hero__actions"
-							/>
-						)}
-					</div>
+					{!consoleHost && (
+						<>
+							<p class="pf-hero__meta">
+								<span class="pf-hero__handle">{profile.handle}</span>
+								<span class="pf-hero__dot" aria-hidden="true">·</span>
+								<span>{ENTITY_META[profile.kind].label}</span>
+								<span class="pf-hero__dot" aria-hidden="true">·</span>
+								<button
+									type="button"
+									class="pf-hero__count"
+									onClick={() => showConnections("followers")}
+								>
+									{followers} {followers === 1 ? "follower" : "followers"}
+								</button>
+								{person && (
+									<>
+										<span class="pf-hero__dot" aria-hidden="true">·</span>
+										<button
+											type="button"
+											class="pf-hero__count"
+											onClick={() => showConnections("following")}
+										>
+											{profile.following} following
+										</button>
+									</>
+								)}
+							</p>
 
-					<ProfileMetrics profile={profile} spend={spend} history={reliabilityHistory} />
+							<TrustAdornments items={adornments} class="pf-hero__trust" />
 
+							{
+								/* The probe's subject is the wrapper, not the rig: the rig renders its own root and
+							    a ref on a function component never reaches a DOM node. */
+							}
+							<div ref={rigHost} class="pf-hero__rigslot">
+								{
+									/* The visitor's controls — absent while the owner edits (Decision #689). */
+								}
+								{!editMode && (
+									<ProfileRig
+										profile={profile}
+										canEdit={false}
+										preview={preview}
+										authed={authed}
+										restricted={props.restricted}
+										services={services}
+										consultation={consultation}
+										hireProjects={hireProjects}
+										variant="hero"
+										class="pf-hero__actions"
+									/>
+								)}
+							</div>
+
+							<ProfileMetrics profile={profile} spend={spend} history={reliabilityHistory} />
+						</>
+					)}
 				</div>
 
 				{canShowcase && model
@@ -480,12 +509,14 @@ export default function ProfileHero(props: ProfileHeroProps): JSX.Element {
 					)}
 			</header>
 
-			<ConnectionsDialog
-				open={connectionsOpen}
-				direction={connections.value}
-				handle={profile.handle}
-				name={profile.name}
-			/>
+			{!consoleHost && (
+				<ConnectionsDialog
+					open={connectionsOpen}
+					direction={connections.value}
+					handle={profile.handle}
+					name={profile.name}
+				/>
+			)}
 			{!preview && authed && <ProfileMessagePopover profile={profile} />}
 			{seller && (
 				<>

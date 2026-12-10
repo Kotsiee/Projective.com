@@ -101,6 +101,21 @@
 	font-variant-numeric: tabular-nums;
 }
 
+/* A phase bar (Decision #716, a business's Readiness Score): one segment per phase, each as wide as the
+   phase's points (`--ds-weight`) and filled by what it has earned (`--ds-fill`). */
+.discovery-score__bar--phases {
+	display: flex;
+}
+
+.discovery-score__segment--phase {
+	flex: var(--ds-weight, 1) 1 0;
+	min-inline-size: 0;
+}
+
+.discovery-score__segment--phase::before {
+	inline-size: var(--ds-fill, 0%);
+}
+
 /* The growth segment's caption: the 40 mark at its start, the top of the scale at its end. */
 .discovery-score__mark {
 	display: flex;
@@ -190,10 +205,17 @@
 	flex: none;
 }
 
-/* Done: greyed and inert — the static row already drops the border, lift and chevron. */
+/* Done: greyed and inert — the static row already drops the border, lift and chevron. The text, the
+   points and the well's glyph step back; the `--primary` check badge stays at full strength, so a
+   finished step reads as finished at a glance (Decision #716). */
 .discovery-score__run[data-run="done"] .ui-checklist-row {
-	opacity: var(--ds-done-opacity);
 	cursor: default;
+}
+
+.discovery-score__run[data-run="done"] .ui-checklist-row__text,
+.discovery-score__run[data-run="done"] .ui-checklist-row__end,
+.discovery-score__run[data-run="done"] .ui-checklist-row__well > .ui-icon {
+	opacity: var(--ds-done-opacity);
 }
 /* #endregion */
 
@@ -212,54 +234,37 @@
 	color: var(--on-surface);
 }
 
-.discovery-score__summary {
-	cursor: pointer;
-	inline-size: fit-content;
+/* #endregion */
+
+/*
+ * #region The help link (Decision #716, replacing #690's `How scoring works` disclosure) — one text link
+ * in the meta register, then the `external-link` glyph: the help page opens in a new tab. The card ends
+ * on it; the modal holds it in its footer, aligned with the body.
+ */
+.score-help-link {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-1);
 	font-size: var(--text-sm);
+	line-height: var(--leading-snug);
 	color: var(--text-secondary);
+	text-decoration: none;
+	transition: color var(--dur-fast) var(--ease-standard);
 }
 
-.discovery-score__summary:hover {
-	color: var(--on-surface);
+.score-help-link:hover,
+.score-help-link:focus-visible {
+	color: var(--primary-ink);
+	text-decoration: underline;
+	text-underline-offset: 0.2em;
 }
 
-.discovery-score__factor-list {
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-2);
-	margin: var(--space-3) 0 0;
-	padding: 0;
-	list-style: none;
+.score-help-link__glyph {
+	flex: none;
 }
 
-.discovery-score__factor {
-	display: flex;
-	justify-content: space-between;
-	gap: var(--space-3);
-	font-size: var(--text-sm);
-	color: var(--on-surface);
-}
-
-.discovery-score__factor-figure {
-	color: var(--text-secondary);
-	font-variant-numeric: tabular-nums;
-}
-
-/* `How scoring works` (Decision #690): the rules as meta sentences, then the factor lines. */
-.discovery-score__rules {
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-2);
-	margin: var(--space-3) 0 0;
-	padding: 0;
-	max-inline-size: var(--measure);
-	list-style: none;
-}
-
-.discovery-score__rule {
-	font-size: var(--text-sm);
-	line-height: var(--leading-normal);
-	color: var(--text-secondary);
+.discovery-score__help {
+	margin: 0;
 }
 /* #endregion */
 
@@ -360,8 +365,8 @@
  * #region Composite step — an accordion row (Decision #687). The group wears the house ChecklistRow's
  * surface (it IS a `.ui-checklist-row`), but stacks: the header line, then the parts. The header's
  * toggle stretches over the header line only, so the parts below stay their own links. The parts are
- * never boxed — a ring, the part, its points, a chevron, on the group's own tone — so no card sits in
- * a card (§B.4.2).
+ * never boxed — the part's glyph in its 28px icon well (Decision #716), the part, its points, a chevron,
+ * on the group's own tone — so no card sits in a card (§B.4.2).
  */
 .discovery-group.ui-checklist-row {
 	flex-direction: column;
@@ -414,10 +419,17 @@
 	color: var(--text-secondary);
 }
 
-/* The header lifts like a ChecklistRow; the whole group does not, so a part's own hover reads. */
+/* The header lifts like a ChecklistRow; the whole group does not, so a part's own hover reads. The
+   wells (the header's and the parts') keep their resting tone with it, and a done badge stays ringed
+   in the group's own `--surface-1`. */
 .discovery-group.ui-checklist-row:hover {
+	--checklist-ground: var(--surface-1);
 	background: var(--surface-1);
 	border-color: var(--hairline-strong-color);
+}
+
+.discovery-group.ui-checklist-row:hover .ui-checklist-row__well {
+	--checklist-well-bg: var(--surface-2);
 }
 
 .discovery-group:has(.discovery-group__toggle:active) {
@@ -466,16 +478,24 @@
 	display: flex;
 	align-items: center;
 	gap: var(--space-3);
-	padding: var(--space-2) var(--space-2) var(--space-2) var(--space-5);
+	padding: var(--space-1) var(--space-2) var(--space-1) var(--space-5);
 	border-radius: var(--radius-md);
 	transition:
 		background-color var(--dur-fast) var(--ease-standard),
 		transform var(--dur-fast) var(--ease-standard);
 }
 
-.discovery-part:hover,
+/* Only a linked part lifts: one the viewer may not take is text (Decision #719). */
+.discovery-part:has(.discovery-part__link):hover,
 .discovery-part:has(.discovery-part__link:focus-visible) {
+	--checklist-ground: var(--surface-2);
 	background: var(--surface-2);
+}
+
+/* A lifted part takes its well one ramp step further, as a lifted ChecklistRow does. */
+.discovery-group.ui-checklist-row .discovery-part:has(.discovery-part__link):hover .ui-checklist-row__well,
+.discovery-group.ui-checklist-row .discovery-part:has(.discovery-part__link:focus-visible) .ui-checklist-row__well {
+	--checklist-well-bg: var(--surface-3);
 }
 
 .discovery-part:has(.discovery-part__link:active) {
@@ -483,28 +503,8 @@
 	transition-duration: var(--dur-press);
 }
 
-.discovery-part__check {
-	flex: none;
-	display: inline-grid;
-	place-items: center;
-	inline-size: 16px;
-	block-size: 16px;
-	border: 1.5px solid var(--hairline-strong-color);
-	border-radius: var(--radius-full);
-	color: var(--on-primary);
-}
-
-.discovery-part[data-done="true"] .discovery-part__check {
-	background: var(--primary);
-	border-color: var(--primary);
-}
-
-.discovery-part__check svg {
-	inline-size: 10px;
-	block-size: 10px;
-}
-
-.discovery-part__link {
+.discovery-part__link,
+.discovery-part__label {
 	flex: 1 1 auto;
 	min-inline-size: 0;
 	font-size: var(--text-sm);
@@ -521,7 +521,9 @@
 	border-radius: inherit;
 }
 
-.discovery-part[data-done="true"] .discovery-part__link {
+.discovery-part[data-done="true"] .discovery-part__link,
+.discovery-part[data-done="true"] .discovery-part__label,
+.discovery-part__label {
 	color: var(--text-secondary);
 }
 
@@ -551,6 +553,12 @@
 
 .discovery-modal__card {
 	gap: var(--space-4);
+}
+
+/* The footer's one link sits on the body's own inline edge. */
+.discovery-modal .ui-dialog__footer {
+	justify-content: flex-start;
+	padding-inline: var(--space-6);
 }
 /* #endregion */
 

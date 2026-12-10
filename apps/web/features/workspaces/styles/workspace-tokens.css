@@ -466,6 +466,7 @@ ordinary prose keeps proportional figures. */
  * loads or when there is none.
  */
 .wsp-mark {
+	position: relative;
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
@@ -518,8 +519,38 @@ identity band, where the entity is the subject of the page. */
 	object-fit: cover;
 }
 
+/* Two classes: the frame's own sheet sets `--pimg-ground` on `.ui-pimg` at (0,1,0) and may load after
+   this one. A dead logo shows the no-logo chain on the kind tint, never a hash or a broken glyph. */
+.wsp-mark .wsp-mark__img {
+	--pimg-ground: var(--wsp-kind-tint-hi);
+}
+
+.wsp-mark--solid .wsp-mark__img {
+	--pimg-ground: var(--wsp-kind);
+}
+
+.wsp-mark .wsp-mark__img .ui-pimg__fallback {
+	color: inherit;
+}
+
+.wsp-mark .wsp-mark__img[data-state="error"] .ui-pimg__fallback {
+	display: flex;
+}
+
 .wsp-mark__initial {
 	display: block;
+}
+
+/*
+ * The kind's default picture (`--wsp-mark-default`, set per mark), layered over the initials so a
+ * stand-in that fails to load leaves the initials visible beneath it.
+ */
+.wsp-mark__default {
+	position: absolute;
+	inset: 0;
+	background-image: var(--wsp-mark-default, none);
+	background-position: center;
+	background-size: cover;
 }
 
 /* #endregion */

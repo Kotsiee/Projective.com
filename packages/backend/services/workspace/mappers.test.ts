@@ -218,7 +218,7 @@ Deno.test("setupSteps: a business walks invite · KYB · Add money · spending r
 	]);
 	assertEquals(biz.map((s) => s.href), [
 		"/businesses/helia/invitations",
-		"/businesses/helia/verification",
+		"/businesses/helia/settings?view=verification",
 		// The pooled wallet; the Overview turns it into the wallet's top-up intent.
 		"/wallet?w=business:b-1",
 		"/businesses/helia/spend",
@@ -324,7 +324,7 @@ Deno.test("setupSteps: a viewer who may not open Verification gets no control on
 	// The step keeps its page — it is the viewer's right, not the address, that is missing.
 	assertEquals(unlinked.map((s) => s.href), [
 		"/businesses/atlaslabs/invitations",
-		"/businesses/atlaslabs/verification",
+		"/businesses/atlaslabs/settings?view=verification",
 		"/wallet?w=business:b-1",
 		"/businesses/atlaslabs/spend",
 		"/businesses/atlaslabs/settings",

@@ -248,8 +248,8 @@ Deno.test("memberNoticeFor: a hidden team tells its member why, and links Settin
 	const draft = entity("team", { hiddenReason: "draft", ...doors });
 	// A team's Settings publishes for its settings holder (and restores and changes visibility for the
 	// archive and profile rights' holders, Teams C6), so that holder gets the link beside the line; a
-	// business's still cannot (#244 (d)).
-	assertEquals(SETTINGS_PUBLISHES, { team: true, business: false });
+	// business's does too since Decision #713 closed #244 (d).
+	assertEquals(SETTINGS_PUBLISHES, { team: true, business: true });
 	assertEquals(memberNoticeFor(draft), {
 		text: "North Loop is a draft. Only members can see this until the team is published.",
 		settingsHref: "/teams/northloop/settings",
@@ -274,15 +274,18 @@ Deno.test("memberNoticeFor: a hidden team tells its member why, and links Settin
 	assertEquals(memberNoticeFor(entity("freelancer", undefined)), null);
 });
 
-Deno.test("memberNoticeFor: a hidden business keeps BP1's line and withholds Settings (#244 (d))", () => {
+Deno.test("memberNoticeFor: a hidden business keeps BP1's line and links its Settings (#713)", () => {
 	const hidden = entity("business", {
 		hiddenReason: "invite_only",
 		consoleHref: "/businesses/atlaslabs",
 		settingsHref: "/businesses/atlaslabs/settings",
 	}, "private");
 	const line = "Atlas Labs is invite-only. Only members can see this page.";
-	assertEquals(memberNoticeFor(hidden), { text: line, settingsHref: null });
-	// A team's Settings learning to publish does not open the business's link.
+	assertEquals(memberNoticeFor(hidden), {
+		text: line,
+		settingsHref: "/businesses/atlaslabs/settings",
+	});
+	// Each kind's link follows its own Settings: a team's alone does not open the business's.
 	assertEquals(memberNoticeFor(hidden, { team: true, business: false }), {
 		text: line,
 		settingsHref: null,

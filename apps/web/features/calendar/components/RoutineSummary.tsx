@@ -3,6 +3,7 @@ import { useSignal } from "@preact/signals";
 import "../styles/event-modal.css";
 import { Button, InlineEdit } from "@projective/ui/fields";
 import { ConfirmPopup } from "@projective/ui/feedback";
+import { Icon } from "@projective/ui/icons";
 import {
 	type CalendarEvent,
 	type Routine,
@@ -27,9 +28,11 @@ export interface RoutineSummaryProps {
  * is called, how much it holds, whether it holds its time, and the cadence new entries take. Unboxed,
  * in type registers, as {@link EventSummary} is, and each control saves on its own.
  *
- * A passive routine ends on one plain link into Session Services. It is left open for exactly the time
- * a client could be booked into, so this is the moment a marketplace session is a useful thought rather
- * than an advert.
+ * Its cadence is a Repeats switch: on, the rule editor shows; off, its new entries happen once.
+ *
+ * A passive routine ends on one quiet action into Session Services, a text-tier Button rather than an
+ * underlined link (§B.8.1). It is left open for exactly the time a client could be booked into, so this
+ * is the moment a marketplace session is a useful thought rather than an advert.
  */
 export function RoutineSummary({ routine, tz }: RoutineSummaryProps): JSX.Element {
 	const page = calendarPage.value;
@@ -82,24 +85,35 @@ export function RoutineSummary({ routine, tz }: RoutineSummaryProps): JSX.Elemen
 				/>
 			</section>
 
-			<section class="evm-doc__sec">
-				<h3 class="evm-h">Repeats</h3>
+			<section class="evm-doc__sec" aria-label="Cadence">
 				<EventRecurrenceField
 					event={cadence}
 					tz={tz}
 					cadenceOnly
 					onPatch={(next) => void change({ recurrenceRule: next.recurrenceRule ?? null })}
 				/>
-				<p class="evm-room__note">New entries in this routine repeat like this.</p>
+				<p class="evm-room__note">
+					{routine.recurrenceRule
+						? "New entries in this routine repeat like this."
+						: "New entries in this routine happen once."}
+				</p>
 			</section>
 
 			{refusal.value ? <p class="cal-sum__meta" role="alert">{refusal.value}</p> : null}
 
 			{routine.behavior === "passive"
 				? (
-					<a class="cal-sum__link" href={sessionServicesHref(routine)}>
-						Browse session services for {routine.name}
-					</a>
+					<Button
+						variant="text"
+						severity="secondary"
+						size="sm"
+						class="cal-sum__services"
+						href={sessionServicesHref(routine)}
+						icon={<Icon name="arrow-up-right" size="sm" />}
+						iconPos="right"
+						label="View matching session services"
+						aria-label={`View matching session services for ${routine.name}`}
+					/>
 				)
 				: null}
 

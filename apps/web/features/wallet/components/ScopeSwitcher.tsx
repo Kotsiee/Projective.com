@@ -5,7 +5,7 @@ import { Icon } from "@projective/ui/icons";
 import { Avatar, Flag } from "@projective/ui/display";
 import { MoneyView } from "@projective/ui/display/money";
 import { DISPLAY_CURRENCIES } from "@projective/types/finance";
-import { personFallbackImage } from "@web/components/UserAvatar.tsx";
+import { kindFallbackImage } from "@web/components/UserAvatar.tsx";
 import type { WalletRef, WalletSwitcher } from "../types/wallet-types.ts";
 import { type FlowPeriod, walletScopeNoun, type WalletView } from "../core/wallet-model.ts";
 import { CurrencyChoices } from "./WalletTools.tsx";
@@ -70,7 +70,7 @@ function ScopeMark({ wallet, size }: { wallet: WalletRef; size: number }): JSX.E
 	return (
 		<Avatar
 			image={wallet.avatar ?? undefined}
-			fallbackImage={personFallbackImage(wallet.scope)}
+			fallbackImage={kindFallbackImage(wallet.scope)}
 			label={wallet.name}
 			size={size}
 			class="wlt-scope__avatar"
@@ -202,7 +202,7 @@ export function ScopeSwitcher(props: ScopeSwitcherProps): JSX.Element {
 											: (
 												<Avatar
 													image={ref.avatar ?? undefined}
-													fallbackImage={personFallbackImage(ref.scope)}
+													fallbackImage={kindFallbackImage(ref.scope)}
 													label={ref.name}
 													size={28}
 												/>

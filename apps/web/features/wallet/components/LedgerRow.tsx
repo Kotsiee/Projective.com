@@ -3,7 +3,7 @@ import { Tooltip } from "@projective/ui/feedback";
 import { Icon } from "@projective/ui/icons";
 import { Avatar } from "@projective/ui/display";
 import { MoneyView } from "@projective/ui/display/money";
-import { personFallbackImage } from "@web/components/UserAvatar.tsx";
+import { kindFallbackImage } from "@web/components/UserAvatar.tsx";
 import { profileHref } from "@features/projects/core/routing.ts";
 import type { LedgerLine, LedgerPartyKind } from "../types/wallet-types.ts";
 import { methodName } from "../core/wallet-home.ts";
@@ -102,7 +102,7 @@ export function LedgerRow(
 					? (
 						<Avatar
 							image={line.counterpartyAvatar ?? undefined}
-							fallbackImage={personFallbackImage(kind)}
+							fallbackImage={kindFallbackImage(kind)}
 							label={line.counterparty}
 							shape={kind === "user" ? "circle" : "square"}
 							size={40}

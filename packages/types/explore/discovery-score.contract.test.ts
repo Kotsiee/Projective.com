@@ -20,6 +20,7 @@ import {
 	FREELANCER_SETUP_STEPS,
 	FREELANCER_STEP_GROUPS,
 	growthActions,
+	TEAM_PROFILE_PARTS,
 	TEAM_SETUP_STEPS,
 } from "./discovery-score.ts";
 
@@ -119,6 +120,17 @@ Deno.test("the profile step's parts are the SQL's, in order, and sum to the step
 	const profile = FREELANCER_SETUP_STEPS.find((s) => s.id === "setup_profile")!;
 	assertEquals(FREELANCER_PROFILE_PARTS.reduce((sum, p) => sum + p.points, 0), profile.points);
 	assert(body("fn_discovery_step").includes("'parts'"), "a step carries its parts");
+});
+
+Deno.test("a team's profile step's parts are the SQL's, in order, and sum to the step (Decision #719)", () => {
+	const parts = [
+		...body("fn_compute_team_discovery_score").matchAll(
+			/fn_discovery_part\('([a-z_]+)', '(?:[^']|'')+', (\d+),/g,
+		),
+	].map((m) => [m[1], Number(m[2])]);
+	assertEquals(parts, TEAM_PROFILE_PARTS.map((p) => [p.id, p.points]));
+	const profile = TEAM_SETUP_STEPS.find((s) => s.id === "setup_team_profile")!;
+	assertEquals(TEAM_PROFILE_PARTS.reduce((sum, p) => sum + p.points, 0), profile.points);
 });
 
 Deno.test("a step from an older cached document parses with no parts", () => {
@@ -238,7 +250,8 @@ Deno.test("the journey — Go live waits for Profile & trust; the phase is the f
 	const team = [
 		step("setup_team_profile", true),
 		step("setup_roster", true),
-		step("setup_team_identity", true),
+		step("setup_team_payout", true),
+		step("setup_team_publish", false),
 		step("setup_first_offer", false),
 	];
 	assertEquals(discoveryStageComplete("account", team), true, "a team has no Account step");

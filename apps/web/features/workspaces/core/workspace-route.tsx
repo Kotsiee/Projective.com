@@ -12,7 +12,16 @@ import { type ConsoleRedirect, routeConsole, toRosterNotice } from "./console-ro
 import { resolveRoster, resolveWorkspaceConsole } from "./workspace-ssr.ts";
 import { ROSTER_DIR_PARAM, ROSTER_SORT_PARAM, rosterTabFromSearch } from "./roster-model.ts";
 import { resolveSubView } from "./sub-views.ts";
-import { type OwnScore, readOwnScore } from "@features/discovery/core/score-ssr.ts";
+import { resolveSettingsSection } from "./console-settings.ts";
+import type { HomeTab, HomeViewModel } from "@projective/types/home";
+import { type HomeRequest, loadEntityHomeData } from "@features/home/core/home-ssr.ts";
+import {
+	type ConsoleProfile,
+	type ConsoleProfilePage,
+	resolveConsoleProfile,
+	resolveConsoleProfilePage,
+} from "@features/profile/core/console-profile-ssr.ts";
+import { readActor, type SessionContext } from "@web/utils/api-session.ts";
 import WorkspaceRoster from "../islands/WorkspaceRoster.island.tsx";
 
 /**
@@ -37,11 +46,6 @@ export interface ConsoleData {
 	view: string | null;
 	/** The Billing module's projection — read only for a business's `billing` module, else `null`. */
 	billing?: BusinessBillingView | null;
-	/**
-	 * The team's Discovery Score (Decision #675) — read only for a team's Overview, for a member who
-	 * may edit the team's profile, else `null`.
-	 */
-	discovery?: OwnScore | null;
 }
 
 /**
@@ -110,24 +114,70 @@ export async function consoleOutcome(
 	const billing = kind === "business" && bootstrap.activeModule === "billing"
 		? (await BillingBackendService.view(workspace.id, actor)).data ?? null
 		: null;
-	const discovery = kind === "team" && bootstrap.activeModule === "overview" &&
-			workspace.viewerCapabilities.includes("edit_profile")
-		? await readOwnScore(actor, { type: "team", teamId: workspace.id })
-		: null;
 
 	return {
 		kind: "data",
 		data: {
 			workspace,
 			module: bootstrap.activeModule,
-			view: resolveSubView(
-				bootstrap.activeModule,
-				kind,
-				workspace.viewerCapabilities,
-				url.searchParams.get("view"),
-			),
+			// Settings' sections are its own `?view=` vocabulary, each with its own right (Decision #713).
+			view: bootstrap.activeModule === "settings"
+				? resolveSettingsSection(kind, workspace.viewerCapabilities, url.searchParams.get("view"))
+				: resolveSubView(
+					bootstrap.activeModule,
+					kind,
+					workspace.viewerCapabilities,
+					url.searchParams.get("view"),
+				),
 			billing,
-			discovery,
 		},
 	};
+}
+
+/** The console modules that are `/home`'s tabs, drawn over the entity (Decision #713). */
+const CONSOLE_HOME_TABS: Readonly<Partial<Record<ModuleKey, HomeTab>>> = {
+	overview: "overview",
+	analytics: "analytics",
+	activity: "activity",
+};
+
+/**
+ * The entity's command-center view model for a console module that draws one — Overview, Analytics or
+ * Activity — else `null` (Decision #713). Read as the entity from the console's own, membership-checked
+ * detail (`loadEntityHomeData`), so only those three modules pay for it. Called from a route handler.
+ */
+export function consoleHome(
+	ctx: HomeRequest,
+	data: Pick<ConsoleData, "workspace" | "module">,
+): Promise<HomeViewModel | null> {
+	const tab = CONSOLE_HOME_TABS[data.module];
+	return tab ? loadEntityHomeData(ctx, data.workspace, tab) : Promise.resolve(null);
+}
+
+/** The console Profile's reads: the owner context and the rest of `/@handle`'s owner page. */
+export interface ConsoleProfileRead {
+	data: ConsoleProfile;
+	page: ConsoleProfilePage;
+}
+
+/**
+ * The Profile's read (Decision #715, amending #713's R1): the entity's public page as the viewer, with
+ * the owner edit model when the viewer may edit it, and everything else the owner page draws — the
+ * `/@handle` owner page hosted here. Only the Profile module pays for it; `null` (anything else, or a
+ * viewer who may not edit) keeps the hand-off to the public page.
+ */
+export async function consoleProfile(
+	ctx: SessionContext,
+	data: Pick<ConsoleData, "workspace" | "module">,
+): Promise<ConsoleProfileRead | null> {
+	if (data.module !== "profile") return null;
+	const owner = await resolveConsoleProfile(ctx, data.workspace.handle);
+	if (!owner) return null;
+	const page = await resolveConsoleProfilePage(
+		owner,
+		{ kind: data.workspace.kind, id: data.workspace.id },
+		new URL(ctx.req.url),
+		readActor(ctx),
+	);
+	return { data: owner, page };
 }

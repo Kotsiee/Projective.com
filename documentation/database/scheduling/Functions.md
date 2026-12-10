@@ -551,6 +551,11 @@ the same test). `SECURITY DEFINER`, because the sweep reads every person's prefe
 
 A stored list as rows, deduplicated, nearest first, capped at 5. Anything malformed is skipped rather
 than raised: clients write both stores through PostgREST, and one bad value must not stop the sweep.
+The cap counts alerts as the person set them and is taken first. A `both` is then expanded into an
+`in_app` row and an `email` row (`REMINDER_CHANNEL_DELIVERIES`, held equal by `reminders.test.ts`),
+and a last DISTINCT folds a `both` beside an `in_app` at the same lead into one row each way. Only
+`in_app` and `email` come out, so `fn_enqueue_due_reminders` queues a `both` as two alerts, one on
+each catalog type, with no change of its own.
 Internal, with `fn_reminder_words(minutes) → text`, which words a lead for a notification.
 
 ### `scheduling.get_own_call_settings(schedule) → SETOF call_settings`
@@ -978,6 +983,38 @@ through. The roster lookup it needs is the definer helper `fn_event_has_roster` 
 | `trg_seat_holds_time()` → trigger | AFTER INSERT OR UPDATE on `event_attendees`. A seat makes an entry a commitment, so a non-`disruptive` one takes its time back as Busy, whichever door the seat came through. Asks `fn_event_has_roster`, so a seat that does not count changes nothing. A definer, because an attendee cannot write the event. |
 | `trg_routine_behavior()` → trigger | AFTER UPDATE OF `behavior` on `routines`. Moves the entries that agreed with the routine; one its host set apart keeps its own, and a commitment stays. A **definer**, because the predicate reads the whole row and the room's columns are withheld from every client role. The routine's own RLS has already passed, and `fk_event_routine` keeps every row it can reach on that routine's schedule. |
 | `organise_event(event, changes jsonb) → uuid[]` | Organises one entry and **its whole series**, a connected calendar's included. `changes` names `routine_id` (null takes it out) and `availability_behavior`; a key left out stays. Joining takes on the routine's behaviour unless the same call names one; leaving changes nothing else. Writes these two columns only, skips a row already saying so (`trg_event_mirrors` fires on the column, changed or not, so this is what keeps a save from queueing a provider write per occurrence), and answers the ids it wrote. `42501` for an entry not on a schedule the caller manages, `55000` for a commitment asked to go passive or a routine that is gone. A definer because a connected series is found through `connected_event_details`. `EXECUTE` to `authenticated` and `service_role`. Proof: `supabase/probes/scheduling_routines.sql`. |
+
+### `scheduling.write_series(p_event uuid, p_plan jsonb)` → jsonb
+
+Added 2026-12-09 (Decision #712), `00001510` §5a. One edit to a repeating entry, written whole in one
+transaction, so a series is never left half moved. The scheduling service plans the edit
+(`planSeriesEdit` / `planDetach` / `planFirstCadence` in `@projective/types` `series-edit.ts`; the
+database never expands a rule) and this door writes the plan. **SECURITY INVOKER**, `search_path = ''`:
+it runs as the caller under the same `Add` / `Edit scheduling events` policies as every other host
+write, so RLS is the gate, and a row RLS hides reads as `42501` "not yours to edit". `EXECUTE` to
+`authenticated` and `service_role` (`00002510`).
+
+| `p_plan` key | Meaning |
+| :--- | :--- |
+| `mode` | `series` (every occurrence alike; a first cadence when the entry has no rule yet) · `stop` (the edited occurrence stays, alone, and the rest go) · `detach` (the edited occurrence leaves to stand alone). |
+| `anchor` | The series' master. |
+| `fields` | What every written row takes: `title`, `kind`, `all_day`, `location`, `description`, and `external_sync` / `accent` when present. |
+| `rule`, `exdates` | The master's rule (`series`) and gaps (`series`, `detach`). |
+| `keep` | `[{id, starts_at, ends_at}]`: the rows written, with their new times (`series`: the master first, at DTSTART even while archived). |
+| `archive`, `unlink` | Rows taken off the calendar (`cancelled` + `archived_at`), and rows no longer linked to the master. |
+| `insert` | `[{starts_at, ends_at}]`: new occurrences, each a copy of the edited row (schedule, kind, status, fields, routine, behaviour) linked to the master. |
+
+Its own checks hold a plan to the one series it names: the edited row must be live and be the master
+or one of its occurrences, every row the plan names must be the master or one of its occurrences
+(`22023` otherwise), and an entry with no rule takes only a `series` plan on itself. A first cadence
+on an entry with anybody but the host invited is refused `55000`. The master is locked before the
+occurrence, so two edits to one series queue. A `stop` from the master unlinks every occurrence before
+the rule comes off, which `fn_guard_event_recurrence` requires. A master that **detaches** hands its
+series to an archived, `cancelled` copy of itself (its rule, its gaps, its first date) and re-points
+every occurrence at the copy, so the entry that left keeps its id, its room and its alerts, and the
+series never lays its first date again. Answers `{"anchor": the series' master afterwards, "inserted":
+[ids]}`. The service then sets the room and the caller's own alerts on every row the edit reached
+(`live-entries.updateEntry`). Probe: `supabase/probes/series_edit.sql`.
 
 ### `scheduling.fn_guard_event_recurrence()` → trigger (`trg_guard_event_recurrence`)
 

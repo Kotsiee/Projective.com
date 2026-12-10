@@ -3,6 +3,7 @@ import { useSignal } from "@preact/signals";
 import { useEffect } from "preact/hooks";
 import { Select } from "@projective/ui/fields";
 import { StatusDot, type StatusDotStatus } from "@projective/ui/display";
+import { Tooltip } from "@projective/ui/feedback";
 import {
 	AVAILABILITY_BEHAVIOR_HINT,
 	AVAILABILITY_BEHAVIOR_LABEL,
@@ -26,6 +27,11 @@ const NEW = "new";
 export interface AvailabilityBehaviorFieldProps {
 	value: AvailabilityBehavior;
 	onChange: (next: AvailabilityBehavior) => void;
+	/**
+	 * The event modal's header: the Select alone, sized to its value, with the picked effect in its
+	 * options' descriptions rather than a line beneath it.
+	 */
+	compact?: boolean;
 }
 
 /** Each behaviour's dot: the status vocabulary a person's own status uses (Decision #701). */
@@ -52,17 +58,18 @@ function isBehavior(value: string): value is AvailabilityBehavior {
  * the name, and the picked one's effect is said beneath.
  */
 export function AvailabilityBehaviorField(props: AvailabilityBehaviorFieldProps): JSX.Element {
-	const { value, onChange } = props;
+	const { value, onChange, compact } = props;
 	// A raw value would seed once and freeze (`useControllable`), and a routine can move this one.
 	const bound = useSignal<string>(value);
 	useEffect(() => {
 		bound.value = value;
 	}, [value]);
 	return (
-		<div class="cal-behavior">
+		<div class="cal-behavior" data-compact={compact ? "true" : undefined}>
 			<Select
 				size="sm"
-				fluid
+				fluid={!compact}
+				panelWidth={compact ? "auto" : undefined}
 				value={bound}
 				aria-label="Availability"
 				options={BEHAVIOR_OPTIONS}
@@ -87,7 +94,7 @@ export function AvailabilityBehaviorField(props: AvailabilityBehaviorFieldProps)
 					else bound.value = value;
 				}}
 			/>
-			<p class="cal-behavior__hint">{AVAILABILITY_BEHAVIOR_HINT[value]}</p>
+			{compact ? null : <p class="cal-behavior__hint">{AVAILABILITY_BEHAVIOR_HINT[value]}</p>}
 		</div>
 	);
 }
@@ -110,20 +117,8 @@ export interface EventOrganiseFieldsProps {
  * so nothing changes out of sight.
  */
 export function EventOrganiseFields(props: EventOrganiseFieldsProps): JSX.Element {
-	const { event, onChange, onJoin } = props;
-	const routines = routinesOn(calendarPage.value);
+	const { event, onChange } = props;
 	const holds = entryHoldsTime(event);
-	// An archived routine is not on offer, so an entry still in one reads as in none.
-	const current = routines.some((r) => r.id === event.routineId) ? event.routineId! : NONE;
-	const picked = useSignal<string>(current);
-	useEffect(() => {
-		picked.value = current;
-	}, [current]);
-
-	function join(routine: Routine): void {
-		onChange(joinRoutine(event, routine));
-		onJoin?.(routine);
-	}
 
 	return (
 		<>
@@ -145,27 +140,81 @@ export function EventOrganiseFields(props: EventOrganiseFieldsProps): JSX.Elemen
 			</section>
 			<section class="evm-doc__sec">
 				<h3 class="evm-h">Routine</h3>
-				<Select
-					size="sm"
-					value={picked}
-					aria-label="Routine"
-					options={[
-						{ value: NONE, label: "No routine" },
-						...routines.map((r) => ({ value: r.id, label: r.name })),
-						{ value: NEW, label: "New routine…" },
-					]}
-					onValueChange={(next) => {
-						if (next === NEW) {
-							picked.value = current;
-							requestNewRoutine(join);
-							return;
-						}
-						const routine = routines.find((r) => r.id === next);
-						if (routine) join(routine);
-						else if (next === NONE && current !== NONE) onChange(leaveRoutine(event));
-					}}
-				/>
+				<RoutineSelect {...props} />
 			</section>
+		</>
+	);
+}
+
+/** The routine an entry is in, as a Select: No routine, each live routine, and New routine…. */
+function RoutineSelect(props: EventOrganiseFieldsProps & { compact?: boolean }): JSX.Element {
+	const { event, onChange, onJoin } = props;
+	const routines = routinesOn(calendarPage.value);
+	// An archived routine is not on offer, so an entry still in one reads as in none.
+	const current = routines.some((r) => r.id === event.routineId) ? event.routineId! : NONE;
+	const picked = useSignal<string>(current);
+	useEffect(() => {
+		picked.value = current;
+	}, [current]);
+
+	function join(routine: Routine): void {
+		onChange(joinRoutine(event, routine));
+		onJoin?.(routine);
+	}
+
+	return (
+		<Select
+			size="sm"
+			value={picked}
+			aria-label="Routine"
+			panelWidth={props.compact ? "auto" : undefined}
+			class={props.compact ? "evm__routine" : undefined}
+			options={[
+				{ value: NONE, label: "No routine" },
+				...routines.map((r) => ({ value: r.id, label: r.name })),
+				{ value: NEW, label: "New routine…" },
+			]}
+			onValueChange={(next) => {
+				if (next === NEW) {
+					picked.value = current;
+					requestNewRoutine(join);
+					return;
+				}
+				const routine = routines.find((r) => r.id === next);
+				if (routine) join(routine);
+				else if (next === NONE && current !== NONE) onChange(leaveRoutine(event));
+			}}
+		/>
+	);
+}
+
+/**
+ * EventHeaderOrganise — Availability and Routine as two compact Selects in the event modal's header,
+ * beside the Event · Reminder switch (Decision #711). They are facts about the whole entry rather than
+ * fields of its Details, so they sit with its name. A commitment shows its answer (Busy, and why, on
+ * hover) rather than a control it could only be refused on, as {@link EventOrganiseFields} does.
+ */
+export function EventHeaderOrganise(props: EventOrganiseFieldsProps): JSX.Element {
+	const { event, onChange } = props;
+	return (
+		<>
+			{entryHoldsTime(event)
+				? (
+					<Tooltip content="Somebody is relying on this, so it always blocks bookings." density="compact">
+						<span class="evm__holds" tabIndex={0}>
+							<StatusDot status="busy" />
+							<span>Busy</span>
+						</span>
+					</Tooltip>
+				)
+				: (
+					<AvailabilityBehaviorField
+						compact
+						value={event.availabilityBehavior ?? "disruptive"}
+						onChange={(availabilityBehavior) => onChange({ availabilityBehavior })}
+					/>
+				)}
+			{calendarPage.value ? <RoutineSelect {...props} compact /> : null}
 		</>
 	);
 }

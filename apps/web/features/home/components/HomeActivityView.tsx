@@ -12,7 +12,7 @@ import {
 	dayLabel,
 	formatTime,
 } from "../core/home-view.ts";
-import { homeIslandKey, HomeStampContext } from "../core/home-nav.ts";
+import { homeIslandKey, HomeStampContext, HomeTabPathContext } from "../core/home-nav.ts";
 import { HomeEmpty, HomeNotice, HomeSection } from "./HomeSection.tsx";
 
 /**
@@ -118,6 +118,7 @@ function byDay(
 
 export function HomeActivityView({ home }: { home: Activity }) {
 	const stamp = useContext(HomeStampContext);
+	const paths = useContext(HomeTabPathContext);
 	const read = home.activity;
 	const now = Date.parse(home.generatedAt);
 	const { locale, timeZone } = home.viewer;
@@ -142,7 +143,7 @@ export function HomeActivityView({ home }: { home: Activity }) {
 							items={read.data.categories.map((category) => ({
 								key: category,
 								label: ACTIVITY_CATEGORY_LABEL[category],
-								href: activityCategoryHref(category),
+								href: activityCategoryHref(category, paths.activity),
 								icon: FILTER_ICON[category],
 							}))}
 						/>
@@ -208,7 +209,11 @@ export function HomeActivityView({ home }: { home: Activity }) {
 								? (
 									<div class="home-feed__more">
 										<Button
-											href={activityNextHref(read.data.category, read.data.nextCursor)}
+											href={activityNextHref(
+												read.data.category,
+												read.data.nextCursor,
+												paths.activity,
+											)}
 											severity="neutral"
 											variant="outlined"
 											size="sm"

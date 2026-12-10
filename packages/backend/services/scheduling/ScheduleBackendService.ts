@@ -507,7 +507,7 @@ export class ScheduleBackendService {
 		input: UpdateEntryInput,
 		actor: ReadActor,
 		deps: Partial<EntryDeps> = {},
-	): Promise<ServiceResult<{ event: CalendarEvent; series: CalendarEvent[] }>> {
+	): Promise<ServiceResult<{ event: CalendarEvent; series: CalendarEvent[]; removed: string[] }>> {
 		return asHost("update-entry", actor, deps, (a, d) => updateEntry(input, a, d));
 	}
 

@@ -5,7 +5,7 @@ import {
 	AvatarStack,
 	type AvatarStackProps,
 } from "@projective/ui/display";
-import { DEFAULT_AVATAR_URL } from "@projective/types/user";
+import { DEFAULT_AVATAR_URL, defaultAvatarFor } from "@projective/types/user";
 
 // #region Types
 
@@ -29,26 +29,21 @@ export type UserAvatarProps = Omit<AvatarProps, "fallbackImage" | "label"> & {
  * {@link DEFAULT_AVATAR_URL}, with the person's initials beneath should that fail too.
  *
  * Use it for PEOPLE only. An enterprise, team, workspace or group chat is drawn with `Avatar`
- * directly (or `EntityMark`), because a stranger's face is the wrong stand-in for a company.
+ * directly (with {@link kindFallbackImage}) or `EntityMark`, each of which paints its kind's own
+ * default picture.
  */
 export function UserAvatar(props: UserAvatarProps): JSX.Element {
 	return <Avatar {...props} fallbackImage={DEFAULT_AVATAR_URL} />;
 }
 
 /**
- * The owner kinds that are a PERSON across the app's projections (`ProfileKind`, the explore owner,
- * the review author, the wallet scope). Everything else — `team`, `business`, `enterprise` — is an
- * entity.
- */
-const PERSON_KINDS: ReadonlySet<string> = new Set(["user", "client", "freelancer", "personal"]);
-
-/**
- * `Avatar`'s `fallbackImage` for a surface that draws EITHER a person or an entity: the default
- * picture for a person, nothing (initials) for an entity. Such a surface keeps `Avatar` — its shape
+ * `Avatar`'s `fallbackImage` for a surface that draws EITHER a person or an entity: the kind's own
+ * default picture ({@link defaultAvatarFor}) — the person glyph for a person, the team glyph for a
+ * team, the business glyph for a business or enterprise. Such a surface keeps `Avatar` — its shape
  * already varies by kind — and passes this, so its people follow the same chain as {@link UserAvatar}.
  */
-export function personFallbackImage(kind: string | null | undefined): string | undefined {
-	return kind && PERSON_KINDS.has(kind) ? DEFAULT_AVATAR_URL : undefined;
+export function kindFallbackImage(kind: string | null | undefined): string | undefined {
+	return defaultAvatarFor(kind);
 }
 
 /** {@link AvatarStack} for a roster of people — every face with {@link UserAvatar}'s stand-in. */

@@ -1580,13 +1580,74 @@ COMMENT ON FUNCTION org.fn_workspace_restore_target(text, uuid) IS
 else draft (no trail at all = draft). Read by org.set_workspace_status and org.get_workspace_detail.
 Internal.';
 
+-- What a draft must finish before it is published (Decision #720): its profile, part by part, in the
+-- score's order — a business's brand mark, headline, description and location (the `profile` step's
+-- parts in org.fn_compute_business_setup_score), a team's photo, headline, story and two showcase
+-- pieces (the `setup_team_profile` step's parts in search.fn_compute_team_discovery_score). Answers the
+-- first open part as {key, label, href}, `href` opening its editor on the console Profile, or NULL
+-- when nothing is left. plpgsql, so the search function (00001400) resolves at call time.
+CREATE OR REPLACE FUNCTION org.fn_publish_blocker(p_kind text, p_id uuid)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_slug text;
+    v_part jsonb;
+BEGIN
+    IF p_kind = 'business' THEN
+        SELECT b.slug INTO v_slug FROM org.business_profiles b WHERE b.id = p_id;
+        IF v_slug IS NULL THEN
+            RETURN NULL;
+        END IF;
+        SELECT p.value INTO v_part
+          FROM jsonb_array_elements(org.fn_compute_business_setup_score(p_id)->'steps') AS s(value),
+               jsonb_array_elements(s.value->'parts') WITH ORDINALITY AS p(value, ord)
+         WHERE s.value->>'key' = 'profile' AND NOT (p.value->>'completed')::boolean
+         ORDER BY p.ord
+         LIMIT 1;
+        IF v_part IS NULL THEN
+            RETURN NULL;
+        END IF;
+        RETURN jsonb_build_object(
+            'key', v_part->>'key',
+            'label', v_part->>'label',
+            'href', '/businesses/' || v_slug || '/profile#' || CASE v_part->>'key'
+                WHEN 'brand_mark' THEN 'photo'
+                WHEN 'description' THEN 'story'
+                ELSE v_part->>'key' END);
+    ELSIF p_kind = 'team' THEN
+        SELECT p.value INTO v_part
+          FROM jsonb_array_elements(search.fn_compute_team_discovery_score(p_id)->'checklist') AS s(value),
+               jsonb_array_elements(s.value->'parts') WITH ORDINALITY AS p(value, ord)
+         WHERE s.value->>'id' = 'setup_team_profile' AND NOT (p.value->>'done')::boolean
+         ORDER BY p.ord
+         LIMIT 1;
+        IF v_part IS NULL THEN
+            RETURN NULL;
+        END IF;
+        RETURN jsonb_build_object('key', v_part->>'id', 'label', v_part->>'title', 'href', v_part->>'href');
+    END IF;
+    RETURN NULL;
+END;
+$$;
+
+COMMENT ON FUNCTION org.fn_publish_blocker(text, uuid) IS
+'The first part of a draft team''s or business''s profile still open, as {key, label, href}, or NULL
+when its profile is complete (Decision #720). Read by org.set_workspace_status, which refuses
+draft -> active while it answers, and org.get_workspace_detail (publish_blocker). Internal.';
+
 -- Publishing needs `manage_settings`; archiving or restoring needs `archive_entity`. An entity with
 -- money in flight is not archived: a team is held to every blocker org.fn_team_archive_blockers lists
 -- (money held for its work, a live stage assignment) and a business to every one
 -- org.fn_business_archive_blockers lists, each refused on the first with DETAIL {blockers}. A restore —
 -- `restore`, or its target named outright — lands where org.fn_workspace_restore_target says
 -- (Decision #250 (c)): naming the other status is refused `22023 restore_target:` with DETAIL {target},
--- so nobody publishes an entity by restoring it, or sends a published one back to draft.
+-- so nobody publishes an entity by restoring it, or sends a published one back to draft. A draft is
+-- published only once its profile is complete (Decision #720): refused `55000 publish_incomplete:` on
+-- org.fn_publish_blocker's part, which DETAIL names as {next}.
 CREATE OR REPLACE FUNCTION org.set_workspace_status(p_kind text, p_id uuid, p_status text)
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -1599,6 +1660,7 @@ DECLARE
     v_to text := p_status;
     v_target text;
     v_blockers jsonb;
+    v_next jsonb;
 BEGIN
     IF v_uid IS NULL THEN
         RAISE EXCEPTION USING ERRCODE = '42501', MESSAGE = 'auth: sign in first';
@@ -1647,6 +1709,16 @@ BEGIN
     END IF;
     IF v_to = 'draft' AND v_current = 'active' THEN
         RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'status: a published ' || p_kind || ' cannot go back to draft';
+    END IF;
+    IF v_to = 'active' AND v_current = 'draft' THEN
+        v_next := org.fn_publish_blocker(p_kind, p_id);
+        IF v_next IS NOT NULL THEN
+            RAISE EXCEPTION USING
+                ERRCODE = '55000',
+                MESSAGE = 'publish_incomplete: finish the ' || p_kind || '''s profile before publishing it — '
+                    || lower(left(v_next->>'label', 1)) || substr(v_next->>'label', 2),
+                DETAIL = jsonb_build_object('next', v_next)::text;
+        END IF;
     END IF;
 
     IF v_to = 'archived' THEN
@@ -3727,6 +3799,119 @@ BEGIN
 END;
 $$;
 
+-- A business's Readiness Score (Decision #715, its steps in personal onboarding's order since #719):
+-- one earned number from 0 to 100 for how ready the business is to commission work, as six ordered
+-- steps — the business profile 25 (scored part by part: the brand mark 10, a headline 5, the company
+-- description 5, the location 5), KYB verified 30, a first colleague invited 15, the pooled wallet
+-- funded 15, spend rules 5 and publishing 10. A business buys services, so this is a buyer's readiness, not a seller's
+-- Discovery Score (#670/#675's zero-pay-to-win rule binds the sellers' score; funding the wallet is
+-- a readiness fact here). Spend rules are a Business Pro control: where the plan does not offer them
+-- (finance.fn_business_gate_flag 'pooled_wallet_full' off while the gates are enforced) the step is
+-- auto-credited and says so. Every step names the capability that may act on it, 'owner' for the
+-- KYB check only the owner starts, so the console can mute a step its viewer cannot take.
+--   `phase` — the first group with an open step: 1 Profile & trust (the profile, KYB) · 2 Team
+--             (invite) · 3 Money (funding, spend rules) · 4 Go live (publish); 4 once all are done.
+--   `parts` — the profile step's parts ({key, label, points, completed}), each opening its own editor
+--             on the console's Profile; an empty array on every other step.
+--   `delta_week` — NULL: no history of this score is kept (search.discovery_score_history holds
+--             sellers only), so the week's change is not claimed.
+-- NULL for no such business. STABLE plpgsql (its callees sit in later files); INVOKER, executed only
+-- inside org.get_workspace_detail (a definer), so it has no client grant of its own.
+CREATE OR REPLACE FUNCTION org.fn_compute_business_setup_score(p_business_id uuid)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SET search_path = ''
+AS $$
+DECLARE
+    v_b org.business_profiles%ROWTYPE;
+    v_offered boolean;
+    v_mark boolean;
+    v_headline boolean;
+    v_story boolean;
+    v_location boolean;
+    v_parts jsonb;
+    v_steps jsonb;
+    v_score integer;
+    v_phase integer;
+BEGIN
+    SELECT * INTO v_b FROM org.business_profiles b WHERE b.id = p_business_id;
+    IF NOT FOUND THEN
+        RETURN NULL;
+    END IF;
+    v_offered := NOT (finance.fn_business_plan_gates_enforced()
+        AND NOT finance.fn_business_gate_flag(p_business_id, 'pooled_wallet_full'::finance.entitlement_key));
+
+    v_mark := v_b.logo_file_id IS NOT NULL;
+    v_headline := btrim(COALESCE(v_b.headline, '')) <> '';
+    v_story := org.fn_bio_has_text(v_b.bio);
+    v_location := btrim(COALESCE(v_b.country, '')) <> '';
+    v_parts := jsonb_build_array(
+        jsonb_build_object('key', 'brand_mark', 'label', 'Upload the brand mark', 'points', 10, 'completed', v_mark),
+        jsonb_build_object('key', 'headline', 'label', 'Write a headline', 'points', 5, 'completed', v_headline),
+        jsonb_build_object('key', 'description', 'label', 'Describe the company', 'points', 5, 'completed', v_story),
+        jsonb_build_object('key', 'location', 'label', 'Add the location', 'points', 5, 'completed', v_location)
+    );
+
+    -- `earned` is the step's points once done; the profile earns its done parts' points.
+    SELECT jsonb_agg(jsonb_build_object(
+            'key', s.key, 'label', s.label, 'points', s.points,
+            'completed', s.earned = s.points, 'earned', s.earned,
+            'auto_credited', s.auto, 'phase', s.phase, 'required_capability', s.cap,
+            'parts', s.parts
+        ) ORDER BY s.ord)
+    INTO v_steps
+    FROM (
+        SELECT v.ord, v.phase, v.key, v.label, v.points,
+            CASE WHEN v.key = 'profile'
+                THEN (SELECT COALESCE(sum((p ->> 'points')::integer), 0)::integer
+                        FROM jsonb_array_elements(v_parts) p WHERE (p ->> 'completed')::boolean)
+                WHEN v.done THEN v.points ELSE 0 END AS earned,
+            v.auto, v.cap,
+            CASE WHEN v.key = 'profile' THEN v_parts ELSE '[]'::jsonb END AS parts
+        FROM (VALUES
+        (1, 1, 'profile', 'Complete the business profile', 25, NULL::boolean, false, 'edit_profile'),
+        (2, 1, 'kyb', 'Verify the business', 30,
+            v_b.kyb_status = 'verified', false, 'owner'),
+        (3, 2, 'invite_colleague', 'Invite a first colleague', 15,
+            (SELECT count(*) FROM org.business_members m
+              WHERE m.business_id = p_business_id AND m.status = 'active') > 1
+            OR EXISTS (SELECT 1 FROM org.org_invitations i
+                        WHERE i.business_id = p_business_id AND i.status = 'pending'
+                          AND (i.expires_at IS NULL OR i.expires_at > now())),
+            false, 'invite_members'),
+        (4, 3, 'fund_wallet', 'Fund the business wallet', 15,
+            EXISTS (SELECT 1 FROM finance.ledger_audit la
+                      JOIN finance.wallets w ON w.id = la.wallet_id
+                     WHERE w.owner_type = 'business' AND w.owner_id = p_business_id
+                       AND la.action = 'add_funds'),
+            false, 'contribute_funds'),
+        (5, 3, 'spend_rules', 'Set spend rules and an approval threshold', 5,
+            NOT v_offered OR EXISTS (SELECT 1 FROM finance.wallets w
+                WHERE w.owner_type = 'business' AND w.owner_id = p_business_id
+                  AND COALESCE(w.approval_threshold_cents, 0) > 0),
+            NOT v_offered, 'manage_finances'),
+        (6, 4, 'publish', 'Publish the business', 10,
+            v_b.status = 'active', false, 'manage_settings')
+        ) AS v (ord, phase, key, label, points, done, auto, cap)
+    ) AS s;
+
+    SELECT COALESCE(sum((x ->> 'earned')::integer), 0)::integer,
+           COALESCE(min((x ->> 'phase')::integer) FILTER (WHERE NOT (x ->> 'completed')::boolean), 4)
+    INTO v_score, v_phase
+    FROM jsonb_array_elements(v_steps) x;
+
+    RETURN jsonb_build_object(
+        'subject_id', p_business_id,
+        'score', v_score,
+        'max_score', 100,
+        'phase', v_phase,
+        'delta_week', NULL,
+        'steps', v_steps
+    );
+END;
+$$;
+
 -- The console for one entity, addressed by its handle (the console URL) or by its id (a write knows
 -- only the id, and a business row is not readable under RLS to look its handle up). `{status:
 -- 'not_found'}` for a reference no entity of that kind holds; `{status:'forbidden'}` for one the caller
@@ -3773,6 +3958,8 @@ $$;
 --     roster's): mark, one-liner, invite, money (a team's split, a business's threshold) and, for a
 --     business (BU6), `funded` (any `add_funds` ledger row on its wallets) and `limits_offered` (its
 --     plan lets it set a threshold or member limits — NOT `limits_plan_gated`);
+--   * `readiness` — a business's Readiness Score (org.fn_compute_business_setup_score, Decision
+--     #715), NULL for a team;
 --   * for either kind, the lifecycle Settings renders before anybody presses anything:
 --     `archive_blockers` — what would refuse an archive now (org.fn_team_archive_blockers /
 --     org.fn_business_archive_blockers), for an `archive_entity` holder only — and `restore_target` —
@@ -4117,6 +4304,8 @@ BEGIN
         'archive_blockers', v_blockers,
         -- Where a restore would land, while the entity is archived (Settings names it on the control).
         'restore_target', CASE WHEN v_e.status = 'archived' THEN org.fn_workspace_restore_target(p_kind, v_e.id) END,
+        -- What a draft must finish before Publish (Decision #720), to every member; NULL once nothing is.
+        'publish_blocker', CASE WHEN v_e.status = 'draft' THEN org.fn_publish_blocker(p_kind, v_e.id) END,
         -- A business's pooled-wallet governance, for the people who may open Spend (BB9).
         'spend', CASE WHEN p_kind = 'business' AND v_sees_spend THEN jsonb_build_object(
                 'currency', v_currency,
@@ -4291,7 +4480,10 @@ BEGIN
             -- The plan lets the business set a threshold or member limits: the negation of the Spend
             -- editor's `limits_plan_gated`. Without it the Overview leaves out "Set spending rules".
             'limits_offered', p_kind = 'business' AND NOT (finance.fn_business_plan_gates_enforced()
-                AND NOT finance.fn_business_gate_flag(v_e.id, 'pooled_wallet_full'::finance.entitlement_key)))
+                AND NOT finance.fn_business_gate_flag(v_e.id, 'pooled_wallet_full'::finance.entitlement_key))),
+        -- A business's Readiness Score, to every member (Decision #715): the Overview's pill and the
+        -- Profile's owner bar read this one payload.
+        'readiness', CASE WHEN p_kind = 'business' THEN org.fn_compute_business_setup_score(v_e.id) END
     );
 END;
 $$;

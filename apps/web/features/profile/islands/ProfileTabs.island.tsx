@@ -3,7 +3,15 @@ import { useSignalEffect } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
 import { DockTabs } from "@projective/ui/navigation";
 import "../styles/profile.css";
-import { activeTabOf, defaultTabFor, TAB_LABEL, tabHref, tabsFor } from "../core/profile-model.ts";
+import {
+	activeTabOf,
+	defaultTabFor,
+	hostedTabHref,
+	hostedTabOf,
+	TAB_LABEL,
+	tabHref,
+	tabsFor,
+} from "../core/profile-model.ts";
 import {
 	isEditModeTab,
 	opensInPreview,
@@ -55,6 +63,12 @@ export interface ProfileTabsProps {
 	active: ProfileTab | null;
 	/** The owner's edit rights; `null` for a visitor. */
 	edit?: OwnerEdit | null;
+	/**
+	 * The path the page is hosted at when it is not `/@handle` — a team's or business's console Profile
+	 * (Decision #715). Sections then live at `?tab=` on it (`hostedTabHref`), so switching never leaves
+	 * the console.
+	 */
+	hostPath?: string | null;
 }
 
 /** The panel elements the layout rendered, by the section each holds. */
@@ -70,7 +84,7 @@ function titleFor(profile: ProfileView, tab: ProfileTab): string {
 }
 
 export default function ProfileTabs(
-	{ profile, active, edit = null }: ProfileTabsProps,
+	{ profile, active, edit = null, hostPath = null }: ProfileTabsProps,
 ): JSX.Element {
 	const all = tabsFor(profile.kind);
 	const editing = !!edit && !isOwnerPreview(edit);
@@ -81,8 +95,9 @@ export default function ProfileTabs(
 
 	/** The address a section lives at, keeping the owner's Visitor preview flag. */
 	const addressOf = (tab: ProfileTab): string => {
-		const href = tabHref(profile.handle, tab);
-		return edit && isOwnerPreview(edit) ? `${href}?${PREVIEW_PARAM}=1` : href;
+		const href = hostPath ? hostedTabHref(hostPath, tab) : tabHref(profile.handle, tab);
+		const joiner = href.includes("?") ? "&" : "?";
+		return edit && isOwnerPreview(edit) ? `${href}${joiner}${PREVIEW_PARAM}=1` : href;
 	};
 
 	/**
@@ -140,7 +155,8 @@ export default function ProfileTabs(
 		);
 		const onPop = () => {
 			const url = new URL(globalThis.location.href);
-			const tab = activeTabOf(url.pathname) ?? defaultTabFor(profile.kind);
+			const tab = (hostPath ? hostedTabOf(url.search) : activeTabOf(url.pathname)) ??
+				defaultTabFor(profile.kind);
 			if (!all.includes(tab)) return;
 			if (edit) ownerPreview.value = opensInPreview(url, tab);
 			if (!show(tab, "none")) globalThis.location.reload();

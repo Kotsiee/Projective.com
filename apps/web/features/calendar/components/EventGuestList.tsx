@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { ComponentChildren, JSX } from "preact";
 import { useSignal } from "@preact/signals";
 import "@features/share/styles/share-people.css";
 import type { RankedContact } from "@projective/types/messaging";
@@ -27,7 +27,22 @@ import { EventAttendeePanel } from "./EventAttendeePanel.tsx";
  * is never looked up, so a person with one is asked as an address too, and the list cannot tell a
  * host who owns it.
  */
-export function EventGuestList({ event }: { event: CalendarEvent }): JSX.Element {
+export interface EventGuestListProps {
+	event: CalendarEvent;
+	/**
+	 * Where an answered write goes. Default: the body's re-read handshake (`publishEvent`), which is
+	 * what the inspector needs; the event modal takes it into its own working copy instead.
+	 */
+	onUpdate?: (event: CalendarEvent) => void;
+	/** The search and its share controls above the roster rather than below it (the Meeting tab). */
+	inviteFirst?: boolean;
+	/** Drawn on the search's row, after it: the Meeting tab's lobby link. */
+	share?: ComponentChildren;
+}
+
+export function EventGuestList(props: EventGuestListProps): JSX.Element {
+	const { event } = props;
+	const publish = props.onUpdate ?? publishEvent;
 	const inviting = useSignal<Record<string, PersonActionState>>({});
 	const asking = useSignal<Record<string, PersonActionState>>({});
 	const refusal = useSignal<string | null>(null);
@@ -39,7 +54,7 @@ export function EventGuestList({ event }: { event: CalendarEvent }): JSX.Element
 		inviting.value = { ...inviting.value, [person.id]: "busy" };
 		const res = await ScheduleService.invite(event.id, [person.id]);
 		inviting.value = { ...inviting.value, [person.id]: res.ok ? "done" : "idle" };
-		if (res.ok && res.data) publishEvent(res.data.event);
+		if (res.ok && res.data) publish(res.data.event);
 		else refusal.value = res.message ?? "That invitation could not be sent.";
 	}
 
@@ -48,23 +63,26 @@ export function EventGuestList({ event }: { event: CalendarEvent }): JSX.Element
 		asking.value = { ...asking.value, [email]: "busy" };
 		const res = await ScheduleService.invite(event.id, [], [email]);
 		asking.value = { ...asking.value, [email]: res.ok ? "done" : "idle" };
-		if (res.ok && res.data) publishEvent(res.data.event);
+		if (res.ok && res.data) publish(res.data.event);
 		else refusal.value = res.message ?? "That invitation could not be sent.";
 	}
 
 	async function withdraw(seat: EventAttendee): Promise<void> {
 		refusal.value = null;
 		const res = await ScheduleService.withdrawInvite(event.id, seat.id);
-		if (res.ok && res.data) publishEvent(res.data.event);
+		if (res.ok && res.data) publish(res.data.event);
 		else refusal.value = res.message ?? "That invitation could not be withdrawn.";
 	}
 
+	const roster = event.roster && event.roster.length > 0
+		? <EventAttendeePanel roster={event.roster} onWithdraw={(seat) => void withdraw(seat)} />
+		: null;
+
 	return (
 		<>
-			{event.roster && event.roster.length > 0
-				? <EventAttendeePanel roster={event.roster} onWithdraw={(seat) => void withdraw(seat)} />
-				: null}
+			{props.inviteFirst ? null : roster}
 			<section class="cal-sum__guests" aria-label="Invite people">
+				<div class="cal-sum__invite">
 				<UserSearchPopover
 					label="Invite people to this event"
 					placeholder={event.canEmailGuests
@@ -84,8 +102,11 @@ export function EventGuestList({ event }: { event: CalendarEvent }): JSX.Element
 						}
 						: undefined}
 				/>
+				{props.share}
+				</div>
 				{refusal.value ? <p class="evm-refuse" role="alert">{refusal.value}</p> : null}
 			</section>
+			{props.inviteFirst ? roster : null}
 		</>
 	);
 }

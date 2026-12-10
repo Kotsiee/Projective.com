@@ -35,6 +35,12 @@ const RAIL: { value: MeetingProvider | null; mark: () => JSX.Element }[] = [
 	{ value: "custom", mark: () => <Icon name="link" size="sm" class="evm-providers__mark" /> },
 ];
 
+/** A provider's mark as the rail draws it, for a line that names the room it made. */
+export function MeetingProviderMark(props: { provider: MeetingProvider }): JSX.Element | null {
+	const entry = RAIL.find((r) => r.value === props.provider);
+	return entry ? entry.mark() : null;
+}
+
 export function MeetingProviderRail(props: MeetingProviderRailProps): JSX.Element {
 	const checked = RAIL.findIndex((r) => r.value === props.value);
 

@@ -90,13 +90,27 @@ BEGIN
         WHERE (SELECT sum((i ->> 'points')::integer) FROM jsonb_array_elements(r.discovery_breakdown -> 'checklist') i) <> 40
             OR (SELECT sum((f ->> 'points')::integer) FROM jsonb_array_elements(r.discovery_breakdown -> 'factors') f) <> 60
             -- A freelancer's first offer is three alternative steps (Decision #689) and identity and
-            -- payout are two (Decision #690); a team's first offer is one step.
+            -- payout are two (Decision #690); a team's first offer is one step, and its payout split
+            -- and publishing are a step each (Decision #719).
             OR jsonb_array_length(r.discovery_breakdown -> 'checklist')
-                <> CASE r.subject_type WHEN 'freelancer' THEN 7 ELSE 4 END
+                <> CASE r.subject_type WHEN 'freelancer' THEN 7 ELSE 5 END
             OR jsonb_array_length(r.discovery_breakdown -> 'factors') <> 4
     ) THEN
-        RAISE EXCEPTION 'FAIL a seller''s setup does not total 40 in seven (freelancer) or four (team) steps, or growth 60 in four factors';
+        RAISE EXCEPTION 'FAIL a seller''s setup does not total 40 in seven (freelancer) or five (team) steps, or growth 60 in four factors';
     END IF;
+    -- A team's profile is scored part by part, as a freelancer's is (Decision #719).
+    IF (
+        SELECT string_agg(p ->> 'id', ',' ORDER BY o) <> 'photo,headline,bio,showcase'
+            OR sum((p ->> 'points')::integer) <> (s ->> 'points')::integer
+        FROM search.discovery_readiness r
+        CROSS JOIN LATERAL jsonb_array_elements(r.discovery_breakdown -> 'checklist') s
+        CROSS JOIN LATERAL jsonb_array_elements(s -> 'parts') WITH ORDINALITY AS e(p, o)
+        WHERE r.subject_type = 'team' AND r.subject_id = v_team AND s ->> 'id' = 'setup_team_profile'
+        GROUP BY s
+    ) IS DISTINCT FROM false THEN
+        RAISE EXCEPTION 'FAIL a team''s profile is not photo, headline, story and showcase, summing to its points';
+    END IF;
+    RAISE NOTICE 'PASS a team''s profile is four parts whose points are the step''s';
     IF EXISTS (
         SELECT 1 FROM search.discovery_readiness r
         WHERE r.discovery_score <> (r.discovery_breakdown ->> 'score')::integer
@@ -246,11 +260,20 @@ BEGIN
     SELECT * INTO v_row FROM search.discovery_readiness r WHERE r.subject_type = 'team' AND r.subject_id = v_team;
     IF (
         SELECT (i ->> 'earned')::integer FROM jsonb_array_elements(v_row.discovery_breakdown -> 'checklist') i
-        WHERE i ->> 'id' = 'setup_team_identity'
-    ) > 6 THEN
+        WHERE i ->> 'id' = 'setup_team_payout'
+    ) <> 0 THEN
         RAISE EXCEPTION 'FAIL retiring the split rule left its 4 points';
     END IF;
-    RAISE NOTICE 'PASS team visibility and the split rule refresh the team''s row';
+    UPDATE org.teams SET avatar_file_id = NULL WHERE id = v_team;
+    SELECT * INTO v_row FROM search.discovery_readiness r WHERE r.subject_type = 'team' AND r.subject_id = v_team;
+    IF EXISTS (
+        SELECT 1 FROM jsonb_array_elements(v_row.discovery_breakdown -> 'checklist') s
+        CROSS JOIN LATERAL jsonb_array_elements(s -> 'parts') p
+        WHERE s ->> 'id' = 'setup_team_profile' AND p ->> 'id' = 'photo' AND (p ->> 'done')::boolean
+    ) THEN
+        RAISE EXCEPTION 'FAIL removing the team photo did not refresh the team''s row';
+    END IF;
+    RAISE NOTICE 'PASS team visibility, the split rule and the team photo refresh the team''s row';
     -- #endregion
 
     -- #region 6. Earned only: Free vs Pro moves nothing
@@ -315,9 +338,9 @@ BEGIN
         WHERE i ->> 'id' <> 'setup_profile' AND jsonb_array_length(COALESCE(i -> 'parts', '[]'::jsonb)) > 0
     ) OR EXISTS (
         SELECT 1 FROM jsonb_array_elements(search.fn_compute_team_discovery_score(v_team) -> 'checklist') i
-        WHERE jsonb_array_length(COALESCE(i -> 'parts', '[]'::jsonb)) > 0
+        WHERE i ->> 'id' <> 'setup_team_profile' AND jsonb_array_length(COALESCE(i -> 'parts', '[]'::jsonb)) > 0
     ) THEN
-        RAISE EXCEPTION 'FAIL a step other than the freelancer''s profile step carries parts';
+        RAISE EXCEPTION 'FAIL a step other than a profile step (the freelancer''s, the team''s) carries parts';
     END IF;
     RAISE NOTICE 'PASS the profile step''s five parts sum to its points and earn as its facts do';
     -- #endregion
@@ -393,11 +416,17 @@ BEGIN
         RAISE EXCEPTION 'FAIL a freelancer''s steps are not account · profile · identity · payout · three offers with their phases: %', v_doc -> 'checklist';
     END IF;
     IF (
-        SELECT array_agg(x.i ->> 'stage' ORDER BY x.n)
+        SELECT array_agg(ARRAY[x.i ->> 'id', x.i ->> 'points', x.i ->> 'stage'] ORDER BY x.n)
         FROM jsonb_array_elements(search.fn_compute_team_discovery_score(v_team) -> 'checklist')
             WITH ORDINALITY AS x(i, n)
-    ) IS DISTINCT FROM ARRAY['trust', 'trust', 'trust', 'go_live'] THEN
-        RAISE EXCEPTION 'FAIL a team''s steps are not three Profile & trust steps and one Go live step';
+    ) IS DISTINCT FROM ARRAY[
+        ARRAY['setup_team_profile', '8', 'trust'],
+        ARRAY['setup_roster', '12', 'trust'],
+        ARRAY['setup_team_payout', '4', 'trust'],
+        ARRAY['setup_team_publish', '3', 'go_live'],
+        ARRAY['setup_first_offer', '13', 'go_live']
+    ] THEN
+        RAISE EXCEPTION 'FAIL a team''s steps are not profile · roster · payout split (Profile & trust) · publish · first offer (Go live) with their points (Decision #719)';
     END IF;
     UPDATE org.freelancer_profiles
     SET kyc_status = 'verified'::finance.kyc_status, payout_ready = false

@@ -305,12 +305,16 @@ export interface RawDetail {
 	archive_blockers?: unknown;
 	/** `org.fn_workspace_restore_target` while the entity is archived (`null` otherwise). */
 	restore_target?: unknown;
+	/** `org.fn_publish_blocker` while the entity is a draft (`null` otherwise). */
+	publish_blocker?: unknown;
 	/** A business's spend block — present ONLY for a viewer who may open Spend. */
 	spend?: RawBusinessSpend | null;
 	/** A business's money tiles per wallet currency — `[]` unless the viewer may open Finance. */
 	money_tiles?: RawMoneyTile[] | null;
 	/** A business's KYB picture (`null` for a team). */
 	kyb?: RawKyb | null;
+	/** A business's Readiness Score document (`org.fn_compute_business_setup_score`, Decision #715). */
+	readiness?: unknown;
 	/** The viewer's server-decided flags on a business (`null` for a team). */
 	viewer_can?: RawViewerCan | null;
 	/** The live entity channels (`comms.fn_entity_channel_list`, Decision #306). */

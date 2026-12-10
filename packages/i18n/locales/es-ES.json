@@ -1,0 +1,179 @@
+{
+	"common": {
+		"actions": {
+			"save": "Guardar",
+			"saveChanges": "Guardar cambios",
+			"cancel": "Cancelar",
+			"close": "Cerrar",
+			"delete": "Eliminar",
+			"edit": "Editar",
+			"back": "Atrás",
+			"next": "Siguiente",
+			"continue": "Continuar",
+			"done": "Hecho",
+			"retry": "Reintentar",
+			"search": "Buscar",
+			"filter": "Filtrar",
+			"copy": "Copiar",
+			"copied": "Copiado",
+			"share": "Compartir",
+			"invite": "Invitar",
+			"archive": "Archivar",
+			"restore": "Restaurar",
+			"upload": "Subir",
+			"download": "Descargar",
+			"showMore": "Mostrar más",
+			"showLess": "Mostrar menos",
+			"seeAll": "Ver todo",
+			"learnMore": "Más información"
+		},
+		"status": {
+			"loading": "Cargando…",
+			"saving": "Guardando…",
+			"saved": "Guardado",
+			"draft": "Borrador",
+			"active": "Activo",
+			"pending": "Pendiente",
+			"completed": "Completado",
+			"cancelled": "Cancelado",
+			"archived": "Archivado"
+		},
+		"fields": {
+			"name": "Nombre",
+			"email": "Correo electrónico",
+			"password": "Contraseña",
+			"optional": "Opcional",
+			"required": "Obligatorio"
+		},
+		"time": {
+			"today": "Hoy",
+			"yesterday": "Ayer",
+			"tomorrow": "Mañana",
+			"weekend": "Fin de semana",
+			"updated": "Actualizado {time}"
+		},
+		"devices": {
+			"computer": "Ordenador",
+			"mobile": "Móvil",
+			"tablet": "Tableta"
+		},
+		"counts": {
+			"items": {
+				"one": "{count} elemento",
+				"other": "{count} elementos"
+			},
+			"results": {
+				"one": "{count} resultado",
+				"other": "{count} resultados"
+			},
+			"members": {
+				"one": "{count} miembro",
+				"other": "{count} miembros"
+			},
+			"files": {
+				"one": "{count} archivo",
+				"other": "{count} archivos"
+			},
+			"unreadMessages": {
+				"one": "{count} mensaje sin leer",
+				"other": "{count} mensajes sin leer"
+			},
+			"daysLeft": {
+				"one": "Queda {count} día",
+				"other": "Quedan {count} días"
+			}
+		}
+	},
+	"nav": {
+		"home": "Inicio",
+		"explore": "Explorar",
+		"messages": "Mensajes",
+		"projects": "Proyectos",
+		"calendar": "Calendario",
+		"files": "Archivos",
+		"catalogue": "Catálogo",
+		"teams": "Equipos",
+		"businesses": "Empresas",
+		"wallet": "Monedero",
+		"settings": "Configuración",
+		"helpCentre": "Centro de ayuda",
+		"signIn": "Iniciar sesión",
+		"signOut": "Cerrar sesión",
+		"join": "Únete a Projective",
+		"skipToContent": "Saltar al contenido"
+	},
+	"settings": {
+		"language": {
+			"title": "Idioma y región",
+			"description": "Idioma, formato de fecha, moneda de visualización y dirección del texto",
+			"locale": {
+				"label": "Idioma y región",
+				"description": "El idioma y la región que siguen los números y los precios"
+			},
+			"dateFormat": {
+				"label": "Formato de fecha",
+				"description": "Cómo se escriben las fechas",
+				"followLanguage": "Seguir mi idioma"
+			},
+			"currency": {
+				"label": "Moneda de visualización",
+				"description": "La moneda en la que se muestran los precios"
+			},
+			"direction": {
+				"label": "Dirección del texto",
+				"description": "Diseño de izquierda a derecha o de derecha a izquierda",
+				"auto": "Automática",
+				"ltr": "De izquierda a derecha",
+				"rtl": "De derecha a izquierda"
+			}
+		},
+		"appearance": {
+			"title": "Apariencia",
+			"theme": {
+				"label": "Tema",
+				"description": "Claro, oscuro o según tu dispositivo",
+				"system": "Seguir mi dispositivo",
+				"light": "Claro",
+				"dark": "Oscuro"
+			},
+			"colour": "Color",
+			"highContrast": "Contraste alto",
+			"dyslexicFont": "Fuente para dislexia",
+			"reducedMotion": "Reducir movimiento"
+		}
+	},
+	"workspace": {
+		"organisation": "Organización",
+		"favourite": "Favorito",
+		"optimise": "Optimiza tu carga de trabajo",
+		"licence": "Licencia"
+	},
+	"projects": {
+		"stages": {
+			"one": "{count} etapa",
+			"other": "{count} etapas"
+		},
+		"tickets": {
+			"one": "{count} ticket",
+			"other": "{count} tickets"
+		},
+		"createProject": "Crear proyecto",
+		"createTeam": "Crear equipo",
+		"createBusiness": "Crear empresa",
+		"stageOf": "Etapa {current} de {total}"
+	},
+	"errors": {
+		"generic": "Algo ha salido mal. Inténtalo de nuevo.",
+		"offline": "No tienes conexión. Lo intentaremos de nuevo cuando vuelvas.",
+		"notFound": "No hemos encontrado esa página.",
+		"forbidden": "No tienes acceso a esto.",
+		"sessionExpired": "Tu sesión ha finalizado. Vuelve a iniciar sesión para continuar.",
+		"loadFailed": "No se han podido cargar en este momento"
+	},
+	"a11y": {
+		"openMenu": "Abrir menú",
+		"closeDialog": "Cerrar cuadro de diálogo",
+		"loadingContent": "Cargando contenido",
+		"externalLink": "{label} (se abre en una pestaña nueva)"
+	}
+}

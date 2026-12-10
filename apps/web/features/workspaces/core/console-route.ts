@@ -1,4 +1,9 @@
-import { workspaceBase, workspaceHref, type WorkspaceKind } from "@projective/types/workspace";
+import {
+	RETIRED_CONSOLE_MODULES,
+	workspaceBase,
+	workspaceHref,
+	type WorkspaceKind,
+} from "@projective/types/workspace";
 import { isModuleKey, type ModuleKey } from "./module-registry.tsx";
 
 /**
@@ -16,6 +21,10 @@ import { isModuleKey, type ModuleKey } from "./module-registry.tsx";
  *   - **redirect · 303** — a real module this viewer may not open. Viewer-dependent, so never cached;
  *     `?view=` belonged to the withheld module and is dropped.
  *   - Both at once answer ONE 308 straight to the module the viewer may open, never a 308 → 303 chain.
+ *   - **retired · 308** — a segment that was a module and now lives inside another (Decision #713:
+ *     `/verification` is Settings' `?view=verification`, `/standing` Analytics' Standing section). The
+ *     move is permanent, so it may be cached; the rest of the query survives, and the target is still
+ *     corrected for the viewer like any module.
  *   - **missing · 303** — an unregistered module segment; it falls back to the CANONICAL console root,
  *     because a bad link should look broken rather than resolve somewhere plausible.
  *   - **unavailable · 303** — no entity, or the viewer is not a member. ONE hop to the roster with
@@ -56,6 +65,25 @@ function searchWithoutView(url: URL): string {
 	return rest ? `?${rest}` : "";
 }
 
+/** A retired module segment's new module, the query it adds and the fragment it lands on. */
+function retiredTarget(segment: string): { module: string; search: string; hash: string } | null {
+	const target = RETIRED_CONSOLE_MODULES[segment];
+	if (!target) return null;
+	const hashAt = target.indexOf("#");
+	const path = hashAt < 0 ? target : target.slice(0, hashAt);
+	const hash = hashAt < 0 ? "" : target.slice(hashAt);
+	const [module, search = ""] = path.split("?");
+	return { module, search, hash };
+}
+
+/** `base` with every parameter of `extra` set over it, as a `?…` string or `""`. */
+function mergeSearch(base: string, extra: string): string {
+	const params = new URLSearchParams(base);
+	for (const [key, value] of new URLSearchParams(extra)) params.set(key, value);
+	const next = params.toString();
+	return next ? `?${next}` : "";
+}
+
 /** The roster address a missing or forbidden console sends the viewer back to. */
 export function unavailableHref(kind: WorkspaceKind): string {
 	return `${workspaceBase(kind)}?notice=unavailable`;
@@ -75,7 +103,8 @@ export async function routeConsole<R extends ConsoleResolution>(
 	url: URL,
 	resolve: (module: ModuleKey) => Promise<R | null>,
 ): Promise<ConsoleRedirect | { kind: "render"; resolved: R }> {
-	const requested = rawModule ?? "overview";
+	const retired = rawModule ? retiredTarget(rawModule) : null;
+	const requested = retired?.module ?? rawModule ?? "overview";
 	const registered = isModuleKey(requested);
 
 	const resolved = await resolve(registered ? requested : "overview");
@@ -83,6 +112,14 @@ export async function routeConsole<R extends ConsoleResolution>(
 
 	const { handle } = resolved.workspace;
 	if (!registered) return { kind: "missing", to: workspaceHref(kind, handle) };
+	if (retired) {
+		// The retired address names its section; a viewer corrected away from the target keeps neither.
+		const kept = resolved.redirectedFrom !== null
+			? searchWithoutView(url)
+			: mergeSearch(url.search, retired.search);
+		const to = `${workspaceHref(kind, handle, resolved.activeModule)}${kept}`;
+		return { kind: "canonical", to: resolved.redirectedFrom !== null ? to : `${to}${retired.hash}` };
+	}
 
 	const href = workspaceHref(kind, handle, resolved.activeModule);
 	const withheld = resolved.redirectedFrom !== null;

@@ -3,19 +3,22 @@ import { useRef } from "preact/hooks";
 import { useSignal } from "@preact/signals";
 import "@web/features/shell/styles/status-picker.css";
 import {
-	type ManualPresenceStatus,
+	manualStatusStands,
 	PRESENCE_NOTE_MAX,
 	PRESENCE_STATUS_HINT,
 	PRESENCE_STATUS_LABEL,
 	PRESENCE_STATUSES,
+	PRESENCE_SYNC_LABEL,
 	type PresenceDocument,
 	type PresenceStatus,
+	syncsWithCalendar,
 } from "@projective/types/org";
 import type { ProfileHours } from "@projective/types/profile";
 import { StatusDot } from "@projective/ui/display";
 import { InputText, Select, ToggleSwitch } from "@projective/ui/fields";
 import { Icon } from "@projective/ui/icons";
 import {
+	ownStatusReading,
 	type PresenceLoad,
 	statusAt,
 	type StatusReading,
@@ -25,7 +28,10 @@ import {
 import { myPresence, savePresence } from "@web/features/shell/core/presence-state.ts";
 
 // #region Clear after
-/** When a hand-set status lapses back to Auto, as the picker offers it. */
+/**
+ * When a hand-set status lapses, as the picker offers it: back to the calendar while synced, else to
+ * Available. "Don't clear" keeps it until changed, and so turns the sync off (Decision #718).
+ */
 export type ClearAfter = "never" | "30m" | "1h" | "4h" | "today" | "week";
 
 const CLEAR_AFTER_OPTIONS: { value: ClearAfter; label: string }[] = [
@@ -78,27 +84,29 @@ export interface UserStatusTriggerProps {
 
 /**
  * The compact trigger: the status now (dot · name · when it changes, the note under it) as one row
- * that opens the picker. The account menu's row and anywhere else a full picker would not fit.
+ * that opens the picker. There is always a status to name: Available when nothing says otherwise.
+ * The account menu's row and anywhere else a full picker would not fit.
  */
 export function UserStatusTrigger(props: UserStatusTriggerProps): JSX.Element {
-	const { reading, shown } = props;
-	const sub = [reading?.note ?? null, shown ? null : "Hidden from others"].filter(Boolean).join(
+	const { shown } = props;
+	const reading = ownStatusReading(props.reading);
+	const sub = [reading.note, shown ? null : "Hidden from others"].filter(Boolean).join(
 		" · ",
 	);
 	return (
 		<button
 			type="button"
 			class={`shell-status-trigger${props.class ? ` ${props.class}` : ""}`}
-			aria-label={`Status: ${reading ? statusSentence(reading) : "not set"}${
+			aria-label={`Status: ${statusSentence(reading)}${
 				shown ? "" : ", hidden from others"
 			}. Change status`}
 			onClick={props.onClick}
 		>
-			<StatusDot status={reading?.tone ?? "away"} />
+			<StatusDot status={reading.tone} />
 			<span class="shell-status-trigger__text">
 				<span class="shell-status-trigger__line">
-					{reading ? reading.label : "Set a status"}
-					{reading?.next ? <span class="shell-status-trigger__edge">· {reading.next}</span> : null}
+					{reading.label}
+					{reading.next ? <span class="shell-status-trigger__edge">· {reading.next}</span> : null}
 				</span>
 				{sub ? <span class="shell-status-trigger__sub">{sub}</span> : null}
 			</span>
@@ -111,22 +119,24 @@ export function UserStatusTrigger(props: UserStatusTriggerProps): JSX.Element {
 // #region Picker
 /** Props for {@link UserStatusPicker}. */
 export interface UserStatusPickerProps {
-	/** The published working hours, so the Auto row can say what it reads now. */
+	/** The published working hours, so the sync switch can say what it reads now. */
 	hours: ProfileHours | null;
-	/** The held load (a seller's), which `auto` reads Busy from at the soft cap. */
+	/** The held load (a seller's), which the sync reads Busy from at the soft cap. */
 	load?: PresenceLoad | null;
 	/** `menu`: the account menu's Status view or a popover. `page`: Settings → Profile. */
 	density?: "menu" | "page";
 	/** A prefix for the ids the fields' descriptions hang off, unique per host on the page. */
 	idPrefix: string;
-	/** The clock; a host that ticks passes its own so the Auto row agrees with the dot. */
+	/** The clock; a host that ticks passes its own so the picker agrees with the dot. */
 	now?: number;
 }
 
 /**
- * UserStatusPicker — a person's status (Decision #701): Auto (from calendar) · Available · Busy ·
- * Tentative · Focus / Do not disturb · Not working, each with its dot and what it tells people; a short
- * note; when a hand-set status clears; and "Show status publicly". Every change is written at once
+ * UserStatusPicker — a person's status (Decisions #701, #718): first the "Sync with calendar & working
+ * hours" switch, saying what the sync reads now; then the five statuses — Available · Busy · Tentative ·
+ * Focus / Do not disturb · Not working — each with its dot and what it tells people, the one showing
+ * now checked; a short note; when a hand-set status clears; and "Show status publicly". Picking a
+ * status while synced holds it over the sync until it clears; "Don't clear" turns the sync off. Every change is written at once
  * through the shared store ({@link savePresence}), so the header dot, the account menu, `/home` and
  * Settings agree without a reload.
  *
@@ -136,7 +146,11 @@ export function UserStatusPicker(props: UserStatusPickerProps): JSX.Element {
 	const { hours, load, density = "menu", idPrefix } = props;
 	const now = props.now ?? Date.now();
 	const doc = myPresence.value;
-	const status: PresenceStatus = doc?.availabilityStatus ?? "auto";
+	const synced = syncsWithCalendar(doc);
+	const standing = manualStatusStands(doc, now);
+	// The status showing now is the one checked: hand-set, or what the sync reads.
+	const reading = ownStatusReading(statusAt(hours, doc, now, load));
+	const status: PresenceStatus = reading.tone === "away" ? "not_working" : reading.tone;
 	const shown = doc?.showAvailabilityStatus ?? true;
 	const list = useRef<HTMLDivElement>(null);
 	const message = useSignal<{ tone: "error" | "saved"; text: string } | null>(null);
@@ -144,15 +158,19 @@ export function UserStatusPicker(props: UserStatusPickerProps): JSX.Element {
 	const note = useSignal(doc?.availabilityNote ?? "");
 	const shownBound = useSignal(shown);
 	if (shownBound.peek() !== shown) shownBound.value = shown;
+	const syncBound = useSignal(synced);
+	if (syncBound.peek() !== synced) syncBound.value = synced;
 
-	// What Auto would read right now, ignoring a hand-set status: the Auto row's own words.
-	const autoReading = statusAt(
+	// What the sync would read right now, ignoring a hand-set status: the switch's own words.
+	const syncReading = ownStatusReading(statusAt(
 		hours,
-		doc ? { ...doc, availabilityStatus: "auto" } : null,
+		doc
+			? { ...doc, availabilityUntil: null, availabilityNote: null, autoFromCalendar: true }
+			: null,
 		now,
 		load,
-	);
-	const standingUntil = doc && doc.availabilityStatus !== "auto" && doc.availabilityUntil
+	));
+	const standingUntil = standing && doc?.availabilityUntil
 		? Date.parse(doc.availabilityUntil)
 		: null;
 
@@ -163,14 +181,21 @@ export function UserStatusPicker(props: UserStatusPickerProps): JSX.Element {
 	}
 
 	function pick(next: PresenceStatus): void {
-		if (next === status) return;
+		// Re-picking the status that already stands by hand changes nothing; picking the one the sync
+		// reads holds it over the sync.
+		if (next === status && standing) return;
+		void write({
+			availabilityStatus: next,
+			availabilityUntil: clearAfterAt(clearAfter.peek(), Date.now()),
+		});
+	}
+
+	function setSync(on: boolean): void {
+		// Off, the status showing now is kept as the one that stands; on, the calendar takes over.
 		void write(
-			next === "auto"
-				? { availabilityStatus: "auto" }
-				: {
-					availabilityStatus: next,
-					availabilityUntil: clearAfterAt(clearAfter.peek(), Date.now()),
-				},
+			on || standing
+				? { autoFromCalendar: on }
+				: { autoFromCalendar: false, availabilityStatus: status, availabilityUntil: null },
 		);
 	}
 
@@ -209,6 +234,25 @@ export function UserStatusPicker(props: UserStatusPickerProps): JSX.Element {
 
 	return (
 		<div class="shell-status" data-density={density}>
+			<div class="shell-status__share shell-status__sync">
+				<span class="shell-status__share-text">
+					<span class="shell-status__name" aria-hidden="true">{PRESENCE_SYNC_LABEL}</span>
+					<span class="shell-status__hint" id={`${idPrefix}-sync-desc`}>
+						{synced
+							? `Now: ${[syncReading.label, syncReading.next].filter(Boolean).join(" · ")}${
+								standing ? ", once your status clears" : ""
+							}`
+							: "Off: your status stays as you set it."}
+					</span>
+				</span>
+				<ToggleSwitch
+					value={syncBound}
+					aria-label={PRESENCE_SYNC_LABEL}
+					aria-describedby={`${idPrefix}-sync-desc`}
+					onValueChange={(on) => setSync(on)}
+				/>
+			</div>
+
 			<div
 				class="shell-status__list"
 				role="radiogroup"
@@ -217,12 +261,8 @@ export function UserStatusPicker(props: UserStatusPickerProps): JSX.Element {
 			>
 				{PRESENCE_STATUSES.map((value, index) => {
 					const checked = value === status;
-					const tone = value === "auto"
-						? (autoReading?.tone ?? "away")
-						: (value as ManualPresenceStatus);
-					const hint = value === "auto" && autoReading
-						? `Now: ${[autoReading.label, autoReading.next].filter(Boolean).join(" · ")}`
-						: PRESENCE_STATUS_HINT[value];
+					const tone = value;
+					const hint = PRESENCE_STATUS_HINT[value];
 					return (
 						<button
 							key={value}
@@ -275,12 +315,12 @@ export function UserStatusPicker(props: UserStatusPickerProps): JSX.Element {
 						fluid
 						value={clearBound}
 						options={clearOptions}
-						disabled={status === "auto"}
 						aria-label="Clear after"
 						onValueChange={(next) => {
 							if (!next || next === "set") return;
 							clearAfter.value = next as ClearAfter;
-							if (status !== "auto") {
+							// It applies to the status standing by hand, or to the next one picked.
+							if (standing) {
 								void write({ availabilityUntil: clearAfterAt(next as ClearAfter, Date.now()) });
 							}
 						}}

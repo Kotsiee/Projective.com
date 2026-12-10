@@ -18,6 +18,19 @@ import {
 	workspaceHandleOf,
 } from "./workspace-model.ts";
 import { resolveSubView } from "./sub-views.ts";
+import type { ModuleKey } from "./module-registry.tsx";
+
+/**
+ * The modules whose page draws its own head in the canvas, so the middle nav gets no header band
+ * (Decision #715): the command center's tabs, the Profile and Settings.
+ */
+export const BANDLESS_MODULES: ReadonlySet<ModuleKey> = new Set<ModuleKey>([
+	"overview",
+	"analytics",
+	"activity",
+	"profile",
+	"settings",
+]);
 
 /**
  * workspace-header-slot — the SSR-idiomatic resolver for the middle-nav HEADER band inside a workspace
@@ -40,6 +53,11 @@ export async function workspaceHeaderFor(url: URL, actor: ReadActor): Promise<Co
 	const requested = activeModuleOf(url.pathname) ?? "overview";
 	const bootstrap = await resolveWorkspaceConsole(kind, handle, requested, actor, url);
 	if (!bootstrap) return null;
+
+	// The command center's own pages carry their head in the canvas — the hero and its tabs, the
+	// profile's owner bar, Settings' section head — so the band is not rendered and the middle nav's
+	// first row collapses to nothing (Decision #715).
+	if (BANDLESS_MODULES.has(bootstrap.activeModule)) return null;
 
 	// On a channel the band is the room's own header — identity, Chat · Files, and its actions — the
 	// twin of a project channel's and a conversation's (Decision #308).

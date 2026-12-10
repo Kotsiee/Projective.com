@@ -1,0 +1,16 @@
+{
+	"name": "@projective/i18n",
+	"version": "0.1.0",
+	"description": "Projective interface language: the dictionary locales and their fallback chain, the en-GB source dictionary and its sparse overlays, a type-safe translator, and locale-aware formatters for dates, relative time, numbers and lists (never money). See documentation/architecture/SYSTEM_ARCHITECTURE.md §Internationalization, Currency & Localization.",
+	"exports": {
+		".": "./mod.ts",
+		"./dictionaries": "./core/dictionaries.ts",
+		"./hooks": "./hooks/useT.ts"
+	},
+	"imports": {
+		"preact": "npm:preact@^10.29.0",
+		"preact/hooks": "npm:preact@^10.29.0/hooks",
+		"@preact/signals": "npm:@preact/signals@^2.9.0"
+	},
+	"exclude": ["dist", "coverage"]
+}

@@ -13,7 +13,9 @@
  *
  * The second reason is that the domains are genuinely fiddly. Which hours a bounded day offers,
  * which minutes a bounded hour offers, and whether a meridiem exists at all are three questions with
- * off-by-one answers, and they are answered here where they can be tested.
+ * off-by-one answers, and they are answered here where they can be tested. So are the 12-hour
+ * clock's two traps: that the hour reel turns from 11 AM into 12 PM (and from 11 PM into 12 AM), and
+ * that a typed `5` names a different hour in each half.
  */
 import { clampToRange, MINUTES_PER_DAY, pad2 } from "./datetime.ts";
 
@@ -190,12 +192,18 @@ function hourIsOffered(h: number, lo: number, hi: number): boolean {
 	return h * 60 <= hi && h * 60 + 59 >= lo;
 }
 
+/** Which half of a 12-hour clock a 24-hour hour falls in: `0` (AM) for 0–11, `1` (PM) for 12–23. */
+export function halfOf(hour24: number): Meridiem {
+	return hour24 < 12 ? 0 : 1;
+}
+
 /**
- * The hours a column offers, in reel order (ascending by 24-hour value).
+ * The hours one half of the day offers, in reel order (ascending by 24-hour value).
  *
  * In 12-hour mode only the half named by `meridiem` is offered, and the labels run 12, 1, 2 … 11 —
  * the order a clock face actually goes in, since hour 0 and hour 12 are both printed `12` and both
- * come first in their half.
+ * come first in their half. This per-half domain is what the AM/PM switch and {@link resolveMinutes}
+ * resolve against; the reel itself turns through {@link hourReel}, which is both halves end to end.
  *
  * Can return an empty list if `meridiem` names a half with no legal hour. Callers resolve the
  * meridiem through {@link meridiemItems} first, which only ever offers a half that has one.
@@ -213,6 +221,51 @@ export function hourItems(
 		out.push({ value: h, label: pad2(hour12 ? ((h + 11) % 12) + 1 : h) });
 	}
 	return out;
+}
+
+/**
+ * The hour REEL: every hour the `[lo, hi]` window offers, in 24-hour order, as one continuous turn.
+ *
+ * In 12-hour mode the reel spans the whole day rather than one half — labels 12, 01 … 11, 12, 01 …
+ * 11 — and that is the whole of the 11 ↔ 12 rule. The cell after 11 AM is hour 12, which is 12 PM;
+ * the cell after 11 PM wraps to hour 0, which is 12 AM; and back the other way. Stepping, scrolling,
+ * dragging and a flick all cross into the other half by turning this one reel, so there is no second
+ * column to keep in agreement and no gesture that can forget to flip it: the AM/PM switch beside the
+ * reel only reports {@link halfOf} the selected hour, and jumps between halves when pressed.
+ *
+ * Built from {@link hourItems}' two halves end to end, so a label can never differ between the reel
+ * and the per-half domain the switch resolves against. A bounded day narrows it exactly as it
+ * narrows each half — 09:00–17:00 turns 09, 10, 11, 12, 01 … 05.
+ */
+export function hourReel(hour12: boolean, lo: number, hi: number): TumblerItem[] {
+	if (!hour12) return hourItems(false, 0, lo, hi);
+	return [...hourItems(true, 0, lo, hi), ...hourItems(true, 1, lo, hi)];
+}
+
+/**
+ * The hour a press of the AM/PM switch lands on: the same number on the clock face, moved into
+ * `half` — 5 PM becomes 5 AM, 12 AM becomes 12 PM.
+ *
+ * Under bounds that hour may not exist in the other half (a day that opens at 09:00 has no 3 AM), so
+ * the nearest hour `half` does offer stands in, ties going earlier as {@link nearestIndex} breaks
+ * them. A half with no legal hour at all returns `hour24` unchanged: the press becomes a no-op rather
+ * than a jump to a time the caller declared illegal.
+ */
+export function hourInHalf(hour24: number, half: Meridiem, lo: number, hi: number): number {
+	const offered = hourItems(true, half, lo, hi);
+	const idx = nearestIndex(offered, (hour24 % 12) + half * 12);
+	return idx < 0 ? hour24 : offered[idx].value;
+}
+
+/**
+ * The spoken reading of an hour on a 12-hour reel — "5 PM", "12 AM" — for its `aria-valuetext`.
+ *
+ * The whole-day reel prints every clock-face number twice, so the printed label alone (`05`) does
+ * not say which hour is selected; the half is the other half of the fact. The leading zero goes,
+ * because a screen reader reads `05` as "zero five".
+ */
+export function hourValueText(hour24: number): string {
+	return `${((hour24 + 11) % 12) + 1} ${halfOf(hour24) === 0 ? "AM" : "PM"}`;
 }
 
 /**
@@ -292,12 +345,50 @@ export function resolveTyped(
 		const first = trimmed[0].toLowerCase();
 		return items.findIndex((i) => i.label[0].toLowerCase() === first);
 	}
-	const digits = trimmed.replace(/\D/g, "");
-	if (digits === "") return -1;
-	// The last `width` digits, so an over-typed field (a reader replacing "09" by typing "11" without
-	// selecting first) resolves to what they can see rather than refusing.
-	const n = Number(digits.slice(-width));
+	const n = typedNumber(trimmed, width);
+	if (n === null) return -1;
 	return items.findIndex((i) => Number(i.label) === n);
+}
+
+/**
+ * Resolve typed text on a 12-hour {@link hourReel} to an index, inside the half the reel is showing.
+ *
+ * The whole-day reel prints every clock-face number twice — `05` is 5 AM and 5 PM — so the plain
+ * label match of {@link resolveTyped} would always land in the morning. The half is the context the
+ * reader is typing into, shown on the switch beside the cell: `3` at 5 PM means 3 PM, `11` at 1 AM
+ * means 11 AM, and `12` is noon in the PM half and midnight in the AM one. So the match inside `half`
+ * wins.
+ *
+ * Only when `half` does not offer that number — a day bounded at 17:00 has no 9 PM — does the other
+ * half's match stand. There is then exactly one cell on the reel carrying it, and refusing the entry
+ * would leave a visible, offered hour untypeable.
+ */
+export function resolveTypedHour(
+	items: readonly TumblerItem[],
+	text: string,
+	half: Meridiem,
+): number {
+	const n = typedNumber(text, 2);
+	if (n === null) return -1;
+	let other = -1;
+	for (let i = 0; i < items.length; i++) {
+		if (Number(items[i].label) !== n) continue;
+		if (halfOf(items[i].value) === half) return i;
+		if (other < 0) other = i;
+	}
+	return other;
+}
+
+/**
+ * The number a typed entry names, or `null` while it holds no digit yet.
+ *
+ * The last `width` digits, so an over-typed field (a reader replacing "09" by typing "11" without
+ * selecting first) resolves to what they can see rather than refusing.
+ */
+function typedNumber(text: string, width: number): number | null {
+	const digits = text.trim().replace(/\D/g, "");
+	if (digits === "") return null;
+	return Number(digits.slice(-width));
 }
 
 // #endregion
@@ -313,6 +404,10 @@ export function resolveTyped(
  * 23:58 to 24:00 on a 5-minute grid, say — so the order is fixed here and nowhere else: clamp into
  * the window first, resolve the hour against the hours the window offers, then resolve the minute
  * against the minutes THAT hour offers.
+ *
+ * The hour it settles on is always a cell of {@link hourReel} for the same window, in either clock
+ * convention: the 12-hour reel is the two halves end to end, and the half resolved here is one the
+ * window offers.
  */
 export function resolveMinutes(
 	minutes: number,

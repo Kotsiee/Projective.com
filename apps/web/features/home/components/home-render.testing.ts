@@ -71,7 +71,8 @@ export function SelectButton({ options, value, "aria-label": label }) {
 		options.map((o) => h("button", { type: "button", role: "radio", "aria-checked": o.value === value ? "true" : "false" }, o.label)));
 }`),
 	"@web/components/UserAvatar.tsx": stub(
-		`export function UserAvatar({ label }) { return h("span", { class: "ui-avatar", "data-shape": "circle", "aria-hidden": "true" }, label); }`,
+		`export function UserAvatar({ label }) { return h("span", { class: "ui-avatar", "data-shape": "circle", "aria-hidden": "true" }, label); }
+export function kindFallbackImage() { return undefined; }`,
 	),
 	"@projective/ui/feedback": stub(`
 export function ProgressBar(props) { return h("div", { role: "progressbar", "aria-valuenow": props.value ?? 0, "aria-label": props["aria-label"], class: "ui-progress" }); }
@@ -79,6 +80,8 @@ export function InlineNotice({ text }) { return h("p", { class: "ui-inline-notic
 export function Skeleton({ shape = "rect", class: cls }) { return h("span", { class: "ui-skeleton ui-skeleton--" + shape + " " + (cls || ""), "aria-hidden": "true" }); }
 export function SkeletonRegion({ class: cls, children }) { return h("div", { class: "ui-skeleton-region " + (cls || ""), "aria-busy": "true" }, h("div", { class: "ui-skeleton-region__body", "aria-hidden": "true" }, children)); }
 export function Tooltip({ children }) { return h(Fragment, null, children); }
+// The real HintPopover renders only its "?" trigger until opened (and the server never opens it).
+export function HintPopover({ label }) { return h("button", { type: "button", class: "ui-hint-popover__trigger", "aria-label": label }); }
 // The real Popover renders only its trigger until opened (and the server never opens it).
 export function Popover({ trigger }) {
 	const api = { ref: null, toggle() {}, open() {}, close() {}, expanded: false, panelId: "stub-popover" };
@@ -104,15 +107,25 @@ export function TabStrip({ label, items, activeKey, class: cls }) {
 	return h("nav", { class: "ui-tabstrip " + (cls || ""), "aria-label": label },
 		items.map((item) => h("a", { class: "ui-tabstrip__tab", href: item.href, "aria-current": item.key === activeKey ? "page" : undefined }, item.label)));
 }
-export function DockTabs({ items, activeKey, "aria-label": label, class: cls }) {
-	return h("nav", { class: "ui-docktabs " + (cls || ""), "aria-label": label },
-		items.map((item) => h("a", { class: "ui-docktabs__tab", href: item.href, "aria-current": item.key === activeKey ? "page" : undefined }, [item.icon, item.label])));
+export function DockTabs({ items, activeKey, "aria-label": label, class: cls, end }) {
+	return h("nav", { class: "ui-docktabs " + (cls || ""), "aria-label": label }, [
+		...items.map((item) => h("a", { class: "ui-docktabs__tab", href: item.href, "aria-current": item.key === activeKey ? "page" : undefined }, [item.icon, item.label])),
+		end ? h("div", { class: "ui-docktabs__end" }, end) : null,
+	]);
 }
 export function LaneCreateButton({ label, href }) { return h(href ? "a" : "button", { class: "ui-lane-create", href }, label); }
-export function ChecklistRow({ href, title, subtitle, done, meta, action, id, class: cls }) {
+// A step's leading mark: the hollow ring, or with an icon the 28px well and, once done, its check badge.
+export function ChecklistMark({ icon, done, class: cls }) {
+	const glyph = (name) => h("i", { class: "ui-icon", "data-icon": name, "aria-hidden": "true" });
+	return icon
+		? h("span", { class: ["ui-checklist-row__well", cls || ""].filter(Boolean).join(" "), "data-done": String(Boolean(done)), "aria-hidden": "true" },
+			[glyph(icon), done ? h("span", { class: "ui-checklist-row__badge" }, glyph("check")) : null])
+		: h("span", { class: ["ui-checklist-row__check", cls || ""].filter(Boolean).join(" "), "aria-hidden": "true" }, done ? glyph("check") : null);
+}
+export function ChecklistRow({ href, title, subtitle, done, meta, action, icon, id, class: cls }) {
 	const done_ = done ? h("span", { class: "ui-visually-hidden" }, " (done)") : null;
-	return h("li", { id, class: ["ui-checklist-row", href ? "" : "ui-checklist-row--static", cls || ""].filter(Boolean).join(" "), "data-done": String(Boolean(done)) }, [
-		h("span", { class: "ui-checklist-row__check", "aria-hidden": "true" }),
+	return h("li", { id, class: ["ui-checklist-row", href ? "" : "ui-checklist-row--static", icon ? "ui-checklist-row--icon" : "", cls || ""].filter(Boolean).join(" "), "data-done": String(Boolean(done)) }, [
+		h(ChecklistMark, { icon, done }),
 		h("span", { class: "ui-checklist-row__text" }, [
 			href ? h("a", { class: "ui-checklist-row__link", href }, [title, done_]) : h("span", { class: "ui-checklist-row__label" }, [title, done_]),
 			subtitle ? h("span", { class: "ui-checklist-row__subtitle" }, subtitle) : null]),

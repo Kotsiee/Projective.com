@@ -3,11 +3,18 @@ import type {
 	AvailabilityBehavior,
 	CalendarEvent,
 	CreateEntriesInput,
+	EntryEditScope,
 	EntryFields,
 	EntryReminder,
 	EntryRoom,
+	IsoDate,
 	ReminderEligibilityRow,
 	RemoveEntryInput,
+	SeriesPlan,
+	SeriesRefusal,
+	SeriesSlot,
+	SeriesSpan,
+	SeriesState,
 	SetEntryRemindersInput,
 	UpdateEntryInput,
 } from "@projective/types/scheduling";
@@ -15,6 +22,9 @@ import {
 	checkMeetingLink,
 	type LiveStreamRef,
 	normalizeReminders,
+	planDetach,
+	planFirstCadence,
+	planSeriesEdit,
 	takesReminders,
 	uuid,
 } from "@projective/types/scheduling";
@@ -36,8 +46,13 @@ import type { LiveStreamVerdict } from "./live-stream-check.ts";
  *
  * **A series is written as one.** A batch whose first entry carries a rule becomes a master and its
  * occurrences in ONE insert, so it lands whole or not at all, and the ids are minted here because each
- * occurrence has to name a master that does not exist yet. An entry's routine and behaviour move with
- * its whole series through `scheduling.organise_event`, so they are not among {@link columns}.
+ * occurrence has to name a master that does not exist yet. An edit to an entry in a series reaches as
+ * far as its `scope` says (Decision #712): the whole series, its rule included, or that occurrence
+ * alone, which leaves the series. The planner in `@projective/types` (`series-edit.ts`) works out what
+ * that does to the rows, and `scheduling.write_series` writes it in one transaction, so a series is
+ * never left half moved. A standalone entry takes its first cadence the same way. An entry's routine and
+ * behaviour move with its whole series through `scheduling.organise_event`, so they are not among
+ * {@link columns}.
  *
  * **Time.** A create, an edit or a removal may touch an entry whatever its time: a new entry may start in
  * the past, which the composer warns about rather than refuses (Decision #403). **Removal is soft**: the row
@@ -98,6 +113,7 @@ const NO_ROUTINE = "That routine is no longer on your calendar.";
 const NO_STREAM_CHECK = "We couldn't check that stream just now. Try again in a moment.";
 const NO_ROOM = "This entry has no generated link to replace.";
 const ROOM_ENDED = "This entry has ended, so its link can’t be replaced.";
+const HAS_GUESTS = "People are invited to this entry, so it can’t repeat yet.";
 
 /** The providers a room is minted on. Any other room is a link its host pasted. */
 const MINTED = new Set(["google", "zoom", "microsoft_teams"]);
@@ -310,6 +326,206 @@ export function hostRefusal(
 }
 // #endregion
 
+// #region Editing a series
+/** One row of a series, as it is read for an edit. */
+interface SeriesRow {
+	id: string;
+	starts_at: string;
+	archived_at: string | null;
+}
+
+/** The entry an edit names: its own start, the series it is in, and the zone a series is counted in. */
+interface EditTarget {
+	start: number;
+	/** `null` while the entry stands alone. */
+	state: SeriesState | null;
+	tz: string;
+}
+
+/**
+ * Read the entry an edit names as the planner needs it: its start, its series (the master, the
+ * master's gaps, and every occurrence, live or taken off) and its schedule's zone, the one a series'
+ * days and gaps are counted in. `null` when the entry cannot be read.
+ */
+async function readTarget(db: SupabaseClient, eventId: string): Promise<EditTarget | null> {
+	const { data, error } = await sched(db).from("events")
+		.select("schedule_id, starts_at, recurrence_rule, recurrence_parent_id").eq("id", eventId)
+		.maybeSingle();
+	if (error) throw new Error(`scheduling.events read failed: ${error.message}`);
+	const row = data as {
+		schedule_id: string;
+		starts_at: string;
+		recurrence_rule: string | null;
+		recurrence_parent_id: string | null;
+	} | null;
+	if (!row) return null;
+	const anchorId = row.recurrence_parent_id ?? (row.recurrence_rule ? eventId : null);
+	const [zone, anchor, children] = await Promise.all([
+		sched(db).from("schedules").select("timezone").eq("id", row.schedule_id).maybeSingle(),
+		anchorId
+			? sched(db).from("events")
+				.select("id, starts_at, archived_at, recurrence_rule, recurrence_exdates")
+				.eq("id", anchorId).maybeSingle()
+			: null,
+		anchorId
+			? sched(db).from("events").select("id, starts_at, archived_at")
+				.eq("recurrence_parent_id", anchorId)
+			: null,
+	]);
+	for (const read of [zone, anchor, children]) {
+		if (read?.error) throw new Error(`scheduling series read failed: ${read.error.message}`);
+	}
+	const tz = (zone.data as { timezone: string | null } | null)?.timezone || "UTC";
+	const start = Date.parse(row.starts_at);
+	const master = anchor?.data as
+		| (SeriesRow & { recurrence_rule: string | null; recurrence_exdates: IsoDate[] | null })
+		| null
+		| undefined;
+	if (!anchorId || !master?.recurrence_rule) return { start, state: null, tz };
+	const rows = (children?.data ?? []) as SeriesRow[];
+	const ref = (r: SeriesRow) => ({ id: r.id, start: Date.parse(r.starts_at) });
+	return {
+		start,
+		tz,
+		state: {
+			anchorId,
+			anchorStart: Date.parse(master.starts_at),
+			anchorArchived: !!master.archived_at,
+			rule: master.recurrence_rule,
+			exdates: master.recurrence_exdates ?? [],
+			live: [master, ...rows].filter((r) => !r.archived_at).map(ref),
+			gaps: rows.filter((r) => r.archived_at).map(ref),
+		},
+	};
+}
+
+/**
+ * What an edit under `scope` writes, or `null` for a plain edit of the one row: an entry that stands
+ * alone is edited as itself unless the series scope gives it a rule, its first cadence.
+ */
+export function planEdit(
+	target: EditTarget,
+	eventId: string,
+	fields: EntryFields,
+	scope: EntryEditScope,
+	rule: string | null | undefined,
+): SeriesPlan | SeriesRefusal | null {
+	const allDay = fields.allDay ?? false;
+	const edit = { id: eventId, was: target.start, start: fields.start, end: fields.end, allDay };
+	if (!target.state) {
+		return scope === "series" && rule
+			? planFirstCadence(
+				{ id: eventId, start: fields.start, end: fields.end },
+				rule,
+				target.tz,
+				allDay,
+			)
+			: null;
+	}
+	return scope === "occurrence"
+		? planDetach(target.state, edit, target.tz)
+		: planSeriesEdit(target.state, { ...edit, rule }, target.tz);
+}
+
+/** A plan as `scheduling.write_series` reads it, with the fields every row it writes takes. */
+function wirePlan(plan: SeriesPlan, fields: EntryFields): Record<string, unknown> {
+	const { starts_at: _start, ends_at: _end, ...shared } = columns(fields);
+	const span = (s: SeriesSpan) => ({
+		starts_at: new Date(s.start).toISOString(),
+		ends_at: new Date(s.end).toISOString(),
+	});
+	const slot = (s: SeriesSlot) => ({ id: s.id, ...span(s) });
+	const head = { mode: plan.mode, anchor: plan.anchorId, fields: shared };
+	switch (plan.mode) {
+		case "series":
+			return {
+				...head,
+				rule: plan.rule,
+				exdates: plan.exdates,
+				keep: plan.keep.map(slot),
+				archive: plan.archive,
+				unlink: plan.unlink,
+				insert: plan.insert.map(span),
+			};
+		case "stop":
+			return { ...head, keep: [slot(plan.keep)], archive: plan.archive, unlink: plan.unlink };
+		case "detach":
+			return { ...head, exdates: plan.exdates, keep: [slot(plan.keep)] };
+	}
+}
+
+/** Whether anybody but the host is invited to this entry. */
+async function hasGuests(db: SupabaseClient, eventId: string): Promise<boolean> {
+	const { data, error } = await sched(db).from("event_attendees").select("id")
+		.eq("event_id", eventId).neq("role", "host").is("archived_at", null).limit(1);
+	if (error) throw new Error(`scheduling.event_attendees read failed: ${error.message}`);
+	return (data ?? []).length > 0;
+}
+
+/**
+ * The room an entry holds, as a new occurrence of its series takes it: a room minted on a provider is
+ * minted afresh for the new row, and a pasted link is copied as it stands. `null` for no room.
+ */
+async function heldRoom(db: SupabaseClient, eventId: string): Promise<EntryRoom | null> {
+	const [row, rooms] = await Promise.all([
+		sched(db).from("events").select("meeting_provider, meeting_pending").eq("id", eventId)
+			.maybeSingle(),
+		sched(db).rpc("get_event_rooms", { p_event_ids: [eventId] }),
+	]);
+	if (row.error) throw new Error(`scheduling.events read failed: ${row.error.message}`);
+	if (rooms.error) throw new Error(`scheduling.get_event_rooms failed: ${rooms.error.message}`);
+	const own = row.data as { meeting_provider: string | null; meeting_pending: boolean } | null;
+	if (!own?.meeting_provider) return null;
+	const held = ((rooms.data ?? []) as {
+		meeting_url: string | null;
+		meeting_passcode: string | null;
+		room_slug: string | null;
+	}[])[0];
+	const provider = own.meeting_provider as EntryRoom["provider"];
+	return own.meeting_pending || held?.room_slug || !held?.meeting_url
+		? { provider, link: null, passcode: null }
+		: { provider, link: held.meeting_url, passcode: held.meeting_passcode };
+}
+
+/** The caller's own alerts on `eventId`, or `null` while it follows their default. */
+async function ownReminders(
+	db: SupabaseClient,
+	userId: string,
+	eventId: string,
+): Promise<EntryReminder[] | null> {
+	const { data, error } = await sched(db).from("event_reminders").select("reminders")
+		.eq("event_id", eventId).eq("user_id", userId).maybeSingle();
+	if (error) throw new Error(`scheduling.event_reminders read failed: ${error.message}`);
+	return (data as { reminders: EntryReminder[] } | null)?.reminders ?? null;
+}
+
+/**
+ * Set the caller's own alerts on every row an edit reached: the list the edit names, `null` for their
+ * default, or, when it names none, the edited entry's own on the rows it laid down new. The entries are
+ * already saved, so a refusal is logged and the re-read tells the truth.
+ */
+async function alertsFor(
+	db: SupabaseClient,
+	userId: string,
+	eventId: string,
+	reached: readonly string[],
+	laid: readonly string[],
+	reminders: EntryReminder[] | null | undefined,
+): Promise<void> {
+	let refused: { code?: string; message?: string } | null = null;
+	if (reminders === null) {
+		({ error: refused } = await sched(db).from("event_reminders").delete()
+			.eq("user_id", userId).in("event_id", [...reached]));
+	} else if (reminders) {
+		({ error: refused } = await writeOwnReminders(db, userId, reached, reminders));
+	} else if (laid.length) {
+		const own = await ownReminders(db, userId, eventId);
+		if (own) ({ error: refused } = await writeOwnReminders(db, userId, laid, own));
+	}
+	if (refused) console.error("[scheduling:entries] alerts not set", refused.code, refused.message);
+}
+// #endregion
+
 // #region Doors
 /**
  * The entry `eventId` names, judged for a host write as the caller. An id that is not a persisted
@@ -380,37 +596,101 @@ export async function createEntries(
 }
 
 /**
- * Edit one of the caller's own entries, past or not, and answer with it re-read, and with the rest of
- * its series in `series` when its routine or behaviour moved them. Those are written first, so a
- * refusal leaves the entry untouched rather than half saved.
+ * Edit one of the caller's own entries, past or not, and answer with it re-read, with every other row
+ * the edit changed in `series`, and with the ids it took off the calendar in `removed`.
+ *
+ * Without a `scope` the edit reaches this one row. With one (Decision #712) it is planned first
+ * ({@link planEdit}) and written whole by `scheduling.write_series`: `series` re-lays every occurrence
+ * alike, so a new time, a moved day or a new rule reaches the series (a standalone entry with a rule
+ * takes its first cadence, refused while anybody is invited), and `occurrence` takes the entry out of
+ * its series with the edit, leaving a gap on its date. The routine and behaviour move first, with the
+ * series, so a refusal there writes nothing; on a detached entry they move after, with it alone. The
+ * room and the caller's own alerts then reach every row the edit did.
  */
 export async function updateEntry(
 	input: UpdateEntryInput,
 	actor: Caller,
 	deps: EntryDeps,
-): Promise<ServiceResult<{ event: CalendarEvent; series: CalendarEvent[] }>> {
-	const { eventId, room, routineId, availabilityBehavior, recurrenceRule: _once, ...fields } =
-		input;
+): Promise<ServiceResult<{ event: CalendarEvent; series: CalendarEvent[]; removed: string[] }>> {
+	const {
+		eventId,
+		room,
+		routineId,
+		availabilityBehavior,
+		recurrenceRule,
+		scope,
+		reminders,
+		...fields
+	} = input;
 	const refused = fieldsRefusal(fields) ?? await judge(deps.db, actor, eventId);
 	if (refused) return refused;
+	const target = scope ? await readTarget(deps.db, eventId) : null;
+	if (scope && !target) return fail(404, { message: GONE });
+	const plan = target && scope ? planEdit(target, eventId, fields, scope, recurrenceRule) : null;
+	if (plan && "message" in plan) {
+		return fail(422, { message: plan.message, errors: { recurrenceRule: plan.message } });
+	}
+	if (plan && !target?.state && await hasGuests(deps.db, eventId)) {
+		return fail(409, { message: HAS_GUESTS });
+	}
 	// A link the entry already holds is not asked about again: a stream that has since ended must not
 	// stop its host renaming the entry.
 	const unchanged = !!room?.link && room.link === await currentLink(deps.db, eventId);
 	const vetted = await vetRoom(room, deps, unchanged);
 	if ("refused" in vetted) return vetted.refused;
+
 	const changes = organiseChanges(routineId, availabilityBehavior);
-	const moved = changes ? await organise(deps.db, eventId, changes) : null;
+	const detaching = plan?.mode === "detach";
+	const moved = changes && !detaching ? await organise(deps.db, eventId, changes) : null;
 	if (moved?.error) return writeRefusal(moved.error);
-	const { data, error } = await sched(deps.db).from("events").update(columns(fields))
-		.eq("id", eventId).is("archived_at", null).select("id");
-	if (error) return writeRefusal(error);
-	if (!data?.length) return fail(403, { message: NOT_HOST });
-	await setRoom(deps, actor.userId, [eventId], vetted.room);
-	const others = ((moved?.data ?? []) as string[]).filter((id) => id !== eventId);
-	const rows = await deps.reread([eventId, ...others]);
+	let laid: string[] = [];
+	if (plan) {
+		const { data, error } = await sched(deps.db).rpc("write_series", {
+			p_event: eventId,
+			p_plan: wirePlan(plan, fields),
+		});
+		if (error) return writeRefusal(error);
+		laid = (data as { inserted?: string[] } | null)?.inserted ?? [];
+	} else {
+		const { data, error } = await sched(deps.db).from("events").update(columns(fields))
+			.eq("id", eventId).is("archived_at", null).select("id");
+		if (error) return writeRefusal(error);
+		if (!data?.length) return fail(403, { message: NOT_HOST });
+	}
+	const late = changes && detaching ? await organise(deps.db, eventId, changes) : null;
+	if (late?.error) return writeRefusal(late.error);
+
+	// The live rows the edit reached: a taken-off master keeps the series' first date, and nothing else.
+	const offAnchor = target?.state?.anchorArchived ? target.state.anchorId : null;
+	const reached = plan?.mode === "series"
+		? [...plan.keep.map((s) => s.id).filter((id) => id !== offAnchor), ...laid]
+		: [eventId];
+	const removed = plan && plan.mode !== "detach" ? plan.archive : [];
+	if (vetted.room !== undefined) {
+		await setRoom(deps, actor.userId, reached, vetted.room);
+	} else if (laid.length) {
+		const held = await heldRoom(deps.db, eventId);
+		if (held) await setRoom(deps, actor.userId, laid, held);
+	}
+	await alertsFor(deps.db, actor.userId, eventId, reached, laid, reminders);
+
+	// A master that left its series handed the rest to a copy, so they name a new master now.
+	const handed = detaching && eventId === target?.state?.anchorId
+		? target.state.live.map((r) => r.id)
+		: [];
+	const ids = [
+		...new Set([
+			eventId,
+			...reached,
+			...handed,
+			...((moved?.data ?? []) as string[]),
+			...((late?.data ?? []) as string[]),
+		]),
+	].filter((id) => !removed.includes(id));
+	const rows = await deps.reread(ids);
 	const event = rows.find((e) => e.id === eventId);
 	return event
-		? ok({ event, series: rows.filter((e) => e.id !== eventId) })
+		? ok({ event, series: rows.filter((e) => e.id !== eventId), removed })
 		: fail(500, { message: "The entry was saved but could not be re-read." });
 }
 

@@ -158,6 +158,109 @@ export function stubSchedulingClient(
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
+ * `scheduling.write_series` as the SQL writes a plan (00001510 §5a, Decision #712), over the stub's
+ * `events`: it holds the plan to the one series it names, then detaches, stops or re-lays it, writes
+ * the shared fields and times onto every kept row, and lays the new occurrences as copies of the
+ * edited one. A detached master hands its series to an archived copy of itself.
+ */
+export function fakeSeriesDoor(): Record<string, StubRpc> {
+	return {
+		write_series: (args, store) => {
+			const plan = args.p_plan as Row;
+			const eventId = args.p_event as string;
+			const rows = store.events ??= [];
+			const byId = (id: unknown) => rows.find((r) => r.id === id);
+			let anchor = plan.anchor as string;
+			const master = byId(anchor);
+			const edited = byId(eventId);
+			if (!master || !edited || edited.archived_at) {
+				return { error: { code: "42501", message: "event: not yours to edit" } };
+			}
+			const member = eventId === anchor || edited.recurrence_parent_id === anchor;
+			if (!member || (!master.recurrence_rule && !(plan.mode === "series" && eventId === anchor))) {
+				return { error: { code: "22023", message: "plan: that entry is not in this series" } };
+			}
+			const keep = (plan.keep ?? []) as Row[];
+			const archive = (plan.archive ?? []) as string[];
+			const unlink = (plan.unlink ?? []) as string[];
+			const named = [...keep.map((k) => k.id), ...archive, ...unlink];
+			if (named.some((id) => id !== anchor && byId(id)?.recurrence_parent_id !== anchor)) {
+				return { error: { code: "22023", message: "plan: a row outside this series" } };
+			}
+			const at = new Date().toISOString();
+			const takeOff = (ids: string[]) => {
+				for (const r of rows) {
+					if (ids.includes(r.id as string) && !r.archived_at) {
+						Object.assign(r, { status: "cancelled", archived_at: at });
+					}
+				}
+			};
+			const loosen = (ids: string[]) => {
+				for (const r of rows) {
+					if (ids.includes(r.id as string) && r.recurrence_parent_id === anchor) {
+						r.recurrence_parent_id = null;
+					}
+				}
+			};
+			if (plan.mode === "detach") {
+				if (eventId === anchor) {
+					const copy: Row = {
+						...master,
+						id: crypto.randomUUID(),
+						status: "cancelled",
+						archived_at: at,
+						recurrence_exdates: plan.exdates,
+					};
+					rows.push(copy);
+					for (const r of rows) {
+						if (r.recurrence_parent_id === eventId) r.recurrence_parent_id = copy.id;
+					}
+					Object.assign(master, { recurrence_rule: null, recurrence_exdates: [] });
+					anchor = copy.id as string;
+				} else {
+					edited.recurrence_parent_id = null;
+					master.recurrence_exdates = plan.exdates;
+				}
+			} else if (plan.mode === "stop") {
+				takeOff(archive);
+				loosen(unlink);
+				if (eventId === anchor) {
+					Object.assign(master, { recurrence_rule: null, recurrence_exdates: [] });
+				}
+			} else {
+				Object.assign(master, { recurrence_rule: plan.rule, recurrence_exdates: plan.exdates });
+				loosen(unlink);
+				takeOff(archive);
+			}
+			for (const k of keep) {
+				const row = byId(k.id);
+				if (row) {
+					Object.assign(row, plan.fields as Row, { starts_at: k.starts_at, ends_at: k.ends_at });
+				}
+			}
+			const inserted: string[] = [];
+			if (plan.mode === "series") {
+				for (const span of (plan.insert ?? []) as Row[]) {
+					const id = crypto.randomUUID();
+					rows.push({
+						...edited,
+						id,
+						starts_at: span.starts_at,
+						ends_at: span.ends_at,
+						recurrence_rule: null,
+						recurrence_exdates: [],
+						recurrence_parent_id: anchor,
+						archived_at: null,
+					});
+					inserted.push(id);
+				}
+			}
+			return { data: { anchor, inserted } };
+		},
+	};
+}
+
+/**
  * The preset doors as the SQL behaves, over the stub store: `save_availability_preset` upserts the
  * preset, replaces its rules and bands and keeps the single default; `fn_preset_for_blueprint`
  * resolves the bound preset, else the schedule's default; the occurrence door counts its spans.

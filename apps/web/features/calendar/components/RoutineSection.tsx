@@ -1,5 +1,8 @@
 import type { ComponentChildren, JSX, VNode } from "preact";
+import { MetaLine } from "@projective/ui/display";
 import { useDroppable } from "@projective/ui/dnd";
+import { Tooltip } from "@projective/ui/feedback";
+import { Button } from "@projective/ui/fields";
 import { Icon } from "@projective/ui/icons";
 import { LaneIconButton, LaneSection } from "@projective/ui/navigation";
 import type { CalendarEvent, Routine } from "@projective/types/scheduling";
@@ -13,7 +16,7 @@ import {
 	selectedRoutineId,
 	toggleRoutine,
 } from "../core/calendar-state.ts";
-import { type RoutineGroups, routineMeta } from "../core/routine-view.ts";
+import { routineFacts, type RoutineGroups } from "../core/routine-view.ts";
 
 /** What a lane row is dragged as, and the only thing these targets accept. */
 export const ENTRY_DRAG = "entry";
@@ -33,6 +36,11 @@ export interface RoutineSectionProps {
 	/** Whether a filter or a search is narrowing, so a routine it emptied can step aside. */
 	narrowed: boolean;
 	renderRow: (event: CalendarEvent) => VNode;
+	/**
+	 * A routine row's add: open a new entry already in that routine. Absent where the reader may not
+	 * create, and then no row draws the control.
+	 */
+	onAdd?: (routine: Routine) => void;
 }
 
 /**
@@ -46,12 +54,14 @@ export interface RoutineSectionProps {
  * floor while open (`.cal-lane__fold`), so an open section with one routine still reads as a group.
  * A pick on the grid opens the section that holds its row (the lane's spotlight effect).
  *
- * A row is two controls, as a `LaneSection` with a page is: the chevron folds, and the name opens the
- * routine in the inspector. Nothing here is boxed or tagged: the count and the behaviour are one line
- * of Meta text (§B.11), and the mark beside the name is the grid's own solid or hatched texture.
+ * A row is a borderless tonal list row of up to three controls: the chevron folds, the name opens the
+ * routine in the inspector (and is marked while it is there), and a "+" revealed on hover or focus
+ * opens a new entry already in it. Nothing here is boxed or tagged: the count and the behaviour are
+ * one `MetaLine` (§B.11), and the dot beside the name is the routine's colour, solid for what holds
+ * time and hollow for what yields, as the grid's ghost card is.
  */
 export function RoutineSection(props: RoutineSectionProps): JSX.Element {
-	const { groups, selected, narrowed, renderRow } = props;
+	const { groups, selected, narrowed, renderRow, onAdd } = props;
 	const shown = narrowed ? groups.filter((g) => g.members.length > 0) : groups;
 	return (
 		<div class="cal-lane__fold cal-lane__fold--routines">
@@ -82,6 +92,7 @@ export function RoutineSection(props: RoutineSectionProps): JSX.Element {
 								count={members.length}
 								open={openRoutines.value.includes(routine.id) ||
 									members.some((m) => m.id === selected)}
+								onAdd={onAdd}
 							>
 								{members.map(renderRow)}
 							</RoutineGroup>
@@ -112,18 +123,27 @@ export function EventsSection({ children }: { children: ComponentChildren }): JS
 	);
 }
 
-/** One routine: a row that folds, opens in the inspector and takes a dropped entry. */
-function RoutineGroup(
-	{ routine, count, open, children }: {
-		routine: Routine;
-		count: number;
-		open: boolean;
-		children: ComponentChildren;
-	},
-): JSX.Element {
+/** Props for {@link RoutineGroup}. */
+interface RoutineGroupProps {
+	routine: Routine;
+	count: number;
+	open: boolean;
+	/** Present where the reader may create: the row's add, which opens a new entry in the routine. */
+	onAdd?: (routine: Routine) => void;
+	children: ComponentChildren;
+}
+
+/**
+ * One routine: a borderless tonal row that folds, opens in the inspector, takes a dropped entry and
+ * adds a new one. Three controls side by side, never nested: the chevron, the pick (a dot in the
+ * routine's colour, its name and its Meta line) and the add, which shows on hover or focus.
+ */
+function RoutineGroup({ routine, count, open, onAdd, children }: RoutineGroupProps): JSX.Element {
 	const drop = useDroppable({ id: routineTarget(routine.id), data: ACCEPTS });
 	const bodyId = `cal-rtn-${routine.slug}`;
 	const color = routine.colorToken ?? "--primary";
+	const inspected = selectedRoutineId.value === routine.id;
+	const [held, behaviour] = routineFacts(routine, count);
 	return (
 		<div
 			class="cal-rtn__group"
@@ -132,10 +152,7 @@ function RoutineGroup(
 			data-open={open ? "true" : undefined}
 			data-over={drop.isOver.value ? "true" : undefined}
 		>
-			<div
-				class="cal-rtn__row"
-				data-selected={selectedRoutineId.value === routine.id ? "true" : undefined}
-			>
+			<div class="cal-rtn__row" data-selected={inspected ? "true" : undefined}>
 				<button
 					type="button"
 					class="cal-rtn__toggle"
@@ -144,21 +161,64 @@ function RoutineGroup(
 					aria-label={`${routine.name} entries`}
 					onClick={() => toggleRoutine(routine.id)}
 				>
-					<Icon name="chevron-right" size="xs" />
+					<Icon name="chevron-right" size="xs" class="cal-rtn__chevron" />
 				</button>
-				<button type="button" class="cal-rtn__pick" onClick={() => inspectRoutine(routine)}>
+				<button
+					type="button"
+					class="cal-rtn__pick"
+					aria-current={inspected ? "true" : undefined}
+					onClick={() => inspectRoutine(routine)}
+				>
 					<span
-						class="cal-rtn__mark"
+						class="cal-rtn__dot"
 						data-behavior={routine.behavior}
 						style={styleVars({ "--cal-rtn-color": `var(${color})` })}
 						aria-hidden="true"
 					/>
 					<span class="cal-rtn__name">{routine.name}</span>
-					<span class="cal-rtn__meta">{routineMeta(routine, count)}</span>
+					<MetaLine
+						as="span"
+						size="xs"
+						class="cal-rtn__meta"
+						items={[{ text: held, tabular: true }, behaviour]}
+					/>
 				</button>
+				{onAdd
+					? (
+						<span class="cal-rtn__add">
+							<Tooltip content="Add an entry" density="compact">
+								<Button
+									variant="text"
+									severity="secondary"
+									size="sm"
+									iconOnly
+									icon={<Icon name="plus" size="sm" />}
+									aria-label={`Add an entry to ${routine.name}`}
+									onClick={() => onAdd(routine)}
+								/>
+							</Tooltip>
+						</span>
+					)
+					: null}
 			</div>
-			<div class="cal-rtn__body" id={bodyId} {...(open ? {} : { inert: true })}>
-				<div class="cal-rtn__members">{children}</div>
+			<div
+				class="cal-rtn__body"
+				id={bodyId}
+				role="group"
+				aria-label={`${routine.name} entries`}
+				{...(open ? {} : { inert: true })}
+			>
+				<div class="cal-rtn__members">
+					{count === 0
+						? (
+							<p class="cal-rtn__none">
+								{onAdd
+									? "Nothing in it yet. Add an entry, or drag one here."
+									: "Nothing in it yet. Drag an entry here."}
+							</p>
+						)
+						: children}
+				</div>
 			</div>
 		</div>
 	);

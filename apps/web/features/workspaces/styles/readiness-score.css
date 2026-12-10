@@ -1,0 +1,13 @@
+/*
+ * The business Readiness Score pill (Decision #715). The pill is `ProgressStrip`'s split layout, the
+ * same control `/home` draws the Discovery Score with; only the muted next step is styled here. Its left
+ * segment opens the Readiness Score modal, which wears the Discovery Score modal's own sheet
+ * (`discovery-score.css`, Decision #716), so it has no rules of its own.
+ */
+
+/* #region The muted next step — a step the viewer may not take: named, never linked, no arrow. */
+.wsp-readiness-strip__muted {
+	color: var(--text-secondary);
+	font-variant-numeric: tabular-nums;
+}
+/* #endregion */

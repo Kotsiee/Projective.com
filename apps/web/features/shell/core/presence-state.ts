@@ -33,15 +33,19 @@ export function seedPresence(doc: PresenceDocument | null | undefined): void {
 // #endregion
 
 // #region Write
-/** The patch folded over a document, as the door would fold it (`auto` clears the clear time). */
+/**
+ * The patch folded over a document, as the door folds it (Decision #718): turning the sync on clears the
+ * clear time; a hand-set status left with no clear time turns the sync off.
+ */
 export function applyPresencePatch(
 	doc: PresenceDocument | null | undefined,
 	patch: SetPresenceInput,
 ): PresenceDocument {
 	const base: PresenceDocument = doc ?? {
-		availabilityStatus: "auto",
+		availabilityStatus: "available",
 		availabilityNote: null,
 		availabilityUntil: null,
+		autoFromCalendar: true,
 		showAvailabilityStatus: true,
 		calendarNow: null,
 	};
@@ -49,16 +53,26 @@ export function applyPresencePatch(
 	const note = patch.availabilityNote !== undefined
 		? (patch.availabilityNote?.trim() || null)
 		: base.availabilityNote;
-	const until = status === "auto"
-		? null
-		: patch.availabilityUntil !== undefined
+	let until = patch.availabilityUntil !== undefined
 		? patch.availabilityUntil
 		: base.availabilityUntil;
+	let sync = patch.autoFromCalendar ?? base.autoFromCalendar ?? true;
+	if (patch.autoFromCalendar !== undefined) {
+		if (sync) until = null;
+	} else if (
+		until === null &&
+		(patch.availabilityStatus !== undefined ||
+			(patch.availabilityUntil !== undefined && base.availabilityUntil !== null &&
+				Date.parse(base.availabilityUntil) > Date.now()))
+	) {
+		sync = false;
+	}
 	return {
 		...base,
 		availabilityStatus: status,
 		availabilityNote: note,
 		availabilityUntil: until,
+		autoFromCalendar: sync,
 		showAvailabilityStatus: patch.showAvailabilityStatus ?? base.showAvailabilityStatus ?? true,
 	};
 }

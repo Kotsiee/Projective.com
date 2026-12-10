@@ -374,10 +374,67 @@ Teams on Projective exist to eliminate the legal and financial friction of colla
   **invite-only** the page is missing to everyone outside it — worded exactly as an unknown handle —
   and its members see it with a note saying why ("Only members can see this until the team is
   published", and for a Team created invite-only, "…and no longer invite-only"); a member who may
-  open the Team's Settings also gets a link to them there (a business's note still stands alone). A
+  open the Team's Settings also gets a link to them there, and so does a Business's (Decision #713). A
   Team is created draft and invite-only (Teams P1).
-- **Settings and the lifecycle:** a Team's Settings (`/teams/:teamHandle/settings`, for members who
-  may change its settings) holds its display name (editable by whoever may edit the profile; the
+- **The console:** a Team's or Business's console opens on `/home`'s command center over the entity
+  (Decisions #713, #715, #718), with no header band over it: a hero in the canvas — a full-width top
+  bar with Act as centred and a `···` menu at the far right (its public page, its profile and its
+  settings, as the viewer may open them), then the centred mark, name and `@handle · lifecycle ·
+  Standing rung · available balance` (the balance to those who may see money) — then the Overview ·
+  Analytics · Activity tabs with Settings at the row's far right, then one
+  slim score pill, then what needs the viewer, its active work and its proposals (a Team) or recent
+  escrow and spend (a Business), beside the next 48 hours of its calendar and its roster and split (a
+  Team) or its wallet (a Business). Every region is one solid tile; active work is a list of rows
+  inside its tile, never cards. An empty region is an icon, a title and at most one way onward; what a
+  region is for is its heading's `?` hint. Analytics folds in Standing; Activity is the entity's
+  money, work and membership history.
+- **The console's score pill (Decision #715):** one split pill — its left half opens the steps, its
+  right half takes the next one in place. A **Team** shows its canonical **Discovery Score** (the Discovery Score section below;
+  `search.fn_compute_team_discovery_score`, Decisions #670/#675/#689/#690) on every team, draft
+  included, to members who may edit its profile; there is no second team score. A **Business** shows
+  its **Readiness Score** (`org.fn_compute_business_setup_score`, 0–100) until it reaches 100, in four
+  phases that follow a person's onboarding (Decision #719): **Profile & trust** — the business
+  profile completed (25, earned part by part: the brand mark 10, a headline 5, a description 5, the
+  location 5) and the business verified (KYB, 30); **Team** — a colleague invited (15); **Money** —
+  money added to the pooled wallet (15) and spend rules set (5; offered on Business Pro only, so
+  credited to a Free business); **Go live** — published (10). Each step names who may take it (KYB is the owner's); a viewer who may not take the
+  next one sees it as plain text, not a link. The Readiness Score ranks nothing — it is a
+  setup guide, never a discovery input.
+- **One breakdown for both scores (Decision #716, amended by #719):** either left half opens the
+  current phase's open steps in a small panel first and, from its corner, the full breakdown, exactly
+  as on Home; a business with nothing left in its current phase opens the full breakdown directly.
+  The bar fills in order, phase by phase, so a later phase never lights before an earlier one. A
+  Business's full breakdown is the score, a bar split by phase, the four
+  phases, the open steps first and the done ones under "Completed", each step with its own symbol and
+  points, and the footer's link to the scoring guide (`/help/discovery-score#businesses`). A
+  business's phases are never locked — each is done, current or open — and a step the viewer may not
+  take stays listed, unlinked, saying whose it is ("The owner verifies the business"). The
+  profile step lists its parts beneath it, each opening the console Profile at its own editor.
+- **Publish where the draft is managed (Decision #719):** a draft team or business offers
+  **Publish** to whoever may manage its settings in three places — the console's side lane, under
+  its name; the Overview's hero, under the facts line; and Settings. Publishing makes it live and
+  public at once; an archived one is restored, never published.
+- **A complete profile before Publish (Decision #720):** a draft is published only once its profile
+  is complete — the same parts its score counts: a business's brand mark, headline, description and
+  location; a team's photo, headline, story and two showcase pieces. Nothing else holds it (KYB, an
+  invitation, money and the roster wait on other people). Pressing **Publish** while a part is still
+  open takes the member straight to that part's editor on the console Profile, the first in the
+  score's order; with nothing left it opens a confirmation saying what publishing does (what the
+  page does under its visibility, what being live lets the entity do, and that it never returns to
+  draft), and only that confirmation publishes. The server refuses a publish whose profile is
+  unfinished, so a part cleared in another tab is caught too. A restore is never held by it.
+- **Profile:** a Team's or Business's Profile is its own lane row under Core operations, right below
+  Overview (`…/profile`, for whoever may edit the page; Decision #715). It is the public `/@handle`
+  page in its owner layout — Back to the Overview, the score pill, a preview toggle (View as a
+  visitor) and Settings as icon buttons — editable in place block by block (one editor per block, on
+  the page and here), its tabs addressed as `?tab=`. `/@handle` stays the public page.
+- **Settings and the lifecycle:** a Team's or Business's Settings (`…/settings`, Decision #713;
+  for members who may open any of its sections) is built like the person's own: a page head (its
+  title, and Publish while the entity is a draft) over a searchable rail of sections beside one at a
+  time — General & identity, Members & access (a list of where each is managed), Verification &
+  payouts, Billing & plan, and Lifecycle. The bare address opens the first section the member may
+  open, with what needs their attention above it while anything does; there is no page of section
+  cards (Decision #715). It holds the display name (editable by whoever may edit the profile; the
   `@handle` never changes), its visibility (public · unlisted · invite only), and its lifecycle. A
   draft is **published** from there by anyone who may change its settings — which lists it as its
   visibility allows and lets it apply once it has two active members; a published Team never returns
@@ -453,16 +510,20 @@ MS Teams or Google Calendar, but with integrated financial protection.
   grid: what, when, where, who and the agenda, with Join and copy buttons for the link and passcode. Its
   host changes the title or a time where they read it, one field at a time. The agenda and the
   meeting each have their own Edit, and an entry with no meeting has Add meeting: each opens the full
-  editor, the same dialog an entry is created in, on Details with that section in focus (the agenda
-  with the cursor at the end). Anything else is one press away in that editor (Decision #700). The
+  editor, the same dialog an entry is created in, with that section in focus: the agenda on Details
+  with the cursor at the end, the meeting on its own Meeting tab (Decision #711). Anything else is one
+  press away in that editor (Decision #700). The editor's header carries what the entry is and how it
+  sits in the week (its colour, whether it is an Event or a Reminder, its availability and its
+  routine), so Details holds only what it says: when and how it repeats, the agenda, the reminders,
+  and whether it stays on Projective. The
   editor's Reschedule tab appears only once someone besides the host is on the entry, since until
   then there is no one to agree a new time with.
   Someone who prefers a lighter touch can set events to open in a small popover instead (Settings →
   Scheduling & calls), and step up from there. Below a laptop's width the inspector slides in as a
   drawer. An entry's address names it, so a reload or a shared link lands on it.
 - **A meeting is opt-in** (Decision #700). A new Event has no meeting: its provider reads None, and
-  it reads "Event", not "Event · Meeting", until it has one. Its host adds one in the editor's Video
-  meeting section: a room Projective makes on Google Meet, Zoom or Microsoft Teams through a connected
+  it reads "Event", not "Event · Meeting", until it has one. Its host adds one on the editor's Meeting
+  tab, which also holds who is invited, the lobby's link to share, and everyone's answers: a room Projective makes on Google Meet, Zoom or Microsoft Teams through a connected
   account, or a link of their own. A pasted link must be on a supported video service (the allow-list
   in Help → Calendars & integrations), and a Twitch or YouTube link only while that stream is live or
   scheduled, which the server checks against the platform; the save refuses anything else, whatever
@@ -475,7 +536,8 @@ MS Teams or Google Calendar, but with integrated financial protection.
   the faces of who else is on it only when someone else is, and its meeting's provider as a small mark
   in a white circle on its own line under the time.
 - **Reminders are each person's own.** Everyone on an entry hears about it when they chose to: up to
-  five alerts, up to a week ahead, in the app or by email. Everyone has a default (ten minutes before,
+  five alerts, up to a week ahead, in the app, by email, or both (one alert per lead time, Decision
+  #711). Everyone has a default (ten minutes before,
   in the app, until they change it) and can set any entry differently, whichever seat they hold, and
   nobody else sees or is bound by it. An entry that moves alerts again at its new time, and one made
   inside its own lead still alerts once. A session keeps its own T-60, T-15 and T-5, a call its own
@@ -486,6 +548,26 @@ MS Teams or Google Calendar, but with integrated financial protection.
   an entry from a connected calendar can be organised too, which changes nothing at its provider, and
   a routine can carry the cadence its new entries repeat on. A routine organises time and never scores
   it: no check-off, no completion, no streak (§5 keeps attendance streaks out on purpose).
+- **Any entry can repeat, routine or not** (Decision #711). Daily, every weekday, weekly, monthly or
+  a custom rule, or the days an Availability template already follows. A saved entry that stands
+  alone and has nobody invited can take a cadence later, which lays its series down when it is
+  saved; one with guests cannot repeat until a series can take invitations.
+- **An edit to a repeating entry reaches the whole series unless its owner says otherwise**
+  (Decision #712). Opened from any occurrence, the entry shows the series' own rule, and Save changes
+  every occurrence alike: title, agenda, place, colour, routine, availability, meeting room, the
+  owner's own reminders, time, length, and the rule itself.
+  - **Moving to another day moves the series.** A weekly Wednesday series moved to Thursday from any
+    occurrence repeats on Thursdays from its first date.
+  - **A new rule re-lays the series from its first date.** Occurrences still on a date keep their
+    room and reminders, new dates are added, and dates the rule no longer reaches come off the
+    calendar (archived, never deleted). Taking the rule off keeps the occurrence being edited and
+    takes the rest off.
+  - **This event only** saves the edit on that occurrence alone. It leaves the series and stands on
+    its own, and the series keeps a gap on its date, so no later series edit lays an occurrence there
+    again or touches the one that left. Dragging an occurrence on the grid moves it alone, the same
+    way.
+  - A series edit reaches its past occurrences too, as it does in other calendars. An occurrence
+    deleted on its own stays off when the series is next edited.
 - **Whether an entry blocks bookings is its owner's call** (Decisions #389, #701). An entry's
   availability is one of four, each shown with its dot:
   - **Busy** (stored `disruptive`) counts as busy for discovery calls and session bookings.
@@ -1224,28 +1306,32 @@ words, today marked and, with the clock shown, a "now" tick — and the way to a
 consultation** for a seller who takes calls, and the full bookable calendar — every one of them DERIVED from the same weekly bands the bookable
 `/[handle]/availability` calendar paints and from the clock, so the badge cannot say something the
 calendar contradicts. Presence (an "online" pip) is still not shown: it is the one of the old three
-facts that has no data behind it a visitor can check. **A person's status is theirs to set** (Decision #701, amending #676 (A)). It is one of:
-- **Auto (from calendar)**, the default.
+facts that has no data behind it a visitor can check. **A person's status is theirs to set** (Decision #701, amending #676 (A); Decision #718). It is
+always one of five, and there is no "Auto" status:
 - **Available**.
 - **Busy**.
 - **Tentative**.
 - **Focus ⁄ Do not disturb**.
 - **Not working**.
 
-The status can carry a short note ("Back after lunch", up to 80 characters) and a time it clears
-back to Auto (30 minutes, an hour, four hours, today, this week, or never).
-
-Auto reads what holds the person's time right now:
+A separate switch, **Sync with calendar & working hours** (on by default), decides whether the
+status follows the person's time. While it is on, the status reads what holds their time right now:
 - An entry on their calendar. Time off or Out of office outranks Busy, which outranks Tentative.
-- Otherwise their working hours: **Available** inside a band, **Away** outside one.
+- Otherwise their working hours: **Available** inside a band, **Not working** outside one.
 - A seller is **Busy** inside a band once the held $W_i$ has reached the Global Soft Cap.
+- With no calendar entry and no working hours, **Available**. A person never reads "Set a status".
 
-Nobody can choose Away; only Auto reaches it.
+The status can carry a short note ("Back after lunch", up to 80 characters). Picking a status by
+hand while the sync is on holds it over the sync until it clears (30 minutes, an hour, four hours,
+today or this week), then the sync takes over again. Picking it with **Don't clear** turns the sync
+off, so the status stands until it is changed. With the sync off, a status that clears reads
+Available. Turning the sync back on ends any hand-set status.
 
 The status is drawn as a dot that reads by colour and shape. The dot sits at the bottom-left of the
 avatar in the top bar, on Home and on the profile hero, inside a tooltip that says the status. The
-person changes it from the account menu, Home's status control or **Settings → Profile → Status &
-availability visibility**, and every one of those redraws at once.
+person changes it from the account menu, Home's status pill (the first cell of Home's top bar) or
+**Settings → Profile → Status & availability visibility**. Each of those opens with the sync switch,
+and every one of them redraws at once.
 
 **Show status publicly** (on by default) is the privacy gate. While it is off, anyone else gets
 neither the status nor the note: not on the profile, and with no marker saying it is hidden. The
@@ -1437,7 +1523,8 @@ team members.
   carries ONE filled control — the viewer's next step; when that is **Add money**, the act that
   starts a financial flow, it is the tier-1 commit and opens the wallet's top-up. **Publishing is not
   held behind the earlier steps** — KYB waits on reviewers and a top-up on the payment processor —
-  so a member who may publish (`manage_settings`) publishes a draft from the Overview at any time:
+  save the business profile itself, which must be complete first (Decision #720), so a member who
+  may publish (`manage_settings`) publishes a draft from the Overview at any time:
   the band's fill when it is their first open step, a quieter control otherwise. A draft Business
   whose setup band the viewer has hidden states that it can't buy, hire or pay yet, with **Publish**
   and the fact that publishing can't be undone (or, for anyone else, to ask the owner to publish
@@ -4318,10 +4405,10 @@ never changes what a step earns.
   - **Phase 3 stays out of sight until every Phase 2 step is done**, so a new seller meets one short
     list at a time. An offer published before then still earns its points: the phase hides the
     row, not the points.
-- **A team starts at Phase 2.** Introduce the team and make it public (+5); seat two members who
-  passed the earning gate, in different roles (+12); add a cover image, two showcase pieces and a
-  stage-payout split (+10). Its Phase 3 is one step: publish a team service or product, or send a
-  team proposal (+13) (Decision #689 (b)).
+- **A team starts at Phase 2.** Complete the team profile (+8, 2 a part: the team photo, a
+  headline, the team's story and two showcase pieces); seat two members who passed the earning gate,
+  in different roles (+12); agree the stage-payout split (+4). Its Phase 3: publish the team (+3), and
+  publish a team service or product, or send a team proposal (+13) (Decisions #689 (b), #719).
 
 **Phase 4 — Optimization (40–100): four factors.**
 
@@ -4360,7 +4447,7 @@ insights for free, on every plan.
 **Where it shows.** The score is private to its owner. Home's Overview opens with it: during setup,
 the score, its tier, a two-segment bar marking 40, and the setup steps as rows the seller can press.
 After setup it is a compact _Momentum & score insights_ strip: the score, the week's change and the
-three actions that would add the most points, with what each factor earns behind a disclosure. A
+three actions that would add the most points, and the link to how the score is counted. A
 team console's Overview carries the same card for the members who edit the team's profile. No public
 card, profile or Explore surface ever shows a score.
 
@@ -4385,9 +4472,17 @@ seller's own profile and the Settings header), it is two controls side by side b
   3 done", "Opens after Phase 2"), then the steps.
 - It names what the next threshold unlocks: setup's 40 starts growth points, and the rails' 50 puts
   the seller on Explore.
-- It ends with "How scoring works", behind a disclosure: what each phase and growth are worth, when
-  growth counts, the rails' bar, the earned-only rule and what each growth factor earns.
+- Its footer links to **How scoring & optimization work** (`/help/discovery-score`, Decision #716),
+  opened in a new tab: what each phase and growth are worth, when growth counts, the rails' bar, the
+  earned-only rule, what each growth factor earns and the habits that keep a score high. A team's
+  modal links to the guide's `#teams` section and a business's to `#businesses`. There is no
+  inline disclosure any more.
 - A composite step opens into its parts, each linking straight to the editor that completes it.
+- Every step and every part wears its own symbol in a small round well: a picture for the photo or
+  logo, a shield for identity or KYB, a wallet for payouts or funding, a person joining for an
+  invite, a pie for the team's payout split, a clock for working hours. A done step keeps its symbol,
+  dimmed, with a small check in the brand colour and the points it earned at the row's end
+  (Decision #716).
 
 **Every step lands on its field (Decision #690).** Pressing a step, a part or the strip's next step
 goes to the place that completes it, on this page or another. The field it names briefly lights up
@@ -5717,17 +5812,17 @@ Who can open a file in the modal is exactly who can read it, as on the inspector
 |               | `/become-partner`         |                          | Freelancer conversion funnel (Client/Operator → unlock freelancer suite)                       |
 |               | `/businesses`             | `index`                  | Show all businesses (any adult account — Decision #230 (a))                                   |
 |               | `/businesses/create`      |                          | Create a new business                                                                          |
-|               | `/businesses/[businessHandle]` | `index`             | The console's **Overview** — addressed by the business's `@handle` ([ROUTING.md](../architecture/ROUTING.md) business rows); the setup steps while any is open, and the money band (per currency: Available · Committed · Awaiting approval · Spent 30d) for whoever may open `finance` (Decision #248) |
+|               | `/businesses/[businessHandle]` | `index`             | The console's **Overview** — `/home`'s command center over the business (Decision #713), addressed by the business's `@handle` ([ROUTING.md](../architecture/ROUTING.md) business rows); the Readiness Score pill until it reaches 100 (Decision #715), and the Wallet panel (its default currency's Available · In escrow · Awaiting approval · Spent, last 30 days) with Recent escrow & spend for whoever may open `finance` (Decision #248) |
 |               |                           | `members`                | Members                                                                                        |
 |               |                           | `projects`               | Projects the business has commissioned                                                         |
 |               |                           | `finance`                | The door to the pooled Business Wallet — the balance per currency and **Open the business wallet** (the wallet is the finance UI); opens for anyone who pays into, spends from or runs the wallet (Decision #248) |
 |               |                           | `spend`                  | The approval threshold, who may approve and who may add money, each member's limit (priced before it is saved), the request queue (Pending · Decided — Approve, Decline, the requester's Withdraw) and the attributable pool ledger (Decision #246) |
 |               |                           | `billing`                | Invoices (with **Pay**), statement PDFs, invoicing terms, auto-funding and the balance floor (§Escrow, Wallets & Finance #4) |
 |               |                           | `talent`                 | The bench — freelancers and teams the business has hired (Decision #230 (i))                    |
-|               |                           | `verification`           | Business verification (KYB) — where it stands, what is still due, what it unlocks, and the start of Stripe Connect onboarding for whoever holds the billing right (Decision #242) |
-|               |                           | `settings`               | A hand-off to the public profile, edited in place (name, pictures). The Business's own Settings (visibility, archive with its blockers named, restore) is not built yet (Decision #244 (d), #261 (c)). It is published from the Overview, ownership moves from Members, archive from the console header and the roster, and restore from the roster |
+|               |                           | `verification`           | Retired as a module (Decision #713): **308→** `settings?view=verification`, Settings' Verification & payouts — business verification (KYB): where it stands, what is still due, what it unlocks, and the start of Stripe Connect onboarding for whoever holds the billing right (Decision #242) |
+|               |                           | `settings`               | The team's Settings (Decision #713, closing #244 (d) and #261 (c)): General & identity (name, visibility), Members & access, Verification & payouts (KYB), Billing & plan and Lifecycle (archive with its blockers named, restore). It is published from Settings' own Publish (its page head, Decision #715) while draft, ownership moves from Members, archive also from the console header and the roster, and restore also from the roster |
 |               |                           | `calendar`               | The business's calendar — the meetings, stage due dates and ticket deadlines of every project it has commissioned, on one grid, each as the viewer may see it on that project and linking to it; an event is answered or rescheduled as on its project, and new entries are added on the project's own calendar (Decision #308) |
-|               |                           | _other modules_          | `roles` · `invitations` · `messages` · `analytics` · `standing` · `profile` — the rest of the kind-business module registry (`features/workspaces/core/module-registry.tsx`). A business has no `catalogue`: it shows no seller surface |
+|               |                           | _other modules_          | `roles` · `invitations` · `profile` (its own lane row, Decision #715) · `analytics` · `activity` (the Overview hub's tabs are the team's, Decisions #713, #715; `standing` **308→** `analytics#home-standing`) — the rest of the kind-business module registry (`features/workspaces/core/module-registry.tsx`). A business has no `catalogue`: it shows no seller surface |
 |               | `/connections`            | `index`                  | View network connections                                                                       |
 |               | `/calendar`               | `index`                  | Personal agenda — the union of every engagement the account is on, over its own working hours and booked leave. The same occurrence as on `/projects/[project id]/calendar`, not a copy |
 |               | `/catalogue`              | `index`                  | Seller console — the listings (cards or rows by zoom, facets, a batch bar for the selection) and the Analytics and Clients views (`?view=`). A listing is created in the `?create=` Quick-Init modal, never on a page of its own |
@@ -5748,17 +5843,18 @@ Who can open a file in the modal is exactly who can read it, as on the inspector
 |               |                           | `integrations`           | Connected cloud-storage drives (Google Drive, Dropbox, Frame.io, custom S3)                    |
 |               | `/teams`                  | `index`                  | Show all teams (freelancer persona only — Decision #228 (A))                                   |
 |               | `/teams/create`           |                          | Create a new team                                                                              |
-|               | `/teams/[teamHandle]`     | `index`                  | The console's **Overview** — addressed by the team's `@handle`; a uuid or wrong-case handle **308→** the handle ([ROUTING.md](../architecture/ROUTING.md) team rows, Decision #228 (B)) |
+|               | `/teams/[teamHandle]`     | `index`                  | The console's **Overview** — `/home`'s command center over the team (Decision #713), addressed by the team's `@handle`; a uuid or wrong-case handle **308→** the handle ([ROUTING.md](../architecture/ROUTING.md) team rows, Decision #228 (B)) |
+|               |                           | `profile` · `analytics` · `activity` | Profile is its own lane row (Decision #715): the public `/@handle` page in its owner layout, edited in place block by block — the mark, the name, the headline and story, the showcase; one editor per block, on the page and here — for whoever may edit the page, its tabs addressed as `?tab=`. Analytics and Activity are the Overview hub's other tabs (Decisions #713, #715): Analytics is `/home/analytics` over the team with Standing folded in (the former `standing` module **308→** `analytics#home-standing`); Activity is `/home/activity` over the team |
 |               |                           | `members`                | Members                                                                                        |
 |               |                           | `projects`               | Projects — the team's live engagements (each stage assignment with its assignees' Wᵢ against the stage cap, or each one's own workload cap on a stage that sets none) under its proposal allowance; `?view=proposals` the applications filed for the team, awaiting an answer ([ROUTING.md](../architecture/ROUTING.md) team rows) |
 |               |                           | `payouts`                | Payouts                                                                                        |
 |               |                           | `roles`                  | Roles                                                                                          |
-|               |                           | `settings`               | Name, visibility and the lifecycle — publish, archive (what blocks it named first), restore (Teams C6) |
+|               |                           | `settings`               | One Settings for both kinds (Decisions #713, #715): a page head (the title; Publish while draft) over a searchable rail of sections beside one at a time — the bare address opens the first section, Needs your attention above it while anything does, General & identity (name, visibility), Members & access (links to where each is managed), Verification & payouts (the former `verification` module **308→** `?view=verification`), Billing & plan, Lifecycle (archive, what blocks it named first; restore); Publish is the page head's commit while draft (Teams C6; no header band since Decision #715) |
 |               |                           | `files`                  | Files — the team's shared drive (entity-owned `files.items`)                           |
 |               |                           | `calendar`               | The team's calendar — the meetings, stage due dates and ticket deadlines of every project it is delivering, on one grid, each as the viewer may see it on that project and linking to it; an event is answered or rescheduled as on its project, and new entries are added on the project's own calendar (Decision #308) |
 |               |                           | `catalogue`              | The team's listings — the services and products it sells as one seller, narrowed by status and search, for members holding `publish_listings`. A member acting as the team opens a listing's workspace and adds new ones through `/catalogue`; a member acting as themselves reads them and is offered the switch, because a listing is edited and created as the acting seller (Decision #308). Any member holding `publish_listings` edits, publishes, pauses and copies every team listing, whoever created it, and creating one needs it; deleting one (only without buyer history) is its creator's while they still hold it, or an admin's or owner's; a refusal says who may. A team listing's availability binds the team schedule's presets (Decision #500) |
 |               |                           | `channels/[channel]`     | The team's chat channels — every active member is in every channel; `/channels` lands on `general` (Decision #306) |
-|               |                           | _lane hubs_              | The lane groups the modules into hubs (Decision #306, superseding #228 (C)): Core operations — Overview · Projects · Calendar · Files · Catalogue (team only) · Members (`members` · `invitations` · `roles`) · Wallet (`finance` · `payouts`; a business's `finance` · `spend` · `billing`) · Analytics (Decision #332 folded the former Governance section in); Channels; the plain one-word labels are Decision #308; Settings (`settings` · `profile` · `verification`) in the lane footer. Every module keeps its own address |
+|               |                           | _lane hubs_              | The lane groups the modules into hubs (Decision #306, superseding #228 (C)): Core operations — Overview (`overview` · `analytics` · `activity`, Decisions #713, #715) · Profile (`profile`, Decision #715) · Projects · Calendar · Files · Catalogue (team only) · Members (`members` · `invitations` · `roles`) · Wallet (`finance` · `payouts`; a business's `finance` · `spend` · `billing`) (Decision #332 folded the former Governance section in); Channels; the plain one-word labels are Decision #308; Team settings / Business settings (`settings`) in the lane footer. Every module keeps its own address |
 |               | `/analytics`              | `index`                  | Performance data                                                                               |
 |               | `/wallet`                 | `index`                  | **The command centre.** A balance hero (total · available · in escrow · clearing) headed by the scope carousel that switches between the viewer's wallets (chevrons, a sideways drag or the dropdown, each a `?w=` address) and carrying every money action, over a sheet of the balance breakdown, cash flow, upcoming obligations, recent transactions and payment methods. A middle-nav lane links the wallet's four pages and shows its pots and standing schedules at a glance; it carries no money action, which live in the hero on every wallet page (Decision #438). The retired deep pages `activity` **308→** `analytics`; `payouts`, `funding`, `access`, `methods` **308→** overview sections |
 |               |                           | `transactions`           | The full ledger, newest first, paged, with a CSV export                                         |
@@ -5816,11 +5912,12 @@ Who can open a file in the modal is exactly who can read it, as on the inspector
 |               | `/feedback`               | `index`                  | The feedback board & roadmap — suggest an idea, vote, follow it from Planned to Shipped. Ideas store unified-machine states (Under review = Backlog, visible to its author and operators until accepted; Planned · In progress · Shipped public), Decision #272. The same board opens over any page as a drawer with `?feedback=open` (`idea=` · `compose=1` · `status=` · `sort=`) |
 |               | `/inspect/[file]`         |                          | The File Inspector — one stored file full-window with no app chrome, the canvas that suits its type and a details panel (§Assets & Attachments → The File Inspector). Readable by exactly who can read the file, or with `?share=` by a share-link holder; every refusal is one identical not-found page; never indexed |
 |               | `/help/[...article path]` | `index`                  | The help centre (P2): the hub (search · Start here by role · the nine Topics, the ninth Calendars & integrations since Decision #700 · the FAQ · Still stuck?), `/help/<category>` and `/help/<category>/<article>` — readable, permanent slugs (Decision #274 (k)); a guessed or moved address redirects to the canonical one. Articles are platform-authored `editorial` rows; "Was this helpful?" votes are `community.help_feedback`. Search at `?q=` (an overlay; a server-rendered results list without JavaScript) |
+|               | `/help/discovery-score`   | `index`                  | **How scoring & optimization work** (Decision #716): the public guide to the Discovery Score and the business Readiness Score — the earned-only principle (no plan, payment or promotion buys a point), the four phases (Account → Profile & trust → Go live → Optimization) and the 50-point bar for Explore's discovery rails, the point breakdowns for a person (`#personal`), a team (`#teams`) and a business (`#businesses`), and the habits that keep a score high: a complete showcase, accurate availability, quick replies and clean stage delivery. Every score modal's footer links here, in a new tab. A static page ahead of the help catch-all, so `discovery-score` is never a help category's slug; in the sitemap, not in the help search |
 |               | `/view/[entity]`          | `index`                  | Public entity viewer — the evaluation & purchase surface. One page, six bodies (Pipeline · One-Off · Session · Cohort · Digital Product · Project) resolved from the listing's delivery model. The transaction lives in the contextual lane, never a third column (§The Entity View; DESIGN_SYSTEM §D.7–§D.8) |
 |               |                           | `schedule`               | Bookable availability leaf for Session / Group-Session archetypes — fills the content region itself (no lane) |
 |               | `/articles`               | `index`                  | Projective's own articles (Decision #271): a lead story, two features and the rest, filtered by topic (`?topic=`, repeatable, any of) and paged (`?page=`) |
 |               | `/articles/[slug]`        |                          | One Projective article on the shared document reader — its one canonical address, a readable slug that never changes. Member posts stay at `/view` and `/[handle]/posts` (Decision #271) |
-|               | `/sitemap.xml`            |                          | Every public page a search engine should index (Decisions #279, #452), as an index of files: the home page, the features index, Explore, About, Contact, Feedback, the help centre (hub, categories, articles), the changelog and its releases, Projective's articles, a legal document only once a lawyer has reviewed it, every published service, product and member post (at `/view/…`), and every public person, team and business profile. Never a draft, paused or archived listing, a project brief, or anything an unlisted or private account holds — so never a 13–17 account's |
+|               | `/sitemap.xml`            |                          | Every public page a search engine should index (Decisions #279, #452), as an index of files: the home page, the features index, Explore, About, Contact, Feedback, the help centre (hub, the scoring guide, categories, articles), the changelog and its releases, Projective's articles, a legal document only once a lawyer has reviewed it, every published service, product and member post (at `/view/…`), and every public person, team and business profile. Never a draft, paused or archived listing, a project brief, or anything an unlisted or private account holds — so never a 13–17 account's |
 |               | `/robots.txt`             |                          | What crawlers may fetch (Decision #279): never the signed-in app, the API or a page's `?feedback=open` drawer; names the sitemap |
 |               | `/[handle]/view/[item]`   | `index` / `schedule`     | Profile-scoped twin of the above; identical body, back-links scoped to the profile              |
 

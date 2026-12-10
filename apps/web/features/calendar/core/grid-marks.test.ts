@@ -1,7 +1,8 @@
 import { assert, assertEquals, assertStrictEquals } from "@std/assert";
 import type { CalendarEvent, EventAttendee, EventMeeting } from "@projective/types/scheduling";
 import { draftMeeting } from "./meeting-link.ts";
-import { facesOf, gridEvents, meetingMarkOf } from "./grid-marks.ts";
+import { effectiveAccent } from "@ui/calendar/core/kinds.ts";
+import { entryMark, facesOf, gridEvents, meetingMarkOf } from "./grid-marks.ts";
 
 const event = (over: Partial<CalendarEvent>) =>
 	({ id: "e", title: "", kind: "sync", start: 0, end: 1, ...over }) as CalendarEvent;
@@ -63,4 +64,42 @@ Deno.test("an entry with nothing to draw passes through, and a copy is stable ac
 	assertStrictEquals(a, plain);
 	assertEquals(b.meetingMark, { label: "Zoom" });
 	assertStrictEquals(gridEvents([met])[0], b);
+});
+
+Deno.test("a row's dot is its card's colour: the entry's own accent, else its state's", () => {
+	const paint = (over: Partial<CalendarEvent>) => entryMark(event(over)).paint;
+	assertEquals(paint({ accent: "--swatch-teal" }), "var(--swatch-teal)");
+	assertEquals(paint({ accent: "#a1b2c3" }), "#a1b2c3");
+	assertEquals(paint({}), `var(${effectiveAccent("sync", undefined, false)})`);
+	assertEquals(paint({ allDay: true }), `var(${effectiveAccent("sync", undefined, false, true)})`);
+	assertEquals(
+		paint({ kind: "deadline" }),
+		`var(${effectiveAccent("deadline", undefined, false)})`,
+	);
+});
+
+Deno.test("a wash is drawn by what makes its card legible: tentative by its edge, busy by its ink", () => {
+	const tentative = effectiveAccent("sync", "tentative", false);
+	const busy = effectiveAccent("sync", "busy", false);
+	assertEquals(entryMark(event({ status: "tentative" })), {
+		paint: `var(${tentative}-edge)`,
+		hollow: true,
+	});
+	assertEquals(entryMark(event({ kind: "busy" })), {
+		paint: `var(--on-${busy.slice(2)})`,
+		hollow: false,
+	});
+	// A masked block is coloured by its status, not by its all-day span.
+	assertEquals(
+		entryMark(event({ masked: true, status: "busy", allDay: true })).paint,
+		`var(--on-${busy.slice(2)})`,
+	);
+});
+
+Deno.test("a row's dot is a ring where its card is a ghost: open to bookings, or unanswered", () => {
+	const hollow = (over: Partial<CalendarEvent>) => entryMark(event(over)).hollow;
+	assert(hollow({ availabilityBehavior: "passive" }));
+	assert(hollow({ userAttendeeStatus: "pending" }));
+	assertEquals(hollow({ availabilityBehavior: "disruptive" }), false);
+	assertEquals(hollow({ masked: true, availabilityBehavior: "passive" }), false);
 });

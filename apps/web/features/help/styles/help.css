@@ -10,7 +10,8 @@
  * SEPARATION (§B.4). Spacing first — `--space-7` above a section heading, `--space-3` under it — then
  * type, then one hairline between list rows. Nothing static is boxed: the topic rows are links (a
  * hover tint on `--bg`, no border), the role columns are text lists, the FAQ is a list of
- * disclosures. The one tonal region is the "Still stuck?" band, a solid `--surface-1`.
+ * disclosures. The tonal regions are the "Still stuck?" band and the score guide's sections
+ * (`/help/discovery-score`, Decision #716), each a solid `--surface-1` on the page's own ground.
  *
  * REGISTERS (§A.4). Display: the page title. Section headings: `--text-xl` at `--fw-medium`, the
  * reading family's h2. Labels: `--text-xs` caps at `--fw-semibold` (the eyebrow, the role columns,
@@ -905,6 +906,251 @@
 	font-weight: var(--fw-medium);
 	line-height: var(--leading-snug);
 	color: var(--on-surface);
+}
+/* #endregion */
+
+/*
+ * #region The score guide (`/help/discovery-score`, Decision #716) — the help centre's frame, then a run of
+ * solid `--surface-1` sections spaced on the page's ground (never a card in a card: nothing inside a
+ * section is boxed). A phase is a heading in the body register with its total as right-aligned meta,
+ * then its steps: the score modal's 28px `--surface-2` icon well, the step, its points in tabular meta.
+ * One hairline separates the steps of a list. A profile's five parts indent under their step.
+ */
+.hc-score__head {
+	margin-block-start: var(--space-6);
+}
+
+.hc-score__toc {
+	margin-block-start: var(--space-4);
+}
+
+.hc-score__toc-list {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-1) var(--space-2);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	font-size: var(--text-sm);
+	line-height: var(--leading-snug);
+}
+
+.hc-score__toc-list li + li::before {
+	content: "·";
+	margin-inline-end: var(--space-2);
+	color: var(--text-secondary);
+}
+
+.hc-score__section {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-4);
+	margin-block-start: var(--space-5);
+	padding: var(--space-6) var(--space-5);
+	border-radius: var(--radius-lg);
+	background: var(--surface-1);
+	/* An anchor (`#teams`) lands the heading below the pinned top bar. */
+	scroll-margin-block-start: calc(var(--shell-frame-inset-block, var(--shell-topbar-h, 0rem)) +
+		var(--space-5));
+}
+
+.hc-score__section:first-of-type {
+	margin-block-start: var(--space-7);
+}
+
+.hc-score__title {
+	margin: 0;
+	font-size: var(--text-xl);
+	font-weight: var(--fw-medium);
+	line-height: var(--leading-snug);
+	letter-spacing: var(--tracking-tight);
+}
+
+.hc-score__body {
+	max-inline-size: var(--measure);
+	margin: 0;
+	font-family: var(--font-reading);
+	font-size: var(--text-base);
+	line-height: var(--leading-relaxed);
+	color: var(--on-surface);
+}
+
+.hc-score__em {
+	font-weight: var(--fw-medium);
+}
+
+.hc-score__meta {
+	margin: 0;
+	font-size: var(--text-sm);
+	line-height: var(--leading-normal);
+	color: var(--text-secondary);
+}
+
+/* #region The four phases — a numbered list in the body register, each with its summary as meta */
+.hc-score__journey {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+	gap: var(--space-4) var(--space-5);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.hc-score__journey-phase {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+}
+
+.hc-score__journey-name {
+	margin: 0;
+	font-size: var(--text-base);
+	font-weight: var(--fw-medium);
+	line-height: var(--leading-snug);
+}
+
+.hc-score__phase-n {
+	color: var(--text-secondary);
+	font-weight: var(--fw-normal);
+	font-variant-numeric: tabular-nums;
+}
+
+.hc-score__phase-n::after {
+	content: " ·";
+}
+/* #endregion */
+
+/* #region A score's phases and factors */
+.hc-score__phase {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	margin-block-start: var(--space-2);
+}
+
+.hc-score__phase-title,
+.hc-score__factor-title {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: var(--space-3);
+	margin: 0;
+	font-size: var(--text-base);
+	font-weight: var(--fw-medium);
+	line-height: var(--leading-snug);
+}
+
+.hc-score__factor {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+	margin-block-start: var(--space-2);
+}
+
+.hc-score__factor-title {
+	font-size: var(--text-sm);
+	color: var(--on-surface);
+}
+
+.hc-score__pts {
+	flex: none;
+	font-size: var(--text-sm);
+	font-weight: var(--fw-normal);
+	color: var(--text-secondary);
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
+.hc-score__steps {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.hc-score__step + .hc-score__step {
+	border-block-start: var(--hairline);
+}
+
+.hc-score__step-row {
+	display: flex;
+	align-items: center;
+	gap: var(--space-3);
+	padding-block: var(--space-2);
+}
+
+.hc-score__steps--parts {
+	padding-inline-start: calc(var(--hc-score-well) + var(--space-3));
+}
+
+.hc-score__steps--parts .hc-score__step + .hc-score__step {
+	border-block-start: 0;
+}
+
+.hc-score__steps--parts .hc-score__step-row {
+	padding-block: var(--space-1);
+}
+
+.hc-score__step-text {
+	flex: 1 1 auto;
+	min-inline-size: 0;
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+	margin: 0;
+}
+
+.hc-score__step-title {
+	margin: 0;
+	font-size: var(--text-sm);
+	line-height: var(--leading-snug);
+	color: var(--on-surface);
+}
+
+/* The score modal's icon well, drawn here as static decoration. */
+.hc--score {
+	--hc-score-well: 28px;
+}
+
+.hc-score__well {
+	flex: none;
+	display: inline-grid;
+	place-items: center;
+	inline-size: var(--hc-score-well);
+	block-size: var(--hc-score-well);
+	border-radius: var(--radius-full);
+	background: var(--surface-2);
+	color: var(--on-surface);
+}
+/* #endregion */
+
+/* #region Optimization habits */
+.hc-score__habits {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+	gap: var(--space-5);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.hc-score__habit {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr) auto;
+	align-items: start;
+	gap: var(--space-3);
+}
+
+.hc-score__habit-text {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+}
+/* #endregion */
+
+@container hc (max-width: 30rem) {
+	.hc-score__section {
+		padding: var(--space-5) var(--space-4);
+	}
 }
 /* #endregion */
 

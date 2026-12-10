@@ -994,6 +994,17 @@
 			],
 			"port": 14946,
 			"autoPort": false
+		},
+		{
+			"name": "web-zoom-tunnel",
+			"runtimeExecutable": "powershell",
+			"runtimeArgs": [
+				"-NoProfile",
+				"-Command",
+				"$ErrorActionPreference = 'Stop'; $env:PORT = '14710'; $env:APP_URL = 'https://' + (Invoke-RestMethod http://127.0.0.1:20241/quicktunnel).hostname; $env:__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS = '.trycloudflare.com'; Write-Host \"APP_URL=$env:APP_URL\"; deno task dev --port 14710 --strictPort"
+			],
+			"port": 14710,
+			"autoPort": false
 		}
 	]
 }

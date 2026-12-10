@@ -154,6 +154,9 @@ const EVENT_COLUMNS = [
 	"external_sync",
 	"recurrence_rule",
 	"recurrence_parent_id",
+	// An occurrence's series rule, read from its master (Decision #712), so its editor shows how the
+	// series repeats however little of it is loaded.
+	"series:recurrence_parent_id(recurrence_rule)",
 	"routine_id",
 	"availability_behavior",
 	"created_by",
@@ -196,6 +199,8 @@ interface EventRow {
 	external_sync: boolean;
 	recurrence_rule: string | null;
 	recurrence_parent_id: string | null;
+	/** The master's rule, on an occurrence. */
+	series?: { recurrence_rule: string | null } | null;
 	routine_id: string | null;
 	availability_behavior: string;
 	created_by: string | null;
@@ -1042,6 +1047,7 @@ function toCalendarEvent(row: EventRow, ctx: AssemblyContext): CalendarEvent {
 	if (row.href) event.href = clamp(row.href, 400);
 	if (row.recurrence_rule) event.recurrenceRule = row.recurrence_rule;
 	if (row.recurrence_parent_id) event.recurrenceParentId = row.recurrence_parent_id;
+	if (row.series?.recurrence_rule) event.seriesRule = row.series.recurrence_rule;
 	if (row.routine_id) event.routineId = row.routine_id;
 	const behavior = AvailabilityBehavior.safeParse(row.availability_behavior);
 	if (behavior.success && behavior.data !== "disruptive") {

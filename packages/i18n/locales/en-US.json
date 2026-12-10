@@ -1,0 +1,22 @@
+{
+	"common": {
+		"status": {
+			"cancelled": "Canceled"
+		}
+	},
+	"nav": {
+		"catalogue": "Catalog",
+		"helpCentre": "Help center"
+	},
+	"settings": {
+		"appearance": {
+			"colour": "Color"
+		}
+	},
+	"workspace": {
+		"organisation": "Organization",
+		"favourite": "Favorite",
+		"optimise": "Optimize your workload",
+		"licence": "License"
+	}
+}

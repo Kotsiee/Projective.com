@@ -643,8 +643,8 @@ GRANT SELECT (
     id, schedule_id, project_id, channel_id, kind, status, title, starts_at, ends_at, all_day,
     is_masked, accent, location, description, meeting_provider, meeting_provider_label,
     meeting_pending, meta, attendee_count, capacity, href, source_connection_id, external_event_id,
-    external_sync, source_session_event_id, recurrence_rule, recurrence_parent_id, routine_id,
-    availability_behavior, created_by, created_at, updated_at, archived_at
+    external_sync, source_session_event_id, recurrence_rule, recurrence_parent_id, recurrence_exdates,
+    routine_id, availability_behavior, created_by, created_at, updated_at, archived_at
 ) ON TABLE scheduling.events TO authenticated;
 
 GRANT

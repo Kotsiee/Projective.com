@@ -1,6 +1,8 @@
 // The engine's types by their core path: the barrel carries the engine's stylesheets.
 import type { CalendarAttendee, CalendarMeetingMark } from "@ui/calendar/core/types.ts";
+import { accentPaint, edgeFor, effectiveAccent, onAccentPaint } from "@ui/calendar/core/kinds.ts";
 import {
+	awaitsAnswer,
 	type CalendarEvent,
 	checkMeetingLink,
 	isRoomAddress,
@@ -114,5 +116,41 @@ export function gridEvents(events: readonly CalendarEvent[]): GridEvent[] {
 		cache.set(event, next);
 		return next;
 	});
+}
+// #endregion
+
+// #region The card's colour, off the grid
+/** A dot that stands for an entry's card beside the grid: its colour, and whether it is a ring. */
+export interface EntryMark {
+	/** A CSS colour value. */
+	paint: string;
+	/** Drawn as an outline rather than a fill, as the card is. */
+	hollow: boolean;
+}
+
+/*
+ * The engine's two groups painted as a pale WASH rather than a colour, named by asking the engine
+ * rather than by spelling its tokens: a dot of either fill would vanish into the surface it sits on.
+ */
+const TENTATIVE_WASH = effectiveAccent("sync", "tentative", false);
+const BUSY_WASH = effectiveAccent("sync", "busy", false);
+
+/**
+ * The dot an agenda row draws for an entry, so it matches the card on the grid: the card's own accent,
+ * else the engine's state colour ({@link effectiveAccent}), read in the order `EventBlock` and the
+ * canvas read them. A ring where the card is an outline: a ghost (open to bookings, or waiting on the
+ * reader's answer; never a masked entry, whose one fact is its status), and a tentative card, whose
+ * identity is its border. A wash draws by what makes its card legible: tentative by its edge, busy by
+ * its ink.
+ */
+export function entryMark(event: CalendarEvent): EntryMark {
+	const accent = event.accent ??
+		effectiveAccent(event.kind, event.status, !!event.masked, event.allDay);
+	const ghost = !event.masked && (awaitsAnswer(event) || event.availabilityBehavior === "passive");
+	if (accent === TENTATIVE_WASH) {
+		return { paint: `var(${edgeFor(accent).colour})`, hollow: true };
+	}
+	if (accent === BUSY_WASH) return { paint: onAccentPaint(accent), hollow: ghost };
+	return { paint: accentPaint(accent), hollow: ghost };
 }
 // #endregion

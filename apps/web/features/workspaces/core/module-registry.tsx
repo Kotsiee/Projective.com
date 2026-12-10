@@ -3,11 +3,11 @@ import {
 	canOpenBilling,
 	canOpenFinance,
 	canOpenSpend,
-	canOpenVerification,
 	type WorkspaceCapability,
 	type WorkspaceKind,
 } from "@projective/types/workspace";
 import {
+	ActivityGlyph,
 	AnalyticsGlyph,
 	BillingGlyph,
 	CalendarGlyph,
@@ -24,11 +24,10 @@ import {
 	RoleGlyph,
 	SettingsGlyph,
 	SpendGlyph,
-	StandingGlyph,
 	TalentGlyph,
-	VerificationGlyph,
 } from "./workspace-glyphs.tsx";
 import { CATALOGUE_CAPABILITY } from "./catalogue-gate.ts";
+import { canOpenConsoleSettings } from "./console-settings.ts";
 
 /**
  * module-registry — **the extensibility core of the workspace surface.**
@@ -68,7 +67,7 @@ import { CATALOGUE_CAPABILITY } from "./catalogue-gate.ts";
  * `null` means *every active member may view this*. It is not a convenience — it is what guarantees the
  * invariant **"never 404 a user out of their own workspace."** A member with no granted capabilities at
  * all still belongs to the entity and must land somewhere real: Overview, Members, Calendar, Files,
- * Channels, Projects and Standing are all permissionless, so {@link firstModuleFor} can always resolve a
+ * Channels, Projects and Activity are all permissionless, so {@link firstModuleFor} can always resolve a
  * landing module. If every module required a capability, the least-privileged member — exactly the
  * person most likely to be confused — would be bounced out of a workspace they are legitimately in.
  *
@@ -109,9 +108,8 @@ export type ModuleKey =
 	| "billing"
 	| "talent"
 	| "analytics"
-	| "standing"
+	| "activity"
 	| "profile"
-	| "verification"
 	| "settings";
 
 /**
@@ -325,19 +323,21 @@ export const MODULES: readonly WorkspaceModule[] = [
 		group: "Growth",
 		glyph: AnalyticsGlyph,
 		kinds: BOTH,
+		// Standing is a section of Analytics since Decision #713 (`/standing` 308s here). The rung
+		// itself stays legible to every member: the Overview's identity line names it.
 		permission: () => "view_analytics",
-		blurb: "How the entity is performing over time.",
+		blurb: "How the entity is performing over time, and the Standing it has earned.",
 	},
 	{
-		key: "standing",
-		label: "Standing",
+		key: "activity",
+		label: "Activity",
 		group: "Growth",
-		glyph: StandingGlyph,
+		glyph: ActivityGlyph,
 		kinds: BOTH,
-		// Standing is earned and publicly legible — withholding it from a member would hide the very
-		// thing their own work moves.
+		// Every member may follow what happens in the entity; the money lines in the stream are read
+		// only for a member who may open the wallet, so nobody is shown a figure the ledger withholds.
 		permission: OPEN,
-		blurb: "The earned rung, its inputs, and what the next one changes.",
+		blurb: "Everything that happened in the entity, newest first.",
 	},
 
 	// --- Admin ------------------------------------------------------------------------------------
@@ -351,23 +351,16 @@ export const MODULES: readonly WorkspaceModule[] = [
 		blurb: "The public page — edited here, presented at the entity's handle.",
 	},
 	{
-		key: "verification",
-		label: "Verification",
-		group: "Admin",
-		glyph: VerificationGlyph,
-		kinds: BOTH,
-		// A business's KYB is started by the billing right; a team's verification follows its settings.
-		permission: (kind) => (caps) => canOpenVerification(kind, caps),
-		blurb: "Identity checks that unlock payouts and pooled spending.",
-	},
-	{
 		key: "settings",
 		label: "Settings",
 		group: "Admin",
 		glyph: SettingsGlyph,
 		kinds: BOTH,
-		permission: () => "manage_settings",
-		blurb: "Handle, defaults and archiving.",
+		// One module of sections (`console-settings.ts`, Decision #713), each with its own right — the
+		// verification section absorbed the former Verification module — so it opens for a viewer who
+		// may open any one of them.
+		permission: (kind) => (caps) => canOpenConsoleSettings(kind, caps),
+		blurb: "Identity, access, verification, billing and the lifecycle.",
 	},
 ];
 // #endregion
@@ -383,6 +376,7 @@ export type LaneZoneKey = "operations" | "catalogue" | "footer";
 /** Every hub key. */
 export type HubKey =
 	| "overview"
+	| "profile"
 	| "projects"
 	| "calendar"
 	| "files"
@@ -390,7 +384,6 @@ export type HubKey =
 	| "talent"
 	| "roster"
 	| "vault"
-	| "insights"
 	| "settings";
 
 /** One lane entry gathering one or more modules. */
@@ -421,8 +414,20 @@ export const NAV_HUBS: readonly NavHub[] = [
 		label: same("Overview"),
 		glyph: OverviewGlyph,
 		zone: "operations",
-		modules: ["overview"],
+		// The command center's three canvas tabs (Decisions #713, #715): the Overview, Analytics (with
+		// Standing) and the Activity stream, drawn in the canvas under the hero — never in a header band.
+		modules: ["overview", "analytics", "activity"],
 		blurb: "What is happening across the whole entity right now.",
+	},
+	{
+		key: "profile",
+		label: same("Profile"),
+		glyph: ProfileGlyph,
+		zone: "operations",
+		// The public page edited in place, laid out as `/@handle` lays it out for its owner (Decision
+		// #715): its own lane row, right under Overview, for a viewer who edits the profile.
+		modules: ["profile"],
+		blurb: "The public page, edited in place.",
 	},
 	{
 		key: "projects",
@@ -481,20 +486,12 @@ export const NAV_HUBS: readonly NavHub[] = [
 		blurb: "Balances, splits, spending and invoices.",
 	},
 	{
-		key: "insights",
-		label: same("Analytics"),
-		glyph: AnalyticsGlyph,
-		zone: "operations",
-		modules: ["analytics", "standing"],
-		blurb: "Performance over time and the earned Standing rung.",
-	},
-	{
 		key: "settings",
 		label: (kind) => kind === "team" ? "Team settings" : "Business settings",
 		glyph: SettingsGlyph,
 		zone: "footer",
-		modules: ["settings", "profile", "verification"],
-		blurb: "Handle, profile, verification and archiving.",
+		modules: ["settings"],
+		blurb: "Identity, access, verification, billing and the lifecycle.",
 	},
 ];
 // #endregion

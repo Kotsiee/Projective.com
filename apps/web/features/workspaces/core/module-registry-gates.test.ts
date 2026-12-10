@@ -12,6 +12,7 @@ import {
 } from "@projective/types/workspace";
 import { importWithoutGlyphs, type RegistryApi } from "./registry-import.testing.ts";
 import { businessMoney } from "./overview-model.ts";
+import { type ConsoleSettingsSection, settingsSectionsFor } from "./console-settings.ts";
 
 /**
  * The money and admin module gates (BUSINESSES_AUDIT BF29, BF30; Decision #230 (d)), per preset and
@@ -31,11 +32,25 @@ const APPROVER: WorkspaceCapability[] = ["approve_spend"];
 /** A custom role that may only spend. */
 const SPENDER: WorkspaceCapability[] = ["spend_funds"];
 
-const MONEY = ["finance", "spend", "billing", "verification"] as const;
+const MONEY = ["finance", "spend", "billing"] as const;
 
-/** Which of the four money/admin modules a viewer may open. */
-const opens = (kind: WorkspaceKind, caps: readonly WorkspaceCapability[]): string[] =>
-	MONEY.filter((m) => mayViewModule(m, kind, caps));
+/** Whether a viewer may open a section of Settings: the module, then the section's own right. */
+const opensSection = (
+	kind: WorkspaceKind,
+	caps: readonly WorkspaceCapability[],
+	section: ConsoleSettingsSection,
+): boolean =>
+	mayViewModule("settings", kind, caps) &&
+	settingsSectionsFor(kind, caps).some((s) => s.key === section);
+
+/**
+ * Which of the four money/admin places a viewer may open: the three money modules, then Verification —
+ * a section of Settings since Decision #713, still opened by the billing right on a business.
+ */
+const opens = (kind: WorkspaceKind, caps: readonly WorkspaceCapability[]): string[] => [
+	...MONEY.filter((m) => mayViewModule(m, kind, caps)),
+	...(opensSection(kind, caps, "verification") ? ["verification"] : []),
+];
 // #endregion
 
 Deno.test("gates: the business owner opens all four", () => {
@@ -114,8 +129,22 @@ const STEP_MODULE: Record<SetupStepId, (kind: WorkspaceKind) => string> = {
 	money: (kind) => kind === "team" ? "payouts" : "spend",
 	profile: () => "profile",
 	fund: () => "finance",
-	verification: () => "verification",
+	verification: () => "settings",
 	publish: () => "settings",
+};
+
+/** The Settings section a step lands on, when it lands in Settings (Decision #713). */
+const STEP_SECTION: Partial<Record<SetupStepId, ConsoleSettingsSection>> = {
+	verification: "verification",
+	publish: "lifecycle",
+};
+
+/** Whether the place a step lands on opens for the viewer: its module, and its section if any. */
+const landsOpen = (kind: WorkspaceKind, step: SetupStepId, caps: readonly WorkspaceCapability[]) => {
+	const section = STEP_SECTION[step];
+	return section
+		? opensSection(kind, caps, section)
+		: mayViewModule(STEP_MODULE[step](kind), kind, caps);
 };
 
 /** Every preset of both kinds plus single-right custom roles. */
@@ -144,11 +173,7 @@ Deno.test("setup steps: a step a viewer may act on always lands on a module they
 			for (const step of SetupStepId.options) {
 				if (kind === "team" && step === "verification") continue;
 				if (!canActOnSetupStep(kind, step, caps)) continue;
-				assertEquals(
-					mayViewModule(STEP_MODULE[step](kind), kind, caps),
-					true,
-					`${kind} ${step} for [${caps.join(", ")}]`,
-				);
+				assertEquals(landsOpen(kind, step, caps), true, `${kind} ${step} for [${caps.join(", ")}]`);
 			}
 		}
 	}
@@ -156,13 +181,19 @@ Deno.test("setup steps: a step a viewer may act on always lands on a module they
 
 Deno.test("setup steps: a team's steps are actionable exactly when their module opens", () => {
 	for (const caps of VIEWERS) {
-		for (const step of ["invite", "money", "profile", "publish"] as const) {
+		for (const step of ["invite", "money", "profile"] as const) {
 			assertEquals(
 				canActOnSetupStep("team", step, caps),
 				mayViewModule(STEP_MODULE[step]("team"), "team", caps),
 				`team ${step} for [${caps.join(", ")}]`,
 			);
 		}
+		// Publish lands on the Lifecycle section, which an archive-only holder also opens (to archive).
+		assertEquals(
+			canActOnSetupStep("team", "publish", caps),
+			caps.includes("manage_settings"),
+			`team publish for [${caps.join(", ")}]`,
+		);
 	}
 });
 
@@ -177,7 +208,7 @@ Deno.test("setup steps: a team's owner verification is the owner's alone; a busi
 		for (const isOwner of [false, true]) {
 			assertEquals(
 				canActOnSetupStep("business", "verification", caps, isOwner),
-				mayViewModule("verification", "business", caps),
+				opensSection("business", caps, "verification"),
 				`business ${who} owner=${isOwner}`,
 			);
 		}

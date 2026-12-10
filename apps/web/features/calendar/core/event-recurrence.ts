@@ -222,6 +222,16 @@ function every(interval: number, unit: string): string {
 }
 
 /** The master of the series `event` is an occurrence of, `event` itself if it stands alone. */
+/**
+ * The entry as its editor opens it (Decision #712): an occurrence carries its series' rule, so the repeat
+ * field shows, and may change, how the whole series repeats however little of it is loaded.
+ */
+export function withSeriesRule(event: CalendarEvent): CalendarEvent {
+	return event.recurrenceParentId && event.seriesRule && !event.recurrenceRule
+		? { ...event, recurrenceRule: event.seriesRule }
+		: event;
+}
+
 export function seriesMasterOf(
 	event: CalendarEvent,
 	events: readonly CalendarEvent[],
@@ -239,7 +249,7 @@ export function repeatSentence(
 	events: readonly CalendarEvent[],
 	tz: string,
 ): string | null {
-	const rule = seriesMasterOf(event, events)?.recurrenceRule;
+	const rule = seriesMasterOf(event, events)?.recurrenceRule ?? event.seriesRule;
 	if (!rule) return null;
 	const draft = /BYDAY=[+-]?\d/i.test(rule)
 		? null

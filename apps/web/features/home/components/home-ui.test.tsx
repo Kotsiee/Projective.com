@@ -744,10 +744,14 @@ Deno.test("the band greets by first name on the viewer's clock; the avatar and t
 	assert(band.includes(". Open your profile"), "the name link says where it goes");
 });
 
-Deno.test("the band's corners: the acting-as pill with its balance, then the `···` menu and Settings", () => {
-	const { band } = regions(render(overview()));
-	const switcher = band.slice(band.indexOf("home-acts__switch"), band.indexOf("home-acts__end"));
-	const end = band.slice(band.indexOf("home-acts__end"), band.indexOf("home-band__identity"));
+Deno.test("the band's top bar spans the page: status, then the acting-as pill, then the `···` menu (#718)", () => {
+	const html = render(overview());
+	const { band } = regions(html);
+	const at = (cls: string) => band.indexOf(cls);
+	assert(at("home-acts__start") < at("home-acts__switch"), "the status opens the bar");
+	assert(at("home-acts__switch") < at("home-acts__end"), "the kebab closes it");
+	const switcher = band.slice(at("home-acts__switch"), at("home-acts__end"));
+	const end = band.slice(at("home-acts__end"), at("home-band__identity"));
 	assert(/class="ui-button[^"]*home-switch"/.test(switcher), "the pill is the primitive's Button");
 	assert(textOf(switcher).includes("Personal"), "a person acts as Personal");
 	assertEquals(count(switcher, MONEY), 1, "the live balance is restored to the pill");
@@ -755,12 +759,7 @@ Deno.test("the band's corners: the acting-as pill with its balance, then the `·
 	assert(/data-url="\/wallet\?w=personal">Open wallet</.test(switcher));
 
 	assert(end.includes('aria-label="More actions"'), "the kebab");
-	assert(
-		/<a (?=[^>]*href="\/settings")(?=[^>]*aria-label="Settings")[^>]*ui-button--icon-only/.test(
-			end,
-		),
-		"the 40px Settings circle",
-	);
+	assertFalse(/aria-label="Settings"/.test(band), "Settings left the band");
 	for (
 		const row of ["New project", "New service", "New proposal", "Set availability", "Settings"]
 	) {
@@ -772,22 +771,46 @@ Deno.test("the band's corners: the acting-as pill with its balance, then the `·
 	);
 	assert(/data-url="\/@maris#availability">Set availability</.test(end), "the working hours");
 	assertEquals(count(band, MONEY), 1, "the pill's balance is the band's only figure");
+
+	const tabs = html.slice(
+		html.indexOf("ui-docktabs"),
+		html.indexOf("</nav>", html.indexOf("ui-docktabs")),
+	);
+	const tabEnd = tabs.slice(tabs.indexOf("ui-docktabs__end"));
+	assert(tabs.indexOf("Activity") < tabs.indexOf("ui-docktabs__end"), "Settings follows the tabs");
+	assert(
+		/<a (?=[^>]*href="\/settings")(?=[^>]*aria-label="Settings")[^>]*ui-button--icon-only/.test(
+			tabEnd,
+		),
+		"Settings is the tab row's icon-only end",
+	);
 });
 
-Deno.test("availability is a control beside the facts when it can be changed, a fact when it cannot", () => {
+Deno.test('the status opens the top bar, never inside the facts line, and is never "Set a status" (#718)', () => {
 	const { band } = regions(render(overview()));
-	const status = band.match(/<a [^>]*class="[^"]*home-status"[^>]*>[\s\S]*?<\/a>/)?.[0] ?? "";
-	assert(status.includes('href="/@maris#availability"'), "it opens the working hours");
-	assert(status.includes('data-presence="available"'));
-	assert(textOf(status).includes("Available now"));
-	const meta = band.slice(band.indexOf("home-band__meta"), band.indexOf("home-status"));
-	assertFalse(textOf(meta).includes("Available now"), "never twice, never a pill in the line");
+	const start = band.slice(band.indexOf("home-acts__start"), band.indexOf("home-acts__pair"));
+	assert(start.includes('data-status="available"'), "its dot");
+	assert(textOf(start).includes("Available now"), "its word");
+	const meta = band.slice(band.indexOf("home-band__meta"));
+	assertFalse(textOf(meta).includes("Available now"), "never twice, never in the line");
 
+	// A person's own home with a status document: the pill, synced and Available with nothing set up.
 	const home = overview();
-	home.header.identity.availabilityHref = null;
-	const fixed = regions(render(home)).band;
-	assertFalse(fixed.includes("home-status"), "nowhere to change it: no control");
-	assert(textOf(fixed.slice(fixed.indexOf("home-band__meta"))).includes("Available now"), "a fact");
+	home.header.identity.presence = {
+		availabilityStatus: "available",
+		availabilityNote: null,
+		availabilityUntil: null,
+		autoFromCalendar: true,
+		showAvailabilityStatus: true,
+		calendarNow: null,
+	};
+	home.header.identity.presenceHours = null;
+	const own = regions(render(home)).band;
+	const pill = own.slice(own.indexOf("home-acts__start"), own.indexOf("home-acts__pair"));
+	assert(/class="[^"]*home-status"/.test(pill), "a control in the bar's first cell");
+	assert(flat(pill).includes("Available"), "Available when nothing is set up");
+	assertFalse(own.includes("Set a status"), "never Set a status");
+	assertFalse(flat(own).includes("Auto (from calendar)"), "Auto is no status");
 });
 
 Deno.test("the Overview is a two-column bento: the queue, work and pipeline; beside them the next 48 hours, drafts, basket and teams", () => {

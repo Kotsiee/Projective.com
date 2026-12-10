@@ -46,6 +46,16 @@ const NAVIGATION = {
 	),
 	/** Analytics — a rising bar series. */
 	"analytics": () => <path d="M4 20V13M9.5 20V8M15 20v-5M20.5 20V4" />,
+	/**
+	 * A share of a whole — a disc with one slice drawn out: how money or work is divided (a team's
+	 * payout split). Not `analytics`, a trend over time.
+	 */
+	"pie-chart": () => (
+		<>
+			<path d="M11.5 4.5A8 8 0 1 0 19.5 12.5H11.5z" />
+			<path d="M13.5 3a7.5 7.5 0 0 1 7.5 7.5h-7.5z" />
+		</>
+	),
 	/** Wallet / finance. */
 	"wallet": () => (
 		<>

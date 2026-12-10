@@ -1,8 +1,10 @@
 -- Probe: a calendar entry's alerts (Decision #388). The producer, its tiers, and who may touch them.
 --
 --   1  tiers       an entry's row beats the person's default, which beats the platform's
---   2  malformed   a row written straight through PostgREST is skipped, never fails the sweep
---   3  producer    one queue row per person per alert, on the channel's type, at its lead
+--   2  malformed   a row written straight through PostgREST is skipped, never fails the sweep; a
+--                  `both` is one alert against the cap and two rows out, one each way
+--   3  producer    one queue row per person per alert, on the channel's type, at its lead; a `both`
+--                  queues both types, and dropping one way withdraws only that one
 --   4  repeat      a second sweep adds nothing; a sent alert does not go twice
 --   5  moved       a moved entry withdraws its row and alerts again at the new time
 --   6  late        an alert past its moment still goes, once; a started entry's does not
@@ -29,6 +31,7 @@ DECLARE
     v_guest uuid;
     v_schedule uuid;
     v_event uuid;
+    v_both uuid;
     v_connected uuid;
     v_connection uuid;
     v_now timestamptz := pg_catalog.now();
@@ -97,6 +100,18 @@ BEGIN
               {"minutes":3,"channel":"email"},{"minutes":4,"channel":"email"},
               {"minutes":5,"channel":"email"},{"minutes":6,"channel":"email"}]')),
         'an over-long list stops at the cap');
+    PERFORM pg_temp.ok(
+        (SELECT count(*) = 2 AND min(a.channel) = 'email' AND max(a.channel) = 'in_app'
+                AND min(a.minutes) = 10 AND max(a.minutes) = 10
+           FROM scheduling.fn_reminder_rows(
+               '[{"minutes":10,"channel":"both"},{"minutes":10,"channel":"in_app"}]') a),
+        'a both is an in-app row and an email row, and an in-app beside it adds nothing');
+    PERFORM pg_temp.ok(
+        (SELECT count(*) = 7 AND max(a.minutes) = 5 FROM scheduling.fn_reminder_rows(
+            '[{"minutes":1,"channel":"both"},{"minutes":2,"channel":"email"},
+              {"minutes":3,"channel":"in_app"},{"minutes":4,"channel":"both"},
+              {"minutes":5,"channel":"email"},{"minutes":6,"channel":"email"}]') a),
+        'the cap counts alerts as they were set, before a both is expanded');
     -- #endregion
 
     -- #region 3. Producer
@@ -118,6 +133,35 @@ BEGIN
         (SELECT q.type = 'event.reminder_email' FROM comms.notification_queue q
           WHERE q.entity_id = v_event AND q.payload ->> 'channel' = 'email'),
         'an email alert has its own type, so its channels stay on the catalog');
+
+    INSERT INTO scheduling.events (schedule_id, kind, title, starts_at, ends_at, created_by)
+    VALUES (v_schedule, 'sync', 'Probe both ways', v_now + interval '20 minutes',
+            v_now + interval '50 minutes', v_host)
+    RETURNING id INTO v_both;
+    INSERT INTO scheduling.event_reminders (event_id, user_id, reminders)
+    VALUES (v_both, v_host, '[{"minutes":10,"channel":"both"}]');
+    PERFORM scheduling.fn_enqueue_due_reminders();
+    PERFORM pg_temp.ok(
+        (SELECT count(*) = 2
+                AND count(*) FILTER (WHERE q.type = 'event.reminder'
+                                       AND q.payload ->> 'channel' = 'in_app') = 1
+                AND count(*) FILTER (WHERE q.type = 'event.reminder_email'
+                                       AND q.payload ->> 'channel' = 'email') = 1
+           FROM comms.notification_queue q
+          WHERE q.entity_id = v_both AND q.status = 'scheduled'),
+        'a both alerts once in the app and once by email, each on its own type');
+
+    UPDATE scheduling.event_reminders SET reminders = '[{"minutes":10,"channel":"in_app"}]'
+     WHERE event_id = v_both AND user_id = v_host;
+    PERFORM scheduling.fn_enqueue_due_reminders();
+    PERFORM pg_temp.ok(
+        (SELECT count(*) = 2
+                AND count(*) FILTER (WHERE q.status = 'scheduled'
+                                       AND q.payload ->> 'channel' = 'in_app') = 1
+                AND count(*) FILTER (WHERE q.status = 'cancelled'
+                                       AND q.payload ->> 'channel' = 'email') = 1
+           FROM comms.notification_queue q WHERE q.entity_id = v_both),
+        'a both narrowed to in-app withdraws the email alone');
     -- #endregion
 
     -- #region 4. Repeat

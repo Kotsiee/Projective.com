@@ -1,7 +1,7 @@
 import type { JSX } from "preact";
 import { Avatar, ProgressiveImage } from "@projective/ui/display";
 import { ENTITY_LABEL } from "@features/view/core/view-model.ts";
-import { personFallbackImage } from "@web/components/UserAvatar.tsx";
+import { kindFallbackImage } from "@web/components/UserAvatar.tsx";
 import { VerifiedBadge } from "../VerifiedBadge.tsx";
 import {
 	DetailHead,
@@ -38,7 +38,7 @@ export function ProfileDetail(
 				</div>
 				<Avatar
 					image={item.owner.avatar}
-					fallbackImage={personFallbackImage(item.owner.kind)}
+					fallbackImage={kindFallbackImage(item.owner.kind)}
 					placeholder={item.owner.avatarPlaceholder}
 					label={item.title}
 					alt=""

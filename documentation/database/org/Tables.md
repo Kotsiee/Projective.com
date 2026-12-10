@@ -827,17 +827,19 @@ source is `comms.notification_prefs` (Decision #204).
 
 ### `org.user_presence`
 
-A person's status (Decision #701, amending #676 (A)): Auto by default, or one they set by hand, with
-a note, a time it lapses back to Auto, and whether other people see it. One row per user, written
-only through `org.set_my_presence` ([Functions.md](Functions.md#a-persons-status-00001042-decision-701));
-a person with no row reads as Auto, shown. Zod SSOT in `packages/types/org/presence.ts`.
+A person's status (Decision #701, amending #676 (A); Decision #718): one of five, a separate switch
+for whether it follows the calendar and working hours, a note, a time a hand-set status lapses, and
+whether other people see it. One row per user, written only through `org.set_my_presence`
+([Functions.md](Functions.md#a-persons-status-00001042-decision-701)); a person with no row reads as
+synced and shown (Available when the calendar and hours say nothing). Zod SSOT in `packages/types/org/presence.ts`.
 
 | Column                     | Type        | Notes                                                                                                                                  |
 | :------------------------- | :---------- | :------------------------------------------------------------------------------------------------------------------------------------- |
 | `user_id`                  | uuid        | PK, FK → `auth.users.id` (CASCADE).                                                                                                    |
-| `availability_status`      | text        | `NOT NULL DEFAULT 'auto'`, `CHECK IN ('auto','available','busy','tentative','focus','not_working')` (`ck_user_presence_status`). `away` is never stored: only Auto reaches it, outside working hours. |
+| `availability_status`      | text        | `NOT NULL DEFAULT 'available'`, `CHECK IN ('available','busy','tentative','focus','not_working')` (`ck_user_presence_status`, Decision #718: there is no `auto`). While synced with no clear time it is only the last status picked. |
 | `availability_note`        | text        | Nullable; 1–80 characters (`ck_user_presence_note`). Plain text shown under the status ("Back after lunch").                           |
-| `availability_until`       | timestamptz | Nullable. When a hand-set status and its note lapse back to Auto; `NULL` keeps them until changed. Never set while `auto` (`ck_user_presence_until`). |
+| `availability_until`       | timestamptz | Nullable. When a hand-set status and its note lapse: back to the calendar while synced, else to Available. `NULL` keeps them until changed. |
+| `auto_from_calendar`       | boolean     | `NOT NULL DEFAULT true` (Decision #718). On, the status follows the calendar and working hours (Available when neither says anything) unless a hand-set status with a clear time stands. A status picked with no clear time turns it off. |
 | `show_availability_status` | boolean     | `NOT NULL DEFAULT true`. Off, anyone but the owner gets no presence document at all (the privacy gate, Decision #701 (B)).             |
 | `updated_at`               | timestamptz | `NOT NULL DEFAULT now()`.                                                                                                              |
 

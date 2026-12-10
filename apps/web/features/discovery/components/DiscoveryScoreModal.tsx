@@ -4,6 +4,7 @@ import { Dialog } from "@projective/ui/feedback";
 import { DISCOVERY_SCORE_TITLE, type ScoreCardModel } from "../core/score-model.ts";
 import { stripNext } from "../core/score-strip.ts";
 import { DiscoveryScoreCard } from "./DiscoveryScoreCard.tsx";
+import { ScoreHelpLink } from "./ScoreHelpLink.tsx";
 
 /**
  * DiscoveryScoreModal — the Discovery Score's full breakdown as one centred modal (Decision #687,
@@ -15,8 +16,10 @@ import { DiscoveryScoreCard } from "./DiscoveryScoreCard.tsx";
  * with `--space-6` around the body, holding the card with its own heading dropped — the dialog's
  * title names it. It is the FULL view: every phase with its state (Phase 3 named but locked until
  * Phase 2 is done), the unlocked phases' steps — open ones first, the completed ones greyed under a
- * `Completed` divider — and `How scoring works`. The composite step holding the next action starts
- * open, so the one thing to do next is in view. Following any row, part or control closes the modal
+ * `Completed` divider — each with its glyph in a 28px icon well (Decision #716). The footer holds one
+ * link, "How scoring & optimization work", to `/help/discovery-score` (`#teams` for a team's score),
+ * where #690's inline `How scoring works` disclosure used to be. The composite step holding the next
+ * action starts open, so the one thing to do next is in view. Following any row, part or control closes the modal
  * first, so the editor it opens (`/@handle#skills`) is not hidden behind it, and flashes it there.
  */
 export interface DiscoveryScoreModalProps {
@@ -46,6 +49,7 @@ export function DiscoveryScoreModal(props: DiscoveryScoreModalProps): JSX.Elemen
 			width="var(--discovery-modal-w)"
 			class="discovery-modal"
 			returnFocusRef={props.returnFocusRef}
+			footer={model ? <ScoreHelpLink href={model.helpHref} /> : undefined}
 		>
 			<DiscoveryScoreCard
 				model={model}
@@ -55,6 +59,7 @@ export function DiscoveryScoreModal(props: DiscoveryScoreModalProps): JSX.Elemen
 				emphasis="fill"
 				openGroup={openGroup}
 				journey
+				help={false}
 				onNavigate={close}
 				class="discovery-modal__card"
 			/>

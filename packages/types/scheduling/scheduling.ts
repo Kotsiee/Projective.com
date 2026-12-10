@@ -142,6 +142,12 @@ export const CalendarEventSchema = z.object({
 	/** The master a later occurrence of a series belongs to. Never set alongside {@link recurrenceRule}. */
 	recurrenceParentId: z.string().max(120).optional(),
 	/**
+	 * On a later occurrence, the rule of the series it belongs to, read from its master (Decision #712),
+	 * so its editor can show and change how the series repeats however much of it is loaded. Party-only,
+	 * like the two fields above.
+	 */
+	seriesRule: RRuleText.optional(),
+	/**
 	 * The routine this entry is organised under (`./routines.ts`). Party-only, like the fields above:
 	 * a routine says what a person does with their time, so it is not in `PUBLIC_EVENT_FIELDS`.
 	 */
@@ -548,7 +554,8 @@ export const EntryFieldsSchema = z.object({
 	accent: AccentChoiceSchema.nullable().optional(),
 	/**
 	 * The rule of the series a batch lays down, on its FIRST entry, which becomes the master and the
-	 * rest its occurrences. Read on a create only: an edit reaches one occurrence.
+	 * rest its occurrences. An edit reads it only under {@link UpdateEntryInputSchema}'s `scope`
+	 * (Decision #712).
 	 */
 	recurrenceRule: RRuleText.optional(),
 });
@@ -575,10 +582,32 @@ export const CreateEntriesInputSchema = z.object({
 });
 export type CreateEntriesInput = z.infer<typeof CreateEntriesInputSchema>;
 
+/**
+ * How far an edit reaches (Decision #712). `series`: the whole series the entry is in, every occurrence
+ * alike, its rule included: a rule on a standalone entry is its first cadence, and `null` stops the
+ * series with the edited occurrence kept alone. `occurrence`: the entry leaves its series to stand
+ * alone with the edit, and the series keeps a gap on its date. On a standalone entry with no rule,
+ * either is a plain edit.
+ */
+export const EntryEditScope = z.enum(["series", "occurrence"]);
+export type EntryEditScope = z.infer<typeof EntryEditScope>;
+
 /** Edit one of the caller's own entries, past or not. */
 export const UpdateEntryInputSchema = EntryFieldsSchema.extend({
 	eventId: z.string().min(1).max(120),
 	room: EntryRoomSchema.nullable().optional(),
+	/**
+	 * Under {@link scope}: the rule from now on. Absent keeps the series' own (moved with any shift of
+	 * day), and `null` stops it. Without a scope an edit reaches one row and reads no rule.
+	 */
+	recurrenceRule: RRuleText.nullable().optional(),
+	/** How far the edit reaches. Absent, it reaches this one row and leaves its series as it is. */
+	scope: EntryEditScope.optional(),
+	/**
+	 * Under {@link scope}: the caller's own alerts for every row the edit reaches. `null` follows their
+	 * default; absent, the edited entry's own are copied to the rest, so the series stays alike.
+	 */
+	reminders: EntryRemindersSchema.nullable().optional(),
 });
 export type UpdateEntryInput = z.infer<typeof UpdateEntryInputSchema>;
 

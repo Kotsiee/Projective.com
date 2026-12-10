@@ -6,7 +6,9 @@ import {
 	joinRoutine,
 	leaveRoutine,
 	organisedPatch,
+	routineFacts,
 	routineMeta,
+	routineSeed,
 	sessionServicesHref,
 } from "./routine-view.ts";
 
@@ -58,6 +60,21 @@ Deno.test("a routine's line says how much it holds and what it does", () => {
 	assertEquals(routineMeta(routine("r", { behavior: "disruptive" }), 3), "3 entries · Busy");
 	assertEquals(routineMeta(routine("r", { behavior: "tentative" }), 2), "2 entries · Tentative");
 	assertEquals(routineMeta(routine("r"), 0), "0 entries · Available");
+	assertEquals(routineFacts(routine("r", { behavior: "out_of_office" }), 1), [
+		"1 entry",
+		"Not working",
+	]);
+});
+
+Deno.test("a new entry made in a routine starts as joining it would leave it, on its cadence", () => {
+	const r = routine("r", { recurrenceRule: "FREQ=WEEKLY;BYDAY=MO" });
+	const seed = routineSeed(r);
+	// The same membership and behaviour joining gives an entry nobody else relies on.
+	const { recurrenceRule, ...joined } = seed;
+	assertEquals(joined, organisedPatch(joinRoutine(entry("blank"), r)));
+	assertEquals(recurrenceRule, "FREQ=WEEKLY;BYDAY=MO");
+	// A routine with no cadence leaves the entry's own repeat alone.
+	assertFalse("recurrenceRule" in routineSeed(routine("r")));
 });
 
 Deno.test("a commitment holds its time, as fn_event_holds_time says", () => {

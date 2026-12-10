@@ -9,7 +9,7 @@ import {
 	setEntryReminders,
 	updateEntry,
 } from "./live-entries.ts";
-import { stubSchedulingClient, type StubStore } from "./scheduling-stub-client.ts";
+import { fakeSeriesDoor, stubSchedulingClient, type StubStore } from "./scheduling-stub-client.ts";
 
 /**
  * live-entries_test — a host's own `/calendar` entries over a stub database: a past create is refused
@@ -231,6 +231,343 @@ Deno.test("edit: the host edits their own entry even though it is in the past", 
 	assertEquals(s.events[0].starts_at, new Date(NOW - 72 * HOUR).toISOString());
 });
 
+// #endregion
+
+// #region Editing a series (Decision #712)
+/** Wednesday 28 October 2026, 09:00 in London (GMT by then): the series' first occurrence. */
+const WED = Date.parse("2026-10-28T09:00:00Z");
+const WEEK = 168 * HOUR;
+/** The master, then its three occurrences. */
+const SERIES = [0, 1, 2, 3].map((i) => `5e5e5e5e-0000-4000-8000-00000000000${i}`);
+const iso = (ms: number) => new Date(ms).toISOString();
+
+/** A weekly Wednesday "Standup" of four on the host's schedule, beside the store's own entry. */
+function seriesStore(): StubStore {
+	const s = store();
+	s.events.push(...SERIES.map((id, i) => ({
+		id,
+		schedule_id: MINE,
+		project_id: null,
+		kind: "general",
+		title: "Standup",
+		status: "confirmed",
+		starts_at: iso(WED + i * WEEK),
+		ends_at: iso(WED + i * WEEK + HOUR),
+		archived_at: null,
+		recurrence_rule: i === 0 ? "FREQ=WEEKLY;BYDAY=WE;WKST=MO;COUNT=4" : null,
+		recurrence_parent_id: i === 0 ? null : SERIES[0],
+		recurrence_exdates: [],
+	})));
+	return s;
+}
+
+/** The series' live rows, by start, as `[id, starts_at]`. */
+function liveSeries(s: StubStore, anchor = SERIES[0]) {
+	return s.events
+		.filter((r) => !r.archived_at && (r.id === anchor || r.recurrence_parent_id === anchor))
+		.sort((a, b) => String(a.starts_at).localeCompare(String(b.starts_at)));
+}
+
+const row = (s: StubStore, id: string) =>
+	s.events.find((r) => r.id === id) as Record<string, unknown>;
+
+function seriesStack(s: StubStore) {
+	return stack(s, HOST.userId, fakeSeriesDoor());
+}
+
+Deno.test("series: a new rule on a saved series re-lays it — the rows keep their ids, new slots are laid", async () => {
+	const s = seriesStore();
+	const res = await updateEntry(
+		{
+			eventId: SERIES[1],
+			...fields(WED + WEEK),
+			title: "Standup",
+			scope: "series",
+			recurrenceRule: "FREQ=WEEKLY;BYDAY=WE;WKST=MO;COUNT=6",
+		},
+		HOST,
+		seriesStack(s).deps,
+	);
+	assert(res.ok, res.message);
+	assertEquals(row(s, SERIES[0]).recurrence_rule, "FREQ=WEEKLY;BYDAY=WE;WKST=MO;COUNT=6");
+	const live = liveSeries(s);
+	assertEquals(live.map((r) => r.starts_at), [0, 1, 2, 3, 4, 5].map((i) => iso(WED + i * WEEK)));
+	assertEquals(live.slice(0, 4).map((r) => r.id), SERIES);
+	assertEquals(res.data?.removed, []);
+	assertEquals(res.data?.series.length, 5);
+});
+
+Deno.test("series: a rule that lays fewer takes the rest off, unlinked, and says which", async () => {
+	const s = seriesStore();
+	const res = await updateEntry(
+		{
+			eventId: SERIES[0],
+			...fields(WED, { title: "Standup" }),
+			scope: "series",
+			recurrenceRule: "FREQ=WEEKLY;BYDAY=WE;WKST=MO;COUNT=2",
+		},
+		HOST,
+		seriesStack(s).deps,
+	);
+	assert(res.ok, res.message);
+	assertEquals(liveSeries(s).map((r) => r.id), SERIES.slice(0, 2));
+	assertEquals(res.data?.removed, SERIES.slice(2));
+	for (const id of SERIES.slice(2)) {
+		assertEquals([row(s, id).status, row(s, id).recurrence_parent_id], ["cancelled", null]);
+	}
+});
+
+Deno.test("series: what is set on one occurrence reaches every one — title, place, time, length, room, alerts", async () => {
+	const s = seriesStore();
+	const { deps, calls } = seriesStack(s);
+	const at = WED + 2 * WEEK + HOUR;
+	const res = await updateEntry(
+		{
+			eventId: SERIES[2],
+			...fields(at, { title: "Sync", location: "Room 4", end: at + 2 * HOUR }),
+			scope: "series",
+			room: ROOM,
+			reminders: [HOUR_EMAIL],
+		},
+		HOST,
+		deps,
+	);
+	assert(res.ok, res.message);
+	const live = liveSeries(s);
+	assertEquals(live.map((r) => r.id), SERIES);
+	for (const [i, r] of live.entries()) {
+		assertEquals([r.title, r.location], ["Sync", "Room 4"]);
+		assertEquals([r.starts_at, r.ends_at], [
+			iso(WED + i * WEEK + HOUR),
+			iso(WED + i * WEEK + 3 * HOUR),
+		]);
+	}
+	assertEquals(row(s, SERIES[0]).recurrence_rule, "FREQ=WEEKLY;BYDAY=WE;WKST=MO;COUNT=4");
+	const [door] = calls.filter((c) => c.name === "set_entry_room");
+	assertEquals(new Set(door.args.p_events as string[]), new Set(SERIES));
+	assertEquals((s.event_reminders ?? []).map((r) => r.event_id).sort(), [...SERIES].sort());
+	assertEquals(
+		res.data?.series.map((e) => e.id).sort(),
+		SERIES.filter((id) => id !== SERIES[2]).sort(),
+	);
+});
+
+Deno.test("series: a day moved on one occurrence moves the whole series, and its rule turns with it", async () => {
+	const s = seriesStore();
+	const at = WED + WEEK + 24 * HOUR;
+	const res = await updateEntry(
+		{ eventId: SERIES[1], ...fields(at, { title: "Standup" }), scope: "series" },
+		HOST,
+		seriesStack(s).deps,
+	);
+	assert(res.ok, res.message);
+	assertEquals(row(s, SERIES[0]).recurrence_rule, "FREQ=WEEKLY;BYDAY=TH;WKST=MO;COUNT=4");
+	assertEquals(
+		liveSeries(s).map((r) => [r.id, r.starts_at]),
+		SERIES.map((id, i) => [id, iso(WED + i * WEEK + 24 * HOUR)]),
+	);
+});
+
+Deno.test("detach: one occurrence leaves with its edit, and the series keeps a gap on its date", async () => {
+	const s = seriesStore();
+	const at = WED + 2 * WEEK;
+	const res = await updateEntry(
+		{ eventId: SERIES[2], ...fields(at + 2 * HOUR, { title: "One-off" }), scope: "occurrence" },
+		HOST,
+		seriesStack(s).deps,
+	);
+	assert(res.ok, res.message);
+	assertEquals(row(s, SERIES[2]).recurrence_parent_id, null);
+	assertEquals([row(s, SERIES[2]).title, row(s, SERIES[2]).starts_at], [
+		"One-off",
+		iso(at + 2 * HOUR),
+	]);
+	assertEquals(row(s, SERIES[0]).recurrence_exdates, ["2026-11-11"]);
+	assertEquals(liveSeries(s).map((r) => [r.id, r.title]), [
+		[SERIES[0], "Standup"],
+		[SERIES[1], "Standup"],
+		[SERIES[3], "Standup"],
+	]);
+	assertEquals(res.data?.removed, []);
+});
+
+Deno.test("detach: a later series edit never reaches the detached entry, nor lays its date again", async () => {
+	const s = seriesStore();
+	const { deps } = seriesStack(s);
+	const at = WED + 2 * WEEK;
+	await updateEntry(
+		{ eventId: SERIES[2], ...fields(at + 2 * HOUR, { title: "One-off" }), scope: "occurrence" },
+		HOST,
+		deps,
+	);
+	const res = await updateEntry(
+		{
+			eventId: SERIES[1],
+			...fields(WED + WEEK + HOUR, { title: "Weekly sync" }),
+			scope: "series",
+			recurrenceRule: "FREQ=WEEKLY;BYDAY=WE;WKST=MO;COUNT=6",
+		},
+		HOST,
+		deps,
+	);
+	assert(res.ok, res.message);
+	assertEquals([row(s, SERIES[2]).title, row(s, SERIES[2]).starts_at], [
+		"One-off",
+		iso(at + 2 * HOUR),
+	]);
+	assertEquals(row(s, SERIES[2]).recurrence_parent_id, null);
+	const live = liveSeries(s);
+	assertEquals(live.every((r) => r.title === "Weekly sync"), true);
+	assertEquals(
+		live.map((r) => String(r.starts_at).slice(0, 10)),
+		["2026-10-28", "2026-11-04", "2026-11-18", "2026-11-25", "2026-12-02"],
+	);
+	assertEquals(row(s, SERIES[0]).recurrence_exdates, ["2026-11-11"]);
+
+	// And the other way round: an edit to the detached entry is its own.
+	const own = await updateEntry(
+		{ eventId: SERIES[2], ...fields(at + 3 * HOUR, { title: "Moved one-off" }), scope: "series" },
+		HOST,
+		deps,
+	);
+	assert(own.ok, own.message);
+	assertEquals(liveSeries(s).every((r) => r.title === "Weekly sync"), true);
+	assertEquals(row(s, SERIES[2]).title, "Moved one-off");
+});
+
+Deno.test("detach: the master leaves too — the series moves onto an archived copy that keeps its first date", async () => {
+	const s = seriesStore();
+	const { deps } = seriesStack(s);
+	const res = await updateEntry(
+		{ eventId: SERIES[0], ...fields(WED + HOUR, { title: "Kick-off" }), scope: "occurrence" },
+		HOST,
+		deps,
+	);
+	assert(res.ok, res.message);
+	assertEquals([row(s, SERIES[0]).recurrence_rule, row(s, SERIES[0]).title], [null, "Kick-off"]);
+	const copy = s.events.find((r) => r.id === row(s, SERIES[1]).recurrence_parent_id);
+	assert(copy && copy.archived_at && copy.recurrence_rule);
+	assertEquals(res.data?.series.map((e) => e.id).sort(), SERIES.slice(1).sort());
+
+	const after = await updateEntry(
+		{ eventId: SERIES[3], ...fields(WED + 3 * WEEK, { title: "Standup v2" }), scope: "series" },
+		HOST,
+		deps,
+	);
+	assert(after.ok, after.message);
+	assertEquals(row(s, SERIES[0]).title, "Kick-off");
+	const live = liveSeries(s, copy.id as string);
+	assertEquals(live.map((r) => r.id), SERIES.slice(1));
+	assertEquals(live.every((r) => r.title === "Standup v2"), true);
+});
+
+Deno.test("stop: taking the rule off from an occurrence keeps it, alone, and takes the rest off", async () => {
+	const s = seriesStore();
+	const res = await updateEntry(
+		{
+			eventId: SERIES[1],
+			...fields(WED + WEEK, { title: "Last one" }),
+			scope: "series",
+			recurrenceRule: null,
+		},
+		HOST,
+		seriesStack(s).deps,
+	);
+	assert(res.ok, res.message);
+	assertEquals([row(s, SERIES[1]).recurrence_parent_id, row(s, SERIES[1]).archived_at], [
+		null,
+		null,
+	]);
+	assertEquals(row(s, SERIES[1]).title, "Last one");
+	assertEquals(res.data?.removed, [SERIES[0], SERIES[2], SERIES[3]]);
+	for (const id of res.data?.removed ?? []) assertEquals(row(s, id).status, "cancelled");
+});
+
+Deno.test("edit: without a scope an edit reaches its one row, and a rule is ignored", async () => {
+	const s = seriesStore();
+	const res = await updateEntry(
+		{
+			eventId: SERIES[1],
+			...fields(WED + WEEK, { title: "Just this", recurrenceRule: "FREQ=DAILY" }),
+		},
+		HOST,
+		seriesStack(s).deps,
+	);
+	assert(res.ok, res.message);
+	assertEquals(row(s, SERIES[1]).title, "Just this");
+	assertEquals(row(s, SERIES[2]).title, "Standup");
+	assertEquals(row(s, SERIES[0]).recurrence_rule, "FREQ=WEEKLY;BYDAY=WE;WKST=MO;COUNT=4");
+});
+
+Deno.test("first cadence: a standalone entry takes a rule — its occurrences laid after it, alerts copied", async () => {
+	const s = store();
+	s.event_reminders = [{ event_id: ENTRY, user_id: HOST.userId, reminders: [HOUR_EMAIL] }];
+	const start = NOW + HOUR;
+	const res = await updateEntry(
+		{
+			eventId: ENTRY,
+			...fields(start, { title: "Standup" }),
+			scope: "series",
+			recurrenceRule: "FREQ=DAILY;COUNT=3",
+		},
+		HOST,
+		stack(s, HOST.userId, fakeSeriesDoor()).deps,
+	);
+	assert(res.ok, res.message);
+	assertEquals(s.events[0].recurrence_rule, "FREQ=DAILY;COUNT=3");
+	const laid = s.events.slice(1);
+	assertEquals(laid.map((r) => r.starts_at), [iso(start + 24 * HOUR), iso(start + 48 * HOUR)]);
+	for (const r of laid) {
+		assertEquals([r.recurrence_parent_id, r.recurrence_rule, r.title], [ENTRY, null, "Standup"]);
+	}
+	assertEquals(res.data?.series.map((e) => e.id), laid.map((r) => r.id));
+	// The host's own alerts on the entry go onto every occurrence it laid.
+	assertEquals(s.event_reminders.length, 3);
+	assertEquals(s.event_reminders[2].reminders, [HOUR_EMAIL]);
+});
+
+Deno.test("first cadence: an entry with guests takes none, and nothing is written", async () => {
+	const s = store();
+	s.event_attendees = [
+		{ id: "a1", event_id: ENTRY, user_id: OTHER, role: "attendee", archived_at: null },
+	];
+	const { deps, calls } = stack(s, HOST.userId, fakeSeriesDoor());
+	const res = await updateEntry(
+		{
+			eventId: ENTRY,
+			...fields(NOW + HOUR, { title: "Renamed" }),
+			scope: "series",
+			recurrenceRule: "FREQ=DAILY",
+		},
+		HOST,
+		deps,
+	);
+	assertEquals(res.status, 409);
+	assertEquals(s.events.length, 1);
+	assertEquals(s.events[0].title, "Dentist");
+	assertEquals(calls.filter((c) => c.name === "write_series"), []);
+});
+
+Deno.test("series: a rule the expansion refuses is a 422 on the rule, and nothing is written", async () => {
+	const s = seriesStore();
+	const { deps, calls } = seriesStack(s);
+	const res = await updateEntry(
+		{
+			eventId: SERIES[1],
+			...fields(WED + WEEK),
+			scope: "series",
+			recurrenceRule: "FREQ=WEEKLY;COUNT=0",
+		},
+		HOST,
+		deps,
+	);
+	assertEquals(res.status, 422);
+	assertEquals(calls.filter((c) => c.name === "write_series"), []);
+	assertEquals(row(s, SERIES[1]).title, "Standup");
+});
+// #endregion
+
+// #region Host-only edit and delete, continued
 Deno.test("edit: a new agenda is written sanitised, and an edit without one clears it", async () => {
 	const s = store();
 	const { deps } = stack(s);

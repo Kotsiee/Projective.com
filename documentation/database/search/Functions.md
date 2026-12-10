@@ -479,10 +479,15 @@ passes `finance.fn_freelancer_payout_ready`. **Gate**: `inactive` (team not `act
 
 | Step                  | Points | Earned                                                                                 |
 | :-------------------- | -----: | :------------------------------------------------------------------------------------- |
-| `setup_team_profile`  |      5 | **3 for a headline and story, 2 for active and public** (five points do not halve); stage `trust` |
+| `setup_team_profile`  |      8 | 2 a part (Decision #719), each a `fn_discovery_part` opening `/teams/:slug/profile#…`: `photo` (`avatar_file_id` set), `headline` (non-blank), `bio` (`fn_bio_has_text`), `showcase` (two or more `org.profile_showcase_items`); the step's href is its first open part's, its subtitle "Still to add: …"; stage `trust` |
 | `setup_roster`        |     12 | 4 per ready member up to two, 4 for two distinct roles; `unlocks: 'explore'`; stage `trust` |
-| `setup_team_identity` |     10 | 3 for a cover, **`round(1.5 × min(pieces, 2))` for the showcase: 2 for one, 3 for two**, 4 for an active `finance.split_rules` row; stage `trust` |
+| `setup_team_payout`   |      4 | an active `finance.split_rules` row; `/teams/:slug/payouts`; stage `trust` |
+| `setup_team_publish`  |      3 | the team `active` and `public`; `/teams/:slug/settings`; stage `go_live` |
 | `setup_first_offer`   |     13 | a published team listing, or a team proposal (one step, no `group`: Decision #689 (b)); stage `go_live` |
+
+#719 replaced #689's `setup_team_identity` (a cover, the showcase and the split): no surface sets a
+team's cover, so its 3 points could never be earned. The `org.teams` trigger watches
+`avatar_file_id` (the team photo) in place of `banner_file_id`.
 
 A team has no `account` stage: its journey starts at Profile & trust (Decision #690).
 

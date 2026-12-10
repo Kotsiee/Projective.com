@@ -30,7 +30,7 @@ import { isOwnerEditing } from "../core/profile-state.ts";
 import { useTrustSignalOverride } from "../hooks/useTrustSignalOverride.ts";
 import type { ProfileView, ServiceItem } from "../types/profile-types.ts";
 import { settingsOf } from "@projective/types/profile";
-import { personFallbackImage } from "@web/components/UserAvatar.tsx";
+import { kindFallbackImage } from "@web/components/UserAvatar.tsx";
 import { onAvatarChanged } from "@web/utils/avatar-sync.ts";
 
 /**
@@ -134,7 +134,7 @@ export default function ProfileStickyHeader(props: ProfileStickyHeaderProps): JS
 			<div class="pf-band__id">
 				<Avatar
 					image={avatar}
-					fallbackImage={personFallbackImage(profile.kind)}
+					fallbackImage={kindFallbackImage(profile.kind)}
 					placeholder={profile.avatarPlaceholder}
 					label={profile.name}
 					size={28}

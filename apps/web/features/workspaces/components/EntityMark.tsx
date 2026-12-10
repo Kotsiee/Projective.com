@@ -1,11 +1,15 @@
 import type { JSX } from "preact";
 import { cx } from "@ui/core/cx.ts";
+import { styleVars } from "@ui/core/style.ts";
+import { ProgressiveImage } from "@projective/ui/display";
+import { defaultAvatarFor } from "@projective/types/user";
 import type { WorkspaceKind } from "@projective/types/workspace";
 import { initialsOf } from "../core/workspace-model.ts";
 
 /**
- * EntityMark — the surface's single entity badge: a **rounded square** carrying a logo, or the
- * entity's initials when there is none.
+ * EntityMark — the surface's single entity badge: a **rounded square** carrying a logo, else the
+ * kind's default picture (`defaultAvatarFor`: the team or business glyph) — painted for a missing
+ * logo AND for one that fails to load — else the entity's initials.
  *
  * The one hard visual rule of `/teams` and `/businesses` is **squares are entities, circles are
  * people**. That distinction does real work: a roster row, an invitation strip and an org chart all
@@ -36,8 +40,8 @@ export interface EntityMarkProps {
 	/** `@handle` without the `@`, used as the initials fallback for a name that is empty or symbolic. */
 	handle?: string;
 	/**
-	 * Which kind to tint as. Omit inside a region that already carries `data-kind` (a console body, a
-	 * roster card) so the mark inherits rather than re-declaring.
+	 * Which kind to tint as, and whose default picture to paint without a logo. Omitted, the mark
+	 * inherits the tint from a `data-kind` region but falls back to initials only.
 	 */
 	kind?: WorkspaceKind;
 	/** Logo URL. An empty string or `null` falls through to the initial badge. */
@@ -57,6 +61,22 @@ export interface EntityMarkProps {
 export function EntityMark(props: EntityMarkProps): JSX.Element {
 	const size = props.size ?? "md";
 	const src = props.image && props.image.length > 0 ? props.image : null;
+	const standIn = defaultAvatarFor(props.kind);
+
+	// The no-logo chain, painted directly when there is no logo and as the frame's fallback slot when
+	// there is one. The stand-in is a CSS background over the initials: fetched only when displayed,
+	// and a stand-in that fails too leaves the initials visible beneath it.
+	const initial = (
+		<span class="wsp-mark__initial">{initialsOf(props.name, props.handle ?? "")}</span>
+	);
+	const fallback = standIn
+		? (
+			<>
+				{initial}
+				<span class="wsp-mark__default" />
+			</>
+		)
+		: initial;
 
 	// Either the mark names itself (sole content of a control) or it is silent (name is adjacent).
 	// `role` is widened to Preact's `AriaRole` explicitly — inferring it as a bare `string` from the
@@ -74,15 +94,22 @@ export function EntityMark(props: EntityMarkProps): JSX.Element {
 				props.class,
 			)}
 			data-kind={props.kind}
+			style={styleVars({
+				"--wsp-mark-default": standIn ? `url(${JSON.stringify(standIn)})` : undefined,
+			})}
 			{...a11y}
 		>
 			{src
-				? <img class="wsp-mark__img" src={src} alt="" loading="lazy" decoding="async" />
-				: (
-					<span class="wsp-mark__initial">
-						{initialsOf(props.name, props.handle ?? "")}
-					</span>
-				)}
+				? (
+					<ProgressiveImage
+						class="wsp-mark__img"
+						src={src}
+						alt=""
+						loading="lazy"
+						fallback={fallback}
+					/>
+				)
+				: fallback}
 		</span>
 	);
 }

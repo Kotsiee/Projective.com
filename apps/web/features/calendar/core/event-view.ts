@@ -3,6 +3,7 @@ import { createModalStack } from "@projective/ui/overlay";
 import type { IconName } from "@projective/ui/icons";
 import type { MoneyView } from "@projective/types/finance";
 import { entryEditable, hasInvitedAnyone } from "./calendar-authoring.ts";
+import { ROOMLESS } from "./meeting-link.ts";
 import type {
 	CalendarEvent,
 	CalendarEventKind,
@@ -101,7 +102,13 @@ export const eventStack = createModalStack<EventFrameKind, EventFrameInput>();
 export type EventMode = "create" | "view";
 
 /** The modal's views, in reading order. */
-export type EventTab = "details" | "reschedule" | "attachments" | "finances" | "history";
+export type EventTab =
+	| "details"
+	| "meeting"
+	| "attachments"
+	| "reschedule"
+	| "finances"
+	| "history";
 
 /** One entry in the tab strip. */
 export interface EventTabSpec {
@@ -130,6 +137,9 @@ export interface EventTabSpec {
  *    refuses it.
  *  - **Reschedule and the pack need a party.** A stranger receives neither a roster nor a
  *    negotiation (the privacy projection withholds both), so the tabs would be empty by construction.
+ *  - **The room and the people have a tab of their own** ({@link hasMeetingTab}): Meeting sits
+ *    second, holding the video meeting, the invite search, the lobby link and who is coming with what
+ *    they said. A moment has no room and nobody to invite, so a Reminder has no Meeting tab.
  */
 export function eventTabs(
 	event: CalendarEvent,
@@ -142,25 +152,15 @@ export function eventTabs(
 		{ key: "details", label: "Details", icon: "document", count: null, iconOnly: false },
 	];
 
-	const reschedulable = mode !== "create" && (!!event.reschedule || hasInvitedAnyone(event));
-	if ((party && event.reschedule) || (own && reschedulable)) {
+	if (hasMeetingTab(event, mode)) {
+		const invited = (event.roster ?? []).filter((a) => a.role !== "host").length;
 		tabs.push({
-			key: "reschedule",
-			label: "Reschedule",
-			icon: "clock",
-			count: event.reschedule ? ballotProposals(event.reschedule.proposals).length || null : null,
+			key: "meeting",
+			label: "Meeting",
+			icon: "video-camera",
+			count: invited || null,
 			iconOnly: false,
 		});
-	}
-	if (mode === "create") {
-		tabs.push({
-			key: "attachments",
-			label: "Attachments",
-			icon: "attachment",
-			count: event.attachments?.length || null,
-			iconOnly: false,
-		});
-		return tabs;
 	}
 	if (party || own) {
 		tabs.push({
@@ -171,6 +171,17 @@ export function eventTabs(
 			iconOnly: false,
 		});
 	}
+	const reschedulable = mode !== "create" && (!!event.reschedule || hasInvitedAnyone(event));
+	if ((party && event.reschedule) || (own && reschedulable)) {
+		tabs.push({
+			key: "reschedule",
+			label: "Reschedule",
+			icon: "clock",
+			count: event.reschedule ? ballotProposals(event.reschedule.proposals).length || null : null,
+			iconOnly: false,
+		});
+	}
+	if (mode === "create") return tabs;
 	if (party && access.isFreelancer && event.pricing) {
 		tabs.push({ key: "finances", label: "Finances", icon: "wallet", count: null, iconOnly: false });
 	}
@@ -184,12 +195,24 @@ export function eventTabs(
 export type EventPanelKind = "attendees" | null;
 
 /**
+ * Whether an entry has a Meeting tab: its host's own entry that can hold a room (an Event, not a
+ * Reminder, a deadline or a held block), and for anyone an entry that already has a room or people
+ * on it. What the tab draws for each seat is the tab's own business; this only says it has something.
+ */
+export function hasMeetingTab(event: CalendarEvent, mode: EventMode): boolean {
+	if (event.meeting) return true;
+	const own = mode === "create" || entryEditable(event);
+	if (own && !ROOMLESS.has(event.kind)) return true;
+	return mode !== "create" && isEventPartyView(event) && (event.roster?.length ?? 0) > 0;
+}
+
+/**
  * The panel follows the tab, and appears only where it adds a second answer: who is coming, while
- * you read the agenda or weigh a proposed time. On the pack, the ledger and the archive it would be
- * a column that is usually irrelevant, which teaches the reader to ignore that side.
+ * the reader weighs a proposed time. Everywhere else the roster has a home of its own, the Meeting
+ * tab, and a column repeating it would teach the reader to ignore that side.
  */
 export function panelFor(tab: EventTab): EventPanelKind {
-	return tab === "details" || tab === "reschedule" ? "attendees" : null;
+	return tab === "reschedule" ? "attendees" : null;
 }
 // #endregion
 
@@ -295,6 +318,18 @@ export function canInvite(event: CalendarEvent, nowMs: number): boolean {
 		event.end > event.start && event.end > nowMs && event.status !== "cancelled" &&
 		!event.recurrenceRule && !event.recurrenceParentId &&
 		(round === "none" || isRescheduleClosed(round));
+}
+
+/**
+ * Whether an entry that exists may have its cadence set in the modal: the host's own, not from a
+ * connected calendar, and with nobody invited. A standalone entry takes its first cadence (Decision
+ * #711) and an entry in a series changes the series' rule (Decision #712). A guest list rules it out,
+ * since the invitation doors refuse a series and a guest list cannot be copied onto occurrences nobody
+ * accepted. Judge the SAVED entry, not a working copy that already carries the rule being picked.
+ */
+export function canTakeCadence(event: CalendarEvent): boolean {
+	return entryEditable(event) && !event.connected &&
+		!(event.roster ?? []).some((a) => a.role !== "host");
 }
 
 export { RSVP_ACTIONS } from "@projective/types/scheduling";
@@ -408,6 +443,26 @@ export function eventFingerprint(event: CalendarEvent): string {
 			: "",
 		(event.attachments ?? []).map((a) => `${a.id}:${a.name}`).join(""),
 	].join("");
+}
+
+/**
+ * What the modal stages beside {@link eventFingerprint}, for its Save (Decision #712): the rule always,
+ * and on an entry in a series its colour, routine, behaviour and the reader's own alerts too, which
+ * there are saved with the series, to the reach the host picks, rather than at once.
+ */
+export function stagedFingerprint(event: CalendarEvent, series: boolean): string {
+	const rule = event.recurrenceRule ?? null;
+	return JSON.stringify(
+		series
+			? [
+				rule,
+				event.accent ?? null,
+				event.routineId ?? null,
+				event.availabilityBehavior ?? null,
+				event.reminders ?? null,
+			]
+			: [rule],
+	);
 }
 
 /**

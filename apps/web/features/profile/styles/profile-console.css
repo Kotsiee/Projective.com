@@ -1,0 +1,16 @@
+/*
+ * profile-console — a team's or business's console Profile (Decision #715, amending #713's R1): the
+ * `/[handle]` owner page itself, hosted by `ConsoleProfileHost` in the console canvas under its own
+ * lane row. Every block keeps the page's own rules (`profile.css`, `profile-edit.css` — the owner bar
+ * included); this sheet only lets the hosted page shrink with the canvas beside the lane.
+ *
+ * It rides the profile barrel, which reaches the console through the hero island and the host's
+ * `ProfileStyleAnchor` carrier (server-component CSS imports are dropped, Decision #39). Pure CSS +
+ * strict BEM, token-only.
+ */
+
+/* #region Host */
+.pf-scope--console {
+	min-inline-size: 0;
+}
+/* #endregion */

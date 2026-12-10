@@ -156,6 +156,8 @@ interface LaneModelApi {
 		invites: readonly unknown[];
 		spend: { approvals: { pending: readonly unknown[] } } | null;
 		verification: string;
+		kind: WorkspaceKind;
+		viewerCapabilities: readonly WorkspaceCapability[];
 	}): Record<string, { dot?: boolean; count?: number }>;
 	signalLabel(signal: { dot?: boolean; count?: number } | undefined): string | null;
 	groupHasSignal(
@@ -439,12 +441,12 @@ Deno.test("lane (#306, #307, #316, #332): a team console is Core operations · C
 	]);
 	assertEquals(views.sections[0].rows.map((r) => [r.key, r.label]), [
 		["overview", "Overview"],
+		["profile", "Profile"],
 		["projects", "Projects"],
 		["calendar", "Calendar"],
 		["files", "Files"],
 		["roster", "Members"],
 		["vault", "Wallet"],
-		["insights", "Analytics"],
 	]);
 	const catalogue = catalogueOf(zones);
 	assertEquals([catalogue.row.key, catalogue.row.label, catalogue.row.href], [
@@ -468,13 +470,13 @@ Deno.test("lane (#306): a business console speaks its own hubs", () => {
 	const views = consoleViews(lane.laneZones(inConsole({ kind: "business", handle: "acme" })));
 	assertEquals(views.sections[0].rows.map((r) => r.key), [
 		"overview",
+		"profile",
 		"projects",
 		"calendar",
 		"files",
 		"talent",
 		"roster",
 		"vault",
-		"insights",
 	]);
 	const vault = views.sections[0].rows.find((r) => r.key === "vault");
 	assertEquals(vault?.label, "Wallet");
@@ -500,13 +502,13 @@ Deno.test("lane (#306): every module the viewer may open is reachable from exact
 			}
 		}
 	}
-	// A plain member sees the roster (Members) and Standing — no money, no Roles.
+	// A plain member sees the roster (Members) and the Overview's Activity tab — no money, no Roles.
 	const plain = lane.laneZones(inConsole({ capabilities: MEMBER }));
 	const people = consoleViews(plain).sections[0].rows
-		.filter((r) => ["roster", "vault", "insights"].includes(r.key));
+		.filter((r) => ["overview", "roster", "vault"].includes(r.key));
 	assertEquals(people.map((r) => [r.key, keys(r.modules)]), [
+		["overview", ["overview", "activity"]],
 		["roster", ["members"]],
-		["insights", ["standing"]],
 	]);
 	assertEquals(plain.footer.settings, null);
 	assertEquals(hubsForViewer("team", MEMBER).some((h) => h.hub.key === "vault"), false);
@@ -518,8 +520,9 @@ Deno.test("lane (#306): the row of the module being rendered is the active one",
 			["roles", "roster"],
 			["invitations", "roster"],
 			["payouts", "vault"],
-			["standing", "insights"],
-			["verification", "settings"],
+			["analytics", "overview"],
+			["activity", "overview"],
+			["profile", "profile"],
 		] as const
 	) {
 		const zones = lane.laneZones(inConsole({ module }));
@@ -668,6 +671,20 @@ Deno.test("lane: the console header carries Back, the lifecycle Tag and the keba
 	assertEquals(acting.header.back, { href: "/businesses", label: "Back to all businesses" });
 	assertEquals(acting.header.status, { label: "Active", severity: "success" });
 	assertEquals(acting.header.menuLabel, "Business actions");
+});
+
+Deno.test("lane (#719): a draft's header offers Publish to a manage_settings holder alone", () => {
+	const draft = lane.laneZones(inConsole({ status: "draft" }));
+	assert(draft.header.mode === "console");
+	assertEquals(draft.header.publish, { label: "Publish team" });
+	const live = lane.laneZones(inConsole());
+	assert(live.header.mode === "console");
+	assertEquals(live.header.publish, null);
+	const member = lane.laneZones(
+		inConsole({ status: "draft", capabilities: OWNER.filter((c) => c !== "manage_settings") }),
+	);
+	assert(member.header.mode === "console");
+	assertEquals(member.header.publish, null);
 });
 
 Deno.test("lane (#306): the console footer is the acting pill, Invite member and Settings", () => {
@@ -823,19 +840,39 @@ Deno.test("lane: module signals are a count for a queue and a dot for attention"
 		invites: [{}, {}],
 		spend: { approvals: { pending: [{}] } },
 		verification: "pending",
+		kind: "business",
+		viewerCapabilities: ["manage_billing"],
 	});
+	// Verification is a section of Settings (Decision #713): its dot marks Settings.
 	assertEquals(signals, {
 		invitations: { count: 2 },
 		spend: { count: 1 },
-		verification: { dot: true },
+		settings: { dot: true },
 	});
 	assertEquals(lane.signalLabel(signals.invitations), "2 waiting");
-	assertEquals(lane.signalLabel(signals.verification), "needs attention");
+	assertEquals(lane.signalLabel(signals.settings), "needs attention");
 	assertEquals(lane.signalLabel(undefined), null);
-	assertEquals(lane.groupHasSignal([{ key: "calendar" }, { key: "verification" }], signals), true);
+	assertEquals(lane.groupHasSignal([{ key: "calendar" }, { key: "settings" }], signals), true);
 	assertEquals(lane.groupHasSignal([{ key: "calendar" }], signals), false);
 	assertEquals(
-		lane.laneSignals({ invites: [], spend: null, verification: "verified" }),
+		lane.laneSignals({
+			invites: [],
+			spend: null,
+			verification: "verified",
+			kind: "team",
+			viewerCapabilities: ["manage_settings"],
+		}),
+		{},
+	);
+	// A viewer who may not open the verification section is not marked toward it.
+	assertEquals(
+		lane.laneSignals({
+			invites: [],
+			spend: null,
+			verification: "unverified",
+			kind: "business",
+			viewerCapabilities: ["manage_settings"],
+		}),
 		{},
 	);
 });
@@ -863,15 +900,13 @@ Deno.test("lane: the acting switch keeps its visible label at the start of its a
 });
 
 Deno.test("lane (#306): a hub's mark folds its modules' — counts summed, else a dot", () => {
-	const signals = { invitations: { count: 2 }, spend: { count: 1 }, verification: { dot: true } };
+	const signals = { invitations: { count: 2 }, spend: { count: 1 }, settings: { dot: true } };
 	assertEquals(lane.hubSignal([{ key: "members" }, { key: "invitations" }], signals), { count: 2 });
 	assertEquals(
 		lane.hubSignal([{ key: "finance" }, { key: "spend" }, { key: "billing" }], signals),
 		{ count: 1 },
 	);
-	assertEquals(lane.hubSignal([{ key: "settings" }, { key: "verification" }], signals), {
-		dot: true,
-	});
+	assertEquals(lane.hubSignal([{ key: "settings" }], signals), { dot: true });
 	assertEquals(lane.hubSignal([{ key: "calendar" }], signals), undefined);
 	assertEquals(lane.channelUnreadLabel(0), null);
 	assertEquals(lane.channelUnreadLabel(3), "3 unread");

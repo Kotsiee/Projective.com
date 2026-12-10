@@ -1,6 +1,7 @@
 import type { VNode } from "preact";
 import type { MetaLineEntry } from "@ui/display/core/meta-line.tsx";
 import {
+	canOpenVerification,
 	type IncomingInvite,
 	kindCopy,
 	roleLabel,
@@ -39,6 +40,7 @@ import {
 	workspaceHref as listingWorkspaceHref,
 } from "@projective/types/catalogue";
 import { rosterCreateNote } from "./rig-model.ts";
+import { type PublishAction, publishAction } from "./publish-model.ts";
 
 /**
  * lane-model — the workspace lane's composition as a pure function of what the viewer is looking at
@@ -132,6 +134,11 @@ export interface ConsoleHeaderZone {
 	status: LaneStatusTag;
 	/** The kebab's accessible name ("Team actions"). */
 	menuLabel: string;
+	/**
+	 * A draft's Publish, under the identity block (Decision #719) — for a `manage_settings` holder, the
+	 * one filled control of the zone; `null` otherwise.
+	 */
+	publish: PublishAction | null;
 }
 
 /** Z3 on the roster index — its rows come from {@link laneRosterList}. */
@@ -420,6 +427,7 @@ export function laneZones(input: RosterLaneInput | ConsoleLaneInput): LaneZones 
 			back: { href: copy.base, label: `Back to all ${copy.plural}` },
 			status: statusTag(input.status),
 			menuLabel: `${copy.Noun} actions`,
+			publish: publishAction(input),
 		},
 		views: {
 			mode: "console",
@@ -652,13 +660,18 @@ export type ModuleSignals = Partial<Record<ModuleKey, ModuleSignal>>;
  * because it holds a lot.
  */
 export function laneSignals(
-	detail: Pick<WorkspaceDetail, "invites" | "spend" | "verification">,
+	detail: Pick<WorkspaceDetail, "invites" | "spend" | "verification" | "kind" | "viewerCapabilities">,
 ): ModuleSignals {
 	const out: ModuleSignals = {};
 	if (detail.invites.length > 0) out.invitations = { count: detail.invites.length };
 	const awaitingDecision = detail.spend?.approvals.pending.length ?? 0;
 	if (awaitingDecision > 0) out.spend = { count: awaitingDecision };
-	if (detail.verification !== "verified") out.verification = { dot: true };
+	// Verification is a section of Settings (Decision #713): the dot marks Settings, and only for a
+	// viewer who may open that section — never a mark that leads to nothing they can do.
+	if (
+		detail.verification !== "verified" &&
+		canOpenVerification(detail.kind, detail.viewerCapabilities)
+	) out.settings = { dot: true };
 	return out;
 }
 

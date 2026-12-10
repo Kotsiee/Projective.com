@@ -1,6 +1,6 @@
 import type { HomeVerificationBadge, HomeViewModel } from "@projective/types/home";
 import type { VerificationStamp } from "@projective/types/org";
-import { MetaLine, VerificationStampBadge } from "@projective/ui/display";
+import { MetaLine, StatusDot, VerificationStampBadge } from "@projective/ui/display";
 import { ProfileProgressAvatar } from "@web/features/shell/components/ProfileProgressAvatar.tsx";
 import HomeHeaderActions from "../islands/HomeHeaderActions.island.tsx";
 import HomeStatusAvatar from "../islands/HomeStatusAvatar.island.tsx";
@@ -11,21 +11,23 @@ import { homeStatusSource } from "../core/home-status.ts";
 /**
  * HomeBand — the header every `/home` tab shares (Decision #680, refining #633, #676 and #677).
  *
- * A spacious, centred column held to `--home-band-max` (720px). At its top centre the acting-as pill
- * — `[avatar] Personal · £0.00 ▾`, the live balance restored to the header — and in its inline-end
- * corner the `···` kebab and the circular Settings button (`HomeHeaderActions`). The band's empty
- * space answers a right-click with the kebab's menu. Under them, the identity: the avatar inside its
- * setup ring, its pip the person's status (StatusDot's shapes); the greeting in the display register,
- * a link to the principal's profile; and one centred line of facts.
+ * The top bar spans the page's whole width (Decision #718): one `1fr auto 1fr` row with the person's
+ * status pill at the far inline start, the acting-as pill — `[avatar] Personal · £0.00 ▾`, the live
+ * balance — true-centred, and the `···` kebab flush to the inline end (`HomeHeaderActions`). The
+ * band's empty space answers a right-click with the kebab's menu. Under them, the identity, centred and
+ * held to `--home-band-max` (720px): the avatar inside its setup ring, its pip the person's status
+ * (StatusDot's shapes); the greeting in the display register, a link to the principal's profile; and
+ * one centred line of facts.
  *
- * The facts are a MetaLine — text, never controls (§B.11). The status is the one fact that is also a
- * door, so on a person's own home it is drawn BESIDE the MetaLine as its own small control that opens
- * the status picker (Decision #701, amending #676 (A)); the avatar and the control are islands so both
- * redraw when it changes. The page tabs are not here: they dock under the top bar, so they are the
- * page's child (`HomeDockTabs`).
+ * The facts are a MetaLine — text, never controls (§B.11), and never the status: on a person's own home
+ * the status is the top bar's own control that opens the status picker (Decision #701, amending #676
+ * (A)); the avatar and the control are islands so both redraw when it changes. Where nobody may change
+ * it, the status is still the bar's first cell, as a dot and its word. Settings and the page tabs are
+ * not here: they share the docking tab row under the band (`HomeDockTabs`).
  */
 
-const STAMP_OF: Readonly<Record<HomeVerificationBadge, VerificationStamp>> = {
+/** The identity's badge as the stamp `VerificationStampBadge` draws (the console's hero reads it too). */
+export const STAMP_OF: Readonly<Record<HomeVerificationBadge, VerificationStamp>> = {
 	none: "none",
 	"seal-check": "id_verified",
 	"shield-check": "vault_verified",
@@ -73,26 +75,39 @@ export function HomeBand({ home }: { home: HomeViewModel }) {
 				title: "Workload Intensity you hold, against your capacity",
 			}
 			: null,
-		// With nowhere to change it, the status is only a fact: text in the line, never a pill (§B.11).
-		status && !statusSource ? { text: status.label } : null,
 	];
 
 	return (
 		<header class="home-band" id={HOME_BAND_ID}>
-			<HomeHeaderActions
-				switcher={switcher}
-				wallet={wallet}
-				acting={{
-					kind: home.context.principal.type,
-					name: identity.displayName,
-					avatarUrl: identity.avatarUrl,
-				}}
-				createActions={createActions}
-				settingsHref={links.settings}
-				availabilityHref={statusHref}
-				proposalHref={seller ? OPEN_BRIEFS_HREF : null}
-				surfaceId={HOME_BAND_ID}
-			/>
+			<div class="home-acts">
+				<div class="home-acts__start">
+					{statusSource
+						? <HomeStatusControl source={statusSource} hoursHref={statusHref} />
+						: status
+						? (
+							// With nowhere to change it, the status is only a fact: a dot and its word, never a pill.
+							<span class="home-band__status">
+								<StatusDot status={status.tone} />
+								{status.label}
+							</span>
+						)
+						: null}
+				</div>
+				<HomeHeaderActions
+					switcher={switcher}
+					wallet={wallet}
+					acting={{
+						kind: home.context.principal.type,
+						name: identity.displayName,
+						avatarUrl: identity.avatarUrl,
+					}}
+					createActions={createActions}
+					settingsHref={links.settings}
+					availabilityHref={statusHref}
+					proposalHref={seller ? OPEN_BRIEFS_HREF : null}
+					surfaceId={HOME_BAND_ID}
+				/>
+			</div>
 			<div class="home-band__identity">
 				{/* The avatar repeats the heading's link for the pointer; the keyboard reaches it once. */}
 				{statusSource
@@ -127,7 +142,6 @@ export function HomeBand({ home }: { home: HomeViewModel }) {
 				</h1>
 				<div class="home-band__facts">
 					<MetaLine class="home-band__meta" items={facts} />
-					{statusSource ? <HomeStatusControl source={statusSource} hoursHref={statusHref} /> : null}
 				</div>
 			</div>
 		</header>

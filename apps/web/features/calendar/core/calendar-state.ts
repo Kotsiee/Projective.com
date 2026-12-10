@@ -39,7 +39,7 @@ import {
 import { withEventParam, withInvitationsFilter, withRoutineParam } from "./event-deep-link.ts";
 import { type EventFocus, eventStack, type EventTab } from "./event-view.ts";
 import { gridEvents } from "./grid-marks.ts";
-import type { EntryOrganisation } from "./routine-view.ts";
+import { type EntryOrganisation, type EntrySeed, routineSeed } from "./routine-view.ts";
 import type { CalendarImportPreview } from "./calendar-import.ts";
 
 /**
@@ -925,15 +925,27 @@ export const createRequest = signal(0);
 /** What the next blank entry is: an Event, or a Reminder (the lane's New reminder). */
 export const createClass = signal<EntryClass>("event");
 
+/** What the next blank entry starts with beyond its time: the routine a lane row's add made it in. */
+export const createSeed = signal<EntrySeed | null>(null);
+
 /** Ask the body to open a blank Event. */
 export function requestCreate(): void {
 	requestCreateEntry("event");
 }
 
-/** Ask the body to open a blank Event or Reminder. */
-export function requestCreateEntry(entry: EntryClass): void {
+/** Ask the body to open a blank Event or Reminder, starting from `seed` where one is given. */
+export function requestCreateEntry(entry: EntryClass, seed?: EntrySeed): void {
 	createClass.value = entry;
+	createSeed.value = seed ?? null;
 	createRequest.value++;
+}
+
+/**
+ * Ask the body to open a blank Event already in `routine`, on its behaviour and cadence
+ * ({@link routineSeed}): the routine row's add in the lane.
+ */
+export function requestCreateInRoutine(routine: Routine): void {
+	requestCreateEntry("event", routineSeed(routine));
 }
 // #endregion
 

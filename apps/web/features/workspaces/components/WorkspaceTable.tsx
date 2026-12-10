@@ -195,6 +195,7 @@ function IdentityCell({ summary }: { summary: WorkspaceSummary }): JSX.Element {
 			<EntityMark
 				name={summary.name}
 				handle={summary.handle}
+				kind={summary.kind}
 				image={summary.avatar}
 				size="sm"
 			/>

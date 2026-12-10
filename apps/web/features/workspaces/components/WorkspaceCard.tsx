@@ -109,6 +109,7 @@ export function WorkspaceCard(props: WorkspaceCardProps): JSX.Element {
 				<EntityMark
 					name={summary.name}
 					handle={summary.handle}
+					kind={summary.kind}
 					image={summary.avatar}
 					size="md"
 				/>

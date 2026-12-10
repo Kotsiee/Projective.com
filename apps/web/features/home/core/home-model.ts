@@ -554,15 +554,17 @@ export function personChecklist(
 
 /**
  * A team's or business's checklist: the console's own Draft-First steps (`heroSteps`), each offered
- * only to a member who holds its right, with the console's note beneath it. Invite and Publish are
- * acts of the console's setup band, so the home links to the console for them. A business's Add money
- * starts its pooled wallet's top-up, the one step that is tier 1 (Decision #248).
+ * only to a member who holds its right, with the console's note beneath it, each linking where it is
+ * done — Invite to the Invitations module, Publish to Settings (Decision #713: the console's Overview
+ * is this strip, so a step never links back to it). A step with no address of its own falls back to
+ * the console. A business's Add money starts its pooled wallet's top-up, the one step that is tier 1
+ * (Decision #248).
  */
 export function entityChecklist(detail: WorkspaceDetail): HomeChecklist {
 	const kind = detail.kind;
 	const console = workspaceHref(kind, detail.handle);
 	const hrefOf = (id: SetupStepId, href: string): string => {
-		if (id === "invite" || id === "publish" || !href) return console;
+		if (!href) return console;
 		// A business's Add money opens its pooled wallet's top-up, as the console's band does.
 		return id === "fund" && kind === "business" ? addMoneyHrefFor(detail.id, detail.handle) : href;
 	};
@@ -732,7 +734,7 @@ function upcomingKind(event: CalendarEvent): HomeUpcomingItem["kind"] | null {
  * else's time and is never listed.
  */
 export function upcomingItems(
-	page: SchedulePage,
+	page: Pick<SchedulePage, "events" | "timezone">,
 	leadMinutes: number,
 	now: number,
 	hours: number,

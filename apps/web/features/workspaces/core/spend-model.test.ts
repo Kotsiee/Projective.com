@@ -521,7 +521,7 @@ Deno.test("decideNotice: an approver on an unverified business is sent to Verifi
 	const owner = decideNotice({ ...base, capabilities: presetCapabilities("owner", "business") });
 	assertEquals(owner?.link, {
 		label: "See verification",
-		href: "/businesses/atlaslabs/verification",
+		href: "/businesses/atlaslabs/settings?view=verification",
 	});
 	// The approver form: what waits for them is deciding, never the payer's "You can pay".
 	assertEquals(

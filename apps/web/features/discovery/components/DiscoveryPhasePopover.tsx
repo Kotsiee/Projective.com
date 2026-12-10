@@ -1,7 +1,7 @@
 import type { JSX } from "preact";
 import { Button } from "@projective/ui/fields";
 import { Icon } from "@projective/ui/icons";
-import type { ScoreCardModel } from "../core/score-model.ts";
+import type { ScoreCardModel, StepRowView } from "../core/score-model.ts";
 import { stripNext } from "../core/score-strip.ts";
 import { DiscoveryChecklistRow } from "./DiscoveryChecklistRow.tsx";
 import { DiscoveryStepGroup } from "./DiscoveryStepGroup.tsx";
@@ -26,16 +26,53 @@ export interface DiscoveryPhasePopoverProps {
 
 export function DiscoveryPhasePopover(props: DiscoveryPhasePopoverProps): JSX.Element {
 	const { model, onExpand, onNavigate } = props;
-	const next = stripNext(model);
-	const rows = model.activeRows;
+	return (
+		<PhasePopoverBody
+			eyebrow={model.current.phase}
+			name={model.current.label}
+			note={model.activeNote || null}
+			rows={model.activeRows}
+			nextHref={stripNext(model)?.href ?? null}
+			expandLabel="Open the full Discovery Score"
+			onExpand={onExpand}
+			onNavigate={onNavigate}
+		/>
+	);
+}
+
+/**
+ * The active phase as a split pill's popover lists it (Decision #690), for any score (Decision #719:
+ * a business's Readiness Score opens the same popover): the phase in the section-header register, its
+ * name and progress, its open steps — a step with parts as its accordion, opened on the group holding
+ * the pill's next step — and the icon-only expand into the full modal.
+ */
+export interface PhasePopoverBodyProps {
+	/** `Phase 2`. */
+	eyebrow: string;
+	/** `Profile & trust`. */
+	name: string;
+	/** `1 of 3 done`, or `null`. */
+	note: string | null;
+	/** The active phase's open steps. */
+	rows: readonly StepRowView[];
+	/** The pill's next step: the group holding it starts open. */
+	nextHref: string | null;
+	/** The expand control's name: `Open the full Discovery Score`. */
+	expandLabel: string;
+	onExpand: () => void;
+	onNavigate: () => void;
+}
+
+export function PhasePopoverBody(props: PhasePopoverBodyProps): JSX.Element {
+	const { rows, nextHref, onExpand, onNavigate } = props;
 	return (
 		<div class="discovery-pop__body">
 			<div class="discovery-pop__head">
 				<div class="discovery-pop__titles">
-					<p class="discovery-pop__eyebrow">{model.current.phase}</p>
+					<p class="discovery-pop__eyebrow">{props.eyebrow}</p>
 					<p class="discovery-pop__title">
-						<span class="discovery-pop__name">{model.current.label}</span>
-						{model.activeNote ? <span class="discovery-pop__note">{model.activeNote}</span> : null}
+						<span class="discovery-pop__name">{props.name}</span>
+						{props.note ? <span class="discovery-pop__note">{props.note}</span> : null}
 					</p>
 				</div>
 				<Button
@@ -47,21 +84,21 @@ export function DiscoveryPhasePopover(props: DiscoveryPhasePopoverProps): JSX.El
 					rounded
 					iconOnly
 					icon={<Icon name="expand" />}
-					aria-label="Open the full Discovery Score"
-					title="Open the full Discovery Score"
+					aria-label={props.expandLabel}
+					title={props.expandLabel}
 					onClick={onExpand}
 				/>
 			</div>
 			{rows.length > 0
 				? (
-					<ol class="ui-checklist discovery-pop__list" aria-label={`${model.current.label} steps`}>
+					<ol class="ui-checklist discovery-pop__list" aria-label={`${props.name} steps`}>
 						{rows.map((row) =>
 							row.parts.length > 0
 								? (
 									<DiscoveryStepGroup
 										key={row.id}
 										row={row}
-										defaultOpen={row.parts.some((p) => !p.done && p.href === next?.href)}
+										defaultOpen={row.parts.some((p) => !p.done && p.href === nextHref)}
 										onNavigate={onNavigate}
 									/>
 								)

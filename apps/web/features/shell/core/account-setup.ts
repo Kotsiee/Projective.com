@@ -111,15 +111,18 @@ export function presenceAt(
 /** What the dot, the status line and its tooltip say at `now` (Decision #701). */
 export interface StatusReading {
 	tone: PresenceTone;
-	/** `Available now` / `Busy` / `Tentative` / `Focusing` / `Not working` / `Away`. */
+	/** `Available` / `Busy` / `Tentative` / `Focus` / `Not working` (Decision #718). */
 	label: string;
 	/** The edge in words: `Until 3:00 PM`, `Back Mon 9:00 AM`, or `null`. */
 	next: string | null;
 	/** The person's note, or `null`. */
 	note: string | null;
-	/** `manual`: set by hand · `calendar`: an entry holds the time · `hours`: the working hours. */
-	source: "manual" | "calendar" | "hours";
-	/** The weekly schedule, when hours are published: the tooltip under `auto`. */
+	/**
+	 * `manual`: set by hand · `calendar`: an entry holds the time · `hours`: the working hours ·
+	 * `default`: nothing says otherwise, so Available.
+	 */
+	source: "manual" | "calendar" | "hours" | "default";
+	/** The weekly schedule, when hours are published: the tooltip while synced. */
 	schedule: string | null;
 }
 
@@ -141,10 +144,10 @@ export function untilLabel(until: number, now: number, timeZone?: string): strin
 }
 
 /**
- * The status at `now`: a hand-set one until it lapses, then what the calendar says holds the time,
- * then the published hours (and the held load) — `@projective/types/org`'s `effectivePresence` over
- * {@link presenceAt}. `null` when there is nothing to say: no status document and no published
- * hours. A hidden status is still the owner's to see; who else may is decided by the read, not here.
+ * The status at `now`: a hand-set one while it stands; with the calendar sync on, what the calendar
+ * says holds the time, then the published hours (and the held load), then Available —
+ * `@projective/types/org`'s `effectivePresence` over {@link presenceAt}. `null` only with no status
+ * document and no published hours. A hidden status is still the owner's to see; who else may is decided by the read, not here.
  */
 export function statusAt(
 	hours: ProfileHours | null,
@@ -163,7 +166,7 @@ export function statusAt(
 	const fromHours = effective.source === "hours" && derived !== null;
 	return {
 		tone: effective.tone,
-		label: fromHours ? derived.label : presenceToneLabel(effective.tone),
+		label: presenceToneLabel(effective.tone),
 		next: fromHours
 			? derived.next
 			: effective.until !== null
@@ -172,6 +175,21 @@ export function statusAt(
 		note: effective.note,
 		source: effective.source,
 		schedule: derived?.schedule ?? null,
+	};
+}
+
+/**
+ * The reading a person's OWN status control draws: theirs, or Available when it could not be read —
+ * never "Set a status" (Decision #718). The sync's own fallback, so the two never disagree.
+ */
+export function ownStatusReading(reading: StatusReading | null): StatusReading {
+	return reading ?? {
+		tone: "available",
+		label: presenceToneLabel("available"),
+		next: null,
+		note: null,
+		source: "default",
+		schedule: null,
 	};
 }
 

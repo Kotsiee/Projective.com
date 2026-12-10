@@ -1,5 +1,5 @@
 import type { JSX } from "preact";
-import { useEffect, useMemo } from "preact/hooks";
+import { useEffect, useMemo, useRef } from "preact/hooks";
 import "../styles/time-tumbler.css";
 import { cx } from "../../core/cx.ts";
 import { useControllable } from "../hooks/useControllable.ts";
@@ -8,12 +8,16 @@ import { ariaInvalid } from "../core/field.ts";
 import { clampToRange, MINUTES_PER_DAY } from "../core/datetime.ts";
 import {
 	DEFAULT_MINUTE_STEP,
-	hourItems,
+	halfOf,
+	hourInHalf,
+	hourReel,
+	hourValueText,
 	type Meridiem,
 	meridiemItems,
 	minuteItems,
 	nearestIndex,
 	resolveMinutes,
+	resolveTypedHour,
 	type TumblerItem,
 } from "../core/tumbler.ts";
 import type { BaseFieldProps, Bindable, ValueChange } from "../types/mod.ts";
@@ -35,7 +39,10 @@ export interface TimeTumblerProps extends Omit<BaseFieldProps, "fluid"> {
 	value?: Bindable<number>;
 	/** Fired whenever the committed time changes. */
 	onValueChange?: ValueChange<number>;
-	/** Render a 12-hour clock with an AM/PM column. The bound value stays minutes past midnight. */
+	/**
+	 * Render a 12-hour clock with an AM/PM switch beside the reels. The bound value stays minutes
+	 * past midnight.
+	 */
 	hour12?: boolean;
 	/**
 	 * Minute granularity (default `5`).
@@ -57,16 +64,134 @@ export interface TimeTumblerProps extends Omit<BaseFieldProps, "fluid"> {
 
 // #endregion
 
+// #region AM/PM switch
+
+/** The two halves, in the order the switch stacks them. */
+const HALVES: ReadonlyArray<{ value: Meridiem; label: string }> = [
+	{ value: 0, label: "AM" },
+	{ value: 1, label: "PM" },
+];
+
+/** Props for {@link MeridiemSwitch}. */
+interface MeridiemSwitchProps {
+	id: string;
+	/** The half the selected hour is in — the switch REPORTS it; the hour reel is what sets it. */
+	half: Meridiem;
+	/** The halves the window offers ({@link meridiemItems}); the other one renders disabled. */
+	offered: readonly TumblerItem[];
+	disabled?: boolean;
+	readOnly?: boolean;
+	describedBy?: string;
+	invalid?: boolean;
+	onPick: (half: Meridiem) => void;
+}
+
 /**
- * TimeTumbler — a drum-roll time picker: two vertical reels (three with `hour12`) drawn as a
- * combination lock, with the selected value large in the centre and its neighbours faded above and
- * below.
+ * The AM/PM switch — two stacked segments beside the minutes reel, the height of the drum.
+ *
+ * A switch rather than a third reel, because a two-value drum is not a quantity: a reel of two turns
+ * one cell and wraps, its ▲/▼ name nothing that goes up, and its spinbutton's `aria-valuenow` can
+ * only be an index. Here both halves are visible at once and one press reaches either.
+ *
+ * A `role="radiogroup"` of two `role="radio"` buttons with a roving tab stop on the checked one.
+ * Every arrow moves to the other half AND selects it (with two options, next and previous are the
+ * same radio), Home/End reach AM/PM, Space/Enter press the focused one. A half with no legal hour in
+ * the window is `disabled`, as {@link SelectButton} disables an unavailable segment: skipped by the
+ * arrows, unpressable, still announced. Read-only keeps the stops and the announcement and drops the
+ * press.
+ *
+ * It owns no value. The selected half is derived from the hour, so the reel crossing 11 ↔ 12 moves
+ * the switch with nothing to synchronise, and a press is a commit of an HOUR ({@link hourInHalf}).
+ */
+function MeridiemSwitch(props: MeridiemSwitchProps): JSX.Element {
+	const { id, half, offered, disabled, readOnly, describedBy, invalid, onPick } = props;
+	const refs = useRef<Array<HTMLButtonElement | null>>([null, null]);
+
+	const available = (h: Meridiem) => offered.some((m) => m.value === h);
+
+	/** Select `h`, moving the tab stop with it when a key asked; an unavailable half is a no-op. */
+	const choose = (h: Meridiem, moveFocus: boolean) => {
+		if (disabled || readOnly || !available(h)) return;
+		if (moveFocus) refs.current[h]?.focus();
+		if (h !== half) onPick(h);
+	};
+
+	const onKeyDown = (e: JSX.TargetedKeyboardEvent<HTMLButtonElement>, h: Meridiem) => {
+		switch (e.key) {
+			case "ArrowUp":
+			case "ArrowDown":
+			case "ArrowLeft":
+			case "ArrowRight":
+				e.preventDefault();
+				choose(h === 0 ? 1 : 0, true);
+				break;
+			case "Home":
+				e.preventDefault();
+				choose(0, true);
+				break;
+			case "End":
+				e.preventDefault();
+				choose(1, true);
+				break;
+		}
+	};
+
+	return (
+		<div
+			id={id}
+			class="ui-tumbler__meridiem"
+			role="radiogroup"
+			aria-label="AM or PM"
+			aria-describedby={describedBy}
+			aria-disabled={disabled || undefined}
+			aria-readonly={readOnly || undefined}
+			aria-invalid={invalid || undefined}
+		>
+			{HALVES.map(({ value, label }) => {
+				const checked = value === half;
+				return (
+					<button
+						key={value}
+						ref={(el) => {
+							refs.current[value] = el;
+						}}
+						type="button"
+						role="radio"
+						class="ui-tumbler__meridiem-option"
+						aria-checked={checked}
+						tabIndex={checked ? 0 : -1}
+						disabled={disabled || !available(value)}
+						onClick={() => choose(value, false)}
+						onKeyDown={(e) => onKeyDown(e, value)}
+					>
+						{label}
+					</button>
+				);
+			})}
+		</div>
+	);
+}
+
+// #endregion
+
+/**
+ * TimeTumbler — a drum-roll time picker: two vertical reels drawn as a combination lock, with the
+ * selected value large in the centre and its neighbours faded above and below, and under `hour12`
+ * an AM/PM switch beside them.
  *
  * Every way of turning a drum is wired: pointer drag and touch swipe with a velocity flick on
  * release, wheel and trackpad, the ▲/▼ controls, the keyboard (Up/Down, PageUp/PageDown a quarter
  * turn, Home/End the ends of the reel), and direct numeric entry into the centre cell. Each column
  * is a `role="spinbutton"` carrying full `aria-value*` state and its own name; the faded neighbours
- * are `aria-hidden`, because they are an affordance rather than content.
+ * are `aria-hidden`, because they are an affordance rather than content. The selected value sits in
+ * a solid `--primary` band under `--on-primary` ink.
+ *
+ * **In 12-hour mode the hour reel is the whole day** ({@link hourReel}): 12, 01 … 11, 12, 01 … 11
+ * in 24-hour order, one continuous turn. So 11 AM steps, scrolls, drags or flicks into 12 PM and 11
+ * PM into 12 AM — and back — on the reel alone, and the switch only reports the half of the hour it
+ * lands on. PageUp/PageDown are six hours; Home/End are the first and last offered hours of the day.
+ * A typed hour resolves inside the half on the switch (`3` at 5 PM is 3 PM, `12` there is noon), and
+ * the spinbutton's `aria-valuetext` carries the half ("5 PM").
  *
  * **No committed value ever depends on an animation frame.** The selected cell is placed by LAYOUT,
  * a drag's whole cells are committed the moment they are crossed, and a flick is resolved from the
@@ -126,18 +251,12 @@ export function TimeTumbler(props: TimeTumblerProps): JSX.Element {
 	const hour = Math.floor(resolved / 60);
 	const minute = resolved % 60;
 
-	const meridiems = useMemo(() => (hour12 ? meridiemItems(lo, hi) : []), [hour12, lo, hi]);
-	const meridiemIdx = hour12
-		? Math.max(0, meridiems.findIndex((m) => m.value === (hour < 12 ? 0 : 1)))
-		: 0;
-	const meridiem = (hour12 ? meridiems[meridiemIdx]?.value ?? 0 : 0) as Meridiem;
-
-	const hours = useMemo(
-		() => hourItems(hour12, meridiem, lo, hi),
-		[hour12, meridiem, lo, hi],
-	);
+	const hours = useMemo(() => hourReel(hour12, lo, hi), [hour12, lo, hi]);
 	const hourIdx = Math.max(0, nearestIndex(hours, hour));
 	const effectiveHour = hours[hourIdx]?.value ?? hour;
+	// Derived, never stored: the half is a fact about the hour, which is what lets the reel flip it.
+	const half = halfOf(effectiveHour);
+	const halves = useMemo(() => (hour12 ? meridiemItems(lo, hi) : []), [hour12, lo, hi]);
 
 	const minutes = useMemo(
 		() => minuteItems(effectiveHour, minuteStep, lo, hi),
@@ -163,12 +282,11 @@ export function TimeTumbler(props: TimeTumblerProps): JSX.Element {
 
 	const pickHour = (item: TumblerItem) => commit(item.value, minute);
 	const pickMinute = (item: TumblerItem) => commit(effectiveHour, item.value);
-	const pickMeridiem = (item: TumblerItem) => {
-		const half = item.value as Meridiem;
-		const offered = hourItems(true, half, lo, hi);
-		const idx = nearestIndex(offered, (effectiveHour % 12) + half * 12);
-		commit(offered[idx]?.value ?? effectiveHour, minute);
-	};
+	const pickHalf = (to: Meridiem) => commit(hourInHalf(effectiveHour, to, lo, hi), minute);
+	/** Typed hours resolve inside the half on the switch; the 24-hour reel's labels are unique. */
+	const resolveHourEntry = hour12
+		? (text: string) => resolveTypedHour(hours, text, half)
+		: undefined;
 	// #endregion
 
 	const hourLabels = hours.map((h) => Number(h.label));
@@ -202,7 +320,9 @@ export function TimeTumbler(props: TimeTumblerProps): JSX.Element {
 				valueNow={hourLabels[hourIdx] ?? 0}
 				valueMin={hourLabels.length > 0 ? Math.min(...hourLabels) : 0}
 				valueMax={hourLabels.length > 0 ? Math.max(...hourLabels) : 0}
+				valueText={hour12 && hours.length > 0 ? hourValueText(effectiveHour) : undefined}
 				numeric
+				resolveEntry={resolveHourEntry}
 				disabled={disabled}
 				readOnly={readOnly}
 				describedBy={describedBy}
@@ -231,24 +351,15 @@ export function TimeTumbler(props: TimeTumblerProps): JSX.Element {
 			/>
 
 			{hour12 && (
-				<TumblerColumn
+				<MeridiemSwitch
 					id={`${rootId}-a`}
-					label="AM/PM"
-					stepUpLabel="Next, AM or PM"
-					stepDownLabel="Previous, AM or PM"
-					items={meridiems}
-					index={meridiemIdx}
-					// The only honest `aria-valuenow` a two-word reel has is its position; `aria-valuetext`
-					// carries the fact, which is exactly the case that attribute exists for.
-					valueNow={meridiemIdx}
-					valueMin={0}
-					valueMax={Math.max(0, meridiems.length - 1)}
-					numeric={false}
+					half={half}
+					offered={halves}
 					disabled={disabled}
 					readOnly={readOnly}
 					describedBy={describedBy}
 					invalid={ariaInvalid(status)}
-					onPick={pickMeridiem}
+					onPick={pickHalf}
 				/>
 			)}
 		</div>

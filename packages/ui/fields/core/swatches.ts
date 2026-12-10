@@ -54,9 +54,9 @@ export function isHexColour(value: string | null | undefined): value is string {
 }
 
 /**
- * The ink for text on a picked colour, as CSS (Decision #701 (G)): the colour's own hue at the
- * lightness nearest it that clears 4.5:1 ({@link getTonalForeground}), the way each swatch's
- * `--on-swatch-<slug>` is, behind the same high-contrast hook (`--tone-ink-dark` or
+ * The ink for text on a picked colour, as CSS (Decision #701 (G)): white where white clears 4.5:1,
+ * else a deep tone of the colour's own hue ({@link getTonalForeground}), the rule each swatch's
+ * `--on-swatch-<slug>` follows, behind the same high-contrast hook (`--tone-ink-dark` or
  * `--tone-ink-light`, set only under high contrast). `null` for a value that is not `#rrggbb`.
  */
 export function pickedInkPaint(hex: string | null | undefined): string | null {

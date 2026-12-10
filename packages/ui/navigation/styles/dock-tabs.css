@@ -204,9 +204,58 @@
 }
 /* #endregion */
 
+/* #region End slot */
+/*
+ * A page utility on the tabs' line, flush to the page's inline-end gutter (the strip bleeds past it by
+ * `--ui-docktabs-bleed`, so the slot steps back in by the same). Absolutely placed, so the tabs stay
+ * centred on the strip; the strip reserves the slot's width on BOTH sides so a long tab row can never
+ * run under it. Stuck, the slot steps aside: only the tabs float.
+ */
+.ui-docktabs--with-end {
+	--ui-docktabs-end-size: 2.5rem;
+	padding-inline: calc(var(--ui-docktabs-bleed) + var(--ui-docktabs-end-size) + var(--space-2));
+}
+
+.ui-docktabs__end {
+	position: absolute;
+	inset-block: 0;
+	inset-inline-end: var(--ui-docktabs-bleed);
+	display: flex;
+	align-items: center;
+	pointer-events: auto;
+	transition: opacity var(--dur-medium) var(--ease-standard),
+		visibility var(--dur-medium) var(--ease-standard);
+}
+
+.ui-docktabs[data-stuck="true"] .ui-docktabs__end {
+	opacity: 0;
+	visibility: hidden;
+	pointer-events: none;
+}
+
+/*
+ * A phone cannot spare the slot's width twice: the reservation goes to the end side only, the tabs
+ * start at the gutter, and the pill's inset and the tabs' gap tighten so three tabs fit beside it.
+ * The same in both states, so sticking still moves nothing.
+ */
+@media (width < 40rem) {
+	.ui-docktabs--with-end {
+		--ui-docktabs-inset: var(--space-2);
+		justify-content: flex-start;
+		padding-inline: var(--ui-docktabs-bleed)
+			calc(var(--ui-docktabs-bleed) + var(--ui-docktabs-end-size) + var(--space-2));
+	}
+
+	.ui-docktabs--with-end .ui-docktabs__list {
+		gap: var(--space-4);
+	}
+}
+/* #endregion */
+
 /* #region Motion */
 @media (prefers-reduced-motion: reduce) {
 	.ui-docktabs,
+	.ui-docktabs__end,
 	.ui-docktabs__pill,
 	.ui-docktabs__pill::before,
 	.ui-docktab::after {
@@ -215,6 +264,7 @@
 }
 
 :root[data-motion="reduced"] .ui-docktabs,
+:root[data-motion="reduced"] .ui-docktabs__end,
 :root[data-motion="reduced"] .ui-docktabs__pill,
 :root[data-motion="reduced"] .ui-docktabs__pill::before,
 :root[data-motion="reduced"] .ui-docktab::after {

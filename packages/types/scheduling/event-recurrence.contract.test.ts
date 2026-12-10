@@ -52,6 +52,7 @@ function eventRow(over: Record<string, unknown> = {}): Record<string, unknown> {
 		sourceSessionEventId: null,
 		recurrenceRule: null,
 		recurrenceParentId: null,
+		recurrenceExdates: [],
 		routineId: null,
 		availabilityBehavior: "disruptive",
 		createdBy: null,
@@ -112,9 +113,46 @@ Deno.test("a client role may read both columns, or every /calendar read is refus
 	);
 	assert(grant, "the column-level SELECT grant on scheduling.events moved");
 	const columns = grant[1].split(",").map((c) => c.trim());
-	for (const column of ["recurrence_rule", "recurrence_parent_id"]) {
+	for (const column of ["recurrence_rule", "recurrence_parent_id", "recurrence_exdates"]) {
 		assert(columns.includes(column), `${column} is not granted to authenticated`);
 	}
+});
+
+Deno.test("a master keeps its gaps as civil dates, and nothing else keeps any (Decision #712)", () => {
+	const sql = read(TABLES_SQL);
+	assertStringIncludes(sql, "recurrence_exdates date[] NOT NULL DEFAULT '{}'");
+	assertStringIncludes(
+		sql,
+		"CONSTRAINT ck_event_recurrence_exdates CHECK ( cardinality(recurrence_exdates) <= 500 AND (recurrence_rule IS NOT NULL OR cardinality(recurrence_exdates) = 0) )",
+	);
+	const master = eventRow({ recurrenceRule: RULE, recurrenceExdates: ["2026-11-10"] });
+	assertEquals(SchedulingEventRowSchema.parse(master), master);
+	assertFalse(
+		SchedulingEventRowSchema.safeParse(eventRow({ recurrenceExdates: ["2026-11-10"] })).success,
+	);
+	assertFalse(
+		SchedulingEventRowSchema.safeParse(
+			eventRow({ recurrenceRule: RULE, recurrenceExdates: ["10/11/2026"] }),
+		).success,
+	);
+	assertFalse(
+		SchedulingEventRowSchema.safeParse(
+			eventRow({ recurrenceRule: RULE, recurrenceExdates: Array(501).fill("2026-11-10") }),
+		).success,
+	);
+});
+
+Deno.test("an edit to a series is written whole, by one door the caller may run (Decision #712)", () => {
+	const functions = read("supabase/migrations/00001510_functions_scheduling.sql");
+	assertStringIncludes(
+		functions,
+		"CREATE OR REPLACE FUNCTION scheduling.write_series(p_event uuid, p_plan jsonb) RETURNS jsonb LANGUAGE plpgsql VOLATILE SECURITY INVOKER SET search_path = ''",
+	);
+	const grants = read("supabase/migrations/00002510_permissions_function_grants.sql");
+	assertStringIncludes(
+		grants,
+		"GRANT EXECUTE ON FUNCTION scheduling.write_series (uuid, jsonb) TO authenticated, service_role;",
+	);
 });
 // #endregion
 

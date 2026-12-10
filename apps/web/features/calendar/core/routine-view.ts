@@ -42,11 +42,20 @@ export function groupByRoutine(
 	};
 }
 
+/**
+ * The routine's facts in the Meta register, in reading order: how much it holds, then its behaviour's
+ * word. Separate, so a `MetaLine` can set the count in tabular figures.
+ */
+export function routineFacts(routine: Routine, count: number): [count: string, behaviour: string] {
+	return [
+		`${count} ${count === 1 ? "entry" : "entries"}`,
+		AVAILABILITY_BEHAVIOR_SHORT[routine.behavior],
+	];
+}
+
 /** The routine's line in the Meta register: "3 entries · Available". */
 export function routineMeta(routine: Routine, count: number): string {
-	return `${count} ${count === 1 ? "entry" : "entries"} · ${
-		AVAILABILITY_BEHAVIOR_SHORT[routine.behavior]
-	}`;
+	return routineFacts(routine, count).join(" · ");
 }
 
 /** Whether somebody else relies on this entry, so it can only hold its time (`fn_event_holds_time`). */
@@ -63,6 +72,27 @@ export function joinRoutine(event: CalendarEvent, routine: Routine): EntryOrgani
 	return {
 		routineId: routine.id,
 		...(entryHoldsTime(event) ? {} : { availabilityBehavior: routine.behavior }),
+	};
+}
+
+/**
+ * What a blank entry starts with beyond its time: the routine it is made in, and what that routine
+ * lends it. Spread over the blank by the composer, so it can never move, rename or re-identify it.
+ */
+export type EntrySeed = Partial<
+	Pick<CalendarEvent, "routineId" | "availabilityBehavior" | "recurrenceRule">
+>;
+
+/**
+ * A new entry made inside a routine (the lane's quick-add): what joining the routine gives an entry
+ * ({@link joinRoutine}) — a blank one holds nobody else's time, so it takes the routine's behaviour —
+ * and the routine's cadence, which a new entry takes as its own, as it does on joining in the modal.
+ */
+export function routineSeed(routine: Routine): EntrySeed {
+	return {
+		routineId: routine.id,
+		availabilityBehavior: routine.behavior,
+		...(routine.recurrenceRule ? { recurrenceRule: routine.recurrenceRule } : {}),
 	};
 }
 

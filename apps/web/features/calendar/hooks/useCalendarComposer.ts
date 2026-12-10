@@ -12,18 +12,26 @@ import {
 } from "@projective/types/scheduling";
 import type { ImportBatch } from "../core/import-plan.ts";
 import { blankEvent, eventStack } from "../core/event-view.ts";
-import { eventsForRange, firstOccurrence, seriesKey, spreadDaily } from "../core/event-series.ts";
+import {
+	eventsForRange,
+	firstOccurrence,
+	inSeries,
+	seriesKey,
+	spreadDaily,
+} from "../core/event-series.ts";
 import { seriesOf } from "../core/event-recurrence.ts";
+import { entryEditable } from "../core/calendar-authoring.ts";
 import { roomOf } from "../core/meeting-link.ts";
-import { type EntryOrganisation, organisedPatch } from "../core/routine-view.ts";
-import { ScheduleService } from "../core/ScheduleService.ts";
+import { type EntryOrganisation, type EntrySeed, organisedPatch } from "../core/routine-view.ts";
+import { type EntryEdit, type EntryReach, ScheduleService } from "../core/ScheduleService.ts";
 import { type DebouncedWrites, debouncedWrites } from "../core/debounced-writes.ts";
 import type { CalendarResult } from "../types/results.ts";
 
 /**
  * The fields of an entry its host's write carries — what `scheduling.events` stores. Its routine and
  * behaviour always travel, because `null` is how a routine is left, and the door writes nothing for
- * a row that already says so. A rule travels only on a series' master, and is read on a create only.
+ * a row that already says so. A rule travels only on a series' master; an edit reads one only under its
+ * {@link EntryReach}.
  */
 function fieldsOf(e: CalendarEvent): EntryFields {
 	return {
@@ -93,9 +101,15 @@ export interface CalendarComposer {
 	quickCreate(range: CalendarRange, title: string): void;
 	/**
 	 * `CalendarProps.onExpandCreate` — a daily range opens on its first day and keeps the series. `kind`
-	 * mints something other than the composer's own kind (a Reminder from the lane).
+	 * mints something other than the composer's own kind (a Reminder from the lane), and `seed` starts
+	 * the blank in a routine, on its behaviour and cadence (the lane's routine add, `routineSeed`).
 	 */
-	expandCreate(range: CalendarRange, title: string, kind?: CalendarEventKind): void;
+	expandCreate(
+		range: CalendarRange,
+		title: string,
+		kind?: CalendarEventKind,
+		seed?: EntrySeed,
+	): void;
 	moveEvent(event: CalendarEvent, range: CalendarRange): void;
 	openEvent(event: CalendarEvent): void;
 	close(): void;
@@ -103,19 +117,29 @@ export interface CalendarComposer {
 	minimise(event: CalendarEvent): void;
 	/**
 	 * `EventModal.onSubmit` — a new daily entry is laid onto every day of its series, a repeating one
-	 * onto the occurrences of its rule (`seriesOf`).
+	 * onto the occurrences of its rule (`seriesOf`). An edit to an entry in a series reaches as far as
+	 * `reach` says, the whole series when it says nothing (Decision #712).
 	 */
-	submit(event: CalendarEvent): void;
-	/** Save an entry as it stands, leaving its room alone: an in-place edit from the inspector. */
+	submit(event: CalendarEvent, reach?: EntryReach): void;
+	/**
+	 * Save an entry as it stands, leaving its room alone: an in-place edit from the inspector, which on an
+	 * entry in a series reaches the whole series.
+	 */
 	update(event: CalendarEvent): void;
-	/** Save the viewer's own alerts for an entry, any seat's. `null` follows their default. */
+	/**
+	 * Save the viewer's own alerts for an entry, any seat's. `null` follows their default. On the host's
+	 * own entry in a series they reach every occurrence.
+	 */
 	setReminders(event: CalendarEvent, reminders: EntryReminder[] | null): void;
 	/**
 	 * Move an entry and its whole series into or out of a routine, or set whether they hold time: drawn
 	 * at once, saved once the series has stayed put for a moment, and put back with the server's reason.
 	 */
 	organise(event: CalendarEvent, change: EntryOrganisation): void;
-	/** Draw an entry in another colour at once, and save the last of a quick run of picks. */
+	/**
+	 * Draw an entry in another colour at once, and save the last of a quick run of picks. An entry in a
+	 * series is recoloured with its whole series.
+	 */
 	recolour(event: CalendarEvent, accent: string | null): void;
 	serverUpdate(event: CalendarEvent): void;
 	/** A server write took this entry off the calendar: drop it here, writing nothing. */
@@ -190,28 +214,83 @@ export function useCalendarComposer(opts: CalendarComposerOptions): CalendarComp
 	}
 
 	/**
-	 * Replace one entry, then keep the server's copy — or put the previous one back.
+	 * Fold the rest of an edit's answer into `list`: the other rows it re-read replace or join theirs,
+	 * and the rows it took off go (Decision #712).
+	 */
+	function absorb(
+		list: readonly CalendarEvent[],
+		answer?: Omit<EntryEdit, "event">,
+	): CalendarEvent[] {
+		const answered = answer?.series ?? [];
+		const gone = new Set(answer?.removed ?? []);
+		const rows = new Map(answered.map((e) => [e.id, e]));
+		const known = new Set(list.map((e) => e.id));
+		return [
+			...list.filter((e) => !gone.has(e.id)).map((e) => rows.get(e.id) ?? e),
+			...answered.filter((e) => !known.has(e.id)),
+		];
+	}
+
+	/**
+	 * Replace one entry, then keep the server's copy — or put the previous one back. `laid` are the later
+	 * occurrences a first cadence draws at once (Decision #711); the server's own rows replace them, or
+	 * a refusal takes them away. The rest of a series the edit reached comes back with the answer.
 	 * shortcut: an edit to an entry whose create is still in flight (a `draft-` id) is refused and
 	 * rolled back; queue it behind the create if that ever shows up in practice.
 	 */
 	function apply(
 		next: CalendarEvent,
-		write: () => Promise<CalendarResult<{ event: CalendarEvent; series?: CalendarEvent[] }>>,
+		write: () => Promise<CalendarResult<EntryEdit>>,
+		laid: readonly CalendarEvent[] = [],
 	): void {
 		const before = events.peek().find((e) => e.id === next.id);
 		if (!before) return;
-		events.value = events.value.map((e) => (e.id === next.id ? next : e));
+		events.value = [...events.value.map((e) => (e.id === next.id ? next : e)), ...laid];
 		if (!optsRef.current.persist) return;
+		const pending = new Set(laid.map((e) => e.id));
 		void write().then((res) => {
 			const kept = res.ok && res.data ? res.data.event : before;
-			const series = new Map((res.data?.series ?? []).map((e) => [e.id, e]));
-			events.value = events.peek().map((e) => (e.id === next.id ? kept : series.get(e.id) ?? e));
+			const rest = events.peek().filter((e) => !pending.has(e.id));
+			events.value = absorb(
+				rest.map((e) => (e.id === next.id ? kept : e)),
+				res.ok ? res.data : undefined,
+			);
 			if (!res.ok) refuse(res.message);
 		});
 	}
 
-	function change(next: CalendarEvent, room?: EntryRoom | null): void {
-		apply(next, () => ScheduleService.update(next.id, fieldsOf(next), room));
+	/**
+	 * Save an entry that exists, as far as `reach` says (Decision #712). An entry in a series reaches the
+	 * whole series unless told otherwise; its working copy may carry the series' rule, which the grid
+	 * does not draw on an occurrence, and one leaving its series is drawn alone at once. One that stood
+	 * alone and now carries a rule takes its first cadence (Decision #711): its later occurrences are laid
+	 * out here as a create's are (`seriesOf`), so the grid shows them before the server's rows replace them.
+	 */
+	function change(next: CalendarEvent, room?: EntryRoom | null, reach?: EntryReach): void {
+		const stored = events.peek().find((e) => e.id === next.id);
+		if (!stored) return;
+		const series = inSeries(stored);
+		const first = !series && !!next.recurrenceRule && reach?.scope !== "occurrence";
+		const how: EntryReach | undefined = reach ??
+			(series
+				? { scope: "series" }
+				: first
+				? { scope: "series", rule: next.recurrenceRule }
+				: undefined);
+		const laid = first ? seriesOf(next, optsRef.current.timezone()).events.slice(1) : [];
+		// The grid draws the rule where the row keeps it: on a master its own, on an occurrence its series'.
+		const shown = !series
+			? next
+			: how?.scope === "occurrence"
+			? { ...next, recurrenceRule: undefined, recurrenceParentId: undefined, seriesRule: undefined }
+			: stored.recurrenceRule
+			? next
+			: {
+				...next,
+				recurrenceRule: undefined,
+				seriesRule: next.recurrenceRule ?? stored.seriesRule,
+			};
+		apply(shown, () => ScheduleService.update(next.id, fieldsOf(next), room, how), laid);
 	}
 
 	// #region Settled writes
@@ -247,29 +326,45 @@ export function useCalendarComposer(opts: CalendarComposerOptions): CalendarComp
 		return writers.current?.accent.pending(local.id) ? { ...server, accent: local.accent } : server;
 	}
 
+	/** The rows one colour pick paints: the entry, and on an entry in a series every loaded occurrence. */
+	function paintedBy(entry: CalendarEvent): (e: CalendarEvent) => boolean {
+		const key = seriesKey(entry);
+		const series = inSeries(entry);
+		return (e) => e.id === entry.id || (series && seriesKey(e) === key);
+	}
+
 	function saveAccent(id: string, accent: string | null): void {
 		const current = events.peek().find((e) => e.id === id);
 		if (!current) {
 			accentBefore.current.delete(id);
 			return;
 		}
+		const painted = paintedBy(current);
+		const series = inSeries(current);
 		const fields = accentFieldsOf({ ...current, accent: accent ?? undefined });
-		void ScheduleService.update(id, fields).then((res) => {
+		const reach: EntryReach | undefined = series ? { scope: "series" } : undefined;
+		void ScheduleService.update(id, fields, undefined, reach).then((res) => {
 			const waiting = writers.current?.accent.pending(id) ?? false;
+			const rows = events.peek().filter(painted);
 			if (res.ok && res.data) {
 				const saved = res.data.event.accent;
 				if (waiting) {
-					accentBefore.current.set(id, saved);
+					for (const e of rows) accentBefore.current.set(e.id, saved);
 					return;
 				}
-				accentBefore.current.delete(id);
-				events.value = events.peek().map((e) => (e.id === id ? { ...e, accent: saved } : e));
+				for (const e of rows) accentBefore.current.delete(e.id);
+				events.value = absorb(
+					events.peek().map((e) => (painted(e) ? { ...e, accent: saved } : e)),
+					series ? res.data : undefined,
+				);
 				return;
 			}
 			if (!waiting) {
-				const before = accentBefore.current.get(id);
-				accentBefore.current.delete(id);
-				events.value = events.peek().map((e) => (e.id === id ? { ...e, accent: before } : e));
+				const back = new Map(rows.map((e) => [e.id, accentBefore.current.get(e.id)]));
+				for (const e of rows) accentBefore.current.delete(e.id);
+				events.value = events.peek().map((e) =>
+					back.has(e.id) ? { ...e, accent: back.get(e.id) } : e
+				);
 			}
 			refuse(res.message);
 		});
@@ -340,16 +435,18 @@ export function useCalendarComposer(opts: CalendarComposerOptions): CalendarComp
 			draft.value = null;
 			create(eventsForRange(range, title, optsRef.current.timezone(), mint));
 		},
-		expandCreate(range, title, kind) {
+		expandCreate(range, title, kind, seed) {
 			const daily = range.daily ? range : null;
 			const at = daily ? firstOccurrence(range, optsRef.current.timezone()) : range;
-			const blank = { ...(kind ? blankEvent(at, kind) : mint(at)), title };
+			const blank = { ...(kind ? blankEvent(at, kind) : mint(at)), ...seed, title };
 			series.current = daily;
 			draft.value = blank;
 			eventStack.open("event", blank.id, { mode: "create" });
 		},
 		moveEvent(event, range) {
-			change({ ...event, start: range.start, end: range.end });
+			// A drag moves the one tile it holds, so an occurrence leaves its series (Decision #712).
+			const reach: EntryReach | undefined = inSeries(event) ? { scope: "occurrence" } : undefined;
+			change({ ...event, start: range.start, end: range.end }, undefined, reach);
 		},
 		openEvent(event) {
 			draft.value = null;
@@ -363,10 +460,10 @@ export function useCalendarComposer(opts: CalendarComposerOptions): CalendarComp
 			compose.value = { range, title: event.title };
 			close();
 		},
-		submit(event) {
+		submit(event, reach) {
 			const room = roomOf(event);
 			if (events.value.some((e) => e.id === event.id)) {
-				change(event, room);
+				change(event, room, reach);
 				draft.value = null;
 				return;
 			}
@@ -386,6 +483,12 @@ export function useCalendarComposer(opts: CalendarComposerOptions): CalendarComp
 			change(event);
 		},
 		setReminders(event, reminders) {
+			const stored = events.peek().find((e) => e.id === event.id);
+			// The host's own series: the alerts reach every occurrence, through the edit door.
+			if (stored && inSeries(stored) && optsRef.current.persist && entryEditable(stored)) {
+				change({ ...stored, reminders }, undefined, { scope: "series", reminders });
+				return;
+			}
 			apply({ ...event, reminders }, () => ScheduleService.setReminders(event.id, reminders));
 		},
 		organise(event, change) {
@@ -402,11 +505,18 @@ export function useCalendarComposer(opts: CalendarComposerOptions): CalendarComp
 		recolour(event, accent) {
 			const current = events.peek().find((e) => e.id === event.id);
 			if (!current) return;
+			const painted = paintedBy(current);
+			if (optsRef.current.persist) {
+				for (const e of events.peek()) {
+					if (painted(e) && !accentBefore.current.has(e.id)) {
+						accentBefore.current.set(e.id, e.accent);
+					}
+				}
+			}
 			events.value = events.peek().map((e) =>
-				e.id === event.id ? { ...e, accent: accent ?? undefined } : e
+				painted(e) ? { ...e, accent: accent ?? undefined } : e
 			);
 			if (!optsRef.current.persist) return;
-			if (!accentBefore.current.has(event.id)) accentBefore.current.set(event.id, current.accent);
 			accentWrites.schedule(event.id, accent);
 		},
 		serverUpdate(event) {

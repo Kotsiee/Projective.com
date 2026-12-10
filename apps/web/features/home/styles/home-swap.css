@@ -46,10 +46,9 @@
 	vertical-align: middle;
 }
 
-/* A tile, a project card and the readiness strip are `--surface-1`, the shimmer's default ground:
+/* A tile and the readiness strip are `--surface-1`, the shimmer's default ground:
    lift it one step (#697 (F)). */
 .home-skel .home-sec--tile,
-.home-skel .home-proj,
 .home-skel .home-skel__strip {
 	--skeleton-ground: var(--surface-2);
 	--skeleton-band: var(--surface-3);
@@ -112,10 +111,4 @@
 	font-size: var(--text-sm);
 }
 
-/* A project card's three links. */
-.home-skel__links {
-	display: flex;
-	gap: var(--space-3);
-	font-size: var(--text-sm);
-}
 /* #endregion */

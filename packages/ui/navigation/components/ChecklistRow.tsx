@@ -1,10 +1,16 @@
 import type { ComponentChildren, JSX } from "preact";
 import "../styles/checklist-row.css";
 import { cx } from "../../core/cx.ts";
-import { Icon } from "../../icons/mod.ts";
+import { Icon, type IconName } from "../../icons/mod.ts";
 
 // #region Props
 export interface ChecklistRowProps {
+	/**
+	 * What the step is about, as a registry glyph (`image` for a photo, `shield-check` for an identity
+	 * check). Given, the ring becomes a 28px `--surface-2` icon well; once `done`, the well steps back
+	 * and a `--primary` check badge sits on its corner. Omitted, the row keeps the 20px ring.
+	 */
+	icon?: IconName | null;
 	/**
 	 * Where the row goes: the whole surface is this one link. Omit it for a step the viewer cannot act
 	 * on (someone else's to do, or nothing to open): the row is then static — no border, no lift, no
@@ -46,9 +52,11 @@ export interface ChecklistRowProps {
  * (`--hairline-strong`) while open, filled `--primary` with an `--on-primary` check once `done`.
  * The press is a `transform: scale()` only, removed under both reduced-motion channels. Without an
  * `href` the row is static: no border, no fill, no lift, no chevron — static content is never boxed.
+ * With an `icon`, the ring gives way to {@link ChecklistMark}'s icon well (Decision #716).
  */
 export function ChecklistRow(props: ChecklistRowProps): JSX.Element {
 	const {
+		icon = null,
 		href = null,
 		title,
 		subtitle = null,
@@ -64,12 +72,15 @@ export function ChecklistRow(props: ChecklistRowProps): JSX.Element {
 	return (
 		<li
 			id={id}
-			class={cx("ui-checklist-row", !href && "ui-checklist-row--static", className)}
+			class={cx(
+				"ui-checklist-row",
+				!href && "ui-checklist-row--static",
+				icon && "ui-checklist-row--icon",
+				className,
+			)}
 			data-done={String(done)}
 		>
-			<span class="ui-checklist-row__check" aria-hidden="true">
-				{done ? <Icon name="check" size="xs" /> : null}
-			</span>
+			<ChecklistMark icon={icon} done={done} />
 			<span class="ui-checklist-row__text">
 				{href
 					? (
@@ -102,3 +113,49 @@ export function ChecklistRow(props: ChecklistRowProps): JSX.Element {
 		</li>
 	);
 }
+
+// #region The mark
+/** Props for {@link ChecklistMark}. */
+export interface ChecklistMarkProps {
+	/** The step's glyph; `null` draws the plain 20px ring. */
+	icon?: IconName | null;
+	done: boolean;
+	class?: string;
+}
+
+/**
+ * ChecklistMark — a checklist step's leading mark, shared by `ChecklistRow` and any row that wears
+ * its surface (an accordion step's header and its parts). Without an icon it is the 20px ring: hollow
+ * while open, filled `--primary` with a check once done. With one it is a 28px `--surface-2` well
+ * holding the glyph; done, the glyph steps back to `--text-secondary` and a 16px `--primary` badge
+ * with an `--on-primary` check sits on the well's lower corner (Decision #716). Always decorative:
+ * the row's own text says what the step is and whether it is done.
+ */
+export function ChecklistMark(
+	{ icon = null, done, class: className }: ChecklistMarkProps,
+): JSX.Element {
+	if (!icon) {
+		return (
+			<span class={cx("ui-checklist-row__check", className)} aria-hidden="true">
+				{done ? <Icon name="check" size="xs" /> : null}
+			</span>
+		);
+	}
+	return (
+		<span
+			class={cx("ui-checklist-row__well", className)}
+			data-done={String(done)}
+			aria-hidden="true"
+		>
+			<Icon name={icon} size="sm" />
+			{done
+				? (
+					<span class="ui-checklist-row__badge">
+						<Icon name="check" size="2xs" />
+					</span>
+				)
+				: null}
+		</span>
+	);
+}
+// #endregion

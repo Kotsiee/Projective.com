@@ -1,0 +1,26 @@
+/*
+ * Publish (Decision #719) — a draft team's or business's one Publish control, in the console lane's
+ * header and under the command center hero's facts. The control is the house filled Button; this sheet
+ * only places it and its refusal line.
+ */
+
+/* #region Publish */
+.wsp-publish {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: var(--space-1);
+}
+
+.wsp-publish--fluid {
+	align-items: stretch;
+}
+
+.wsp-publish__error {
+	margin: 0;
+	font-size: var(--text-xs);
+	line-height: var(--leading-snug);
+	color: var(--danger);
+	text-align: center;
+}
+/* #endregion */

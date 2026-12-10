@@ -1662,6 +1662,173 @@ BEGIN
 END;
 $$;
 
+-- #region 5a. Editing a series (Decision #712)
+-- One edit to a repeating entry, written whole. The scheduling service plans it (series-edit.ts in
+-- @projective/types: the database never expands a rule) and this door writes the plan in ONE
+-- transaction, so a series is never left half moved. SECURITY INVOKER: it runs as the caller under the
+-- same `Add` / `Edit scheduling events` policies as every other write a host makes to their own entries
+-- (live-entries.ts), so RLS is the gate, and it reads only columns the caller is granted. Its own
+-- checks hold a plan to the one series it names.
+--
+-- p_event is the occurrence the edit was made on. p_plan:
+--   mode      'series' (every occurrence alike; a first cadence when the entry has no rule yet),
+--             'stop' (the edited occurrence stays, alone, and the rest go) or
+--             'detach' (the edited occurrence leaves to stand alone)
+--   anchor    the series' master
+--   fields    what every written row takes: title, kind, all_day, location, description, and
+--             external_sync and accent when present
+--   rule      the master's rule ('series')        exdates   its gaps ('series', 'detach')
+--   keep      [{id, starts_at, ends_at}], the rows written ('series': the master first)
+--   archive   rows taken off the calendar         unlink    rows no longer linked to the master
+--   insert    [{starts_at, ends_at}], new occurrences ('series')
+-- Answers {"anchor": the series' master afterwards, "inserted": [ids]}. A master that detaches hands
+-- its series to an archived copy of itself, whose own date the series then never lays, so the entry
+-- that left keeps its id, its room and its alerts.
+CREATE OR REPLACE FUNCTION scheduling.write_series(p_event uuid, p_plan jsonb)
+RETURNS jsonb
+LANGUAGE plpgsql
+VOLATILE
+SECURITY INVOKER
+SET search_path = ''
+AS $$
+DECLARE
+    v_mode text := p_plan ->> 'mode';
+    v_fields jsonb := COALESCE(p_plan -> 'fields', '{}'::jsonb);
+    v_keep jsonb := COALESCE(p_plan -> 'keep', '[]'::jsonb);
+    v_anchor uuid;
+    v_exdates date[];
+    v_archive uuid[];
+    v_unlink uuid[];
+    v_named uuid[];
+    v_inserted uuid[] := '{}';
+    v_rule text;
+    v_parent uuid;
+BEGIN
+    IF v_mode IS NULL OR v_mode NOT IN ('series', 'stop', 'detach')
+       OR pg_catalog.jsonb_typeof(v_keep) <> 'array' THEN
+        RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'plan: not a plan this door writes';
+    END IF;
+    v_anchor := (p_plan ->> 'anchor')::uuid;
+    v_exdates := ARRAY(SELECT d::date FROM pg_catalog.jsonb_array_elements_text(COALESCE(p_plan -> 'exdates', '[]'::jsonb)) AS d);
+    v_archive := ARRAY(SELECT i::uuid FROM pg_catalog.jsonb_array_elements_text(COALESCE(p_plan -> 'archive', '[]'::jsonb)) AS i);
+    v_unlink := ARRAY(SELECT i::uuid FROM pg_catalog.jsonb_array_elements_text(COALESCE(p_plan -> 'unlink', '[]'::jsonb)) AS i);
+
+    -- The master first, then the occurrence, so two edits to one series queue rather than deadlock.
+    -- A row RLS hides is simply not found: someone else's entry reads as not the caller's to edit.
+    SELECT x.recurrence_rule INTO v_rule FROM scheduling.events x
+     WHERE x.id = v_anchor AND x.project_id IS NULL AND x.source_connection_id IS NULL
+       FOR UPDATE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION USING ERRCODE = '42501', MESSAGE = 'event: not yours to edit';
+    END IF;
+    SELECT x.recurrence_parent_id INTO v_parent FROM scheduling.events x
+     WHERE x.id = p_event AND x.archived_at IS NULL
+       FOR UPDATE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION USING ERRCODE = '42501', MESSAGE = 'event: not yours to edit';
+    END IF;
+    IF NOT (p_event = v_anchor OR v_parent IS NOT DISTINCT FROM v_anchor)
+       OR (v_rule IS NULL AND NOT (v_mode = 'series' AND p_event = v_anchor)) THEN
+        RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'plan: that entry is not in this series';
+    END IF;
+    v_named := ARRAY(SELECT (k.value ->> 'id')::uuid FROM pg_catalog.jsonb_array_elements(v_keep) AS k(value))
+        || v_archive || v_unlink;
+    IF EXISTS (
+        SELECT 1 FROM pg_catalog.unnest(v_named) AS n(id)
+         WHERE n.id IS DISTINCT FROM v_anchor
+           AND NOT EXISTS (
+               SELECT 1 FROM scheduling.events x WHERE x.id = n.id AND x.recurrence_parent_id = v_anchor
+           )
+    ) THEN
+        RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'plan: a row outside this series';
+    END IF;
+
+    IF v_mode = 'detach' THEN
+        IF p_event = v_anchor THEN
+            INSERT INTO scheduling.events (
+                schedule_id, kind, status, title, starts_at, ends_at, all_day, accent, location,
+                description, external_sync, recurrence_rule, recurrence_exdates, routine_id,
+                availability_behavior, archived_at
+            )
+            SELECT x.schedule_id, x.kind, 'cancelled', x.title, x.starts_at, x.ends_at, x.all_day,
+                   x.accent, x.location, x.description, x.external_sync, x.recurrence_rule, v_exdates,
+                   x.routine_id, x.availability_behavior, pg_catalog.now()
+              FROM scheduling.events x
+             WHERE x.id = p_event
+            RETURNING id INTO v_anchor;
+            UPDATE scheduling.events x SET recurrence_parent_id = v_anchor
+             WHERE x.recurrence_parent_id = p_event;
+            UPDATE scheduling.events x SET recurrence_rule = NULL, recurrence_exdates = '{}'
+             WHERE x.id = p_event;
+        ELSE
+            UPDATE scheduling.events x SET recurrence_parent_id = NULL WHERE x.id = p_event;
+            UPDATE scheduling.events x SET recurrence_exdates = v_exdates WHERE x.id = v_anchor;
+        END IF;
+    ELSIF v_mode = 'stop' THEN
+        UPDATE scheduling.events x SET status = 'cancelled', archived_at = pg_catalog.now()
+         WHERE x.id = ANY (v_archive) AND x.archived_at IS NULL;
+        UPDATE scheduling.events x SET recurrence_parent_id = NULL
+         WHERE x.id = ANY (v_unlink) AND x.recurrence_parent_id = v_anchor;
+        IF p_event = v_anchor THEN
+            UPDATE scheduling.events x SET recurrence_rule = NULL, recurrence_exdates = '{}'
+             WHERE x.id = v_anchor;
+        END IF;
+    ELSE
+        IF NULLIF(p_plan ->> 'rule', '') IS NULL THEN
+            RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'plan: a series needs its rule';
+        END IF;
+        -- An entry with people on it never becomes a series: a seat is one row, and a series lists
+        -- once (scheduling.fn_invitable_event).
+        IF v_rule IS NULL AND EXISTS (
+            SELECT 1 FROM scheduling.event_attendees g
+             WHERE g.event_id = v_anchor AND g.role <> 'host' AND g.archived_at IS NULL
+        ) THEN
+            RAISE EXCEPTION USING ERRCODE = '55000',
+                MESSAGE = 'event: people are invited to this entry, so it can''t repeat yet';
+        END IF;
+        UPDATE scheduling.events x
+           SET recurrence_rule = p_plan ->> 'rule', recurrence_exdates = v_exdates
+         WHERE x.id = v_anchor;
+        UPDATE scheduling.events x SET recurrence_parent_id = NULL
+         WHERE x.id = ANY (v_unlink) AND x.recurrence_parent_id = v_anchor;
+        UPDATE scheduling.events x SET status = 'cancelled', archived_at = pg_catalog.now()
+         WHERE x.id = ANY (v_archive) AND x.archived_at IS NULL;
+    END IF;
+
+    UPDATE scheduling.events x
+       SET title = COALESCE(v_fields ->> 'title', x.title),
+           kind = COALESCE((v_fields ->> 'kind')::scheduling.event_kind, x.kind),
+           all_day = COALESCE((v_fields ->> 'all_day')::boolean, x.all_day),
+           location = CASE WHEN v_fields ? 'location' THEN v_fields ->> 'location' ELSE x.location END,
+           description = CASE WHEN v_fields ? 'description' THEN v_fields ->> 'description' ELSE x.description END,
+           external_sync = COALESCE((v_fields ->> 'external_sync')::boolean, x.external_sync),
+           accent = CASE WHEN v_fields ? 'accent' THEN v_fields ->> 'accent' ELSE x.accent END,
+           starts_at = (k.value ->> 'starts_at')::timestamptz,
+           ends_at = (k.value ->> 'ends_at')::timestamptz
+      FROM pg_catalog.jsonb_array_elements(v_keep) AS k(value)
+     WHERE x.id = (k.value ->> 'id')::uuid;
+
+    IF v_mode = 'series' THEN
+        WITH made AS (
+            INSERT INTO scheduling.events (
+                schedule_id, kind, status, title, starts_at, ends_at, all_day, accent, location,
+                description, external_sync, recurrence_parent_id, routine_id, availability_behavior
+            )
+            SELECT e.schedule_id, e.kind, e.status, e.title, (s.value ->> 'starts_at')::timestamptz,
+                   (s.value ->> 'ends_at')::timestamptz, e.all_day, e.accent, e.location, e.description,
+                   e.external_sync, v_anchor, e.routine_id, e.availability_behavior
+              FROM scheduling.events e
+             CROSS JOIN pg_catalog.jsonb_array_elements(COALESCE(p_plan -> 'insert', '[]'::jsonb)) AS s(value)
+             WHERE e.id = p_event
+            RETURNING id
+        )
+        SELECT COALESCE(pg_catalog.array_agg(made.id), '{}') INTO v_inserted FROM made;
+    END IF;
+    RETURN pg_catalog.jsonb_build_object('anchor', v_anchor, 'inserted', pg_catalog.to_jsonb(v_inserted));
+END;
+$$;
+-- #endregion
+
 -- #region 5b. Routines and availability behaviour (Decision #389)
 -- Does somebody else rely on this entry holding its time? A paid sitting, a booking, an engagement's
 -- meeting or anything with people seated on it: letting a client book over one would double-book a
@@ -3442,26 +3609,37 @@ $$;
 -- A stored list of alerts as rows. Clients write both stores through PostgREST, so a malformed element
 -- is skipped here rather than failing the sweep for everyone; Zod refuses one on the normal path. The
 -- inner query tests the text before anything casts it, and DISTINCT keeps the planner from moving the
--- cast above that test.
+-- cast above that test. The cap counts alerts as the person set them, so it is taken first; a `both`
+-- is then expanded into an `in_app` row and an `email` row (REMINDER_CHANNEL_DELIVERIES, held equal by
+-- reminders.test.ts), and the outer DISTINCT folds a `both` and an `in_app` at one lead into one
+-- `in_app` row and one `email` row. Only `in_app` and `email` leave here, so fn_enqueue_due_reminders'
+-- catalog type, dedupe key, payload and withdrawal sweep take a `both` as its two deliveries, unchanged.
 CREATE OR REPLACE FUNCTION scheduling.fn_reminder_rows(p_reminders jsonb)
 RETURNS TABLE (minutes integer, channel text)
 LANGUAGE sql
 IMMUTABLE
 SET search_path = ''
 AS $$
-    SELECT s.m, s.c
+    SELECT DISTINCT a.m, d.c
       FROM (
-          SELECT DISTINCT (r ->> 'minutes')::integer AS m, r ->> 'channel' AS c
-            FROM pg_catalog.jsonb_array_elements(
-                     CASE WHEN pg_catalog.jsonb_typeof(p_reminders) = 'array'
-                          THEN p_reminders ELSE '[]'::jsonb END
-                 ) AS r
-           WHERE r ->> 'minutes' ~ '^[0-9]{1,5}$'
-             AND r ->> 'channel' IN ('in_app', 'email')
-      ) s
-     WHERE s.m <= 10080
-     ORDER BY s.m, s.c
-     LIMIT 5;
+          SELECT s.m, s.c
+            FROM (
+                SELECT DISTINCT (r ->> 'minutes')::integer AS m, r ->> 'channel' AS c
+                  FROM pg_catalog.jsonb_array_elements(
+                           CASE WHEN pg_catalog.jsonb_typeof(p_reminders) = 'array'
+                                THEN p_reminders ELSE '[]'::jsonb END
+                       ) AS r
+                 WHERE r ->> 'minutes' ~ '^[0-9]{1,5}$'
+                   AND r ->> 'channel' IN ('in_app', 'email', 'both')
+            ) s
+           WHERE s.m <= 10080
+           ORDER BY s.m, s.c
+           LIMIT 5
+      ) a
+     CROSS JOIN LATERAL pg_catalog.unnest(
+         CASE a.c WHEN 'both' THEN ARRAY['in_app', 'email'] ELSE ARRAY[a.c] END
+     ) AS d(c)
+     ORDER BY a.m, d.c;
 $$;
 
 -- One person's alerts for one entry: their own list for it, else their default, else the platform's.

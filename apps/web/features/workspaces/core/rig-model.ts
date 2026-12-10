@@ -182,14 +182,15 @@ export interface RigLayouts {
 
 // #region Composition
 /**
- * Whether a console module's SCREEN mounts the invite modal itself: the Overview (its setup steps),
- * the Members screen (and its invitation queue), and a team's Projects, whose allowance band offers
- * Invite member to a team short of members (Teams C5). On every other module the console LANE mounts
- * it, so exactly one modal exists per page and an Invite always opens in place — nothing navigates to
- * Members to open it (Decision #318).
+ * Whether a console module's SCREEN mounts the invite modal itself: the Members screen (and its
+ * invitation queue), and a team's Projects, whose allowance band offers Invite member to a team short
+ * of members (Teams C5). On every other module — the Overview included, whose setup steps are links
+ * since it took `/home`'s command center (Decision #713) — the console LANE mounts it, so exactly one
+ * modal exists per page and an Invite always opens in place — nothing navigates to Members to open it
+ * (Decision #318).
  */
 export function screenHostsInvite(kind: WorkspaceKind, module: string | null): boolean {
-	return module === "overview" || module === "members" || module === "invitations" ||
+	return module === "members" || module === "invitations" ||
 		(kind === "team" && module === "projects");
 }
 

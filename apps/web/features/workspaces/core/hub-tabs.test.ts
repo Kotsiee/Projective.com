@@ -83,22 +83,29 @@ Deno.test("hub tabs: a hub the viewer reaches one module of draws no strip", () 
 	const noRoles = OWNER.filter((c) => c !== "manage_roles");
 	assertEquals(strip("members", null, noRoles), null);
 	assertEquals(strip("projects"), null);
-	assertEquals(strip("overview"), null);
 	assertEquals(strip("channels"), null);
+	// Settings is one module since Decision #713: no strip, whoever opens it.
+	assertEquals(strip("settings"), null);
 });
 
-Deno.test("hub tabs: the vault, insights and settings hubs per kind", () => {
+Deno.test("hub tabs: the vault and overview hubs per kind", () => {
 	assertEquals(strip("payouts")?.tabs.map((t) => t.label), ["Finance", "Payouts"]);
 	assertEquals(strip("payouts")?.active, 1);
 	const business = strip("spend", null, OWNER, "business");
 	assertEquals(business?.title, "Wallet");
 	assertEquals(business?.tabs.map((t) => t.module), ["finance", "spend", "billing"]);
 	assertEquals(business?.active, 1);
-	assertEquals(strip("standing")?.tabs.map((t) => t.label), ["Analytics", "Standing"]);
-	assertEquals(strip("verification")?.tabs.map((t) => t.module), [
-		"settings",
-		"profile",
-		"verification",
+	// Decision #715: the command center's three tabs, each its own address; Profile is a lane row.
+	const overview = strip("analytics");
+	assertEquals(overview?.title, "Overview");
+	assertEquals(overview?.tabs.map((t) => t.label), ["Overview", "Analytics", "Activity"]);
+	assertEquals(overview?.tabs.map((t) => t.href), [
+		"/teams/north-loop",
+		"/teams/north-loop/analytics",
+		"/teams/north-loop/activity",
 	]);
-	assertEquals(strip("verification")?.title, "Team settings");
+	assertEquals(overview?.active, 1);
+	assertEquals(strip("profile"), null, "Profile is its own lane row, with no strip");
+	// A member who holds nothing still has two: the Overview and the Activity stream.
+	assertEquals(strip("activity", null, [])?.tabs.map((t) => t.module), ["overview", "activity"]);
 });

@@ -4,7 +4,8 @@
 → tickets, wallets/escrow, messaging, profiles, explore/marketplace, calendar). Deno 2.x workspace
 monorepo: `apps/web` (Fresh 2.x + Vite + Preact + `@preact/signals`), `packages/ui` (pure-CSS BEM
 design system, `@projective/ui`), `packages/types` (Zod SSOT, `@projective/types`),
-`packages/backend` (fat services, `@server/services/*`), Supabase Postgres (RLS everywhere) under
+`packages/i18n` (interface language, `@projective/i18n`), `packages/backend` (fat services,
+`@server/services/*`), Supabase Postgres (RLS everywhere) under
 `supabase/`, Stripe for fiat rails. Every rule below is a merge gate; the full text lives in
 `documentation/reference/guardrails.md`. Sub-directory `CLAUDE.md` files add rules, never relax
 them.
@@ -87,6 +88,7 @@ surface gets all of it.
 | Unit tests / full gate                        | `deno task test:unit` / `deno task test` (check + lint + unit)             |
 | Rebuild local DB + seeds + assets             | `deno task db:reset`                                                       |
 | Regenerate committed seed SQL                 | `deno task db:seed:generate`                                               |
+| Translation coverage vs `en-GB`               | `deno task i18n:audit` (`--min <percent>`, `--verbose`, `--json`)          |
 
 Secrets go in `.env.local` (server loads only `.env.local` then `.env`); `.env.example` is the only
 committed env file.

@@ -289,8 +289,8 @@ export function accentPaint(accent: string): string {
 
 /**
  * The ink on an accent: a token's verified `--on-` twin by name ({@link onAccentFor}), and for a
- * picked colour its own hue at the tone nearest it that clears 4.5:1 (`pickedInkPaint`, Decision #701
- * (G)), as each swatch's `--on-` twin is. A colour it cannot parse falls back to `--on-surface` rather
+ * picked colour white where white clears 4.5:1, else a deep tone of its own hue (`pickedInkPaint`,
+ * Decision #701 (G)), the rule each swatch's `--on-` twin follows. A colour it cannot parse falls back to `--on-surface` rather
  * than throwing.
  */
 export function onAccentPaint(accent: string): string {

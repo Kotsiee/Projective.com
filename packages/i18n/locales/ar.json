@@ -1,0 +1,211 @@
+{
+  "common": {
+    "actions": {
+      "save": "حفظ",
+      "saveChanges": "حفظ التغييرات",
+      "cancel": "إلغاء",
+      "close": "إغلاق",
+      "delete": "حذف",
+      "edit": "تعديل",
+      "back": "رجوع",
+      "next": "التالي",
+      "continue": "متابعة",
+      "done": "تم",
+      "retry": "إعادة المحاولة",
+      "search": "بحث",
+      "filter": "تصفية",
+      "copy": "نسخ",
+      "copied": "تم النسخ",
+      "share": "مشاركة",
+      "invite": "دعوة",
+      "archive": "أرشفة",
+      "restore": "استعادة",
+      "upload": "رفع",
+      "download": "تنزيل",
+      "showMore": "عرض المزيد",
+      "showLess": "عرض أقل",
+      "seeAll": "عرض الكل",
+      "learnMore": "معرفة المزيد"
+    },
+    "status": {
+      "loading": "جارٍ التحميل…",
+      "saving": "جارٍ الحفظ…",
+      "saved": "تم الحفظ",
+      "draft": "مسودة",
+      "active": "نشط",
+      "pending": "قيد الانتظار",
+      "completed": "مكتمل",
+      "cancelled": "ملغى",
+      "archived": "مؤرشف"
+    },
+    "fields": {
+      "name": "الاسم",
+      "email": "البريد الإلكتروني",
+      "password": "كلمة المرور",
+      "optional": "اختياري",
+      "required": "مطلوب"
+    },
+    "time": {
+      "today": "اليوم",
+      "yesterday": "أمس",
+      "tomorrow": "غدًا",
+      "weekend": "عطلة نهاية الأسبوع",
+      "updated": "تم التحديث {time}"
+    },
+    "devices": {
+      "computer": "حاسوب",
+      "mobile": "هاتف محمول",
+      "tablet": "جهاز لوحي"
+    },
+    "counts": {
+      "items": {
+        "zero": "لا توجد عناصر",
+        "one": "عنصر واحد",
+        "two": "عنصران",
+        "few": "{count} عناصر",
+        "many": "{count} عنصرًا",
+        "other": "{count} عنصر"
+      },
+      "results": {
+        "zero": "لا توجد نتائج",
+        "one": "نتيجة واحدة",
+        "two": "نتيجتان",
+        "few": "{count} نتائج",
+        "many": "{count} نتيجة",
+        "other": "{count} نتيجة"
+      },
+      "members": {
+        "zero": "لا يوجد أعضاء",
+        "one": "عضو واحد",
+        "two": "عضوان",
+        "few": "{count} أعضاء",
+        "many": "{count} عضوًا",
+        "other": "{count} عضو"
+      },
+      "files": {
+        "zero": "لا توجد ملفات",
+        "one": "ملف واحد",
+        "two": "ملفان",
+        "few": "{count} ملفات",
+        "many": "{count} ملفًا",
+        "other": "{count} ملف"
+      },
+      "unreadMessages": {
+        "zero": "لا توجد رسائل غير مقروءة",
+        "one": "رسالة واحدة غير مقروءة",
+        "two": "رسالتان غير مقروءتين",
+        "few": "{count} رسائل غير مقروءة",
+        "many": "{count} رسالة غير مقروءة",
+        "other": "{count} رسالة غير مقروءة"
+      },
+      "daysLeft": {
+        "zero": "لم يتبقَّ أي يوم",
+        "one": "يتبقى يوم واحد",
+        "two": "يتبقى يومان",
+        "few": "تتبقى {count} أيام",
+        "many": "يتبقى {count} يومًا",
+        "other": "يتبقى {count} يوم"
+      }
+    }
+  },
+  "nav": {
+    "home": "الرئيسية",
+    "explore": "استكشاف",
+    "messages": "الرسائل",
+    "projects": "المشاريع",
+    "calendar": "التقويم",
+    "files": "الملفات",
+    "catalogue": "الكتالوج",
+    "teams": "الفرق",
+    "businesses": "الشركات",
+    "wallet": "المحفظة",
+    "settings": "الإعدادات",
+    "helpCentre": "مركز المساعدة",
+    "signIn": "تسجيل الدخول",
+    "signOut": "تسجيل الخروج",
+    "join": "انضم إلى Projective",
+    "skipToContent": "الانتقال إلى المحتوى"
+  },
+  "settings": {
+    "language": {
+      "title": "اللغة والمنطقة",
+      "description": "اللغة وتنسيق التاريخ وعملة العرض واتجاه النص",
+      "locale": {
+        "label": "اللغة والمنطقة",
+        "description": "اللغة والمنطقة اللتان تتبعهما الأرقام والأسعار"
+      },
+      "dateFormat": {
+        "label": "تنسيق التاريخ",
+        "description": "طريقة كتابة التواريخ",
+        "followLanguage": "اتباع لغتي"
+      },
+      "currency": {
+        "label": "عملة العرض",
+        "description": "العملة التي تُعرض بها الأسعار"
+      },
+      "direction": {
+        "label": "اتجاه النص",
+        "description": "تخطيط من اليسار إلى اليمين أو من اليمين إلى اليسار",
+        "auto": "تلقائي",
+        "ltr": "من اليسار إلى اليمين",
+        "rtl": "من اليمين إلى اليسار"
+      }
+    },
+    "appearance": {
+      "title": "المظهر",
+      "theme": {
+        "label": "السمة",
+        "description": "فاتح أو داكن أو حسب جهازك",
+        "system": "حسب جهازي",
+        "light": "فاتح",
+        "dark": "داكن"
+      },
+      "colour": "اللون",
+      "highContrast": "تباين عالٍ",
+      "dyslexicFont": "خط مناسب لعسر القراءة",
+      "reducedMotion": "تقليل الحركة"
+    }
+  },
+  "workspace": {
+    "organisation": "المؤسسة",
+    "favourite": "المفضلة",
+    "optimise": "حسّن توزيع عبء عملك",
+    "licence": "الترخيص"
+  },
+  "projects": {
+    "stages": {
+      "zero": "لا توجد مراحل",
+      "one": "مرحلة واحدة",
+      "two": "مرحلتان",
+      "few": "{count} مراحل",
+      "many": "{count} مرحلة",
+      "other": "{count} مرحلة"
+    },
+    "tickets": {
+      "zero": "لا توجد تذاكر",
+      "one": "تذكرة واحدة",
+      "two": "تذكرتان",
+      "few": "{count} تذاكر",
+      "many": "{count} تذكرة",
+      "other": "{count} تذكرة"
+    },
+    "createProject": "إنشاء مشروع",
+    "createTeam": "إنشاء فريق",
+    "createBusiness": "إنشاء شركة",
+    "stageOf": "المرحلة {current} من {total}"
+  },
+  "errors": {
+    "generic": "حدث خطأ ما. يُرجى المحاولة مرة أخرى.",
+    "offline": "أنت غير متصل بالإنترنت. سنعيد المحاولة عند عودة الاتصال.",
+    "notFound": "لم نتمكن من العثور على هذه الصفحة.",
+    "forbidden": "ليس لديك صلاحية الوصول إلى هذا.",
+    "sessionExpired": "انتهت جلستك. سجّل الدخول مرة أخرى للمتابعة.",
+    "loadFailed": "تعذّر تحميل هذه العناصر الآن"
+  },
+  "a11y": {
+    "openMenu": "فتح القائمة",
+    "closeDialog": "إغلاق مربع الحوار",
+    "loadingContent": "جارٍ تحميل المحتوى",
+    "externalLink": "{label} (يُفتح في علامة تبويب جديدة)"
+  }
+}

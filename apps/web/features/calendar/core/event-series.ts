@@ -23,6 +23,11 @@ export function eventsForRange(
 	return dailyOccurrences(range, tz).map((occurrence) => ({ ...mint(occurrence), title }));
 }
 
+/** Whether an entry is in a series: its master, or one of its occurrences. */
+export function inSeries(event: CalendarEvent): boolean {
+	return !!event.recurrenceRule || !!event.recurrenceParentId;
+}
+
 /** What the occurrences of one series share: its master's id, which a one-off is to itself. */
 export function seriesKey(event: CalendarEvent): string {
 	return event.recurrenceParentId ?? event.id;

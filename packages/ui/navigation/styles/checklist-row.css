@@ -81,6 +81,91 @@
 }
 /* #endregion */
 
+/*
+ * #region Icon well (Decision #716) — the step's own glyph in a 28px `--surface-2` disc, in place of
+ * the ring. Done: the glyph steps back to `--text-secondary` and a 16px `--primary` badge with
+ * an `--on-primary` check sits on the well's lower corner, ringed in the row's own tone. A lifted row
+ * takes the well one ramp step further (`--surface-3`), so the disc never melts into it.
+ */
+.ui-checklist-row {
+	/* The leading mark's width: the narrow layout indents the meta by it. */
+	--checklist-mark-w: 20px;
+	/* The tone the row paints, which the done badge is ringed in. A static row paints nothing, so its
+	   badge takes the host's ground (`--checklist-host-ground`, default `--surface`). */
+	--checklist-ground: var(--surface-1);
+}
+
+.ui-checklist-row:hover,
+.ui-checklist-row:has(.ui-checklist-row__link:focus-visible) {
+	--checklist-ground: var(--surface-2);
+}
+
+.ui-checklist-row--static,
+.ui-checklist-row--static:hover {
+	--checklist-ground: var(--checklist-host-ground, var(--surface));
+}
+
+.ui-checklist-row--icon {
+	--checklist-mark-w: 28px;
+}
+
+/* The well's measures, declared once: the well, its done badge, the badge's cut-out ring and its check. */
+.ui-checklist-row__well {
+	--checklist-well-size: 28px;
+	--checklist-badge-size: 16px;
+	--checklist-badge-ring: 2px;
+	--checklist-badge-glyph: 10px;
+	--checklist-well-bg: var(--surface-2);
+	position: relative;
+	flex: none;
+	display: inline-grid;
+	place-items: center;
+	inline-size: var(--checklist-well-size);
+	block-size: var(--checklist-well-size);
+	border-radius: var(--radius-full);
+	background: var(--checklist-well-bg);
+	color: var(--on-surface);
+	transition:
+		background-color var(--dur-fast) var(--ease-standard),
+		color var(--dur-fast) var(--ease-standard);
+}
+
+.ui-checklist-row:hover .ui-checklist-row__well,
+.ui-checklist-row:has(.ui-checklist-row__link:focus-visible) .ui-checklist-row__well {
+	--checklist-well-bg: var(--surface-3);
+}
+
+/* A static row has no lift: its well keeps `--surface-2` on hover. */
+.ui-checklist-row--static:hover .ui-checklist-row__well {
+	--checklist-well-bg: var(--surface-2);
+}
+
+.ui-checklist-row__well[data-done="true"] {
+	color: var(--text-secondary);
+}
+
+.ui-checklist-row__badge {
+	position: absolute;
+	inset-block-end: calc(var(--checklist-badge-ring) * -1);
+	inset-inline-end: calc(var(--checklist-badge-ring) * -1);
+	display: inline-grid;
+	place-items: center;
+	inline-size: var(--checklist-badge-size);
+	block-size: var(--checklist-badge-size);
+	border: var(--checklist-badge-ring) solid var(--checklist-ground);
+	border-radius: var(--radius-full);
+	background: var(--primary);
+	color: var(--on-primary);
+	box-sizing: border-box;
+	transition: border-color var(--dur-fast) var(--ease-standard);
+}
+
+.ui-checklist-row__badge .ui-icon {
+	inline-size: var(--checklist-badge-glyph);
+	block-size: var(--checklist-badge-glyph);
+}
+/* #endregion */
+
 /* #region Text */
 .ui-checklist-row__text {
 	flex: 1 1 auto;
@@ -165,7 +250,7 @@
 	.ui-checklist-row__end {
 		order: 3;
 		flex-basis: 100%;
-		padding-inline-start: calc(20px + var(--space-3));
+		padding-inline-start: calc(var(--checklist-mark-w) + var(--space-3));
 	}
 }
 /* #endregion */

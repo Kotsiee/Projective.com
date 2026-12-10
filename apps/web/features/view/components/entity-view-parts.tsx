@@ -8,7 +8,7 @@ import type { EntitySeller, EntityView } from "@projective/types/explore";
 import { ownerVerificationStamp } from "@projective/types/org";
 import type { SeatCapacity } from "../core/entity-archetype.ts";
 import { OWNER_KIND_LABEL, sellerBadges } from "../core/view-model.ts";
-import { personFallbackImage } from "@web/components/UserAvatar.tsx";
+import { kindFallbackImage } from "@web/components/UserAvatar.tsx";
 
 /**
  * Entity View — the unboxed composition primitives.
@@ -393,7 +393,7 @@ export function SellerLine(
 				{avatar && (
 					<Avatar
 						image={item.owner.avatar}
-						fallbackImage={personFallbackImage(item.owner.kind)}
+						fallbackImage={kindFallbackImage(item.owner.kind)}
 						label={item.owner.name}
 						size="sm"
 					/>

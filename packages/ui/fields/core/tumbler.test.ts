@@ -3,13 +3,18 @@ import {
 	dragResidual,
 	dragSteps,
 	flickSteps,
+	halfOf,
+	hourInHalf,
 	hourItems,
+	hourReel,
+	hourValueText,
 	meridiemItems,
 	minuteItems,
 	nearestIndex,
 	quarterTurn,
 	resolveMinutes,
 	resolveTyped,
+	resolveTypedHour,
 	wheelDeltaPx,
 	wrapIndex,
 } from "./tumbler.ts";
@@ -159,6 +164,88 @@ Deno.test("meridiemItems — a half with no legal hour is not offered", () => {
 	assertEquals(meridiemItems(0, 9 * 60).map((i) => i.label), ["AM"]);
 });
 
+Deno.test("halfOf — 11 is the last morning hour and 12 the first afternoon one", () => {
+	assertEquals([0, 11, 12, 23].map(halfOf), [0, 0, 1, 1]);
+});
+
+// #endregion
+
+// #region The 12-hour reel
+
+Deno.test("hourReel — 24-hour mode is exactly the hours a bounded day offers", () => {
+	assertEquals(hourReel(false, 0, 1439), hourItems(false, 0, 0, 1439));
+	assertEquals(hourReel(false, 9 * 60, 17 * 60), hourItems(false, 0, 9 * 60, 17 * 60));
+});
+
+Deno.test("hourReel — a 12-hour reel is the whole day in 24-hour order", () => {
+	const reel = hourReel(true, 0, 1439);
+	assertEquals(reel.map((i) => i.value), Array.from({ length: 24 }, (_, h) => h));
+	const face = ["12", "01", "02", "03", "04", "05", "06", "07", "08", "09", "10", "11"];
+	assertEquals(reel.map((i) => i.label), [...face, ...face]);
+});
+
+Deno.test("hourReel — bounds narrow the 12-hour reel across both halves", () => {
+	const reel = hourReel(true, 9 * 60, 17 * 60);
+	assertEquals(reel.map((i) => i.value), [9, 10, 11, 12, 13, 14, 15, 16, 17]);
+	assertEquals(reel.map((i) => i.label), ["09", "10", "11", "12", "01", "02", "03", "04", "05"]);
+	// An afternoon-only day has no morning cells to turn through.
+	assertEquals(hourReel(true, 13 * 60, 1439)[0], { value: 13, label: "01" });
+});
+
+Deno.test("hourReel — turning across 11 ↔ 12 flips the half, in both directions", () => {
+	const reel = hourReel(true, 0, 1439);
+	const len = reel.length;
+	/** The hour one step of `delta` lands on from `hour`, the way TumblerColumn moves: wrapIndex. */
+	const turn = (hour: number, delta: number) =>
+		reel[wrapIndex(nearestIndex(reel, hour) + delta, len)].value;
+
+	assertEquals(turn(11, 1), 12, "11 AM → 12 PM");
+	assertEquals(turn(23, 1), 0, "11 PM → 12 AM, across the wrap");
+	assertEquals(turn(12, -1), 11, "12 PM → 11 AM");
+	assertEquals(turn(0, -1), 23, "12 AM → 11 PM, across the wrap");
+	assertEquals([halfOf(turn(11, 1)), halfOf(turn(23, 1))], [1, 0]);
+
+	// A drag or a flick is a whole number of cells committed at once, through the same arithmetic.
+	assertEquals(turn(10, dragSteps(-3 * 36, 36)), 13, "dragging three cells up from 10 AM is 1 PM");
+	assertEquals(
+		turn(1, flickSteps(1000, 36)),
+		13,
+		"a hard downward flick from 1 AM turns back twelve hours at most, through midnight to 1 PM",
+	);
+
+	// The keyboard's quarter turn is six hours on the whole-day reel.
+	assertEquals(quarterTurn(len), 6);
+	assertEquals(turn(9, quarterTurn(len)), 15, "PageUp from 9 AM is 3 PM");
+
+	// A bounded reel crosses noon the same way.
+	const day = hourReel(true, 9 * 60, 17 * 60);
+	assertEquals(day[wrapIndex(nearestIndex(day, 11) + 1, day.length)].value, 12);
+});
+
+Deno.test("hourInHalf — the switch keeps the clock-face hour and moves its half", () => {
+	assertEquals(hourInHalf(17, 0, 0, 1439), 5, "5 PM → 5 AM");
+	assertEquals(hourInHalf(5, 1, 0, 1439), 17, "5 AM → 5 PM");
+	assertEquals(hourInHalf(0, 1, 0, 1439), 12, "12 AM → 12 PM, not 1 PM");
+	assertEquals(hourInHalf(12, 0, 0, 1439), 0, "12 PM → 12 AM");
+	assertEquals(hourInHalf(9, 0, 0, 1439), 9, "pressing the half already shown is a no-op");
+});
+
+Deno.test("hourInHalf — under bounds the nearest offered hour of that half stands in", () => {
+	const lo = 9 * 60;
+	const hi = 17 * 60;
+	assertEquals(hourInHalf(15, 0, lo, hi), 9, "a day that opens at 09:00 has no 3 AM");
+	assertEquals(hourInHalf(10, 1, lo, hi), 17, "nor a 10 PM; its last afternoon hour stands in");
+	assertEquals(hourInHalf(10, 1, 0, 9 * 60), 10, "a half with no legal hour leaves the hour alone");
+});
+
+Deno.test("hourValueText — the spoken hour carries its half", () => {
+	assertEquals(hourValueText(17), "5 PM");
+	assertEquals(hourValueText(9), "9 AM");
+	// Midnight and noon are the two a modulo gets wrong.
+	assertEquals(hourValueText(0), "12 AM");
+	assertEquals(hourValueText(12), "12 PM");
+});
+
 // #endregion
 
 // #region Typed entry
@@ -195,6 +282,38 @@ Deno.test("resolveTyped — a meridiem takes a letter", () => {
 	assertEquals(resolveTyped(items, "x", false), -1);
 });
 
+Deno.test("resolveTypedHour — a typed hour resolves inside the half being shown", () => {
+	const reel = hourReel(true, 0, 1439);
+	const typed = (text: string, half: 0 | 1) => reel[resolveTypedHour(reel, text, half)]?.value;
+
+	assertEquals(typed("3", 1), 15, "3 at 5 PM is 3 PM");
+	assertEquals(typed("11", 0), 11, "11 at 1 AM is 11 AM");
+	assertEquals(typed("12", 1), 12, "12 in the afternoon is noon");
+	assertEquals(typed("12", 0), 0, "12 in the morning is midnight");
+	assertEquals(typed("05", 1), 17);
+	// Over-typing reads the last two digits, as resolveTyped does.
+	assertEquals(typed("0907", 1), 19);
+
+	// The plain label match is what this exists to beat: it always lands in the morning.
+	assertEquals(reel[resolveTyped(reel, "3", true)].value, 3);
+});
+
+Deno.test("resolveTypedHour — an hour only the other half offers is still typeable", () => {
+	// 09:00–17:00 has no 9 PM, so `9` in the afternoon can only mean the 9 AM on the reel.
+	const day = hourReel(true, 9 * 60, 17 * 60);
+	assertEquals(day[resolveTypedHour(day, "9", 1)].value, 9);
+	assertEquals(day[resolveTypedHour(day, "3", 0)].value, 15);
+	assertEquals(resolveTypedHour(day, "7", 1), -1, "neither half offers 7");
+});
+
+Deno.test("resolveTypedHour — a partial or impossible entry is not yet a value", () => {
+	const reel = hourReel(true, 0, 1439);
+	assertEquals(resolveTypedHour(reel, "", 0), -1);
+	assertEquals(resolveTypedHour(reel, "0", 1), -1, "0 names no hour on a 12-hour face, yet");
+	assertEquals(resolveTypedHour(reel, "13", 1), -1, "13 is not printed on a 12-hour face");
+	assertEquals(resolveTypedHour(reel, "pm", 1), -1);
+});
+
 // #endregion
 
 // #region Whole-value resolution
@@ -219,6 +338,33 @@ Deno.test("resolveMinutes — an afternoon-only window keeps a morning value in 
 	const lo = 13 * 60;
 	const resolved = resolveMinutes(2 * 60, 5, lo, 1439, true);
 	assertEquals(resolved, lo, "the AM half does not exist here, so 02:00 lands on 13:00");
+});
+
+Deno.test("resolveMinutes — every resolved value is a cell the reels offer, in both conventions", () => {
+	const windows: Array<[number, number]> = [
+		[0, 1439],
+		[9 * 60 + 7, 17 * 60],
+		[13 * 60, 1439],
+		[0, 9 * 60],
+		[11 * 60 + 50, 12 * 60 + 10],
+		[23 * 60 + 58, 1439],
+	];
+	for (const [lo, hi] of windows) {
+		for (const hour12 of [false, true]) {
+			const reel = hourReel(hour12, lo, hi).map((i) => i.value);
+			for (let m = -30; m < 1440 + 30; m += 7) {
+				const r = resolveMinutes(m, 5, lo, hi, hour12);
+				const hour = Math.floor(r / 60);
+				const label = `${m} in [${lo}, ${hi}], hour12=${hour12} → ${r}`;
+				assertEquals(reel.includes(hour), true, `${label}: hour ${hour} is not on the reel`);
+				assertEquals(
+					minuteItems(hour, 5, lo, hi).some((i) => i.value === r % 60),
+					true,
+					`${label}: minute ${r % 60} is not on the reel`,
+				);
+			}
+		}
+	}
 });
 
 // #endregion

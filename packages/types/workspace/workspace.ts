@@ -4,6 +4,7 @@ import { MoneyViewSchema } from "../finance/wallet.ts";
 import { isReservedHandle } from "../profile/reserved.ts";
 import { canOpenVerification } from "./access.ts";
 import { EntityChannelSchema } from "./channels.ts";
+import { BusinessReadinessSchema } from "./readiness.ts";
 import { InviteRecipientRefusalSchema } from "../invites/recipients.ts";
 import { OrgInviteLinkSchema, WorkspaceJoinRequestSchema } from "./invite-links.ts";
 import {
@@ -307,6 +308,24 @@ export type WorkspaceStatusChange = z.infer<typeof WorkspaceStatusChange>;
  */
 export const RESTORE_TARGET_REASON = "restore_target";
 
+/**
+ * The part of a draft's profile it must finish before Publish (`org.fn_publish_blocker`, Decision
+ * #720): the first open part, in the score's order, and the address of its editor on the console
+ * Profile (`/businesses/acme/profile#photo`, `/teams/fern/profile#headline`).
+ */
+export const PublishBlockerSchema = z.object({
+	key: z.string().min(1).max(40),
+	label: z.string().min(1).max(120),
+	href: z.string().startsWith("/").max(300),
+});
+export type PublishBlocker = z.infer<typeof PublishBlockerSchema>;
+
+/**
+ * The refusal reason (`details.reason`) for a Publish of a draft whose profile is not complete;
+ * `details.key`, `details.label` and `details.href` carry the {@link PublishBlocker}.
+ */
+export const PUBLISH_INCOMPLETE_REASON = "publish_incomplete";
+
 /** The 55000 sub-code a draft or archived business's spend, hire or billing door refuses with. */
 export const BUSINESS_NOT_ACTIVE_REASON = "business_not_active";
 
@@ -410,6 +429,11 @@ export const WorkspaceDetailSchema = z.object({
 	viewerCan: BusinessViewerCanSchema.nullable().default(null),
 	/** The business's KYB picture. */
 	kyb: BusinessKybSchema.nullable().default(null),
+	/**
+	 * A business's Readiness Score (`org.fn_compute_business_setup_score`, Decision #715) — to every
+	 * member; `null` for a team (whose readiness is its Discovery Score) or a drifted read.
+	 */
+	readiness: BusinessReadinessSchema.nullable().default(null),
 
 	// Surfaces
 	projects: z.array(WorkspaceProjectSchema),
@@ -428,6 +452,11 @@ export const WorkspaceDetailSchema = z.object({
 	archiveBlockers: z.array(ArchiveBlockerSchema).default([]),
 	/** Where a restore would land while the entity is `archived`; `null` otherwise. */
 	restoreTarget: RestoreTarget.nullable().default(null),
+	/**
+	 * What a `draft` must finish before Publish (Decision #720), to every member; `null` once its
+	 * profile is complete, and for a live or archived entity.
+	 */
+	publishBlocker: PublishBlockerSchema.nullable().default(null),
 	/**
 	 * The entity's live chat channels (Decision #306) — the default first, then by name — with the
 	 * viewer's unread count on each. Every active member reads them.
@@ -894,8 +923,19 @@ export function workspaceHref(
 	module?: string,
 ): string {
 	const base = `${workspaceBase(kind)}/${handle}`;
-	return module && module !== "overview" ? `${base}/${module}` : base;
+	if (!module || module === "overview") return base;
+	return `${base}/${RETIRED_CONSOLE_MODULES[module] ?? module}`;
 }
+
+/**
+ * The console addresses that are no longer modules of their own (Decision #713), and where each one
+ * now lives: Verification is a section of Settings, Standing a section of Analytics. The route answers
+ * the old address with a 308 to the new one; {@link workspaceHref} writes the new one directly.
+ */
+export const RETIRED_CONSOLE_MODULES: Readonly<Record<string, string>> = {
+	verification: "settings?view=verification",
+	standing: "analytics#home-standing",
+};
 
 /**
  * The wallet deep link for an entity — the finance page hands off here rather than rendering a second

@@ -1,3 +1,4 @@
+import type { ComponentChildren } from "preact";
 import { useContext } from "preact/hooks";
 import type {
 	HomeActiveProject,
@@ -13,6 +14,7 @@ import type {
 	HomeViewModel,
 } from "@projective/types/home";
 import { isOwnerRole } from "@projective/types/projects";
+import { DEFAULT_TEAM_AVATAR_URL } from "@projective/types/user";
 import { Avatar, MetaLine, MoneyView } from "@projective/ui/display";
 import { ProgressBar } from "@projective/ui/feedback";
 import { Button } from "@projective/ui/fields";
@@ -43,9 +45,10 @@ import { homeIslandKey, HomeStampContext } from "../core/home-nav.ts";
  * coming and what is half-done: the next 48 hours, drafts, the basket and the person's teams. The money
  * is not repeated here: the balance is in the band's switcher, the rest on Analytics.
  *
- * A region is a bento tile — one solid `--surface-1` step, no border — unless it holds cards: Active
- * work's project cards sit on the canvas (§B.9.7). An empty region says so with an icon-led `HomeEmpty`
- * and one way onward; a failed read says so in its own place, and the rest renders.
+ * Every region is a bento tile — one solid `--surface-1` step, no border; Active work's projects are
+ * hairline rows inside its tile, never cards (Decision #715). An empty region is an icon-led
+ * `HomeEmpty` — a title and one way onward, the explanation in the section's `?` hint; a failed read
+ * says so in its own place, and the rest renders.
  *
  * Every action is a text button or link (§B.8.2), every figure a `MoneyView` in the viewer's display
  * currency, every fact MetaLine text (§B.11), and a meeting's room address and a client's name are
@@ -76,18 +79,14 @@ function AttentionQueue(
 			id="home-attn"
 			title="Needs you"
 			tile
+			hint="One queue, most urgent first: deliveries to review, approvals, invitations, claims and unread notifications land here the moment they need you, and leave once handled."
 			aside={count > 0
 				? <MetaLine as="span" items={[{ text: `${count} open`, tabular: true }]} />
 				: null}
 		>
 			{count === 0
 				? (
-					<HomeEmpty
-						icon="check"
-						title="All caught up"
-						text="Deliveries to review, approvals, invitations and claims land here the moment they need you."
-						action={onward}
-					/>
+					<HomeEmpty icon="check" title="All caught up" action={onward} />
 				)
 				: (
 					<ol class="home-list">
@@ -195,9 +194,12 @@ const ROLE_LABEL: Readonly<Record<HomeActiveProject["role"], string>> = {
 	member: "Member",
 };
 
-/** One engagement in flight: its name, where it stands, and the ways back into it. */
-function HomeProjectCard({ project }: { project: HomeActiveProject }) {
-	const titleId = `home-proj-${project.slug}`;
+/**
+ * One engagement in flight, as a hairline row of the Active work tile (Decision #715): its name, its
+ * facts, where its stages stand, and the three ways back into it. A row, never a card — the tile is the
+ * one container.
+ */
+function HomeProjectRow({ project }: { project: HomeActiveProject }) {
 	const stages = project.stages;
 	const percent = stages && stages.total > 0
 		? Math.round((stages.completed / stages.total) * 100)
@@ -205,43 +207,47 @@ function HomeProjectCard({ project }: { project: HomeActiveProject }) {
 	// The other side is the client's legal name when the viewer works for them: omit-tier (§B.14).
 	const clientSide = !isOwnerRole(project.role);
 	return (
-		<article class="home-proj" aria-labelledby={titleId}>
-			<h3 id={titleId} class="home-proj__title">
-				<a href={project.links.overview}>{project.title}</a>
-			</h3>
-			<MetaLine
-				size="xs"
-				items={[
-					ROLE_LABEL[project.role],
-					project.scopeLabel,
-					project.counterparty
-						? clientSide
-							? { text: "Client", node: <Obscure tier="omit">{project.counterparty}</Obscure> }
-							: project.counterparty
-						: null,
-				]}
-			/>
-			{stages && stages.total > 0
-				? (
-					<div class="home-proj__stage">
-						<MetaLine
-							items={[
-								...(stages.current
-									? [stages.current.title, stages.current.label]
-									: stages.completed >= stages.total
-									? ["Every stage done"]
-									: []),
-								{ text: `${stages.completed} of ${stages.total} stages`, tabular: true },
-							]}
-						/>
-						<ProgressBar
-							value={percent}
-							aria-label={`${stages.completed} of ${stages.total} stages complete`}
-						/>
-					</div>
-				)
-				: null}
-			<ul class="home-proj__links" aria-label={`Open ${project.title}`}>
+		<div class="home-row home-proj">
+			<span class="home-row__glyph" aria-hidden="true">
+				<Icon name="projects" size="sm" />
+			</span>
+			<div class="home-row__text">
+				<p class="home-row__title">
+					<a href={project.links.overview}>{project.title}</a>
+				</p>
+				<MetaLine
+					items={[
+						ROLE_LABEL[project.role],
+						project.scopeLabel,
+						project.counterparty
+							? clientSide
+								? { text: "Client", node: <Obscure tier="omit">{project.counterparty}</Obscure> }
+								: project.counterparty
+							: null,
+					]}
+				/>
+				{stages && stages.total > 0
+					? (
+						<div class="home-proj__stage">
+							<MetaLine
+								items={[
+									...(stages.current
+										? [stages.current.title, stages.current.label]
+										: stages.completed >= stages.total
+										? ["Every stage done"]
+										: []),
+									{ text: `${stages.completed} of ${stages.total} stages`, tabular: true },
+								]}
+							/>
+							<ProgressBar
+								value={percent}
+								aria-label={`${stages.completed} of ${stages.total} stages complete`}
+							/>
+						</div>
+					)
+					: null}
+			</div>
+			<ul class="home-row__end home-proj__links" aria-label={`Open ${project.title}`}>
 				<li>
 					<Button href={project.links.board} variant="text" size="sm" label="Board" />
 				</li>
@@ -252,7 +258,7 @@ function HomeProjectCard({ project }: { project: HomeActiveProject }) {
 					<Button href={project.links.discussion} variant="text" size="sm" label="Discussion" />
 				</li>
 			</ul>
-		</article>
+		</div>
 	);
 }
 
@@ -287,12 +293,7 @@ function ProposalsInFlight(
 			</h3>
 			{items.length === 0
 				? (
-					<HomeEmpty
-						icon="send"
-						title="No proposal awaiting a reply"
-						text="Send one from any open brief; the client's answer lands here."
-						action={onward}
-					/>
+					<HomeEmpty icon="send" title="No proposal awaiting a reply" action={onward} />
 				)
 				: (
 					<ol class="home-list">
@@ -327,8 +328,8 @@ function ProposalsInFlight(
 }
 
 /**
- * The engagements in flight — the main column's primary focus, right under what needs the viewer. On
- * the canvas, never in a tile: its project cards are contained already (§B.9.7).
+ * The engagements in flight — the main column's primary focus, right under what needs the viewer. A
+ * tile like its neighbours (Decision #715), its projects hairline rows inside it, never cards.
  */
 function ActiveWork(
 	{ work, seller, onward }: {
@@ -342,26 +343,23 @@ function ActiveWork(
 		<HomeSection
 			id="home-work"
 			title="Active work"
+			tile
+			hint={seller
+				? "The engagements you deliver on. Win a brief and its stages, tickets and escrow open here."
+				: "The engagements you commission. Each one's stages, tickets and escrow are tracked here."}
 			link={read.ok && read.data.total > 0
 				? { label: "View all projects", href: read.data.href }
 				: undefined}
 		>
 			{!read.ok ? <HomeNotice text={read.message} /> : read.data.items.length === 0
 				? (
-					<HomeEmpty
-						icon="projects"
-						title="No engagement in flight"
-						text={seller
-							? "Win a brief and its stages, tickets and escrow open here."
-							: "Commission work and its stages, tickets and escrow are tracked here."}
-						action={onward}
-					/>
+					<HomeEmpty icon="projects" title="No engagement in flight" action={onward} />
 				)
 				: (
-					<ul class="home-work__grid">
+					<ul class="home-list">
 						{read.data.items.map((project) => (
 							<li key={project.slug}>
-								<HomeProjectCard project={project} />
+								<HomeProjectRow project={project} />
 							</li>
 						))}
 					</ul>
@@ -462,7 +460,6 @@ function MatchedBriefs(
 					<HomeEmpty
 						icon="search"
 						title="No open brief matches yet"
-						text="Briefs that fit your skills appear here; the more skills your profile names, the more match."
 						action={skillsHref ? { label: "Add skills", href: skillsHref } : null}
 					/>
 				)
@@ -530,6 +527,7 @@ function ProposalsAndBriefs(
 			id="home-pipeline"
 			title={title}
 			tile
+			hint="Proposals you have sent that await the client's answer, and open briefs that fit the skills your profile names: the more skills it names, the more briefs match. Each proposal spends one from your weekly allowance."
 			aside={allowance ? <MetaLine as="span" items={allowanceFacts(allowance)} /> : null}
 		>
 			{proposals
@@ -621,6 +619,7 @@ function TeamsPanel({ read }: { read: HomeRead<HomeTeams> }) {
 			id="home-teams"
 			title="Your teams"
 			tile
+			hint="A team takes on staged work together, under one Standing and one wallet."
 			link={read.ok && read.data.total > 0
 				? { label: "All teams", href: read.data.href }
 				: undefined}
@@ -630,7 +629,6 @@ function TeamsPanel({ read }: { read: HomeRead<HomeTeams> }) {
 					<HomeEmpty
 						icon="members"
 						title="No team yet"
-						text="A team takes on staged work together, under one Standing and one wallet."
 						action={read.data.createHref
 							? { label: "Start a team", href: read.data.createHref }
 							: null}
@@ -645,6 +643,7 @@ function TeamsPanel({ read }: { read: HomeRead<HomeTeams> }) {
 										<Avatar
 											label={team.name}
 											image={team.avatarUrl ?? undefined}
+											fallbackImage={DEFAULT_TEAM_AVATAR_URL}
 											icon={<Icon name="members" />}
 											shape="square"
 											size="sm"
@@ -701,15 +700,12 @@ function UpcomingSchedule(
 			id="home-sched"
 			title="Next 48 hours"
 			tile
+			hint="Sessions and calls in the next two days, each with its join link."
 			link={{ label: "Calendar", href: "/calendar" }}
 		>
 			{!read.ok ? <HomeNotice text={read.message} /> : read.data.items.length === 0
 				? (
-					<HomeEmpty
-						icon="calendar"
-						title="Nothing booked"
-						text="Sessions and calls in the next two days appear here, with their join link."
-					/>
+					<HomeEmpty icon="calendar" title="Nothing booked" />
 				)
 				: (
 					<ol class="home-list">
@@ -776,10 +772,25 @@ function UpcomingSchedule(
 // #endregion
 
 /**
+ * What a host adds to the bento (Decision #713): the team and business console draws the same grid with
+ * its own readiness strip in place of Home's, and its entity's panels after the shared ones.
+ */
+export interface HomeOverviewSlots {
+	/** Replaces the readiness strip; `null` draws none. */
+	readiness?: ComponentChildren;
+	/** After the main column's regions. */
+	main?: ComponentChildren;
+	/** After the aside's regions. */
+	aside?: ComponentChildren;
+}
+
+/**
  * The Overview bento (Decision #680): the readiness strip across both columns; the main column's
  * queue, active work and pipeline; the aside's next 48 hours, drafts, basket and teams.
  */
-export function HomeOverviewView({ home }: { home: Overview }) {
+export function HomeOverviewView(
+	{ home, slots }: { home: Overview; slots?: HomeOverviewSlots },
+) {
 	const now = Date.parse(home.generatedAt);
 	const { overview, viewer, header } = home;
 	const seller = home.context.persona === "freelancer" && home.context.kind !== "restricted";
@@ -795,7 +806,7 @@ export function HomeOverviewView({ home }: { home: Overview }) {
 		: null;
 	return (
 		<div class="home-overview">
-			<HomeReadinessSlot overview={overview} />
+			{slots ? slots.readiness ?? null : <HomeReadinessSlot overview={overview} />}
 			<div class="home-overview__main">
 				<AttentionQueue attention={overview.attention} now={now} onward={onward} />
 				<ActiveWork work={overview.activeWork} seller={seller} onward={onward} />
@@ -807,6 +818,7 @@ export function HomeOverviewView({ home }: { home: Overview }) {
 					timeZone={viewer.timeZone}
 					skillsHref={skillsHref}
 				/>
+				{slots?.main ?? null}
 			</div>
 			<div class="home-overview__aside">
 				<UpcomingSchedule
@@ -818,6 +830,7 @@ export function HomeOverviewView({ home }: { home: Overview }) {
 				<Drafts read={overview.drafts ?? null} locale={viewer.locale} timeZone={viewer.timeZone} />
 				<BasketRail read={overview.basket} />
 				{overview.teams ? <TeamsPanel read={overview.teams} /> : null}
+				{slots?.aside ?? null}
 			</div>
 		</div>
 	);

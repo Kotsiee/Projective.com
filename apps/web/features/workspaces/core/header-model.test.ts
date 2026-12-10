@@ -271,6 +271,7 @@ function source(file: string): string {
 
 const BAND = source("../islands/WorkspaceHeaderBand.island.tsx");
 const MENU = source("../components/EntityMenu.tsx");
+const COMMIT = source("../components/ModuleCommitButton.tsx");
 const LANE = source("../islands/WorkspaceLane.island.tsx");
 
 Deno.test("header band: no raw <button>, no action-styled anchor, no hand-rolled tab strip", () => {
@@ -330,7 +331,8 @@ function buttonElements(text: string): string[] {
 }
 
 Deno.test("header band: only the commit can fill — every other Button is outlined or text", () => {
-	const [body, commitButton] = BAND.split("function CommitButton");
+	const [body] = BAND.split("function CommitButton");
+	const commitButton = COMMIT;
 	assertEquals(buttonElements(body).length, 0, "the band draws a Button outside the commit");
 	for (const element of buttonElements(MENU)) {
 		assert(/\bvariant="(outlined|text)"/.test(element), `a filled kebab: ${element}`);

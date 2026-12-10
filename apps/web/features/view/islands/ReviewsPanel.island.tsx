@@ -5,7 +5,7 @@ import { Icon } from "@projective/ui/icons";
 import { VerifiedBadge } from "@features/explore/components/VerifiedBadge.tsx";
 import { profileHref } from "@features/explore/core/routing.ts";
 import type { EntityReview, ReviewSummary } from "@projective/types/explore";
-import { personFallbackImage } from "@web/components/UserAvatar.tsx";
+import { kindFallbackImage } from "@web/components/UserAvatar.tsx";
 import { ReviewReplyThread } from "@features/reviews/components/ReviewReplyThread.tsx";
 
 /**
@@ -186,7 +186,7 @@ function ReviewCard({ review }: { review: EntityReview }): JSX.Element {
 				>
 					<Avatar
 						image={a.avatar}
-						fallbackImage={personFallbackImage(a.kind)}
+						fallbackImage={kindFallbackImage(a.kind)}
 						label={a.name}
 						alt=""
 						size="sm"

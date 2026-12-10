@@ -2,9 +2,11 @@
 -- 00001042_functions_org_presence.sql — a person's status: its one read and its one write
 -- (Category 1: functions, Decision #701). Zod SSOT: packages/types/org/presence.ts.
 --
--- A status is `auto` (read from the person's working hours and calendar) or set by hand — available,
--- busy, tentative, focus, not working — with an optional short note and a time it lapses back to
--- `auto`. Other people see it only while `show_availability_status` is on: the read below then
+-- A status is one of five — available, busy, tentative, focus, not working (Decision #718) — with an
+-- optional short note. `auto_from_calendar` (on by default) makes it follow the person's working hours
+-- and calendar, reading Available when neither says anything. A status picked by hand stands over the
+-- sync until its clear time; picked with no clear time it turns the sync off and stands until changed.
+-- Other people see it only while `show_availability_status` is on: the read below then
 -- withholds the WHOLE document (status, note, the calendar's answer), not a field of it, so a hidden
 -- status is not merely blank but absent. A minor's status is never shown to anyone else, as their
 -- location and local time are not (Decision #208).
@@ -86,7 +88,8 @@ COMMENT ON FUNCTION org.fn_presence_calendar_now(uuid) IS
 -- A person's status as `p_viewer_is_owner` may see it. The owner gets their stored settings as they
 -- stand (a lapsed status included, so the picker can show what lapsed) with `show_publicly`. Anyone
 -- else gets NULL while the status is hidden or the person is a minor; otherwise the status, with a
--- lapsed hand-set status (and its note) already folded back to `auto`, and no visibility flag.
+-- lapsed hand-set status (and its note) already folded away — to Available with no clear time, which
+-- the sync then reads over when it is on — and no visibility flag.
 -- `get_profile_view` (00001040) carries it as `presence` on a person's profile.
 CREATE OR REPLACE FUNCTION org.fn_profile_presence(p_user_id uuid, p_viewer_is_owner boolean)
 RETURNS jsonb
@@ -97,22 +100,25 @@ SET search_path = ''
 AS $$
     SELECT CASE
         WHEN p_viewer_is_owner THEN pg_catalog.jsonb_build_object(
-            'status', COALESCE(p.availability_status, 'auto'),
+            'status', COALESCE(p.availability_status, 'available'),
             'note', p.availability_note,
             'until', p.availability_until,
+            'auto_from_calendar', COALESCE(p.auto_from_calendar, true),
             'show_publicly', COALESCE(p.show_availability_status, true),
             'calendar_now', org.fn_presence_calendar_now(p_user_id)
         )
         WHEN COALESCE(p.show_availability_status, true) AND NOT org.fn_is_minor(p_user_id) THEN
             CASE WHEN p.availability_until IS NOT NULL AND p.availability_until <= pg_catalog.now()
                 THEN pg_catalog.jsonb_build_object(
-                    'status', 'auto', 'note', NULL, 'until', NULL,
+                    'status', 'available', 'note', NULL, 'until', NULL,
+                    'auto_from_calendar', COALESCE(p.auto_from_calendar, true),
                     'calendar_now', org.fn_presence_calendar_now(p_user_id)
                 )
                 ELSE pg_catalog.jsonb_build_object(
-                    'status', COALESCE(p.availability_status, 'auto'),
+                    'status', COALESCE(p.availability_status, 'available'),
                     'note', p.availability_note,
                     'until', p.availability_until,
+                    'auto_from_calendar', COALESCE(p.auto_from_calendar, true),
                     'calendar_now', org.fn_presence_calendar_now(p_user_id)
                 )
             END
@@ -122,16 +128,18 @@ AS $$
 $$;
 
 COMMENT ON FUNCTION org.fn_profile_presence(uuid, boolean) IS
-'A person''s status document: everything for its owner; for anyone else NULL while hidden or a minor, else status · note · until (a lapsed status folded to auto) · calendar_now. Internal to get_profile_view and set_my_presence.';
+'A person''s status document: everything for its owner; for anyone else NULL while hidden or a minor, else status · note · until (a lapsed status folded to available) · auto_from_calendar · calendar_now. Internal to get_profile_view and set_my_presence.';
 -- #endregion
 
 -- #region The one write
 -- Change the caller's status: a key left out of `p_changes` stays as it is, so the visibility switch
 -- and the status picker write through the same door without overwriting each other. Keys: `status`
--- (auto · available · busy · tentative · focus · not_working), `note` (≤ 80 characters; blank or
--- null clears it), `until` (a future moment within 30 days, or null for "until I change it") and
--- `show_publicly`. Picking `auto` clears `until`, since there is nothing to lapse from. Returns the
--- owner's document. Raises check_violation "Status refused: <reason>".
+-- (available · busy · tentative · focus · not_working), `note` (≤ 80 characters; blank or null
+-- clears it), `until` (a future moment within 30 days, or null for "until I change it"),
+-- `auto_from_calendar` and `show_publicly` (Decision #718). Turning the sync on hands the status back
+-- to the calendar (it clears `until`). A hand-set status left with no clear time — picked without
+-- one, or a standing one told "Don't clear" — turns the sync off, so it stands until changed. Returns
+-- the owner's document. Raises check_violation "Status refused: <reason>".
 CREATE OR REPLACE FUNCTION org.set_my_presence(p_changes jsonb)
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -145,6 +153,7 @@ DECLARE
     v_status text;
     v_note text;
     v_until timestamptz;
+    v_sync boolean;
     v_show boolean;
 BEGIN
     IF v_uid IS NULL THEN
@@ -157,9 +166,9 @@ BEGIN
     SELECT * INTO v_row FROM org.user_presence p WHERE p.user_id = v_uid FOR UPDATE;
 
     v_status := CASE WHEN p_changes ? 'status'
-        THEN p_changes ->> 'status' ELSE COALESCE(v_row.availability_status, 'auto') END;
+        THEN p_changes ->> 'status' ELSE COALESCE(v_row.availability_status, 'available') END;
     IF v_status IS NULL
-        OR v_status NOT IN ('auto', 'available', 'busy', 'tentative', 'focus', 'not_working') THEN
+        OR v_status NOT IN ('available', 'busy', 'tentative', 'focus', 'not_working') THEN
         RAISE EXCEPTION 'Status refused: unknown status' USING ERRCODE = '23514';
     END IF;
 
@@ -171,15 +180,32 @@ BEGIN
 
     v_until := CASE WHEN p_changes ? 'until'
         THEN (p_changes ->> 'until')::timestamptz ELSE v_row.availability_until END;
-    IF v_status = 'auto' THEN
-        v_until := NULL;
-    ELSIF p_changes ? 'until' AND v_until IS NOT NULL THEN
+    IF p_changes ? 'until' AND v_until IS NOT NULL THEN
         IF v_until <= pg_catalog.now() THEN
             RAISE EXCEPTION 'Status refused: the clear time has passed' USING ERRCODE = '23514';
         END IF;
         IF v_until > pg_catalog.now() + interval '30 days' THEN
             RAISE EXCEPTION 'Status refused: a status clears within 30 days' USING ERRCODE = '23514';
         END IF;
+    END IF;
+
+    v_sync := CASE WHEN p_changes ? 'auto_from_calendar'
+        THEN (p_changes ->> 'auto_from_calendar')::boolean
+        ELSE COALESCE(v_row.auto_from_calendar, true) END;
+    IF v_sync IS NULL THEN
+        RAISE EXCEPTION 'Status refused: say whether the status follows the calendar' USING ERRCODE = '23514';
+    END IF;
+    IF p_changes ? 'auto_from_calendar' THEN
+        -- Turned on, the sync reads the calendar now: any hand-set status ends.
+        IF v_sync THEN
+            v_until := NULL;
+        END IF;
+    ELSIF v_until IS NULL AND (
+        p_changes ? 'status'
+        OR (p_changes ? 'until' AND v_row.availability_until > pg_catalog.now())
+    ) THEN
+        -- A hand-set status with no clear time stands until changed, so the sync goes off under it.
+        v_sync := false;
     END IF;
 
     v_show := CASE WHEN p_changes ? 'show_publicly'
@@ -190,13 +216,15 @@ BEGIN
     END IF;
 
     INSERT INTO org.user_presence AS p (
-        user_id, availability_status, availability_note, availability_until, show_availability_status
+        user_id, availability_status, availability_note, availability_until, auto_from_calendar,
+        show_availability_status
     )
-    VALUES (v_uid, v_status, v_note, v_until, v_show)
+    VALUES (v_uid, v_status, v_note, v_until, v_sync, v_show)
     ON CONFLICT (user_id) DO UPDATE
        SET availability_status = EXCLUDED.availability_status,
            availability_note = EXCLUDED.availability_note,
            availability_until = EXCLUDED.availability_until,
+           auto_from_calendar = EXCLUDED.auto_from_calendar,
            show_availability_status = EXCLUDED.show_availability_status,
            updated_at = pg_catalog.now();
 
@@ -205,5 +233,5 @@ END;
 $$;
 
 COMMENT ON FUNCTION org.set_my_presence(jsonb) IS
-'Change the caller''s status (Decision #701): keys status · note · until · show_publicly, a key left out stays. Returns the owner''s presence document. Raises check_violation "Status refused: <reason>".';
+'Change the caller''s status (Decisions #701, #718): keys status · note · until · auto_from_calendar · show_publicly, a key left out stays; a hand-set status with no clear time turns the sync off. Returns the owner''s presence document. Raises check_violation "Status refused: <reason>".';
 -- #endregion

@@ -10,8 +10,8 @@
  * measurement, not a taste: on the shipped mid-tone swatches (blue `#3b82f6`, purple `#8e5cf0`) white
  * reads at 3.7:1 and 4.3:1 and fails the floor, so the ink this picks there is the dark one.
  *
- * A filled block's text takes that side in the block's own hue ({@link getTonalForeground}, Decision
- * #701 (G)): a deep navy on blue rather than black, which flattens every hue to the same grey ink.
+ * A filled block's text follows that side ({@link getTonalForeground}, Decision #701 (G)): white on a
+ * strong fill, and on a pale one a deep tone of the fill's own hue rather than one black for every hue.
  */
 
 // #region Parse
@@ -304,28 +304,40 @@ export function toHex(c: Pick<Rgba, "r" | "g" | "b">): string {
 	return `#${[c.r, c.g, c.b].map((v) => v.toString(16).padStart(2, "0")).join("")}`;
 }
 
+/**
+ * The contrast a dark tone aims for (Decision #701 (G)): WCAG's enhanced 7:1, so text on a pale fill
+ * reads as firmly as black would while keeping its fill's hue (`#002c7c` on `#a0c2ff`).
+ */
+export const TONAL_INK_TARGET = 7;
+
+/**
+ * How far under black's own ratio a dark tone stops on a fill black barely clears, so the deepest
+ * tone still shows its hue rather than landing on black.
+ */
+const TONAL_HEADROOM = 0.3;
+
 /** Options for {@link getTonalForeground}. */
 export interface TonalOptions {
 	/** What a translucent fill sits on (default white). */
 	backdrop?: string | Rgba;
-	/** The contrast the ink keeps (default {@link TEXT_CONTRAST_FLOOR}). */
+	/** The contrast a dark tone aims for (default {@link TONAL_INK_TARGET}). */
 	target?: number;
 }
 
 /**
- * The ink for text on a coloured block in the block's OWN hue (Decision #701 (G)): the fill's hue and
- * saturation at the lightness nearest the fill that still clears `target` — a deep navy on blue, a
- * deep green on emerald, a pale tint on a deep fill — so the text reads as part of its block rather
- * than a flat black laid over it.
+ * The ink for text on a coloured block (Decision #701 (G), owner: "white text on strong fills" and
+ * "deeper text on pale fills").
  *
- * The side is {@link getContrastForeground}'s: dark where black beats white, else light. At a fixed hue
- * and saturation luminance only rises with HSL lightness, so the tone is found by bisection between
- * the fill and that side's end (black or white), and the rounded colour is checked again. Where even
- * the end falls short of `target` the ink IS the end, the most contrast the fill can carry; at the
- * default 4.5:1 that never happens, since black or white always clears it on an opaque fill.
+ * A STRONG fill, one white clears 4.5:1 on, takes white, even where black would measure a little
+ * higher: on a saturated block white reads as the block's own label, black as a smudge. A PALE fill takes its own hue and saturation at the lightness
+ * nearest the fill that reaches `target`, 7:1 by default: a deep navy on pale blue, a deep brown on
+ * amber, rather than a flat black that greys every hue alike. On a mid-tone black itself barely
+ * clears, the aim drops to a hair under black's ratio, never under 4.5:1, so the tone still shows its
+ * hue. At a fixed hue and saturation luminance only rises with HSL lightness, so the tone is found by
+ * bisection between black and the fill, and the rounded colour is checked again.
  *
- * The ink sits at the floor by construction, so its muted line is the ink itself. Returns `null` for
- * a colour it cannot parse.
+ * The muted line is the ink at {@link CONTRAST_INKS}' alpha where that still clears 4.5:1, else the
+ * ink itself. Returns `null` for a colour it cannot parse.
  */
 export function getTonalForeground(
 	color: string | Rgba,
@@ -335,26 +347,31 @@ export function getTonalForeground(
 	if (!bg) return null;
 	const backdrop = options.backdrop === undefined ? WHITE : rgbaOf(options.backdrop) ?? WHITE;
 	const ground = bg.a < 1 ? composite(bg, composite(backdrop, WHITE)) : bg;
-	const target = options.target ?? TEXT_CONTRAST_FLOOR;
-	const light = contrastRatio(WHITE, ground) >= contrastRatio(BLACK, ground);
+	const black = contrastRatio(BLACK, ground);
+	if (contrastRatio(WHITE, ground) >= TEXT_CONTRAST_FLOOR) {
+		return foregroundOf(CONTRAST_INKS.light, WHITE, ground, "light", CONTRAST_INKS);
+	}
+	const goal = Math.max(
+		TEXT_CONTRAST_FLOOR,
+		Math.min(options.target ?? TONAL_INK_TARGET, black - TONAL_HEADROOM),
+	);
 	const { h, s, l } = toHsl(ground);
-	const passes = (t: number) => contrastRatio(fromHsl(h, s, t), ground) >= target;
+	const passes = (t: number) => contrastRatio(fromHsl(h, s, t), ground) >= goal;
 
-	// Dark: the lightest tone in [0, l] that passes. Light: the darkest in [l, 1].
-	let lo = light ? l : 0;
-	let hi = light ? 1 : l;
+	// The lightest tone in [0, l] that passes.
+	let lo = 0;
+	let hi = l;
 	for (let i = 0; i < 24; i++) {
 		const mid = (lo + hi) / 2;
-		if (passes(mid) === light) hi = mid;
-		else lo = mid;
+		if (passes(mid)) lo = mid;
+		else hi = mid;
 	}
-	let t = light ? hi : lo;
+	let t = lo;
 	let ink = fromHsl(h, s, t);
-	while (contrastRatio(ink, ground) < target && (light ? t < 1 : t > 0)) {
-		t = light ? Math.min(1, t + 0.002) : Math.max(0, t - 0.002);
+	while (contrastRatio(ink, ground) < goal && t > 0) {
+		t = Math.max(0, t - 0.002);
 		ink = fromHsl(h, s, t);
 	}
-	const fg = toHex(ink);
-	return { fg, fgMuted: fg, tone: light ? "light" : "dark", ratio: contrastRatio(ink, ground) };
+	return foregroundOf(toHex(ink), ink, ground, "dark", CONTRAST_INKS);
 }
 // #endregion

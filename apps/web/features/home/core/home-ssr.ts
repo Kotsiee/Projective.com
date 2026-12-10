@@ -31,6 +31,7 @@ import type {
 import type { AccountSetup, CurrentUser } from "@projective/types/user";
 import {
 	type ActingEnterprise,
+	canOpenFinance,
 	type WorkspaceDetail,
 	workspaceHref,
 	type WorkspaceSummary,
@@ -64,6 +65,7 @@ import { isRestrictedRequest } from "@web/utils/age-gate.ts";
 import type { State } from "@web/utils/state.ts";
 import { DEFAULT_PROJECT_PARAMS } from "@features/projects/core/projects-state.ts";
 import { readOwnScore } from "@features/discovery/core/score-ssr.ts";
+import { entityCalendarProjectIds } from "@features/workspaces/core/calendar-module-model.ts";
 import {
 	defaultWalletParam,
 	walletHref,
@@ -207,11 +209,21 @@ interface HeaderSources {
 	workload: Promise<ServiceResult<WorkloadCapacity> | null>;
 }
 
+/**
+ * The console's entity, when the reads are for one (Decision #713): its detail, already read through
+ * the membership-checked door, and whether the viewer may see its money.
+ */
+interface EntityScope {
+	detail: WorkspaceDetail;
+	money: boolean;
+}
+
 function startHeaderReads(
 	home: HomeContext,
 	context: UserContext,
 	actor: ReadActor,
 	accessToken: string | undefined,
+	scope: EntityScope | null = null,
 ): HeaderSources {
 	const session = { context, accessToken };
 	const entityKind = home.kind === "team" ? "team" : home.kind === "business" &&
@@ -219,23 +231,28 @@ function startHeaderReads(
 		? "business"
 		: null;
 	const restricted = home.kind === "restricted";
+	// The console draws its own band, so it reads no switcher rosters.
+	const rosterless = restricted || scope !== null;
 	const none = Promise.resolve(
 		{ ok: true, status: 200, data: { items: [] } } as ServiceResult<{ items: WorkspaceSummary[] }>,
 	);
 	return {
 		user: safely(() => UserBackendService.me(session)).then((r) => dataOf(r)?.user ?? null),
 		setup: safely(() => UserBackendService.setup(session)).then((r) => dataOf(r)?.setup ?? null),
-		teams: restricted ? none : safely(() => WorkspaceBackendService.roster("team", actor)),
-		businesses: restricted ? none : safely(() => WorkspaceBackendService.roster("business", actor)),
-		enterprises: restricted || !accessToken
+		teams: rosterless ? none : safely(() => WorkspaceBackendService.roster("team", actor)),
+		businesses: rosterless ? none : safely(() => WorkspaceBackendService.roster("business", actor)),
+		enterprises: rosterless || !accessToken
 			? Promise.resolve({ ok: true, status: 200, data: { enterprises: [] } })
 			: safely(() => ContextBackendService.enterprises({ context, accessToken })),
-		detail: entityKind
+		detail: scope
+			? Promise.resolve(scope.detail)
+			: entityKind
 			? safely(() => WorkspaceBackendService.detail(entityKind, home.principal.id, actor)).then(
 				dataOf,
 			)
 			: Promise.resolve(null),
-		wallet: restricted
+		// A member who may not open the entity's Finance reads none of its money.
+		wallet: restricted || (scope !== null && !scope.money)
 			? null
 			: safely(() =>
 				WalletBackendService.overview(walletQueryFrom(new URLSearchParams(), context), actor)
@@ -409,6 +426,7 @@ async function overviewOf(
 	actor: ReadActor,
 	sources: HeaderSources,
 	now: number,
+	inConsole = false,
 ): Promise<HomeOverview> {
 	const seller = home.kind !== "restricted" && home.persona === "freelancer";
 	const feedPromise = principalFeed(home, context, actor, sources);
@@ -465,12 +483,36 @@ async function overviewOf(
 		).then((r) => readOf(r, allowanceView))
 		: Promise.resolve(null);
 
-	const upcomingPromise = Promise.all([
-		safely(() => ScheduleBackendService.upcoming(actor, UPCOMING_HOURS, now)),
-		ProjectHomeService.joinLeadMinutes(actor),
-	]).then(([page, lead]) => readOf(page, (d) => upcomingItems(d.page, lead, now, UPCOMING_HOURS)));
+	// A team's or business's next 48 hours are its own calendar — the union of its projects' — not the
+	// sittings of the member reading it (Decision #713).
+	const upcomingPromise = (async (): Promise<HomeOverview["upcoming"]> => {
+		const entity = home.kind === "team" || home.kind === "business";
+		const detail = entity ? await sources.detail : null;
+		if (entity && !detail) {
+			return { ok: false, message: "This calendar couldn't be read just now." };
+		}
+		const [page, lead] = await Promise.all([
+			(detail
+				? safely(() =>
+					ScheduleBackendService.entityCalendar(
+						{
+							projectIds: entityCalendarProjectIds(detail),
+							ref: detail.handle,
+							title: detail.name,
+						},
+						actor,
+						now,
+					)
+				)
+				: safely(() => ScheduleBackendService.upcoming(actor, UPCOMING_HOURS, now))) as Promise<
+					ServiceResult<{ page: Parameters<typeof upcomingItems>[0] }>
+				>,
+			ProjectHomeService.joinLeadMinutes(actor),
+		]);
+		return readOf(page, (d) => upcomingItems(d.page, lead, now, UPCOMING_HOURS));
+	})();
 
-	const basketPromise = home.kind === "restricted"
+	const basketPromise = home.kind === "restricted" || inConsole
 		? Promise.resolve(null)
 		: safely(() => BasketBackendService.get(basketQueryFrom(new URLSearchParams(), context), actor))
 			.then((r) =>
@@ -854,6 +896,75 @@ export async function loadHomeData(ctx: HomeRequest, activeTab: HomeTab): Promis
 	// The restriction the request resolved (a development build's age override included) is the one
 	// the Create menu filters by, so the header never offers what the guard would refuse.
 	const headerPromise = buildHeader(home, { ...context, restricted }, actor, sources, now);
+	return {
+		home: await tabOf(ctx, activeTab, { home, context, actor, sources, headerPromise, now }),
+	};
+}
+
+/**
+ * The home of one team or business for its console's Overview, Analytics and Activity tabs (Decision
+ * #713): the same sections `/home` draws when the viewer acts as it, whatever context they act in now.
+ *
+ * The entity is the console's own `workspace` — the detail `org.get_workspace_detail` answered for an
+ * active member only — never an address. The reads run AS that entity, as the team catalogue's do
+ * (`teamSellerActor`, Decision #312): the context shapes each query, and the member's own token, which
+ * is unchanged, is what row-level security checks. A member who may not open its Finance reads none of
+ * its money: no snapshot figures and no ledger.
+ */
+export async function loadEntityHomeData(
+	ctx: HomeRequest,
+	workspace: WorkspaceDetail,
+	activeTab: HomeTab,
+): Promise<HomeViewModel> {
+	const viewer = asAuthenticatedContext(ctx.state.userContext);
+	const context: UserContext = {
+		...viewer,
+		contextType: workspace.kind,
+		contextId: workspace.id,
+		handle: workspace.handle,
+		restricted: false,
+	};
+	const home = resolveHomeContext(context);
+	const actor: ReadActor = {
+		...readActor(ctx),
+		contextType: workspace.kind,
+		contextId: workspace.id,
+	};
+	const { accessToken } = readUserSession(ctx);
+	const now = Date.now();
+	const money = canOpenFinance(workspace.kind, workspace.viewerCapabilities);
+	const sources = startHeaderReads(home, context, actor, accessToken, { detail: workspace, money });
+	const headerPromise = buildHeader(home, context, actor, sources, now);
+	return await tabOf(ctx, activeTab, {
+		home,
+		context,
+		actor,
+		sources,
+		headerPromise,
+		now,
+		inConsole: true,
+	});
+}
+
+/** What a tab's sections are read from: the resolved home and the reads already under way. */
+interface TabReads {
+	home: HomeContext;
+	context: UserContext;
+	actor: ReadActor;
+	sources: HeaderSources;
+	headerPromise: Promise<HomeHeader>;
+	now: number;
+	/** The console's Overview: no basket (the console is the entity's, the basket a buyer's errand). */
+	inConsole?: boolean;
+}
+
+/** One tab's view model, for `/home` and the console alike. */
+async function tabOf(
+	ctx: HomeRequest,
+	activeTab: HomeTab,
+	reads: TabReads,
+): Promise<HomeViewModel> {
+	const { home, context, actor, sources, headerPromise, now } = reads;
 	const viewerOf = async (calendarZone: string | null) => {
 		const setup = await sources.setup;
 		return {
@@ -871,7 +982,7 @@ export async function loadHomeData(ctx: HomeRequest, activeTab: HomeTab): Promis
 				analyticsOf(home, context, actor, sources, range),
 				viewerOf(null),
 			]);
-			return { home: { ...base, viewer, tab: "analytics", header, analytics } };
+			return { ...base, viewer, tab: "analytics", header, analytics };
 		}
 		case "activity": {
 			const [header, activity, viewer] = await Promise.all([
@@ -879,15 +990,15 @@ export async function loadHomeData(ctx: HomeRequest, activeTab: HomeTab): Promis
 				activityOf(home, context, actor, sources, ctx.url.searchParams),
 				viewerOf(null),
 			]);
-			return { home: { ...base, viewer, tab: "activity", header, activity } };
+			return { ...base, viewer, tab: "activity", header, activity };
 		}
 		default: {
 			const [header, overview] = await Promise.all([
 				headerPromise,
-				overviewOf(home, context, actor, sources, now),
+				overviewOf(home, context, actor, sources, now, reads.inConsole === true),
 			]);
 			const viewer = await viewerOf(overview.upcoming.ok ? overview.upcoming.data.timeZone : null);
-			return { home: { ...base, viewer, tab: "overview", header, overview } };
+			return { ...base, viewer, tab: "overview", header, overview };
 		}
 	}
 }

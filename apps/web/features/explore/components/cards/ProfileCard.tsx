@@ -13,7 +13,7 @@ import { isNew, languageSummary, profileMetrics, profileSignals } from "../../co
 import { cardMenuFacts } from "../../core/card-menu.ts";
 import type { HrefContext } from "../../core/routing.ts";
 import type { ExploreItem, ProfileItem } from "../../types/explore-types.ts";
-import { personFallbackImage } from "@web/components/UserAvatar.tsx";
+import { kindFallbackImage } from "@web/components/UserAvatar.tsx";
 
 /**
  * ProfileCard — the single card for every profile-shaped entity: individuals, freelancers, teams and
@@ -91,7 +91,7 @@ export function ProfileCard(
 				<div class="ex-pcard__identity">
 					<Avatar
 						image={item.owner.avatar}
-						fallbackImage={personFallbackImage(item.owner.kind)}
+						fallbackImage={kindFallbackImage(item.owner.kind)}
 						placeholder={item.owner.avatarPlaceholder}
 						label={item.title}
 						alt=""

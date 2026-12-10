@@ -1,6 +1,10 @@
 import { assertEquals } from "@std/assert";
 import {
 	avatarTierFor,
+	DEFAULT_AVATAR_URL,
+	DEFAULT_BUSINESS_AVATAR_URL,
+	DEFAULT_TEAM_AVATAR_URL,
+	defaultAvatarFor,
 	OAUTH_AVATAR_HOSTS,
 	oauthAvatarFromMetadata,
 	resolveAvatarUrl,
@@ -70,4 +74,23 @@ Deno.test("avatarTierFor: the tier plan's ranges", () => {
 	assertEquals(avatarTierFor(48), "sm");
 	assertEquals(avatarTierFor(96), "md");
 	assertEquals(avatarTierFor(320), "lg");
+});
+
+Deno.test("defaultAvatarFor: each owner kind gets its own default picture", () => {
+	for (const person of ["user", "client", "freelancer", "personal"]) {
+		assertEquals(defaultAvatarFor(person), DEFAULT_AVATAR_URL);
+	}
+	assertEquals(defaultAvatarFor("team"), DEFAULT_TEAM_AVATAR_URL);
+	assertEquals(defaultAvatarFor("business"), DEFAULT_BUSINESS_AVATAR_URL);
+	assertEquals(defaultAvatarFor("enterprise"), DEFAULT_BUSINESS_AVATAR_URL);
+	assertEquals(defaultAvatarFor("aggregate"), undefined);
+	assertEquals(defaultAvatarFor(null), undefined);
+});
+
+Deno.test("default pictures are served from apps/web/static/avatars", async () => {
+	for (const url of [DEFAULT_AVATAR_URL, DEFAULT_TEAM_AVATAR_URL, DEFAULT_BUSINESS_AVATAR_URL]) {
+		const file = new URL(`../../../apps/web/static${url}`, import.meta.url);
+		const stat = await Deno.stat(file);
+		assertEquals(stat.isFile, true, url);
+	}
 });

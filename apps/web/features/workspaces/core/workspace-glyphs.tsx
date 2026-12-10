@@ -192,6 +192,13 @@ export const AnalyticsGlyph: VNode = (
 	</Svg>
 );
 
+/** Activity — a pulse: the stream of what happened, newest first. */
+export const ActivityGlyph: VNode = (
+	<Svg>
+		<path d="M3 12h4l3-7 4 14 3-7h4" />
+	</Svg>
+);
+
 /** Standing — rungs climbed: the earned ladder, drawn as progression rather than a prize. */
 export const StandingGlyph: VNode = (
 	<Svg>

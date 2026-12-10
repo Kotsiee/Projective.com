@@ -1,7 +1,7 @@
 import type { JSX } from "preact";
 import { Avatar } from "@projective/ui/display";
 import { Icon } from "@projective/ui/icons";
-import { personFallbackImage } from "@web/components/UserAvatar.tsx";
+import { kindFallbackImage } from "@web/components/UserAvatar.tsx";
 import { adoptBillingContext, type DetailsDraft } from "../core/details-draft.ts";
 import type { BillingContext } from "../types/checkout-types.ts";
 
@@ -129,7 +129,7 @@ export function BillingContextSwitcher(props: BillingContextSwitcherProps): JSX.
 											<Avatar
 												class="ckod-chip__avatar"
 												image={entry.avatar}
-												fallbackImage={personFallbackImage(entry.kind)}
+												fallbackImage={kindFallbackImage(entry.kind)}
 												label={entry.label}
 												shape={entry.kind === "personal" ? "circle" : "square"}
 											/>

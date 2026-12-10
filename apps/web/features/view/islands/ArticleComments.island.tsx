@@ -5,7 +5,8 @@ import { profileHref } from "@features/explore/core/routing.ts";
 import { Icon } from "@projective/ui/icons";
 import { ViewIcon } from "../components/view-glyphs.tsx";
 import type { ArticleComment } from "@projective/types/explore";
-import { UserAvatar } from "@web/components/UserAvatar.tsx";
+import { Avatar } from "@projective/ui/display";
+import { kindFallbackImage, UserAvatar } from "@web/components/UserAvatar.tsx";
 import { Textarea } from "@projective/ui/fields";
 
 /**
@@ -110,9 +111,10 @@ export default function ArticleComments(
 				{list.value.map((c) => (
 					<li key={c.id} class="art-cmt">
 						<a class="art-cmt__avatar" href={profileHref(c.author.handle)} aria-hidden="true">
-							<UserAvatar
+							<Avatar
 								image={c.author.avatar}
 								label={c.author.name}
+								fallbackImage={kindFallbackImage(c.author.kind)}
 								size={40}
 								shape={c.author.kind === "business" ? "square" : "circle"}
 							/>
@@ -141,9 +143,10 @@ export default function ArticleComments(
 													href={profileHref(r.author.handle)}
 													aria-hidden="true"
 												>
-													<UserAvatar
+													<Avatar
 														image={r.author.avatar}
 														label={r.author.name}
+														fallbackImage={kindFallbackImage(r.author.kind)}
 														size={32}
 														shape={r.author.kind === "business" ? "square" : "circle"}
 													/>

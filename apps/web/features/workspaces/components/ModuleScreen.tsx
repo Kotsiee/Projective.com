@@ -4,11 +4,11 @@ import {
 	kindCopy,
 	walletHrefFor,
 	type WorkspaceDetail,
+	workspaceHref,
 } from "@projective/types/workspace";
-import { moduleFor, type ModuleKey } from "../core/module-registry.tsx";
+import { mayViewModule, moduleFor, type ModuleKey } from "../core/module-registry.tsx";
 import { ModulePlaceholder } from "./ModulePlaceholder.tsx";
 import { BusinessFinanceHead } from "./BusinessFinanceHead.tsx";
-import WorkspaceOverview from "../islands/WorkspaceOverview.island.tsx";
 import TalentScreen from "../islands/TalentScreen.island.tsx";
 import TeamProjectsScreen from "../islands/TeamProjectsScreen.island.tsx";
 import MembersScreen from "../islands/MembersScreen.island.tsx";
@@ -16,13 +16,19 @@ import WorkspaceRolesMasterDetail from "../islands/WorkspaceRoles.island.tsx";
 import PayoutPolicyScreen from "../islands/PayoutPolicyScreen.island.tsx";
 import SpendPolicyScreen from "../islands/SpendPolicyScreen.island.tsx";
 import BillingScreen from "../islands/BillingScreen.island.tsx";
-import BusinessVerificationScreen from "../islands/BusinessVerificationScreen.island.tsx";
-import TeamSettingsScreen from "../islands/TeamSettingsScreen.island.tsx";
 import EntityFilesScreen, { type EntityDriveBoot } from "../islands/EntityFilesScreen.island.tsx";
 import EntityCalendarScreen from "../islands/EntityCalendarScreen.island.tsx";
 import type { BusinessBillingView } from "@projective/types/finance";
 import type { EntityCalendarRead } from "../core/workspace-ssr.ts";
-import type { OwnScore } from "@features/discovery/core/score-ssr.ts";
+import type { HomeViewModel } from "@projective/types/home";
+import { ConsoleHomeTab } from "./overview/ConsoleHomeTab.tsx";
+import type { ConsoleProfileRead } from "../core/workspace-route.tsx";
+import { ConsoleProfileHost } from "@features/profile/components/ConsoleProfileHost.tsx";
+import DiscoveryScoreStrip from "@features/discovery/islands/DiscoveryScoreStrip.island.tsx";
+import ReadinessScoreStrip from "../islands/ReadinessScoreStrip.island.tsx";
+import { readinessStrip } from "../core/readiness-model.ts";
+import { ConsoleSettings } from "./ConsoleSettings.tsx";
+import { resolveSettingsSection } from "../core/console-settings.ts";
 
 /**
  * ModuleScreen — the single dispatcher from a module key to its body.
@@ -55,8 +61,56 @@ export interface ModuleScreenProps {
 	calendar?: EntityCalendarRead | null;
 	/** The Files module's first drive location, read server-side (Decision #315). */
 	drive?: EntityDriveBoot | null;
-	/** A team's Discovery Score, read server-side for its Overview (Decision #675). */
-	discovery?: OwnScore | null;
+	/**
+	 * The entity's command-center view model, read for the Overview, Analytics and Activity tabs —
+	 * `/home`'s own views over the entity (`consoleHome`, Decision #713).
+	 */
+	home?: HomeViewModel | null;
+	/**
+	 * The Profile's read (Decision #715) — `/@handle`'s owner page over this entity, for a viewer who may
+	 * edit it. Absent or `null`, the module hands off to the public page.
+	 */
+	profile?: ConsoleProfileRead | null;
+}
+
+/**
+ * The console Profile: `/@handle`'s owner page with the score's split pill in its owner bar — a team's
+ * canonical Discovery Score, a business's Readiness Score — from the same server data the Overview
+ * reads (Decision #715).
+ */
+function ConsoleProfile(
+	{ ws, read }: { ws: WorkspaceDetail; read: ConsoleProfileRead },
+): JSX.Element {
+	const score = read.page.score;
+	const pill = ws.kind === "team"
+		? score && (score.score || score.note)
+			? (
+				<DiscoveryScoreStrip
+					score={score.score}
+					note={score.note}
+					subjectType="team"
+					handle={ws.handle}
+					teamId={ws.id}
+					compact
+					context="profile"
+				/>
+			)
+			: null
+		: ws.readiness
+		? <ReadinessScoreStrip model={readinessStrip(ws.readiness, ws)} compact />
+		: null;
+	return (
+		<ConsoleProfileHost
+			data={read.data}
+			page={read.page}
+			pill={pill}
+			backHref={workspaceHref(ws.kind, ws.handle)}
+			settingsHref={mayViewModule("settings", ws.kind, ws.viewerCapabilities)
+				? workspaceHref(ws.kind, ws.handle, "settings")
+				: null}
+			hostPath={workspaceHref(ws.kind, ws.handle, "profile")}
+		/>
+	);
 }
 
 /** Render the body for one module. */
@@ -66,11 +120,21 @@ export function ModuleScreen(props: ModuleScreenProps): JSX.Element {
 	const mod = moduleFor(module);
 	/** The entity's public profile — name, story, logo and showcase are edited there, in place (Decision #439). */
 	const editHref = `/@${ws.handle}`;
-	const canEditProfile = ws.viewerCapabilities.includes("edit_profile");
 
 	switch (module) {
 		case "overview":
-			return <WorkspaceOverview workspace={ws} discovery={props.discovery ?? null} />;
+		case "analytics":
+		case "activity":
+			// `/home`'s command center over the entity (Decision #713): one implementation, two hosts.
+			return props.home ? <ConsoleHomeTab workspace={ws} home={props.home} /> : (
+				<ModulePlaceholder
+					kind={ws.kind}
+					module={mod!}
+					note={`${ws.name}'s ${
+						mod?.label.toLowerCase() ?? "overview"
+					} couldn't be read just now. Try again in a moment.`}
+				/>
+			);
 
 		case "members":
 		case "invitations":
@@ -100,13 +164,15 @@ export function ModuleScreen(props: ModuleScreenProps): JSX.Element {
 			);
 
 		case "billing":
-			return props.billing ? <BillingScreen workspace={ws} billing={props.billing} /> : (
-				<ModulePlaceholder
-					kind={ws.kind}
-					module={mod!}
-					note={`Billing for ${ws.name} couldn't be read just now. Try again in a moment.`}
-				/>
-			);
+			return props.billing
+				? <BillingScreen workspace={ws} billing={props.billing} />
+				: (
+					<ModulePlaceholder
+						kind={ws.kind}
+						module={mod!}
+						note={`Billing for ${ws.name} couldn't be read just now. Try again in a moment.`}
+					/>
+				);
 
 		case "talent":
 			// The bench (Decision #230 (i)) is a business's; a team never reaches this module.
@@ -183,56 +249,25 @@ export function ModuleScreen(props: ModuleScreenProps): JSX.Element {
 				/>
 			);
 		case "profile":
+			// `/@handle`'s owner page, hosted under its own lane row (Decision #715).
+			if (props.profile) return <ConsoleProfile ws={ws} read={props.profile} />;
 			return (
 				<ModulePlaceholder
 					kind={ws.kind}
 					module={mod!}
 					href={editHref}
-					linkLabel="Edit the public profile"
-					note={`Name, story, logo and banner for ${ws.name} are edited on its public profile, so there is only ever one version of them.`}
+					linkLabel="Open the public profile"
+					note={`${ws.name}'s profile couldn't be opened for editing here just now. It can still be edited on the public page.`}
 				/>
 			);
 		case "settings":
-			// A team's Settings is a real screen (Teams C6); a business's still hands off (Decision #244 (d)).
-			if (ws.kind === "team") return <TeamSettingsScreen workspace={ws} />;
+			// One Settings for both kinds, sectioned like `/settings` (Decision #713; closes #244 (d)).
 			return (
-				<ModulePlaceholder
-					kind={ws.kind}
-					module={mod!}
-					href={canEditProfile ? editHref : null}
-					linkLabel="Edit the profile and settings"
-					note={canEditProfile
-						? `Identity, pictures and visibility for ${ws.name} live on its profile editor. Ownership moves from the Members page.`
-						: `Identity, pictures and visibility for ${ws.name} are edited by members who may edit its profile.`}
+				<ConsoleSettings
+					workspace={ws}
+					section={resolveSettingsSection(ws.kind, ws.viewerCapabilities, props.view ?? null)}
 				/>
 			);
-		case "verification":
-			// A business's KYB is a real screen on BB9's read; a team's verification is still next.
-			if (ws.kind === "business") {
-				return (
-					<BusinessVerificationScreen
-						businessId={ws.id}
-						name={ws.name}
-						kyb={ws.kyb ?? {
-							status: ws.verification,
-							verifiedAt: null,
-							connectOnboardingUrl: null,
-							requirementsDue: [],
-							processorConnected: false,
-						}}
-						canStart={ws.viewerCan?.startKyb === true}
-					/>
-				);
-			}
-			return (
-				<ModulePlaceholder
-					kind={ws.kind}
-					module={mod!}
-					note={ws.verificationPrompt ??
-						`${ws.name}'s owner is verified, so the team can withdraw what it earns.`}
-				/>
-			);
-
 		// --- Modules that are next -------------------------------------------------------------------
 		default:
 			return (

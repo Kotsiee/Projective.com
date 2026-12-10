@@ -233,7 +233,7 @@ export function EventSummary({ event, tz, answerTarget }: EventSummaryProps): JS
 	// or a link that passes the allow-list, and plain "Event" until then.
 	const named = calendarEntryName({ ...event, meetingMark: meetingMarkOf(event) });
 	const meetable = canEdit && !event.masked && !reminder && !ROOMLESS.has(event.kind);
-	const editMeeting = () => openEventModal(event.id, "details", "meeting");
+	const editMeeting = () => openEventModal(event.id, "meeting", "meeting");
 	const facts = [
 		event.masked ? null : classed,
 		event.masked || named === classed ? null : named,

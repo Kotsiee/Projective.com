@@ -7,10 +7,15 @@
  * `--focus-ring-shadow`.
  *
  * THE ONE RULE THIS SHEET EXISTS TO HOLD: the selected cell is placed by LAYOUT, never by an
- * animation. `--tmb-drag` — the reel's only transform — carries the sub-cell remainder of a drag in
+ * animation. `--tmb-drag` — the reels' only transform — carries the sub-cell remainder of a drag in
  * progress and nothing else, and it is zero at rest. So in a background tab, where every transition
  * and `@keyframes` is frozen, the drum still shows the value it committed. Motion here decorates the
  * return to a resting position that is already correct without it (root CLAUDE.md §8 Decision #60).
+ *
+ * Selection has one look across the control: a solid `--primary` fill under `--on-primary` ink, on
+ * the reels' band and on the AM/PM switch's checked half alike. That is the mode-invariant filled
+ * pair the theme engine pins at ≥ 4.5:1 in all four mode/contrast states, byte-identical in each, so
+ * the high-contrast overlay changes nothing here and no state of it can make the value illegible.
  */
 
 .ui-tumbler {
@@ -24,6 +29,13 @@
 	--tmb-visible: 3;
 	--tmb-fs: var(--text-xl);
 	--tmb-fs-near: var(--text-sm);
+	/* The AM/PM switch's labels, on the same ramp `SelectButton` steps its segments through. */
+	--tmb-mer-fs: var(--fld-fs-sm);
+	/*
+	 * The radius of a fill inset `--space-1` inside a `--fld-r-md` frame — the band in the viewport,
+	 * the checked half in the switch — so inner and outer corners stay concentric.
+	 */
+	--tmb-inner-r: calc(var(--fld-r-md) - var(--space-1));
 
 	display: inline-flex;
 	align-items: center;
@@ -34,16 +46,19 @@
 	--tmb-cell-h: var(--fld-h-sm);
 	--tmb-fs: var(--text-lg);
 	--tmb-fs-near: var(--text-xs);
+	--tmb-mer-fs: var(--text-xs);
 }
 .ui-tumbler--size-lg {
 	--tmb-cell-h: var(--fld-h-lg);
 	--tmb-fs: var(--text-2xl);
 	--tmb-fs-near: var(--text-md);
+	--tmb-mer-fs: var(--fld-fs-md);
 }
 
 /* Ink and border fade, never the whole box: fading the element would fade the focus ring with it. */
 .ui-tumbler--disabled .ui-tumbler__viewport,
-.ui-tumbler--readonly .ui-tumbler__viewport {
+.ui-tumbler--readonly .ui-tumbler__viewport,
+.ui-tumbler--readonly .ui-tumbler__meridiem-option {
 	cursor: default;
 }
 .ui-tumbler--disabled .ui-tumbler__cell,
@@ -53,6 +68,22 @@
 }
 .ui-tumbler--disabled .ui-tumbler__viewport {
 	cursor: not-allowed;
+}
+/*
+ * Disabled takes the brand OUT of the selection rather than fading it. The disabled ink is a mix
+ * toward `--surface`, measured against it (5.04:1, ~9:1 under high contrast), so the band and the
+ * checked half step to exactly that ground: still a visible window, plainly inert. A faded
+ * `--primary` under the faded ink would have put two mid tones against each other, and a kept
+ * near-white `--on-primary` would have dissolved into it. Read-only is not disabled and keeps the
+ * full selection: the value is authoritative, and only the invitation to edit goes.
+ */
+.ui-tumbler--disabled .ui-tumbler__band::before,
+.ui-tumbler--disabled .ui-tumbler__meridiem-option[aria-checked="true"] {
+	background: var(--surface);
+}
+.ui-tumbler--disabled .ui-tumbler__reel--lens .ui-tumbler__cell,
+.ui-tumbler--disabled .ui-tumbler__meridiem-option[aria-checked="true"] {
+	color: color-mix(in srgb, var(--on-surface) var(--fld-disabled-mix), var(--surface));
 }
 
 /* #region Column */
@@ -126,46 +157,67 @@
 	border: var(--fld-bw) solid transparent;
 	border-radius: var(--fld-r-md);
 }
-.ui-tumbler__viewport:hover {
+.ui-tumbler__viewport:hover,
+.ui-tumbler__meridiem:hover {
 	border-color: var(--fld-hover-bd);
 }
 /*
  * `:focus-within`, the same channel `.ui-field` uses, and on the VIEWPORT rather than the input: the
- * viewport clips its children, so a ring on the centre cell would be sliced off top and bottom.
+ * viewport clips its children, so a ring on the centre cell would be sliced off top and bottom. The
+ * AM/PM switch takes the same contour on its track, so Tab lands on one kind of indicator across
+ * the whole control.
  */
-.ui-tumbler__viewport:focus-within {
+.ui-tumbler__viewport:focus-within,
+.ui-tumbler__meridiem:focus-within {
 	border-color: var(--fld-focus-bd);
 	box-shadow: none;
 }
-.ui-tumbler--invalid .ui-tumbler__viewport,
-.ui-tumbler--required .ui-tumbler__viewport {
+.ui-tumbler--invalid :is(.ui-tumbler__viewport, .ui-tumbler__meridiem),
+.ui-tumbler--required :is(.ui-tumbler__viewport, .ui-tumbler__meridiem) {
 	border-color: var(--fld-invalid-bd);
 }
-.ui-tumbler--warning .ui-tumbler__viewport,
-.ui-tumbler--gate .ui-tumbler__viewport {
+.ui-tumbler--warning :is(.ui-tumbler__viewport, .ui-tumbler__meridiem),
+.ui-tumbler--gate :is(.ui-tumbler__viewport, .ui-tumbler__meridiem) {
 	border-color: var(--fld-warning-bd);
 }
-.ui-tumbler--success .ui-tumbler__viewport {
+.ui-tumbler--success :is(.ui-tumbler__viewport, .ui-tumbler__meridiem) {
 	border-color: var(--fld-valid-bd);
 }
 
 /*
- * The selection band — the lock's window. Purely decorative and inert, so it is `pointer-events:
- * none` and carries no text; the value it frames is real content in the cell behind it.
+ * The selection band — the lock's window, and the only place the drum says "this is the value".
  *
- * It paints under the reel by document order (both are in the positioned-descendant paint step, the
- * `::before` first), which is why the `isolation` above matters more than any z-index would.
+ * A real element rather than a `::before`, because it carries the LENS: a three-cell copy of the
+ * reel, clipped here and inked `--on-primary` (see `.ui-tumbler__reel--lens`). The base reel's
+ * centre cell sits directly under the opaque fill, so at rest only the lens's copy shows; mid-drag,
+ * the part of a glyph inside the band is the lens's light one and the part outside is the base
+ * reel's dark one, split exactly at the band's edge.
+ *
+ * It paints over the base reel by document order (both are in the positioned-descendant paint step,
+ * the band second), which is why the `isolation` above matters more than any z-index would. It is
+ * not inert: the spinbutton lives in it, so a press on the centre row reaches the input, and still
+ * bubbles to the viewport's drag handlers as it did before.
  */
-.ui-tumbler__viewport::before {
-	content: "";
+.ui-tumbler__band {
 	position: absolute;
 	inset-inline: 0;
 	inset-block-start: var(--tmb-cell-h);
 	block-size: var(--tmb-cell-h);
-	background: color-mix(in srgb, var(--primary) var(--tint-subtle), transparent);
-	border-block: var(--fld-bw) solid color-mix(in srgb, var(--primary) var(--tint-strong),
-		transparent);
-	pointer-events: none;
+	/* `clip`, not `hidden`, for the viewport's reason: this must never become a scroll container. */
+	overflow: clip;
+}
+/*
+ * The fill: solid `--primary`, no outline. Inset `--space-1` from the viewport's sides so the focus
+ * contour — a `--primary` border on the viewport — never fuses with it: at full width the band
+ * would meet the ring at both ends and read as one shape with it.
+ */
+.ui-tumbler__band::before {
+	content: "";
+	position: absolute;
+	inset-block: 0;
+	inset-inline: var(--space-1);
+	background: var(--primary);
+	border-radius: var(--tmb-inner-r);
 }
 /* #endregion */
 
@@ -200,8 +252,8 @@
 	block-size: var(--tmb-cell-h);
 	/*
 	 * The column's width is DECLARED, not inferred, and `ch` is the unit that makes that honest: it is
-	 * the advance of "0", and the cells are `tabular-nums`, so `2.75ch` is exactly two digits with room
-	 * for the wider letters of AM/PM. Measured against the alternative — every cell in a column flex
+	 * the advance of "0", and the cells are `tabular-nums`, so `2.75ch` is two digits with three
+	 * quarters of a digit to spare. Measured against the alternative — every cell in a column flex
 	 * container stretches to the widest, and the widest was the centre cell's `<input>`, whose intrinsic
 	 * size is its `size` attribute rather than its content. That produced 93px cells for a two-digit
 	 * drum even after `size` was set to 2.
@@ -235,6 +287,21 @@
 }
 
 /*
+ * The lens — the reel's copy inside the band. Same margin, same `--tmb-drag`, same transition, so it
+ * turns in lockstep with the base reel and its centre cell rests exactly on the band. Its cells are
+ * as wide as the band and no wider: the band is out of flow, so nothing here can widen the column,
+ * and the base reel's `min-inline-size` would only push the centred label off the base reel's centre.
+ *
+ * Every cell in it is `--on-primary`, neighbours included, because a neighbour is only ever seen
+ * here while a drag is carrying it across the fill.
+ */
+.ui-tumbler__reel--lens .ui-tumbler__cell {
+	min-inline-size: 0;
+	padding-inline: 0;
+	color: var(--on-primary);
+}
+
+/*
  * The centre cell is a real input, so the column that can be dragged and spun is the same element
  * that can be typed into. It inherits every type property from its cell, which is what keeps the
  * typed value and the printed neighbours on one ramp.
@@ -260,10 +327,30 @@
 .ui-tumbler__value:focus {
 	outline: none;
 }
+/* Typed-over text on the band: the filled pair inverted, so a selection keeps the same 4.5:1+ ratio. */
+.ui-tumbler__value::selection {
+	color: var(--primary);
+	background: var(--on-primary);
+}
 .ui-tumbler__value:disabled {
 	color: inherit;
 	-webkit-text-fill-color: currentColor;
 	opacity: 1;
+}
+
+/*
+ * The base reel's copy of the selected label, under the band. Out of flow like the input it mirrors,
+ * so it adds nothing to the column's width — a four-digit year at the centre size would otherwise
+ * widen the year reel — and it fills the cell, so it centres on exactly the input's line.
+ */
+.ui-tumbler__face {
+	position: absolute;
+	inset-block: 0;
+	inset-inline: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	user-select: none;
 }
 /* #endregion */
 
@@ -283,11 +370,126 @@
 }
 /* #endregion */
 
+/* #region AM/PM switch */
+/*
+ * Two stacked halves on a track the height and tone of the reel's viewport, so it reads as a third
+ * window of the same lock rather than a button that wandered in. The block size subtracts the
+ * padding so the OUTER box — content, padding and the shared `--fld-bw` border — equals the
+ * viewport's exactly; `content-box` is stated because that arithmetic depends on it.
+ *
+ * Interactive, so the contained segments are permitted (§B.11 reserves containment for controls).
+ */
+.ui-tumbler__meridiem {
+	display: flex;
+	flex-direction: column;
+	align-self: center;
+	gap: var(--space-1);
+	box-sizing: content-box;
+	block-size: calc(var(--tmb-cell-h) * var(--tmb-visible) - var(--space-1) * 2);
+	padding: var(--space-1);
+	margin-inline-start: var(--space-1);
+	background: var(--surface-2);
+	border: var(--fld-bw) solid transparent;
+	border-radius: var(--fld-r-md);
+}
+
+/*
+ * One half. `flex: 1` splits the track evenly, and the drum's smallest height still leaves each half
+ * well above the 24px `--fld-hit` floor, which the min size pins regardless.
+ */
+.ui-tumbler__meridiem-option {
+	display: inline-flex;
+	flex: 1 1 0;
+	align-items: center;
+	justify-content: center;
+	min-block-size: var(--fld-hit);
+	padding: 0 var(--space-2);
+	font-family: var(--font-sans);
+	font-size: var(--tmb-mer-fs);
+	font-weight: var(--fw-semibold);
+	line-height: 1;
+	color: var(--text-secondary);
+	background: transparent;
+	border: none;
+	border-radius: var(--tmb-inner-r);
+	cursor: pointer;
+	user-select: none;
+	transition:
+		background-color var(--dur-fast) var(--ease-standard),
+		color var(--dur-fast) var(--ease-standard),
+		transform var(--dur-press) var(--ease-standard);
+}
+/* The hover step mixes into the track's own tone, never an alpha over whatever is behind it. */
+.ui-tumbler:not(.ui-tumbler--readonly) .ui-tumbler__meridiem-option:hover:not(:disabled):not([aria-checked="true"]) {
+	color: var(--on-surface);
+	background: color-mix(in srgb, var(--on-surface) var(--fld-hover-mix), var(--surface-2));
+}
+/* The track's contour carries focus, as the viewport's does for a reel. */
+.ui-tumbler__meridiem-option:focus-visible {
+	outline: none;
+}
+/* The checked half: the band's own fill and ink, so selection looks one way across the control. */
+.ui-tumbler__meridiem-option[aria-checked="true"] {
+	color: var(--on-primary);
+	background: var(--primary);
+}
+.ui-tumbler__meridiem-option:disabled {
+	cursor: not-allowed;
+}
+/*
+ * A half the window does not reach: its ink steps toward the track it sits on, the shared
+ * `--fld-disabled-mix` channel, never an opacity.
+ */
+.ui-tumbler__meridiem-option:disabled:not([aria-checked="true"]) {
+	color: color-mix(in srgb, var(--on-surface) var(--fld-disabled-mix), var(--surface-2));
+}
+
+/* Press feedback is a scale and nothing else, so the press can never move the layout around it. */
+.ui-tumbler:not(.ui-tumbler--readonly) .ui-tumbler__meridiem-option:active:not(:disabled) {
+	transform: scale(var(--btn-press-scale));
+}
+/* #endregion */
+
 @media (prefers-reduced-motion: reduce) {
 	/* Jump to the final state: the resting position is layout, so removing the transition removes the
 	   movement and changes nothing about which value is shown. */
 	.ui-tumbler__reel,
-	.ui-tumbler__step {
+	.ui-tumbler__step,
+	.ui-tumbler__meridiem-option {
 		transition: none;
+	}
+	.ui-tumbler:not(.ui-tumbler--readonly) .ui-tumbler__meridiem-option:active:not(:disabled) {
+		transform: none;
+	}
+}
+/* The in-app channel of the same preference (§A.5): one behaviour, two triggers. */
+:root[data-motion="reduced"] .ui-tumbler:not(.ui-tumbler--readonly) .ui-tumbler__meridiem-option:active:not(:disabled) {
+	transform: none;
+}
+
+/*
+ * Forced colours (Windows contrast themes) replace every fill with `Canvas`, which would leave the
+ * selection marked by type size alone. The band and the checked half opt out and take the system's
+ * own selection pair, so the window survives in a palette the theme engine never sees.
+ */
+@media (forced-colors: active) {
+	.ui-tumbler__band::before,
+	.ui-tumbler__meridiem-option[aria-checked="true"] {
+		forced-color-adjust: none;
+		background: Highlight;
+	}
+	.ui-tumbler__reel--lens .ui-tumbler__cell,
+	.ui-tumbler__meridiem-option[aria-checked="true"] {
+		forced-color-adjust: none;
+		color: HighlightText;
+	}
+	.ui-tumbler--disabled .ui-tumbler__band::before,
+	.ui-tumbler--disabled .ui-tumbler__meridiem-option[aria-checked="true"] {
+		background: Canvas;
+	}
+	.ui-tumbler--disabled .ui-tumbler__reel--lens .ui-tumbler__cell,
+	.ui-tumbler--disabled .ui-tumbler__value,
+	.ui-tumbler--disabled .ui-tumbler__meridiem-option[aria-checked="true"] {
+		color: GrayText;
 	}
 }

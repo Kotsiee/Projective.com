@@ -100,33 +100,6 @@ function Tile(
 // #endregion
 
 // #region Overview
-/** One engagement card of Active work: its title, its facts, its stage bar and its three links. */
-function ProjectCard({ index }: { index: number }): JSX.Element {
-	return (
-		<li>
-			<div class="home-proj">
-				<p class="home-proj__title">
-					<Ph width={index % 2 ? "9em" : "12em"} />
-				</p>
-				<p class="home-row__note">
-					<Ph width="70%" />
-				</p>
-				<div class="home-proj__stage">
-					<p class="home-row__note">
-						<Ph width="55%" />
-					</p>
-					<Skeleton shape="rect" animation="shimmer" height="var(--space-1)" />
-				</div>
-				<div class="home-skel__links">
-					<Ph width="3em" />
-					<Ph width="4em" />
-					<Ph width="5em" />
-				</div>
-			</div>
-		</li>
-	);
-}
-
 function OverviewSkeleton({ seller }: { seller: boolean }): JSX.Element {
 	return (
 		<SkeletonRegion class="home-overview home-skel" announce={false}>
@@ -148,13 +121,7 @@ function OverviewSkeleton({ seller }: { seller: boolean }): JSX.Element {
 				: null}
 			<div class="home-overview__main">
 				<Tile title="Needs you" rows={2} />
-				<div class="home-sec">
-					<Head title="Active work" />
-					<ul class="home-work__grid">
-						<ProjectCard index={0} />
-						<ProjectCard index={1} />
-					</ul>
-				</div>
+				<Tile title="Active work" rows={2} />
 				{seller ? <Tile titleWidth="14em" rows={2} /> : null}
 			</div>
 			<div class="home-overview__aside">

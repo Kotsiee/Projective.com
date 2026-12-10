@@ -1,6 +1,8 @@
 import type { JSX, VNode } from "preact";
 import { calendarTime } from "@projective/ui/calendar";
+import { MetaLine } from "@projective/ui/display";
 import { Icon } from "@projective/ui/icons";
+import { styleVars } from "@ui/core/style.ts";
 import {
 	AVAILABILITY_BEHAVIOR_SHORT,
 	awaitsAnswer,
@@ -16,6 +18,7 @@ import {
 	sourceIsVisible,
 } from "../core/calendar-state.ts";
 import { timesLabel } from "../core/event-view.ts";
+import { entryMark } from "../core/grid-marks.ts";
 
 /** What a row calls an entry. A masked one has only its privacy-safe status. */
 export function agendaRowTitle(event: CalendarEvent): string {
@@ -54,7 +57,11 @@ export interface AgendaRowProps {
 
 /**
  * AgendaRow — one entry in an agenda list (the `/calendar` lane, a team's or business's Events tab):
- * when, what, and which calendars it is on.
+ * what, when, and which calendars it is on.
+ *
+ * A borderless tonal row (§B.4): a dot in the colour its card is painted on the grid ({@link entryMark};
+ * a ring where the card is an outline), the title, then the day and time as one Meta line in tabular
+ * figures and, when there are any, its other facts as a second. Nothing is boxed or tagged (§B.11).
  *
  * The provider marks are the same stack the grid draws, so an entry recognised in the list is
  * recognisable in the grid. A masked block shows its privacy-safe status instead of a title, exactly
@@ -68,9 +75,11 @@ export interface AgendaRowProps {
 export function AgendaRow(props: AgendaRowProps): JSX.Element {
 	const { event, repeat, tz, selected, flashing, all, leaving, drag } = props;
 	const title = agendaRowTitle(event);
-	const when = event.allDay
-		? calendarTime.fmtDayLabel(event.start, tz)
-		: `${calendarTime.fmtDayLabel(event.start, tz)} · ${timesLabel(event, tz, true)}`;
+	const mark = entryMark(event);
+	const when = [
+		{ text: calendarTime.fmtDayLabel(event.start, tz), tabular: true },
+		{ text: timesLabel(event, tz, true), tabular: true },
+	];
 	/*
 	 * Paired, and filtered on the RESULT of the dispatcher rather than on a rendered component.
 	 * `<ProviderMark …/>` is a VNode even when it draws nothing, so filtering on it kept the
@@ -96,7 +105,7 @@ export function AgendaRow(props: AgendaRowProps): JSX.Element {
 		event.availabilityBehavior && event.availabilityBehavior !== "disruptive"
 			? AVAILABILITY_BEHAVIOR_SHORT[event.availabilityBehavior]
 			: null,
-	].filter(Boolean).join(" · ");
+	];
 
 	return (
 		<div
@@ -124,9 +133,15 @@ export function AgendaRow(props: AgendaRowProps): JSX.Element {
 				}}
 			>
 				<span class="cal-up__body">
-					<span class="cal-up__when">{when}</span>
+					<span
+						class="cal-up__dot"
+						data-hollow={mark.hollow ? "true" : undefined}
+						style={styleVars({ "--cal-up-color": mark.paint })}
+						aria-hidden="true"
+					/>
 					<span class="cal-up__title">{title}</span>
-					{facts ? <span class="cal-up__meta">{facts}</span> : null}
+					<MetaLine as="span" size="xs" class="cal-up__when" items={when} />
+					<MetaLine as="span" size="xs" class="cal-up__meta" items={facts} />
 					{event.clashCount
 						? (
 							<EventClashNote

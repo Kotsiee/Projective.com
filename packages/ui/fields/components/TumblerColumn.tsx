@@ -18,7 +18,7 @@ import {
 import { Icon } from "../../icons/mod.ts";
 
 /**
- * TumblerColumn — one drum reel, shared by {@link TimeTumbler}'s hour/minute/meridiem columns and
+ * TumblerColumn — one drum reel, shared by {@link TimeTumbler}'s hour and minute columns and
  * {@link MonthPicker}'s year column. It lives outside `islands/` because Fresh registers every
  * function an island module exports as an island of its own.
  */
@@ -38,6 +38,14 @@ const REEL_RADIUS = 2;
 const REEL_OFFSETS = Array.from({ length: REEL_RADIUS * 2 + 1 }, (_, i) => i - REEL_RADIUS);
 
 /**
+ * The offsets the LENS renders — the copy of the reel inside the selection band.
+ *
+ * Only the selected cell and its immediate neighbours: the drag transform never carries more than
+ * half a cell, so no cell further out can ever reach the band.
+ */
+const LENS_OFFSETS = [-1, 0, 1];
+
+/**
  * How stale the last movement sample may be, in ms, and still count as a throw.
  *
  * Roughly four frames at 60Hz: long enough that an ordinary fast release still flicks, short enough
@@ -53,7 +61,7 @@ const FLICK_STALE_MS = 64;
 /** Props for {@link TumblerColumn}. */
 export interface TumblerColumnProps {
 	id: string;
-	/** Accessible name — "Hours", "Minutes", "AM/PM", "Year". */
+	/** Accessible name — "Hours", "Minutes", "Year". */
 	label: string;
 	/**
 	 * Accessible names for the ▲/▼ controls, supplied rather than derived from {@link label}.
@@ -72,8 +80,22 @@ export interface TumblerColumnProps {
 	valueNow: number;
 	valueMin: number;
 	valueMax: number;
-	/** Numeric columns take digits; the meridiem takes a letter. */
+	/**
+	 * `aria-valuetext`, when the printed label is not the whole fact (default: the label).
+	 *
+	 * A 12-hour hour reel prints `05` twice a day; only "5 PM" says which of the two is selected.
+	 */
+	valueText?: string;
+	/** Numeric columns take digits; a word column takes its first letter. */
 	numeric: boolean;
+	/**
+	 * Resolve a typed entry to an index into {@link items}, or `-1` while it names nothing yet — in
+	 * place of the plain label match ({@link resolveTyped}).
+	 *
+	 * For a reel whose labels repeat, where the label alone cannot say which cell is meant: the 12-hour
+	 * hour reel passes one that resolves inside the half the reader is typing into.
+	 */
+	resolveEntry?: (text: string) => number;
 	/**
 	 * Whether the drum turns past its last cell back to its first (default `true`). A clock wraps,
 	 * since 59 is followed by 00. A run of years does not: past the newest offered year the reel stops,
@@ -116,6 +138,13 @@ interface DragState {
  *
  * The faded neighbours are `aria-hidden`: they are an affordance telling the eye which way the drum
  * turns, not content. A screen-reader listener gets the value once, from the spinbutton.
+ *
+ * The reel is drawn twice, and only one copy is content. The BASE reel is the drum in its resting
+ * inks, wholly `aria-hidden`. The LENS is a three-cell copy inside the solid selection band, clipped
+ * to it and inked `--on-primary`, and its centre cell is the spinbutton. Both copies take the same
+ * `--tmb-drag`, so a glyph is light exactly where it sits over the band and dark everywhere else —
+ * one static fill under one moving reel could only colour a cell by which cell it is, and mid-drag
+ * the value would slide out of the band still white while its neighbour slid in grey on the brand.
  */
 export function TumblerColumn(props: TumblerColumnProps): JSX.Element {
 	const {
@@ -128,7 +157,9 @@ export function TumblerColumn(props: TumblerColumnProps): JSX.Element {
 		valueNow,
 		valueMin,
 		valueMax,
+		valueText,
 		numeric,
+		resolveEntry,
 		wrap = true,
 		width = 2,
 		disabled,
@@ -314,17 +345,21 @@ export function TumblerColumn(props: TumblerColumnProps): JSX.Element {
 	 */
 	const draft = useRef(signal<string | null>(null)).current;
 
+	/** The index a typed entry names: the column's own resolver when it has one, else the label. */
+	const resolveText = (text: string): number =>
+		resolveEntry ? resolveEntry(text) : resolveTyped(items, text, numeric, width);
+
 	const onInput = (e: JSX.TargetedEvent<HTMLInputElement>) => {
 		const text = e.currentTarget.value;
 		draft.value = text;
-		const found = resolveTyped(items, text, numeric, width);
+		const found = resolveText(text);
 		if (found >= 0) pickAt(found);
 	};
 
 	const commitDraft = () => {
 		const text = draft.value;
 		if (text !== null) {
-			const found = resolveTyped(items, text, numeric, width);
+			const found = resolveText(text);
 			if (found >= 0) pickAt(found);
 		}
 		draft.value = null;
@@ -373,6 +408,14 @@ export function TumblerColumn(props: TumblerColumnProps): JSX.Element {
 	const prevDisabled = stepDisabled || (!wrap && index <= 0);
 	const nextDisabled = stepDisabled || (!wrap && index >= len - 1);
 
+	/** The label printed `k` cells from the selected one: around the drum, or blank past its ends. */
+	const labelAt = (k: number): string => {
+		const at = index + k;
+		const item = wrap ? items[wrapIndex(at, len)] : items[at];
+		return item?.label ?? "";
+	};
+	const reelClass = cx("ui-tumbler__reel", dragging.value && "ui-tumbler__reel--dragging");
+
 	return (
 		<div class="ui-tumbler__col">
 			{
@@ -403,25 +446,40 @@ export function TumblerColumn(props: TumblerColumnProps): JSX.Element {
 			<div
 				ref={viewportRef}
 				class="ui-tumbler__viewport"
+				// On the viewport rather than on a reel, so the base reel and the lens inherit ONE offset
+				// and can never be a frame apart.
+				style={styleVars({ "--tmb-drag": `${residual.value}px` })}
 				onPointerDown={onPointerDown}
 				onPointerMove={onPointerMove}
 				onPointerUp={endDrag}
 				onPointerCancel={endDrag}
 			>
-				<div
-					ref={reelRef}
-					class={cx("ui-tumbler__reel", dragging.value && "ui-tumbler__reel--dragging")}
-					style={styleVars({ "--tmb-drag": `${residual.value}px` })}
-				>
-					{REEL_OFFSETS.map((k) => {
-						const at = index + k;
-						const item = wrap ? items[wrapIndex(at, len)] : items[at];
-						const depth = Math.abs(k);
-						return (
+				<div ref={reelRef} class={reelClass} aria-hidden="true">
+					{REEL_OFFSETS.map((k) => (
+						<span
+							key={k}
+							class={cx("ui-tumbler__cell", k !== 0 && "ui-tumbler__cell--ghost")}
+							data-depth={Math.abs(k)}
+						>
+							{
+								/*
+								 * The centre's resting copy sits under the band's opaque fill and shows only
+								 * the part of the value a drag carries outside it. Out of flow, as the input
+								 * is, so it adds nothing to the column's width.
+								 */
+							}
+							{k === 0 ? <span class="ui-tumbler__face">{labelAt(0)}</span> : labelAt(k)}
+						</span>
+					))}
+				</div>
+
+				<div class="ui-tumbler__band">
+					<div class={cx(reelClass, "ui-tumbler__reel--lens")}>
+						{LENS_OFFSETS.map((k) => (
 							<span
 								key={k}
 								class={cx("ui-tumbler__cell", k !== 0 && "ui-tumbler__cell--ghost")}
-								data-depth={depth}
+								data-depth={Math.abs(k)}
 								aria-hidden={k === 0 ? undefined : "true"}
 							>
 								{k === 0
@@ -447,10 +505,10 @@ export function TumblerColumn(props: TumblerColumnProps): JSX.Element {
 											aria-valuenow={valueNow}
 											aria-valuemin={valueMin}
 											aria-valuemax={valueMax}
-											// The printed label, so what is announced and what is on screen are the same
-											// string. It is also the only honest reading of the meridiem column, whose
-											// `aria-valuenow` is an index and means nothing on its own.
-											aria-valuetext={current?.label ?? ""}
+											// The printed label by default, so what is announced and what is on screen
+											// are the same string; a column whose label is not the whole fact supplies
+											// `valueText` instead ("5 PM" for a 12-hour `05`).
+											aria-valuetext={valueText ?? current?.label ?? ""}
 											aria-disabled={disabled || undefined}
 											aria-readonly={readOnly || undefined}
 											aria-invalid={invalid || undefined}
@@ -461,10 +519,10 @@ export function TumblerColumn(props: TumblerColumnProps): JSX.Element {
 											onBlur={commitDraft}
 										/>
 									)
-									: item?.label ?? ""}
+									: labelAt(k)}
 							</span>
-						);
-					})}
+						))}
+					</div>
 				</div>
 			</div>
 

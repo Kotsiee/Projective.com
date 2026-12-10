@@ -125,7 +125,7 @@ export interface HeaderBandInput {
 	/**
 	 * Whether the read lists anything that would refuse an archive now (`WorkspaceDetail.archiveBlockers`
 	 * non-empty, Teams C6) — a team's Archive… is then withheld, and its Settings names what to clear
-	 * instead. A business reads {@link viewerCanArchive}; its Settings is a placeholder (Decision #244 (d)).
+	 * instead. A business reads {@link viewerCanArchive} (its Settings names a refusal, Decision #713).
 	 */
 	archiveBlocked?: boolean;
 	/** The module's sub-views the band offers this viewer (`bandSubViewsFor`). */

@@ -1,0 +1,186 @@
+{
+	"common": {
+		"actions": {
+			"save": "Save",
+			"saveChanges": "Save changes",
+			"cancel": "Cancel",
+			"close": "Close",
+			"delete": "Delete",
+			"edit": "Edit",
+			"back": "Back",
+			"next": "Next",
+			"continue": "Continue",
+			"done": "Done",
+			"retry": "Try again",
+			"search": "Search",
+			"filter": "Filter",
+			"copy": "Copy",
+			"copied": "Copied",
+			"share": "Share",
+			"invite": "Invite",
+			"archive": "Archive",
+			"restore": "Restore",
+			"upload": "Upload",
+			"download": "Download",
+			"showMore": "Show more",
+			"showLess": "Show less",
+			"seeAll": "See all",
+			"learnMore": "Learn more"
+		},
+		"status": {
+			"loading": "Loading…",
+			"saving": "Saving…",
+			"saved": "Saved",
+			"draft": "Draft",
+			"active": "Active",
+			"pending": "Pending",
+			"completed": "Completed",
+			"cancelled": "Cancelled",
+			"archived": "Archived"
+		},
+		"fields": {
+			"name": "Name",
+			"email": "Email address",
+			"password": "Password",
+			"optional": "Optional",
+			"required": "Required"
+		},
+		"time": {
+			"today": "Today",
+			"yesterday": "Yesterday",
+			"tomorrow": "Tomorrow",
+			"weekend": "Weekend",
+			"updated": "Updated {time}"
+		},
+		"devices": {
+			"computer": "Computer",
+			"mobile": "Mobile",
+			"tablet": "Tablet"
+		},
+		"counts": {
+			"items": {
+				"one": "{count} item",
+				"other": "{count} items"
+			},
+			"results": {
+				"one": "{count} result",
+				"other": "{count} results"
+			},
+			"members": {
+				"one": "{count} member",
+				"other": "{count} members"
+			},
+			"files": {
+				"one": "{count} file",
+				"other": "{count} files"
+			},
+			"unreadMessages": {
+				"one": "{count} unread message",
+				"other": "{count} unread messages"
+			},
+			"daysLeft": {
+				"one": "{count} day left",
+				"other": "{count} days left"
+			}
+		}
+	},
+	"nav": {
+		"home": "Home",
+		"explore": "Explore",
+		"messages": "Messages",
+		"projects": "Projects",
+		"calendar": "Calendar",
+		"files": "Files",
+		"catalogue": "Catalogue",
+		"teams": "Teams",
+		"businesses": "Businesses",
+		"wallet": "Wallet",
+		"settings": "Settings",
+		"helpCentre": "Help centre",
+		"signIn": "Sign in",
+		"signOut": "Sign out",
+		"join": "Join Projective",
+		"skipToContent": "Skip to content"
+	},
+	"settings": {
+		"language": {
+			"title": "Language & region",
+			"description": "Language, date format, display currency and text direction",
+			"locale": {
+				"label": "Language & region",
+				"description": "The language and region numbers and prices follow"
+			},
+			"dateFormat": {
+				"label": "Date format",
+				"description": "How dates are written",
+				"followLanguage": "Follow my language"
+			},
+			"currency": {
+				"label": "Display currency",
+				"description": "The currency prices are shown in"
+			},
+			"direction": {
+				"label": "Text direction",
+				"description": "Left-to-right or right-to-left layout",
+				"auto": "Automatic",
+				"ltr": "Left to right",
+				"rtl": "Right to left"
+			}
+		},
+		"appearance": {
+			"title": "Appearance",
+			"theme": {
+				"label": "Theme",
+				"description": "Light, dark or follow your device",
+				"system": "Follow my device",
+				"light": "Light",
+				"dark": "Dark"
+			},
+			"colour": "Colour",
+			"highContrast": "High contrast",
+			"dyslexicFont": "Dyslexia-friendly font",
+			"reducedMotion": "Reduce motion"
+		}
+	},
+	"workspace": {
+		"organisation": "Organisation",
+		"favourite": "Favourite",
+		"optimise": "Optimise your workload",
+		"licence": "Licence"
+	},
+	"projects": {
+		"stages": {
+			"one": "{count} stage",
+			"other": "{count} stages"
+		},
+		"tickets": {
+			"one": "{count} ticket",
+			"other": "{count} tickets"
+		},
+		"createProject": "Create Project",
+		"createTeam": "Create Team",
+		"createBusiness": "Create Business",
+		"stageOf": "Stage {current} of {total}"
+	},
+	"wallet": {
+		"availableBalance": "Available balance",
+		"inEscrow": "Held in escrow",
+		"fundStage": "Fund this stage",
+		"releasedTo": "Released to {name}",
+		"escrowNotice": "Funds stay in escrow until the stage is approved."
+	},
+	"errors": {
+		"generic": "Something went wrong. Please try again.",
+		"offline": "You're offline. We'll try again when you're back.",
+		"notFound": "We couldn't find that page.",
+		"forbidden": "You don't have access to this.",
+		"sessionExpired": "Your session has ended. Sign in again to continue.",
+		"loadFailed": "Couldn't load these right now"
+	},
+	"a11y": {
+		"openMenu": "Open menu",
+		"closeDialog": "Close dialog",
+		"loadingContent": "Loading content",
+		"externalLink": "{label} (opens in a new tab)"
+	}
+}

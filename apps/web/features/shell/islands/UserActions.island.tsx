@@ -908,7 +908,7 @@ export default function UserActions(
 								<span class="ui-menu-item__icon shell-menu__icon">
 									<NavIcon name="clock" />
 								</span>
-								<span class="shell-menu__label">Working hours Auto reads</span>
+								<span class="shell-menu__label">Working hours</span>
 							</a>
 						)
 						: null}

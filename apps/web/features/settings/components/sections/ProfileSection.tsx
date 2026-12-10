@@ -155,7 +155,7 @@ export function ProfileSection(props: ProfileSectionProps): JSX.Element {
 			<SettingsBlock
 				anchor="status"
 				title="Status & availability visibility"
-				description="What your status says now, and whether people who open your profile see it."
+				description="Whether your status follows your calendar and working hours, what it says now, and whether people who open your profile see it."
 			>
 				<UserStatusPicker
 					density="page"

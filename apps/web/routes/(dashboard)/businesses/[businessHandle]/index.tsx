@@ -1,7 +1,7 @@
 import { page } from "fresh";
 import { define } from "@web/utils/state.ts";
 import { readActor } from "@web/utils/api-session.ts";
-import { consoleOutcome } from "@features/workspaces/core/workspace-route.tsx";
+import { consoleHome, consoleOutcome } from "@features/workspaces/core/workspace-route.tsx";
 import { consoleResponse } from "@features/workspaces/core/console-route.ts";
 import { ModuleScreen } from "@features/workspaces/components/ModuleScreen.tsx";
 
@@ -24,11 +24,21 @@ export const handler = define.handlers({
 
 		if (outcome.kind !== "data") return consoleResponse(outcome);
 
+		// The Overview is `/home`'s command center over the business (Decision #713).
+		const home = await consoleHome(ctx, outcome.data);
+
 		ctx.state.title = `${outcome.data.workspace.name} · Business`;
-		return page(outcome.data);
+		return page({ ...outcome.data, home });
 	},
 });
 
 export default define.page<typeof handler>(function BusinessOverviewPage({ data }) {
-	return <ModuleScreen workspace={data.workspace} module={data.module} view={data.view} />;
+	return (
+		<ModuleScreen
+			workspace={data.workspace}
+			module={data.module}
+			view={data.view}
+			home={data.home}
+		/>
+	);
 });

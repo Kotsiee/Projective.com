@@ -1,5 +1,4 @@
 import type { JSX } from "preact";
-import { MetaLine } from "@projective/ui/display";
 import { Button } from "@projective/ui/fields";
 import { Icon } from "@projective/ui/icons";
 import { styleVars } from "@ui/core/style.ts";
@@ -7,7 +6,6 @@ import { DISCOVERY_SCORE_MAX, DISCOVERY_SETUP_POINTS } from "@projective/types/e
 import {
 	DISCOVERY_SCORE_TITLE,
 	INSIGHTS_TITLE,
-	RULES_TITLE,
 	SCORE_COMPLETE_LINE,
 	type ScoreCardModel,
 	type ScoreRow,
@@ -15,6 +13,8 @@ import {
 } from "../core/score-model.ts";
 import { DiscoveryChecklistRow } from "./DiscoveryChecklistRow.tsx";
 import { DiscoveryStepGroup } from "./DiscoveryStepGroup.tsx";
+import { ScoreHelpLink } from "./ScoreHelpLink.tsx";
+import { JourneyList, ScoreFigure, ScoreRun } from "./ScoreParts.tsx";
 
 /**
  * DiscoveryScoreCard — a seller's own Discovery Score (Decision #675): one earned 0–100 score for a
@@ -31,8 +31,11 @@ import { DiscoveryStepGroup } from "./DiscoveryStepGroup.tsx";
  *    still needs, a set of alternatives under "Any one of these finishes setup" (a freelancer's
  *    first service, product and proposal), alternatives left over as "Extra points", and the steps
  *    already done LAST under a muted "Completed" divider — greyed, static, no chevron;
- *  - **growth** — "Momentum & score insights": any first offer still open (extra points), the three
- *    highest-impact open signals, and what each factor earns behind a disclosure.
+ *  - **growth** — "Momentum & score insights": any first offer still open (extra points) and the
+ *    three highest-impact open signals.
+ * Every row carries its step's glyph in a 28px icon well (Decision #716). The card ends on one link,
+ * "How scoring & optimization work", to `/help/discovery-score`. The modal moves that link into its
+ * footer instead (`help={false}`).
  * A freelancer's gate conditions no step carries (availability, a public profile) are one calm tonal
  * line with its single way forward.
  */
@@ -58,11 +61,16 @@ export interface DiscoveryScoreCardProps {
 	openGroup?: string | null;
 	/** Draw the four phases under the scale (the full modal, Decision #690). */
 	journey?: boolean;
+	/**
+	 * End on the help link (Decision #716). A host that draws the link itself passes `false`: the
+	 * modal puts it in its footer.
+	 */
+	help?: boolean;
 	class?: string;
 }
 
 export function DiscoveryScoreCard(props: DiscoveryScoreCardProps): JSX.Element | null {
-	const { model, note, id, titleId, emphasis, onNavigate, heading = true } = props;
+	const { model, note, id, titleId, emphasis, onNavigate, heading = true, help = true } = props;
 	if (!model && !note) return null;
 	const className = props.class ? `discovery-score ${props.class}` : "discovery-score";
 	return (
@@ -78,20 +86,15 @@ export function DiscoveryScoreCard(props: DiscoveryScoreCardProps): JSX.Element 
 				: null}
 			{!model ? <p class="discovery-score__note" role="status">{note}</p> : (
 				<>
-					<div class="discovery-score__headline">
-						<p class="discovery-score__figure">
-							<span class="discovery-score__value">{model.score}</span>
-							<span class="discovery-score__max">/ {DISCOVERY_SCORE_MAX}</span>
-						</p>
-						<MetaLine
-							class="discovery-score__meta"
-							items={[
-								model.tierName,
-								model.delta && { text: model.delta, tabular: true },
-								model.rail,
-							]}
-						/>
-					</div>
+					<ScoreFigure
+						score={model.score}
+						max={DISCOVERY_SCORE_MAX}
+						meta={[
+							model.tierName,
+							model.delta && { text: model.delta, tabular: true },
+							model.rail,
+						]}
+					/>
 					<div
 						class="discovery-score__bar"
 						role="meter"
@@ -115,7 +118,7 @@ export function DiscoveryScoreCard(props: DiscoveryScoreCardProps): JSX.Element 
 							<span>{DISCOVERY_SCORE_MAX}</span>
 						</span>
 					</p>
-					{props.journey ? <JourneyList model={model} /> : null}
+					{props.journey ? <JourneyList steps={model.journey} /> : null}
 					{model.unlock ? <p class="discovery-score__unlock">{model.unlock}</p> : null}
 					{model.gate && (
 						<div class="discovery-score__gate" role="note">
@@ -167,70 +170,16 @@ export function DiscoveryScoreCard(props: DiscoveryScoreCardProps): JSX.Element 
 									)}
 							</div>
 						)}
-					<ScoringRules model={model} />
+					{help
+						? (
+							<p class="discovery-score__help">
+								<ScoreHelpLink href={model.helpHref} />
+							</p>
+						)
+						: null}
 				</>
 			)}
 		</section>
-	);
-}
-
-/**
- * The four phases (Decision #690), in the full view only: `Phase 2 · Profile & trust`, then its state
- * as meta text (`1 of 3 done`, `Opens after Phase 2`). Read-only, so never boxed — a marker, the
- * phase in the body register, its note in the meta register; the current phase is the one
- * `aria-current="step"`.
- */
-function JourneyList({ model }: { model: ScoreCardModel }): JSX.Element {
-	return (
-		<ol class="discovery-journey" aria-label="Your phases">
-			{model.journey.map((step) => (
-				<li
-					key={step.id}
-					class="discovery-journey__phase"
-					data-state={step.state}
-					aria-current={step.state === "current" ? "step" : undefined}
-				>
-					<span class="discovery-journey__marker" aria-hidden="true">
-						{step.state === "done"
-							? <Icon name="check" size="xs" />
-							: step.state === "locked"
-							? <Icon name="lock" size="xs" />
-							: null}
-					</span>
-					<span class="discovery-journey__name">
-						<span class="discovery-journey__n">{step.phase}</span> {step.label}
-					</span>
-					<span class="discovery-journey__note">{step.note}</span>
-				</li>
-			))}
-		</ol>
-	);
-}
-
-/**
- * `How scoring works` (Decision #690): the rules, one sentence each, then what each growth factor
- * earns — behind one disclosure, in both phases, so the score is never a mystery and never in the way.
- */
-function ScoringRules({ model }: { model: ScoreCardModel }): JSX.Element {
-	return (
-		<details class="discovery-score__factors">
-			<summary class="discovery-score__summary">{RULES_TITLE}</summary>
-			<ul class="discovery-score__rules">
-				{model.rules.map((rule) => <li key={rule} class="discovery-score__rule">{rule}</li>)}
-			</ul>
-			{model.factors.length > 0
-				? (
-					<ul class="discovery-score__factor-list" aria-label="What each factor earns">
-						{model.factors.map((factor) => (
-							<li key={factor.id} class="discovery-score__factor">
-								<span>{factor.title}</span>
-								<span class="discovery-score__factor-figure">{factor.figure}</span>
-							</li>
-						))}
-					</ul>
-				)
-				: null}
-		</details>
 	);
 }
 
@@ -253,10 +202,7 @@ function StepRow(
 		: <DiscoveryChecklistRow row={row} onNavigate={onNavigate} />;
 }
 
-/**
- * One run of the setup list (Decision #689): its muted divider — a hairline either side of the label
- * in the meta register, never a box (§B.4) — then its rows. The `Completed` run is greyed and static.
- */
+/** One run of the setup list (Decision #689), as {@link ScoreRun} draws every score's runs. */
 function SetupSection(
 	{ section, openGroup, onNavigate }: {
 		section: ScoreRowSection;
@@ -264,21 +210,11 @@ function SetupSection(
 		onNavigate?: () => void;
 	},
 ): JSX.Element {
-	const label = section.label ?? "Setup steps";
 	return (
-		<div class="discovery-score__run" data-run={section.id}>
-			{section.label
-				? (
-					<p class="discovery-score__divider" aria-hidden="true">
-						<span class="discovery-score__divider-label">{section.label}</span>
-					</p>
-				)
-				: null}
-			<ol class="ui-checklist" aria-label={label}>
-				{section.rows.map((row) => (
-					<StepRow key={row.id} row={row} openGroup={openGroup} onNavigate={onNavigate} />
-				))}
-			</ol>
-		</div>
+		<ScoreRun id={section.id} label={section.label} listLabel={section.label ?? "Setup steps"}>
+			{section.rows.map((row) => (
+				<StepRow key={row.id} row={row} openGroup={openGroup} onNavigate={onNavigate} />
+			))}
+		</ScoreRun>
 	);
 }

@@ -281,7 +281,7 @@ Deno.test("rig: Invite is an in-place button on every module — it never naviga
 Deno.test("rig: exactly one host mounts the invite modal on every module — the screen or the lane", () => {
 	for (const kind of ["team", "business"] as WorkspaceKind[]) {
 		for (const module of [...MODULES, null]) {
-			const expected = module === "overview" || module === "members" || module === "invitations" ||
+			const expected = module === "members" || module === "invitations" ||
 				(kind === "team" && module === "projects");
 			assertEquals(screenHostsInvite(kind, module), expected, `${kind} ${module}`);
 		}
@@ -289,7 +289,6 @@ Deno.test("rig: exactly one host mounts the invite modal on every module — the
 	// The screens that answer `true` really mount it, and the lane mounts it only where they do not.
 	assert(/<InviteModal\b/.test(source("../islands/TeamProjectsScreen.island.tsx")));
 	assert(/<InviteModal\b/.test(source("../islands/MembersScreen.island.tsx")));
-	assert(/<InviteModal\b/.test(source("../islands/WorkspaceOverview.island.tsx")));
 	const lane = source("../islands/WorkspaceLane.island.tsx");
 	assert(
 		/!screenHostsInvite\(props\.kind, props\.activeModule\)[\s\S]{0,40}<InviteModal\b/.test(lane),

@@ -89,6 +89,23 @@ export function activeTabOf(pathname: string): ProfileTab | null {
 }
 
 /**
+ * A section's address when the page is hosted at another path — a team's or business's console
+ * Profile (`/teams/:h/profile`, Decision #715): Work is the bare host path, any other section its
+ * `?tab=` — so switching sections there never leaves the console for the public `/@handle`.
+ */
+export function hostedTabHref(base: string, tab: ProfileTab): string {
+	return tab === "work" ? base : `${base}?tab=${tab}`;
+}
+
+/** The section a hosted page's address names (`?tab=`), or `null` for none or an unknown one. */
+export function hostedTabOf(search: string): ProfileTab | null {
+	const raw = new URLSearchParams(search).get("tab");
+	if (!raw) return null;
+	const parsed = ProfileTab.safeParse(raw);
+	return parsed.success ? parsed.data : null;
+}
+
+/**
  * Where a RETIRED tab segment now lives, or `null` when the segment was never a profile tab. The
  * `[tab]` route answers a legacy segment with a 308 to this target — a bookmark to
  * `/@handle/portfolio` lands on Work rather than "Section not found". `work` itself is also
@@ -447,13 +464,12 @@ export type WorkspaceProfileKind = "team" | "business";
  * holder) and change its visibility (for an `edit_profile` holder). The notice's tier-4 Settings link
  * renders only where it can, so that it lands on a surface that can act (root CLAUDE.md §3.11). A
  * team's can: Teams C6 put Publish, Restore and Visibility on its Settings screen, each offered to
- * its own right's holder. A business's cannot yet — its Settings
- * module is still a `ModulePlaceholder` — so its link stays withheld by Decision #244 (d); the read
- * keeps carrying `settingsHref` for a `manage_settings` holder, so it returns with this one entry.
+ * its own right's holder. A business's can too since Decision #713 gave both kinds one Settings
+ * (General & identity · Lifecycle), closing #244 (d).
  */
 export const SETTINGS_PUBLISHES: Readonly<Record<WorkspaceProfileKind, boolean>> = {
 	team: true,
-	business: false,
+	business: true,
 };
 
 /**

@@ -240,32 +240,35 @@ CREATE TABLE org.supported_locales (
     CONSTRAINT supported_locales_tag_check CHECK (tag ~ '^[a-z]{2,3}-[A-Z]{2}$')
 );
 
--- A person's status (Decision #701, amending #676 (A)): `auto` reads it from their working hours and
--- calendar; any other value is set by hand from the header, /home or Settings, and lapses back to
--- `auto` at `availability_until`. No row is the default: auto, shown. NOT the seller's discovery
+-- A person's status (Decision #701, amending #676 (A); Decision #718): one of five — available ·
+-- busy · tentative · focus · not_working. `auto_from_calendar` (on by default) says the status follows
+-- the working hours and calendar, reading Available when neither says anything; a status picked by
+-- hand stands over it until `availability_until`, or, picked with no clear time, turns the sync off
+-- and stands until changed. No row is the default: synced, shown. NOT the seller's discovery
 -- `org.freelancer_profiles.availability_status` (available · limited · unavailable · hidden), which
 -- search reads to rank and hide; the two share a word and nothing else. Read only through
 -- org.fn_profile_presence, which withholds the whole status from other people while
 -- `show_availability_status` is false, and written only through org.set_my_presence (00001042).
 CREATE TABLE org.user_presence (
     user_id uuid NOT NULL,
-    availability_status text NOT NULL DEFAULT 'auto',
+    availability_status text NOT NULL DEFAULT 'available',
     -- A short line shown under the status ("Back after lunch"), plain text.
     availability_note text,
-    -- When a hand-set status (and its note) lapses back to `auto`; NULL keeps it until changed.
+    -- When a hand-set status (and its note) lapses: back to the calendar while synced, else to
+    -- Available. NULL keeps it until changed.
     availability_until timestamptz,
+    -- Whether the status follows the working hours and calendar (Decision #718).
+    auto_from_calendar boolean NOT NULL DEFAULT true,
     show_availability_status boolean NOT NULL DEFAULT true,
     updated_at timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT user_presence_pkey PRIMARY KEY (user_id),
     CONSTRAINT user_presence_user_id_fkey FOREIGN KEY (user_id) REFERENCES auth.users (id) ON DELETE CASCADE,
     CONSTRAINT ck_user_presence_status CHECK (
-        availability_status IN ('auto', 'available', 'busy', 'tentative', 'focus', 'not_working')
+        availability_status IN ('available', 'busy', 'tentative', 'focus', 'not_working')
     ),
     CONSTRAINT ck_user_presence_note CHECK (
         availability_note IS NULL OR char_length(availability_note) BETWEEN 1 AND 80
-    ),
-    -- `auto` has nothing to lapse from.
-    CONSTRAINT ck_user_presence_until CHECK (availability_until IS NULL OR availability_status <> 'auto')
+    )
 );
 
 CREATE TABLE org.freelancer_profiles (

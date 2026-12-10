@@ -32,6 +32,11 @@ export interface DockTabsProps {
 	 * bar re-measures a beat after it changes.
 	 */
 	resettleOn?: ReadonlySignal<unknown>;
+	/**
+	 * A page utility at the strip's inline end, on the tabs' own line (Settings, say). The tabs stay
+	 * centred on the strip; the slot steps aside while the bar is stuck, since only the tabs float.
+	 */
+	end?: ComponentChildren;
 	class?: string;
 }
 // #endregion
@@ -59,6 +64,7 @@ export function DockTabs(props: DockTabsProps): JSX.Element {
 	const sentinel = props.sentinelRef ?? ownSentinel;
 	const bar = props.barRef ?? ownBar;
 	const stuck = useSignal(false);
+	const withEnd = props.end !== undefined && props.end !== null && props.end !== false;
 
 	const measure = (): void => {
 		const mark = sentinel.current;
@@ -90,7 +96,7 @@ export function DockTabs(props: DockTabsProps): JSX.Element {
 			<div ref={sentinel} class="ui-docktabs__sentinel" aria-hidden="true" />
 			<nav
 				ref={bar}
-				class={cx("ui-docktabs", props.class)}
+				class={cx("ui-docktabs", withEnd && "ui-docktabs--with-end", props.class)}
 				data-stuck={stuck.value ? "true" : "false"}
 				aria-label={props["aria-label"]}
 			>
@@ -107,7 +113,9 @@ export function DockTabs(props: DockTabsProps): JSX.Element {
 										aria-current={active ? "page" : undefined}
 										onClick={props.onNavigate ? (e) => props.onNavigate!(e, item.key) : undefined}
 									>
-										{item.icon ? <span class="ui-docktab__icon" aria-hidden="true">{item.icon}</span> : null}
+										{item.icon
+											? <span class="ui-docktab__icon" aria-hidden="true">{item.icon}</span>
+											: null}
 										{item.label}
 									</a>
 								</li>
@@ -115,6 +123,7 @@ export function DockTabs(props: DockTabsProps): JSX.Element {
 						})}
 					</ul>
 				</div>
+				{withEnd ? <div class="ui-docktabs__end">{props.end}</div> : null}
 			</nav>
 		</div>
 	);

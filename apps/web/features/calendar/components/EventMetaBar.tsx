@@ -9,9 +9,8 @@ import type { CalendarEvent } from "@projective/types/scheduling";
 import { entryClassOf, eventLiveStatus } from "@projective/types/scheduling";
 import { durationLabel, eventBadge } from "../core/event-view.ts";
 import { fromPickerDate, toPickerDate } from "../core/picker-time.ts";
+import { spanFromEnd, spanFromStart } from "../core/entry-span.ts";
 import { UserAvatar } from "@web/components/UserAvatar.tsx";
-
-const MINUTE_MS = 60_000;
 
 /**
  * EventMetaBar — the facts that govern an occurrence, read at a glance, and the two that can be moved.
@@ -235,37 +234,39 @@ export function EventMetaBar(props: EventMetaBarProps): JSX.Element {
 	const backwards = !reminder && event.end <= event.start;
 
 	/**
-	 * Moving the start MOVES THE END WITH IT, keeping the occurrence the same length.
+	 * Moving the start MOVES THE END WITH IT, keeping the occurrence the same length
+	 * ({@link spanFromStart}).
 	 *
 	 * The alternative — bounding the start with `max={end}` — would enforce the invariant just as
 	 * hard and trap the reader: shifting a Monday meeting to Friday would first require lengthening it
 	 * to Friday and then trimming it back, and every calendar the host has ever used carries the end
-	 * instead. So the start is unbounded, the carry keeps `end >= start` true by construction, and the
-	 * duration printed beside the end field is the visible confirmation that nothing else moved.
-	 *
-	 * Elapsed milliseconds, not wall-clock fields: a 60-minute call is 60 minutes on both sides of a
-	 * DST boundary, which is what the reader agreed to.
+	 * instead. So the start is unbounded, the carry keeps the end after the start by construction (an
+	 * entry with under five minutes to carry gets five), and the duration printed beside the end field
+	 * is the visible confirmation that nothing else moved.
 	 */
 	function moveStart(next: Date | null): void {
 		if (!next) return;
 		const startMs = fromPickerDate(next, tz);
 		if (startMs === event.start) return;
-		onPatch({ start: startMs, end: startMs + (event.end - event.start) });
+		// A Reminder is a moment and keeps whatever it carried; an Event never ends at or before its start.
+		onPatch(
+			reminder
+				? { start: startMs, end: startMs + (event.end - event.start) }
+				: spanFromStart(event, startMs),
+		);
 	}
 
 	/**
-	 * Moving the end changes the length, and can never reach the start.
-	 *
-	 * That refusal is the picker's `min`, one minute after the start: earlier days are struck out of the
-	 * calendar and the tumbler's reels stop past the start's own minute on the boundary day, so picking
-	 * the start's day for the end lands on the first time after it rather than on the start itself. An
-	 * entry that arrived backwards keeps both fields and says so on the End field ({@link backwards}).
+	 * Moving the end changes the length, and every time stays pickable: an end pulled to within five
+	 * minutes of the start, or before it, takes the start to five minutes before it ({@link spanFromEnd}), so the pair can never be
+	 * left backwards by the picker. An entry that ARRIVED backwards keeps both fields and says so on the
+	 * End field ({@link backwards}) until either one is moved.
 	 */
 	function moveEnd(next: Date | null): void {
 		if (!next) return;
 		const endMs = fromPickerDate(next, tz);
 		if (endMs === event.end) return;
-		onPatch({ end: endMs });
+		onPatch(spanFromEnd(event, endMs));
 	}
 
 	return (
@@ -298,9 +299,6 @@ export function EventMetaBar(props: EventMetaBarProps): JSX.Element {
 								icon="clock"
 								label="Ends"
 								value={endBinding}
-								// The invariant, expressed as the control's own bound. It is re-read from the draft
-								// on every render, so a start that has just moved narrows this one immediately.
-								min={toPickerDate(event.start + MINUTE_MS, tz)}
 								hour12={hour12}
 								aside={durationLabel(event.start, event.end) ?? undefined}
 								error={backwards ? "Ends before it starts" : undefined}

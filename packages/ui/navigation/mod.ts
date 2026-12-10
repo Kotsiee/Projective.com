@@ -31,7 +31,12 @@ export { PAGE_CANVAS_MAIN_ID, PageCanvas, type PageCanvasProps } from "./compone
 export { NavItem, type NavItemProps } from "./components/NavItem.tsx";
 export { BottomNav, type BottomNavItem, type BottomNavProps } from "./components/BottomNav.tsx";
 export { Link, type LinkProps } from "./components/Link.tsx";
-export { ChecklistRow, type ChecklistRowProps } from "./components/ChecklistRow.tsx";
+export {
+	ChecklistMark,
+	type ChecklistMarkProps,
+	ChecklistRow,
+	type ChecklistRowProps,
+} from "./components/ChecklistRow.tsx";
 export { type DockTabItem, DockTabs, type DockTabsProps } from "./components/DockTabs.tsx";
 export {
 	ProgressStrip,

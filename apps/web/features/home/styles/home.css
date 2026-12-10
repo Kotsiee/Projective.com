@@ -14,11 +14,14 @@
  * whatever the shell beside it takes.
  */
 
-/* #region Page — the 1160px body, the 720px band */
+/* #region Page — the full canvas, the 1160px body, the 720px identity */
 .home {
 	/*
-	 * The body's measure (Decision #680, refining #677's 820px spine): 1160px, the width of the
-	 * two-column bento Home and the Wallet share. The band is held to 720px inside it.
+	 * The page spans the whole canvas (Decision #718), so the top bar's three cells and the tab row
+	 * reach its very ends. The body keeps its measure (Decision #680, refining #677's 820px spine):
+	 * 1160px, the width of the two-column bento Home and the Wallet share, on the tab roots below.
+	 * The identity is held to 720px. Every `home` container query is at most 56rem, so the uncapped
+	 * container answers them exactly as the capped one did.
 	 */
 	--home-max: 72.5rem;
 	--home-band-max: 45rem;
@@ -26,8 +29,6 @@
 	display: flex;
 	flex-direction: column;
 	inline-size: 100%;
-	max-inline-size: var(--home-max);
-	margin-inline: auto;
 	padding-inline: var(--space-4);
 	padding-block: var(--space-2) var(--space-8);
 	color: var(--on-surface);
@@ -43,15 +44,23 @@
 .home-anchor {
 	display: none;
 }
+
+/* Each tab's body, on the 1160px measure the page had before it spanned the canvas (its gutters out). */
+.home-overview,
+.home-analytics,
+.home-activity {
+	inline-size: 100%;
+	max-inline-size: calc(var(--home-max) - 2 * var(--space-5));
+	margin-inline: auto;
+}
 /* #endregion */
 
-/* #region Band — the switcher pill, the corner, the centred identity */
+/* #region Band — the full-width top bar, the centred identity */
+/* The band spans the page's whole measure (Decision #718); only the identity is held to 720px. */
 .home-band {
 	display: flex;
 	flex-direction: column;
 	inline-size: 100%;
-	max-inline-size: var(--home-band-max);
-	margin-inline: auto;
 }
 
 .home-band__identity {
@@ -59,9 +68,21 @@
 	flex-direction: column;
 	align-items: center;
 	gap: var(--space-2);
+	inline-size: 100%;
+	max-inline-size: var(--home-band-max);
+	margin-inline: auto;
 	padding-block: var(--space-5) var(--space-6);
 	text-align: center;
 	min-inline-size: 0;
+}
+
+/* A status nobody here may change: the dot and its word, in the bar's first cell — text, not a pill. */
+.home-band__status {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-2);
+	font-size: var(--text-sm);
+	color: var(--text-secondary);
 }
 
 .home-band__avatar {
@@ -118,20 +139,36 @@
 }
 
 /*
- * The top row: the switcher pill true-centred, the corner at the inline end. Three columns with equal
- * outer tracks, so the pill centres on the band, not on what is left beside the corner.
+ * The top bar (Decision #718): the status at the far inline start, the switcher pill true-centred, the
+ * kebab flush to the inline end. Three columns with equal outer tracks, so the pill centres on the
+ * page, not on what is left beside the status or the kebab. The island draws the centre and end cells
+ * inside a box-less pair, so they are this grid's own items.
  */
 .home-acts {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-	align-items: start;
+	align-items: center;
 	gap: var(--space-3);
 	padding-block-start: var(--space-3);
 	min-inline-size: 0;
 }
 
+.home-acts__pair {
+	display: contents;
+}
+
+.home-acts__start {
+	grid-column: 1;
+	grid-row: 1;
+	justify-self: start;
+	display: flex;
+	align-items: center;
+	min-inline-size: 0;
+}
+
 .home-acts__switch {
 	grid-column: 2;
+	grid-row: 1;
 	display: flex;
 	flex-direction: column;
 	align-items: center;
@@ -148,6 +185,7 @@
 
 .home-acts__end {
 	grid-column: 3;
+	grid-row: 1;
 	justify-self: end;
 	display: flex;
 	align-items: center;
@@ -155,8 +193,7 @@
 }
 
 /*
- * The acting-as pill and the corner's two 40px circles (the `···` kebab and Settings) are the
- * primitive's neutral outlined Button, rounded: the contour, press scale and focus are its own. The
+ * The acting-as pill and the 40px `···` circle are the primitive's neutral outlined Button, rounded: the contour, press scale and focus are its own. The
  * pill's body is the avatar, the acting name and the live balance in one centred row.
  */
 .home-switch {
@@ -200,9 +237,24 @@
 }
 
 /*
- * The status (Decision #701): a small Button beside the facts (never inside them, §B.11) that opens
- * the status picker. Its StatusDot reads by shape as well as hue.
- *
+ * The status (Decision #701): the top bar's first cell (never inside the facts, §B.11), a pill that
+ * opens the status picker. Its StatusDot reads by shape as well as hue; a note rides after the status
+ * in the meta ink, clipped before it can crowd the switcher.
+ */
+.home-status {
+	max-inline-size: 100%;
+}
+
+.home-status__note {
+	min-inline-size: 0;
+	max-inline-size: 12rem;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--text-secondary);
+}
+
+/*
  * The picker's popover: wide enough for a status and its hint on one line, tall enough for the list. */
 .home-status-pop .ui-popover__content {
 	inline-size: min(22rem, calc(100vw - var(--space-8)));
@@ -242,15 +294,15 @@
 	transition: none;
 }
 
-/* A phone: the corner's two circles stay at the end, the pill takes the row's whole middle. */
+/* A phone: the status and the kebab keep the first row's two ends; the switcher takes its own row. */
 @container home (width < 30rem) {
 	.home-acts {
 		grid-template-columns: minmax(0, 1fr) auto;
 	}
 
 	.home-acts__switch {
-		grid-column: 1;
-		align-items: flex-start;
+		grid-column: 1 / -1;
+		grid-row: 2;
 	}
 
 	.home-acts__end {
@@ -269,6 +321,26 @@
 @media (min-width: 40rem) {
 	.ui-docktabs.home-tabs {
 		--ui-docktabs-bleed: var(--space-5);
+	}
+}
+
+/*
+ * A phone leaves Settings to the kebab and the account menu (Decision #718): the tab row drops its end
+ * slot and the width it reserved, and the tabs centre as they did before the slot existed.
+ */
+@media (width < 40rem) {
+	.ui-docktabs--with-end.home-tabs {
+		--ui-docktabs-inset: var(--space-6);
+		justify-content: center;
+		padding-inline: 0;
+	}
+
+	.ui-docktabs--with-end.home-tabs .ui-docktabs__list {
+		gap: var(--space-6);
+	}
+
+	.home-tabs .ui-docktabs__end {
+		display: none;
 	}
 }
 /* #endregion */
@@ -448,6 +520,12 @@
 	gap: var(--space-2) var(--space-4);
 }
 
+.home-sec__heading {
+	display: flex;
+	align-items: center;
+	gap: var(--space-1);
+}
+
 .home-sec__title {
 	margin: 0;
 	font-size: var(--text-xs);
@@ -590,65 +668,41 @@
 }
 /* #endregion */
 
-/* #region Active work */
-.home-work__grid {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr);
-	gap: var(--space-4);
-	margin: 0;
-	padding: 0;
-	list-style: none;
-}
-
-/* Two abreast once the spine has room for them. */
-@container home (min-width: 34rem) {
-	.home-work__grid {
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-	}
-}
-
+/* #region Active work — hairline rows inside its tile (Decision #715), never cards */
 .home-proj {
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-3);
-	block-size: 100%;
-	padding: var(--card-pad);
-	border-radius: var(--card-radius);
-	background: var(--surface-1);
+	align-items: start;
 }
 
-.home-proj__title {
-	margin: 0;
-	font-size: var(--text-md);
-	font-weight: var(--fw-medium);
-	line-height: var(--leading-snug);
-	overflow-wrap: anywhere;
-}
-
-.home-proj__title a {
-	color: var(--on-surface);
-	text-decoration: none;
-}
-
-.home-proj__title a:hover {
-	text-decoration: underline;
-	text-underline-offset: 0.2em;
+.home-proj .home-row__glyph {
+	block-size: calc(var(--text-base) * var(--leading-snug));
 }
 
 .home-proj__stage {
 	display: flex;
 	flex-direction: column;
 	gap: var(--space-2);
-	margin-block-start: auto;
+	max-inline-size: var(--measure);
+	padding-block-start: var(--space-1);
 }
 
 .home-proj__links {
-	display: flex;
 	flex-wrap: wrap;
 	gap: var(--space-1);
 	margin: 0;
 	padding: 0;
 	list-style: none;
+}
+
+/* Narrow: the three links drop under the row's text rather than squeezing it. */
+@container home (max-width: 34rem) {
+	.home-proj {
+		grid-template-columns: auto minmax(0, 1fr);
+	}
+
+	.home-proj__links {
+		grid-column: 2;
+		justify-self: start;
+	}
 }
 /* #endregion */
 
@@ -793,12 +847,6 @@
 
 .home-reach__audience {
 	align-self: flex-start;
-}
-
-.home-reach__gap {
-	display: inline-flex;
-	align-items: center;
-	gap: var(--space-1);
 }
 
 /* How people find you: sources beside search phrases, stacked when narrow. */

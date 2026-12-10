@@ -8,8 +8,9 @@ import type {
 import { Avatar, MoneyView } from "@projective/ui/display";
 import { Icon } from "@projective/ui/icons";
 import { Button } from "@projective/ui/fields";
+import { Tooltip } from "@projective/ui/feedback";
 import { ActionMenu } from "@projective/ui/navigation";
-import { UserAvatar } from "@web/components/UserAvatar.tsx";
+import { kindFallbackImage, UserAvatar } from "@web/components/UserAvatar.tsx";
 import { useContextSwitch } from "@features/workspaces/core/useContextSwitch.ts";
 import {
 	homeActionModel,
@@ -28,14 +29,16 @@ import "../styles/home.css";
  * teams, then their businesses — with starting a team or a business and the wallet after them. It is
  * drawn even with one principal, because the balance and the way to a team live in it.
  *
- * TOP INLINE-END, the corner: the `···` kebab and a 40px circular Settings button. The kebab opens the
+ * TOP INLINE-END, the corner: the `···` kebab, flush to the band's end (Settings moved to the tab row's
+ * inline end, Decision #718). The kebab opens the
  * home's action menu — New project, New service, New proposal, Set availability, Settings — and the
  * same menu opens on a right-click (or the ContextMenu key, or Shift+F10) on the band's empty space, so
  * the right-click path has a visible, keyboard-reachable twin. There is no `+ Create` pill any more:
  * Create's entries live in that menu, so the band carries no fill.
  *
  * Both menus are `ActionMenu`s: BodyPortal-hosted and on the overlay stack. This island is also the
- * band's stylesheet carrier (`home.css`), mounted on every tab.
+ * band's stylesheet carrier (`home.css`), mounted on every tab. It draws the top bar's centre and end
+ * cells inside a box-less pair, so they land in the band's own `1fr auto 1fr` grid beside the status.
  */
 
 // #region Props
@@ -47,7 +50,7 @@ export interface HomeHeaderActionsProps {
 	/** Who the home is for, should the roster be unreadable — the pill still names them. */
 	acting: Pick<HomeSwitcherEntry, "kind" | "name" | "avatarUrl">;
 	createActions: HomeCreateAction[];
-	/** The principal's settings: the person's `/settings`, or the entity console's. */
+	/** The principal's settings (the kebab's last row): the person's `/settings`, or the console's. */
 	settingsHref: string;
 	/** The working-hours editor the availability is derived from; `null` for an entity. */
 	availabilityHref: string | null;
@@ -92,7 +95,7 @@ export default function HomeHeaderActions(props: HomeHeaderActionsProps) {
 	const pillName = acting.kind === "personal" ? KIND_LABEL.personal : acting.name;
 
 	return (
-		<div class="home-acts">
+		<div class="home-acts__pair">
 			<div class="home-acts__switch">
 				<ActionMenu
 					model={switchItems}
@@ -128,6 +131,7 @@ export default function HomeHeaderActions(props: HomeHeaderActionsProps) {
 											<Avatar
 												label={acting.name}
 												image={acting.avatarUrl ?? undefined}
+												fallbackImage={kindFallbackImage(acting.kind)}
 												icon={<Icon name={KIND_ICON[acting.kind]} />}
 												shape="square"
 												size="sm"
@@ -170,31 +174,22 @@ export default function HomeHeaderActions(props: HomeHeaderActionsProps) {
 					surface={() => document.getElementById(props.surfaceId)}
 					surfaceExclude="a, button, input, [role='menu'], [role='tablist']"
 					trigger={(api) => (
-						<Button
-							triggerRef={api.ref as RefObject<HTMLButtonElement>}
-							severity="neutral"
-							variant="outlined"
-							rounded
-							iconOnly
-							icon={<Icon name="kebab-horizontal" />}
-							aria-label="More actions"
-							title="More actions"
-							aria-haspopup="menu"
-							aria-expanded={api.expanded}
-							aria-controls={api.panelId}
-							onClick={api.toggle}
-						/>
+						<Tooltip content={api.expanded ? "" : "More actions"} placement="bottom">
+							<Button
+								triggerRef={api.ref as RefObject<HTMLButtonElement>}
+								severity="neutral"
+								variant="outlined"
+								rounded
+								iconOnly
+								icon={<Icon name="kebab-horizontal" />}
+								aria-label="More actions"
+								aria-haspopup="menu"
+								aria-expanded={api.expanded}
+								aria-controls={api.panelId}
+								onClick={api.toggle}
+							/>
+						</Tooltip>
 					)}
-				/>
-				<Button
-					href={props.settingsHref}
-					severity="neutral"
-					variant="outlined"
-					rounded
-					iconOnly
-					icon={<Icon name="settings" />}
-					aria-label="Settings"
-					title="Settings"
 				/>
 			</div>
 		</div>

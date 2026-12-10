@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { slugPattern } from "../slugs/slug.ts";
+import { IsoDate } from "./civil.ts";
 import { EntryRemindersSchema } from "./reminders.ts";
 import { HexAccentSchema } from "./swatches.ts";
 
@@ -269,6 +270,11 @@ export const SchedulingEventRowSchema = z.object({
 	recurrenceRule: RRuleText.nullable(),
 	/** Set on every later occurrence: the master it belongs to. Never set alongside a rule. */
 	recurrenceParentId: uuid.nullable(),
+	/**
+	 * A master's gaps (Decision #712): the civil dates, in the schedule's zone, on which the series lays
+	 * nothing because the occurrence there was detached to stand alone. Empty on every other row.
+	 */
+	recurrenceExdates: z.array(IsoDate).max(500),
 	/** The routine this entry is organised under, on the same schedule. Never an engagement's meeting. */
 	routineId: uuid.nullable(),
 	/** What every busy reader reads. A commitment is `disruptive` for good (`fn_event_holds_time`). */
@@ -281,6 +287,9 @@ export const SchedulingEventRowSchema = z.object({
 }).refine((e) => e.recurrenceRule === null || e.recurrenceParentId === null, {
 	message: "An occurrence belongs to a series; it never heads one.",
 	path: ["recurrenceRule"],
+}).refine((e) => e.recurrenceRule !== null || e.recurrenceExdates.length === 0, {
+	message: "Only a series' master keeps gaps.",
+	path: ["recurrenceExdates"],
 });
 export type SchedulingEventRow = z.infer<typeof SchedulingEventRowSchema>;
 

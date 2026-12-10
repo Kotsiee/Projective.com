@@ -1112,8 +1112,8 @@ a crafted request and the row.
 
 ### A person's status (`00001042`, Decision #701)
 
-The status a person shows (Auto, or Available · Busy · Tentative · Focus · Not working set by hand)
-has one read and one write. Zod SSOT: `packages/types/org/presence.ts` (`PresenceDocumentSchema`,
+The status a person shows — one of Available · Busy · Tentative · Focus · Not working, with a
+separate calendar sync (Decision #718) — has one read and one write. Zod SSOT: `packages/types/org/presence.ts` (`PresenceDocumentSchema`,
 `SetPresenceInputSchema`). Table: [`org.user_presence`](Tables.md#orguser_presence).
 
 - **`org.fn_presence_calendar_now(p_user_id uuid) → jsonb`** (internal, `SECURITY DEFINER`). This is
@@ -1128,17 +1128,21 @@ has one read and one write. Zod SSOT: `packages/types/org/presence.ts` (`Presenc
   settings as they stand, including a lapsed status so the picker can show what lapsed, plus
   `show_publicly`. Anyone else gets `NULL` while the status is hidden or the person is a minor
   (Decision #208). Otherwise they get the status, with a lapsed hand-set status (and its note)
-  already folded back to `auto`, and no visibility flag. Both answers carry `calendar_now`.
+  already folded to `available` with no clear time, and no visibility flag. Both answers carry
+`auto_from_calendar` and `calendar_now`.
   `get_profile_view` returns it as `presence`.
 - **`org.set_my_presence(p_changes jsonb) → jsonb`** (`authenticated`, `service_role`). The one
   write, and only to the caller's own row. A key left out stays as it is, so the status picker and
   the visibility switch never overwrite each other. The keys are:
-  - `status`: `auto` · `available` · `busy` · `tentative` · `focus` · `not_working`.
+  - `status`: `available` · `busy` · `tentative` · `focus` · `not_working` (`auto` is refused).
   - `note`: up to 80 characters; blank or null clears it.
   - `until`: a future moment within 30 days, or null for "until I change it".
+  - `auto_from_calendar` (Decision #718).
   - `show_publicly`.
 
-  Picking `auto` clears `until`. It returns the owner's document and raises `check_violation`
+  Turning `auto_from_calendar` on clears `until`, so the calendar takes over. A hand-set status left
+  with no clear time (picked without one, or a standing one told "Don't clear") turns it off. Probe:
+  `supabase/probes/presence_calendar_sync.sql`. It returns the owner's document and raises `check_violation`
   "Status refused: <reason>". The service door is `UserBackendService.setPresence`, behind
   `PUT /api/user/presence`.
 
@@ -1440,10 +1444,22 @@ outside the nine settlement currencies. Probe: `supabase/probes/entity_currency.
   `draft`. An entity with **no** status trail (a seeded or hand-written row) has no evidence of ever
   being published and restores to `draft`. `STABLE`; read through `idx_audit_logs_entity`. Internal
   (probe `supabase/probes/team_restore_target.sql`).
+- **`fn_publish_blocker(kind, id) → jsonb`** — what a draft must finish before it is published
+  (Decision #720): the first open part of its profile, in the score's order, as `{key, label, href}`,
+  or `NULL` when nothing is left (or the entity is unknown). A business reads the `profile` step's
+  `parts` from `fn_compute_business_setup_score` (`brand_mark` · `headline` · `description` ·
+  `location`; `href` `/businesses/:slug/profile#photo` · `#headline` · `#story` · `#location`); a
+  team reads `setup_team_profile`'s `parts` from `search.fn_compute_team_discovery_score` (`photo` ·
+  `headline` · `bio` · `showcase`, each with its own `href` on `/teams/:slug/profile`). It does not
+  look at the status: the callers do. `STABLE`, `SECURITY DEFINER`, internal (no client grant;
+  probe `supabase/probes/publish_blocker.sql`).
 - **`set_workspace_status(kind, id, status) → {id, status}`** — `authenticated`. `status` is `draft`
   · `active` · `archived` · **`restore`**. Publishing (`draft → active`) needs `manage_settings`;
   archiving or restoring (to or from `archived`) needs `archive_entity`. A published entity never
-  goes back to `draft`. **Restore** lands where `fn_workspace_restore_target` says: `restore`
+  goes back to `draft`. **Publishing is refused (`55000`) while `fn_publish_blocker` answers**
+  (Decision #720): MESSAGE `publish_incomplete: finish the {kind}'s profile before publishing it —
+  {part}`, DETAIL `{"next": {key, label, href}}`; the API answers `409` with `details` `{reason:
+  "publish_incomplete", key, label, href}` (`statusRefusal`). A restore is never held by it. **Restore** lands where `fn_workspace_restore_target` says: `restore`
   resolves to it, naming that target outright is accepted, and naming the other is refused `22023`
   with a `restore_target:` message and DETAIL `{"target": …}` (the API answers `409` with `details`
   `{reason: "restore_target", target}`); `restore` on an entity that is not archived is refused
@@ -1687,6 +1703,25 @@ opens the week) and return RAW facts (ids, file refs, codes, instants); the fat
   `funded` · `limits_offered` — the last two as `get_workspace_detail` answers them) and an
   unseen-notification flag; plus the caller's own PENDING, unexpired invitations to non-archived
   entities of that kind (via `fn_is_invitee`); plus the create entitlement's limit and usage.
+- **`fn_compute_business_setup_score(business_id) → jsonb`** — a business's **Readiness Score**
+  (Decision #715): `{ subject_id, score, max_score: 100, phase, delta_week, steps }`, `NULL` for an
+  unknown id. `STABLE` · plpgsql · INVOKER · `search_path = ''`, granted to no client role — read
+  only inside `get_workspace_detail`'s definer. Six steps in four phases (Decision #719, superseding
+  #715 (B)'s seven), each `{ key, label, points, earned, completed, auto_credited, phase,
+  required_capability, parts }`: **1 Profile & trust** — `profile` 25, earned part by part (`parts`
+  is `[{ key, label, points, completed }]`: `brand_mark` 10 for `logo_file_id` set, `headline` 5
+  for a non-blank headline, `description` 5 for `fn_bio_has_text(bio)`, `location` 5 for a
+  non-blank country; `completed` only when `earned = points`), then `kyb` 30
+  (`kyb_status = 'verified'`, the owner's step: `required_capability = 'owner'`); **2 Team** —
+  `invite_colleague` 15 (more than one active member, or a pending unexpired invitation); **3 Money**
+  — `fund_wallet` 15 (any `add_funds` `finance.ledger_audit` row on its wallets), `spend_rules` 5
+  (`approval_threshold_cents > 0`; **auto-credited** when the plan does not offer spend rules — the
+  same `limits_offered` test as the setup facts above); **4 Go live** — `publish` 10
+  (`status = 'active'`). Every other step's `parts` is `[]`. `score` is the sum of earned points; `phase` the lowest phase with an
+  open step (4 when none is open); `delta_week` is `NULL` until score history is kept. It ranks
+  nothing: the score is a setup guide on the console, never a discovery input (a team's pill reads
+  `search.fn_compute_team_discovery_score` instead). Probe
+  `supabase/probes/business_readiness_score.sql`.
 - **`get_workspace_detail(kind, handle_or_id) → jsonb`** — the console for one entity, addressed by
   handle (the URL) or row id (a write knows only the id). `{status: 'not_found'}` for a reference no
   entity of that kind holds; `{status: 'forbidden', id}` for one the caller is not an active member
@@ -1723,12 +1758,17 @@ opens the week) and return RAW facts (ids, file refs, codes, instants); the fat
   its wallets, so the Overview's Add money stays done once the wallet is spent; and
   `limits_offered`: `NOT (fn_business_plan_gates_enforced() AND NOT fn_business_gate_flag(id,
   'pooled_wallet_full'))`, the negation of the spend block's `limits_plan_gated` — Decision #248;
-  probe `supabase/probes/business_overview_setup.sql`).
+  probe `supabase/probes/business_overview_setup.sql`). A business also carries `readiness` —
+  `fn_compute_business_setup_score(id)`, `null` for a team (Decision #715; `readiness` in
+  `WorkspaceDetail`, parsed by `businessReadinessOf`).
   Both kinds carry `visibility`, and `archive_blockers` — `fn_team_archive_blockers` /
   `fn_business_archive_blockers` **only when the viewer holds `archive_entity`**, else `[]` — so
   Settings lists what to clear before the archive confirm (BB5; Teams C6; `archiveBlockers` in
   `WorkspaceDetail`), and `restore_target` — `fn_workspace_restore_target` while the entity is
-  `archived`, else `null` — so Restore says where it lands (`restoreTarget`). Both kinds also carry
+  `archived`, else `null` — so Restore says where it lands (`restoreTarget`), and `publish_blocker`
+  — `fn_publish_blocker` while the entity is a `draft`, else `null` — so Publish opens the part left
+  before it asks to confirm (Decision #720; `publishBlocker`, parsed by `publishBlockerOf`). Both
+  kinds also carry
   `channels` (Decision #306) — the entity's live chat channels from `comms.fn_entity_channel_list`,
   default first then by slug, each `{ id, slug, topic, is_default, unread, last_activity_at }` with the
   VIEWER's unread count — to every active member (`channels` in `WorkspaceDetail`; see

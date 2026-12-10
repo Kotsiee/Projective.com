@@ -20,7 +20,7 @@ import HomeMoneyChart from "../islands/HomeMoneyChart.island.tsx";
 import HomeReachChart from "../islands/HomeReachChart.island.tsx";
 import HomeSeriesChart from "../islands/HomeSeriesChart.island.tsx";
 import { formatDate } from "../core/home-view.ts";
-import { homeIslandKey, HomeStampContext } from "../core/home-nav.ts";
+import { homeIslandKey, HomeStampContext, HomeTabPathContext } from "../core/home-nav.ts";
 import { HomeEmpty, HomeNotice, HomeSection } from "./HomeSection.tsx";
 
 /**
@@ -108,6 +108,7 @@ function MoneyChart(
 	},
 ) {
 	const stamp = useContext(HomeStampContext);
+	const paths = useContext(HomeTabPathContext);
 	if (flow && !flow.ok) {
 		return (
 			<HomeSection id="home-money" title={title} tile>
@@ -147,7 +148,7 @@ function MoneyChart(
 				periods={RANGES.map((r) => ({
 					key: r.key,
 					label: r.label,
-					href: r.key === "30d" ? "/home/analytics" : `/home/analytics?range=${r.key}`,
+					href: r.key === "30d" ? paths.analytics : `${paths.analytics}?range=${r.key}`,
 				}))}
 				period={data.range}
 				defaultSeries={outOnly ? ["out"] : ["in", "out"]}
@@ -213,17 +214,18 @@ function RevenueMix({ slices }: { slices: HomeRevenueSlice[] | null | undefined 
 	if (slices === undefined) return null;
 	const earned = (slices ?? []).filter((s) => s.amount.cents > 0);
 	return (
-		<HomeSection id="home-mix" title="Revenue mix, 30 days" tile>
+		<HomeSection
+			id="home-mix"
+			title="Revenue mix, 30 days"
+			tile
+			hint="Each line's share of what you earned over the last 30 days: stage releases, service orders and product sales, counted as they clear."
+		>
 			{slices === null
 				? <HomeNotice text="Where your earnings came from couldn't be read just now." />
 				: earned
 						.length === 0
 				? (
-					<HomeEmpty
-						icon="wallet"
-						title="Nothing earned yet"
-						text="Stage releases, service orders and product sales split out here as they clear."
-					/>
+					<HomeEmpty icon="wallet" title="Nothing earned yet" />
 				)
 				: (
 					<ul class="home-mix">
@@ -274,18 +276,42 @@ export function nextRungNeeds(c: Pick<Commission, "scoreToNext" | "stagesToNext"
 }
 
 /**
+ * The taper's rules, in the tracker's `?` hint (Decision #715): what the commission applies to, how it
+ * falls across the ladder, how Standing is earned, and the two rules that frame it — no plan buys a
+ * lower rate, and the flat project fee never tapers.
+ */
+export function commissionHint(
+	c: Pick<Commission, "ladder" | "platformFeeBp">,
+): string {
+	const rates = c.ladder.map((r) => r.commissionBp);
+	const taper = rates.length > 1
+		? ` It tapers with Standing, from ${rateText(Math.max(...rates))} down to ${
+			rateText(Math.min(...rates))
+		}.`
+		: "";
+	return `The commission on your product sales in the marketplace.${taper} Standing is earned from delivered work (completed stages, on-time delivery, reviews), and no plan buys a lower rate. The ${
+		rateText(c.platformFeeBp)
+	} project fee on each stage never tapers.`;
+}
+
+/**
  * The marketplace commission Standing earns down (finance-model.md §16.3, 8.0% → 6.5%): the current
- * rate in the figure register, the ladder with the current rung marked, what the next rung needs, and
- * the two rules that frame it — no plan buys a lower rate, and the flat project fee never tapers.
+ * rate in the figure register, the ladder with the current rung marked, and what the next rung needs;
+ * the rules that frame it live in the section's hint (`commissionHint`).
  */
 function CommissionTier({ commission, level }: { commission: Commission; level: number }) {
 	const needs = nextRungNeeds(commission);
 	return (
-		<HomeSection id="home-commission" title="Commission tracker" tile>
+		<HomeSection
+			id="home-commission"
+			title="Commission tracker"
+			tile
+			hint={commissionHint(commission)}
+		>
 			<div class="home-commission">
 				<div class="home-commission__now">
 					<p class="home-commission__rate">{rateText(commission.currentBp)}</p>
-					<p class="home-row__note">On your product sales in the marketplace.</p>
+					<p class="home-row__note">On product sales</p>
 				</div>
 				<ol class="home-ladder" aria-label="Commission by Standing">
 					{commission.ladder.map((rung) => (
@@ -315,11 +341,6 @@ function CommissionTier({ commission, level }: { commission: Commission; level: 
 							: "You are on the top rung",
 					]}
 				/>
-				<p class="home-row__note">
-					Standing is earned from delivered work (completed stages, on-time delivery, reviews), and
-					no plan buys a lower rate. The {rateText(commission.platformFeeBp)}{" "}
-					project fee on each stage never tapers.
-				</p>
 			</div>
 		</HomeSection>
 	);
@@ -334,14 +355,21 @@ function Reach(
 	const stamp = useContext(HomeStampContext);
 	if (read === undefined) return null;
 	return (
-		<HomeSection id="home-reach" title="Profile & discovery reach" tile>
+		<HomeSection
+			id="home-reach"
+			title="Profile & discovery reach"
+			tile
+			hint={`Who viewed the profile over the last 30 days, and how often your listings were shown and opened from Explore. Figures appear once three different people have viewed it, so no single visit can be traced. ${
+				read === null
+					? "Who views a team's profile isn't recorded yet; its listings' reach is under Top performing."
+					: read.ok && read.data.series.length > 0
+					? "Viewers who are hiring now aren't measured yet."
+					: "Views by day and viewers who are hiring now aren't measured yet."
+			}`}
+		>
 			{read === null
 				? (
-					<HomeEmpty
-						icon="eye"
-						title="Not measured for a team yet"
-						text="Who views a team's profile isn't recorded yet; its listings' reach is under Top performing."
-					/>
+					<HomeEmpty icon="eye" title="Not measured for a team yet" />
 				)
 				: !read.ok
 				? <HomeNotice text={read.message} />
@@ -349,11 +377,7 @@ function Reach(
 					<>
 						{read.data.floored
 							? (
-								<HomeEmpty
-									icon="eye"
-									title="Fewer than three viewers so far"
-									text="Figures appear once three different people have viewed your profile in 30 days, so no single visit can be traced."
-								/>
+								<HomeEmpty icon="eye" title="Fewer than three viewers so far" />
 							)
 							: (
 								<>
@@ -395,11 +419,6 @@ function Reach(
 								/>
 							)
 							: null}
-						<p class="home-row__note home-reach__gap">
-							<Icon name="clock" size="xs" aria-hidden="true" /> {read.data.series.length > 0
-								? "Viewers who are hiring now aren't measured yet."
-								: "Views by day and viewers who are hiring now aren't measured yet."}
-						</p>
 					</>
 				)}
 		</HomeSection>
@@ -413,13 +432,17 @@ function TopOfferings(
 	const stamp = useContext(HomeStampContext);
 	if (read === undefined) return null;
 	return (
-		<HomeSection id="home-offerings" title="Top performing" tile>
+		<HomeSection
+			id="home-offerings"
+			title="Top performing"
+			tile
+			hint="Your services and products over the last 30 days, orders first, then views. Portfolio pieces' views aren't measured yet."
+		>
 			{read === null || (read.ok && read.data.length === 0)
 				? (
 					<HomeEmpty
 						icon="service"
 						title="No listing has been seen yet"
-						text="Publish a service or a product and its views and orders rank here."
 						action={{ label: "Your catalogue", href: "/catalogue" }}
 					/>
 				)
@@ -468,7 +491,6 @@ function TopOfferings(
 						))}
 					</ol>
 				)}
-			<p class="home-row__note">Portfolio pieces' views aren't measured yet.</p>
 		</HomeSection>
 	);
 }
@@ -479,11 +501,7 @@ function Keywords(
 ) {
 	if (read === null || (read?.ok && read.data.length === 0)) {
 		return (
-			<HomeEmpty
-				icon="search"
-				title="No search phrases yet"
-				text="When your listings show in Explore search, the phrases people typed rank here."
-			/>
+			<HomeEmpty icon="search" title="No search phrases yet" />
 		);
 	}
 	if (!read) return null;
@@ -526,14 +544,19 @@ function Discovery(
 ) {
 	if (keywords === undefined) return null;
 	return (
-		<HomeSection id="home-discovery" title="How people find you" tile class="home-analytics__full">
+		<HomeSection
+			id="home-discovery"
+			title="How people find you"
+			tile
+			class="home-analytics__full"
+			hint="Where visitors arrive from (Explore, search, a shared link) once it is tracked, and the Explore search phrases your listings were shown for, with how often each was clicked."
+		>
 			<div class="home-discovery">
 				<div class="home-discovery__part">
 					<h3 class="home-sub">Sources</h3>
 					<HomeEmpty
 						icon="globe"
 						title="Not measured yet"
-						text="Where visitors arrive from (Explore, search, a shared link) will show here once it is tracked."
 					/>
 				</div>
 				<div class="home-discovery__part">
@@ -593,14 +616,15 @@ function OnItsWay(
 ) {
 	const stamp = useContext(HomeStampContext);
 	return (
-		<HomeSection id="home-pipeline" title="On its way" tile>
+		<HomeSection
+			id="home-pipeline"
+			title="On its way"
+			tile
+			hint="Escrow due on delivery and releases in their clearing window, by date."
+		>
 			{data.pipeline.length === 0
 				? (
-					<HomeEmpty
-						icon="clock"
-						title="Nothing waiting to clear"
-						text="Escrow due on delivery and releases in their clearing window line up here by date."
-					/>
+					<HomeEmpty icon="clock" title="Nothing waiting to clear" />
 				)
 				: (
 					<ol class="home-list">

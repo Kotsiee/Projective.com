@@ -244,7 +244,7 @@ Deno.test("after a final refusal the page says the review's sentence; KYB links 
 	assertEquals(refusalGate("kyb_required", "Verify first.", ctx), {
 		kind: "kyb",
 		sentence: "Verify first.",
-		action: { label: "See verification", href: "/businesses/heliafinance/verification" },
+		action: { label: "See verification", href: "/businesses/heliafinance/settings?view=verification" },
 	});
 	assertEquals(refusalGate("business_not_active", "Not active.", ctx), {
 		kind: "refused",
@@ -336,7 +336,7 @@ Deno.test("KYB in review: the map's sentence and See verification, landing on th
 	assertEquals(billingGate({ ...GATE, status: "active", kyb: KYB({ status: "pending" }) }), {
 		kind: "kyb",
 		sentence: "Atlas Labs' verification is still in review. You can pay once it clears.",
-		action: { label: "See verification", href: "/businesses/atlaslabs/verification" },
+		action: { label: "See verification", href: "/businesses/atlaslabs/settings?view=verification" },
 	});
 	const rejected = billingGate({
 		...GATE,

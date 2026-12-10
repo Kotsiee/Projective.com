@@ -31,9 +31,13 @@ import {
 	FREELANCER_SETUP_STEPS,
 	FREELANCER_STEP_GROUPS,
 	growthActions,
+	TEAM_PROFILE_PARTS,
 	TEAM_SETUP_STEPS,
 } from "@projective/types/explore";
+import type { IconName } from "@ui/icons/core/paths.tsx";
 import type { DevDiscoveryScore } from "@web/utils/dev-seam.ts";
+import { scoreHelpHref } from "./score-help.ts";
+import { stepIcon } from "./step-icons.ts";
 
 export { DISCOVERY_SCORE_ANCHOR, DISCOVERY_SCORE_HREF };
 
@@ -62,9 +66,6 @@ export const COMPLETED_LABEL = "Completed";
 
 /** The divider over a set of alternative steps still open: any one of them finishes setup. */
 export const CHOICE_LABEL = "Any one of these takes you live";
-
-/** The full view's disclosure of how the score is counted (Decision #690). */
-export const RULES_TITLE = "How scoring works";
 
 /** The divider over alternatives left open once another of their set finished setup. */
 export const EXTRA_LABEL = "Extra points";
@@ -153,6 +154,8 @@ export interface ScorePartRow {
 	points: string;
 	/** The same, as a number — the celebration toast and the empty blocks' hints read it. */
 	value: number;
+	/** The glyph in the part's icon well (`image` for the photo, Decision #716). */
+	icon: IconName;
 }
 
 /**
@@ -183,6 +186,41 @@ export interface ScoreRow {
 	parts: ScorePartRow[];
 	/** `2 of 5` over the parts; `null` for a single-action row. */
 	partsDone: string | null;
+	/** The glyph in the row's icon well (Decision #716). */
+	icon: IconName;
+}
+
+/**
+ * What a checklist row and a step group draw (Decision #719): a Discovery Score's `ScoreRow`, or a
+ * business's Readiness step (`readinessCard`) — so a person, a team and a business share the house
+ * row, the accordion and the phase popover. A `null` href is a step the viewer may not take: listed,
+ * never linked.
+ */
+export interface StepRowView {
+	id: string;
+	title: string;
+	subtitle: string | null;
+	done: boolean;
+	href: string | null;
+	/** `+12 pts`. */
+	points: string;
+	/** `Unlocks Explore`, or `null`. */
+	unlocks: string | null;
+	parts: readonly StepPartView[];
+	/** `2 of 5` over the parts; `null` for a single-action row. */
+	partsDone: string | null;
+	icon: IconName;
+}
+
+/** One part of a step, as the accordion draws it; a `null` href is listed, never linked. */
+export interface StepPartView {
+	id: string;
+	title: string;
+	done: boolean;
+	href: string | null;
+	/** `+2 pts`. */
+	points: string;
+	icon: IconName;
 }
 
 /**
@@ -206,6 +244,7 @@ export function partRow(part: DiscoveryStepPart): ScorePartRow {
 		href: part.href,
 		points: `+${ptsLabel(part.points)}`,
 		value: part.points,
+		icon: stepIcon(part.id),
 	};
 }
 
@@ -238,6 +277,7 @@ export function checklistRow(
 		stage: discoveryStageOf(item),
 		parts,
 		partsDone: parts.length > 0 ? `${parts.filter((p) => p.done).length} of ${parts.length}` : null,
+		icon: stepIcon(item.id),
 	};
 }
 
@@ -256,6 +296,7 @@ export function actionRow(action: DiscoveryAction): ScoreRow {
 		stage: "growth",
 		parts: [],
 		partsDone: null,
+		icon: stepIcon(action.id, action.factor),
 	};
 }
 
@@ -333,6 +374,21 @@ export interface JourneyStep {
 	state: "done" | "current" | "open" | "locked";
 	/** `2 of 3 done`, `Opens after Phase 2`, `12 / 60 pts`. */
 	note: string;
+}
+
+/**
+ * A phase as any score's phase list draws it (Decision #716): a Discovery Score's journey step, or a
+ * business's Readiness phase (`Phase 3 · Trust & money`), whose ids are its own.
+ */
+export type JourneyEntry = Omit<JourneyStep, "id" | "n"> & { id: string };
+
+/** One phase's segment of a phase bar: its share of the scale (its points) and how full it is. */
+export interface PhaseSegment {
+	id: string;
+	/** The phase's points: the segment's width relative to the others. */
+	weight: number;
+	/** How much of the phase is earned, `0`–`100`. */
+	fill: number;
 }
 
 /** The active phase as the strip and the popover name it. */
@@ -414,47 +470,9 @@ export function journeyCurrent(s: Pick<DiscoveryScore, "checklist" | "phase">): 
 	const p = JOURNEY_BY_ID[id];
 	return { id, phase: phaseName(p.n), label: p.label };
 }
-
-/**
- * How the score is counted, as the full view's `How scoring works` says it, from the score's own
- * facts: each setup phase's points, growth's, when growth counts, the rails' bar, and the
- * earned-only rule.
- */
-export function scoringRules(s: DiscoveryScore): string[] {
-	const byStage = new Map<DiscoveryStage, number>();
-	for (const item of s.checklist) {
-		const stage = discoveryStageOf(item);
-		byStage.set(stage, (byStage.get(stage) ?? 0) + item.points);
-	}
-	const setupPhases = DISCOVERY_JOURNEY
-		.filter((p) => p.id !== "growth" && byStage.has(p.id as DiscoveryStage))
-		.map((p) => `${phaseName(p.n)} ${p.label} ${ptsLabel(byStage.get(p.id as DiscoveryStage)!)}`)
-		.join(" · ");
-	const growthMax = DISCOVERY_SCORE_MAX - DISCOVERY_SETUP_POINTS;
-	const gate = s.subjectType === "team"
-		? "two verified members are seated"
-		: "your identity and payouts are verified";
-	const goLive = phaseName(JOURNEY_BY_ID.go_live.n);
-	const trust = JOURNEY_BY_ID.trust.label;
-	const growth = `${phaseName(JOURNEY_BY_ID.growth.n)} ${JOURNEY_BY_ID.growth.label}`;
-	return [
-		`Setup earns up to ${DISCOVERY_SETUP_POINTS}: ${setupPhases}. Each step counts the moment it is done.`,
-		`${goLive} opens once every ${trust} step is done, and any one of its offers completes setup.`,
-		`${growth} adds up to ${growthMax} for your catalogue, ratings, Standing and search, counted once setup is complete.`,
-		`Explore's discovery rails open at ${s.railMinScore} once ${gate}.`,
-		"Points are earned only: no plan, payment or promotion buys them.",
-	];
-}
 // #endregion
 
 // #region The card's model
-/** One factor's line in the breakdown: `Catalogue & offerings · 12 / 20`. */
-export interface FactorLine {
-	id: DiscoveryFactorId;
-	title: string;
-	figure: string;
-}
-
 /** Everything the card renders. */
 export interface ScoreCardModel {
 	phase: DiscoveryPhase;
@@ -478,8 +496,6 @@ export interface ScoreCardModel {
 	rows: ScoreRow[];
 	/** Setup: the rows as the list draws them — open first, done last ({@link setupSections}). */
 	sections: ScoreRowSection[];
-	/** What each factor earns — growth counts them; during setup they read what is waiting. */
-	factors: FactorLine[];
 	/** Growth with nothing left to act on. */
 	complete: boolean;
 	/** What the next threshold opens, in one sentence; `null` once the seller is on the rails. */
@@ -495,8 +511,11 @@ export interface ScoreCardModel {
 	activeRows: ScoreRow[];
 	/** The active phase's progress as meta (`1 of 3 done`). */
 	activeNote: string;
-	/** `How scoring works`, one sentence per rule. */
-	rules: string[];
+	/**
+	 * The footer link's address (Decision #716): the help page that explains every score, at this
+	 * subject's own section (`/help/discovery-score`, `…#teams`).
+	 */
+	helpHref: string;
 }
 
 /**
@@ -549,18 +568,13 @@ export function scoreCardModel(s: DiscoveryScore): ScoreCardModel {
 		gate: scoreGate(s),
 		rows,
 		sections: growth ? [] : setupSections(steps),
-		factors: s.factors.map((f) => ({
-			id: f.id,
-			title: f.title,
-			figure: `${f.earned} / ${f.points}`,
-		})),
 		complete: growth && rows.length === 0,
 		unlock: unlockLine(s),
 		current,
 		journey,
 		activeRows,
 		activeNote: journey.find((p) => p.id === current.id)?.note ?? "",
-		rules: scoringRules(s),
+		helpHref: scoreHelpHref(s.subjectType),
 	};
 }
 // #endregion
@@ -661,13 +675,17 @@ export const FREELANCER_STEP_COPY: Readonly<Record<string, StepCopy>> = {
 /** A team's steps; `base` is the console path (`/teams/slug`). */
 export const TEAM_STEP_COPY: Readonly<Record<string, StepCopy>> = {
 	setup_team_profile: {
-		title: "Introduce the team and make it public",
+		title: "Complete the team profile",
 		open: {
-			subtitle: "Write a headline and story, then publish the team",
-			href: (base) => `${base}/profile`,
+			subtitle: "Still to add: photo, headline, story, showcase",
+			href: (base) => `${base}/profile#photo`,
+		},
+		partial: {
+			subtitle: "Still to add: story, showcase",
+			href: (base) => `${base}/profile#story`,
 		},
 		done: {
-			subtitle: "Headline and story written; the team is public",
+			subtitle: "Photo, headline, story and showcase are all in",
 			href: (base) => `${base}/profile`,
 		},
 	},
@@ -686,20 +704,24 @@ export const TEAM_STEP_COPY: Readonly<Record<string, StepCopy>> = {
 			href: (base) => `${base}/members`,
 		},
 	},
-	setup_team_identity: {
-		title: "Add a cover, two showcase pieces and a payout split",
+	setup_team_payout: {
+		title: "Agree the payout split",
 		open: {
-			subtitle: "Still to add: cover image, showcase pieces, payout split",
-			href: (base) => `${base}/profile`,
-		},
-		partial: {
-			subtitle: "Still to add: showcase pieces, payout split",
-			href: (base) => `${base}/profile`,
+			subtitle: "Set how the team's earnings divide between its members",
+			href: (base) => `${base}/payouts`,
 		},
 		done: {
-			subtitle: "Cover, showcase and payout split are in",
-			href: (base) => `${base}/profile`,
+			subtitle: "Every member knows their share of a payout",
+			href: (base) => `${base}/payouts`,
 		},
+	},
+	setup_team_publish: {
+		title: "Publish the team",
+		open: {
+			subtitle: "Publish the team and make it public",
+			href: (base) => `${base}/settings`,
+		},
+		done: { subtitle: "The team is live and public", href: (base) => `${base}/settings` },
 	},
 	setup_first_offer: {
 		title: "Publish a team service or product, or send a team proposal",
@@ -728,19 +750,40 @@ export const FREELANCER_PROFILE_PART_COPY: Readonly<
 	hours: { title: "Set working hours", anchor: "availability" },
 };
 
-/** The profile step's parts for `earned` points: the SQL's order, the first ones done. */
-function simulatedParts(base: string, earned: number): DiscoveryStepPart[] {
+/**
+ * The SQL's `setup_team_profile` parts (Decision #719), each opening its editor on the console's
+ * Profile (`score-model.test.ts` pins the titles to 00001400).
+ */
+export const TEAM_PROFILE_PART_COPY: Readonly<Record<string, { title: string; anchor: string }>> = {
+	photo: { title: "Add the team photo", anchor: "photo" },
+	headline: { title: "Write a headline", anchor: "headline" },
+	bio: { title: "Write the team's story", anchor: "story" },
+	showcase: { title: "Show two pieces of work", anchor: "showcase" },
+};
+
+/**
+ * A profile step's parts for `earned` points: the SQL's order, the first ones done. `page` is the page
+ * whose anchors open the editors (`/@ren`, a team's `/teams/slug/profile`).
+ */
+function simulatedParts(
+	subjectType: DiscoverySubjectType,
+	page: string,
+	earned: number,
+): DiscoveryStepPart[] {
+	const team = subjectType === "team";
+	const weights = team ? TEAM_PROFILE_PARTS : FREELANCER_PROFILE_PARTS;
+	const copies = team ? TEAM_PROFILE_PART_COPY : FREELANCER_PROFILE_PART_COPY;
 	let left = earned;
-	return FREELANCER_PROFILE_PARTS.map((w) => {
+	return weights.map((w) => {
 		const done = left >= w.points;
 		if (done) left -= w.points;
-		const copy = FREELANCER_PROFILE_PART_COPY[w.id];
+		const copy = copies[w.id];
 		return {
 			id: w.id,
 			title: copy.title,
 			points: w.points,
 			done,
-			href: `${base}#${copy.anchor}`,
+			href: `${page}#${copy.anchor}`,
 		};
 	});
 }
@@ -835,42 +878,35 @@ const SIM_STEPS: Record<DiscoverySubjectType, Record<SimPosition, Record<string,
 	},
 	team: {
 		// A team has no Account step: its Phase 1 position is its gated one.
-		account: {
-			setup_team_profile: 5,
-			setup_roster: 4,
-			setup_team_identity: 3,
-			setup_first_offer: 0,
-		},
-		// 12: introduced and public, one verified member, a cover.
-		gated: {
-			setup_team_profile: 5,
-			setup_roster: 4,
-			setup_team_identity: 3,
-			setup_first_offer: 0,
-		},
+		account: { setup_team_profile: 4, setup_roster: 4 },
+		// 8: two profile parts (the photo and the headline), one verified member.
+		gated: { setup_team_profile: 4, setup_roster: 4 },
 		// 27: everything but a first offer.
 		setup: {
-			setup_team_profile: 5,
+			setup_team_profile: 8,
 			setup_roster: 12,
-			setup_team_identity: 10,
-			setup_first_offer: 0,
+			setup_team_payout: 4,
+			setup_team_publish: 3,
 		},
 		emerging: {
-			setup_team_profile: 5,
+			setup_team_profile: 8,
 			setup_roster: 12,
-			setup_team_identity: 10,
+			setup_team_payout: 4,
+			setup_team_publish: 3,
 			setup_first_offer: 13,
 		},
 		established: {
-			setup_team_profile: 5,
+			setup_team_profile: 8,
 			setup_roster: 12,
-			setup_team_identity: 10,
+			setup_team_payout: 4,
+			setup_team_publish: 3,
 			setup_first_offer: 13,
 		},
 		top_tier: {
-			setup_team_profile: 5,
+			setup_team_profile: 8,
 			setup_roster: 12,
-			setup_team_identity: 10,
+			setup_team_payout: 4,
+			setup_team_publish: 3,
 			setup_first_offer: 13,
 		},
 	},
@@ -965,8 +1001,10 @@ export function simulatedScore(
 			completed,
 			href: branch.href(base),
 			unlocks: EXPLORE_STEPS.has(w.id) ? "explore" : null,
-			parts: subjectType === "freelancer" && w.id === "setup_profile"
-				? simulatedParts(base, earned)
+			parts: w.id === "setup_profile"
+				? simulatedParts(subjectType, base, earned)
+				: w.id === "setup_team_profile"
+				? simulatedParts(subjectType, `${base}/profile`, earned)
 				: [],
 			group: subjectType === "freelancer" ? FREELANCER_STEP_GROUPS[w.id] ?? null : null,
 			stage: DISCOVERY_STEP_STAGES[w.id] ?? null,

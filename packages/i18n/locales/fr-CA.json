@@ -1,0 +1,13 @@
+{
+	"common": {
+		"fields": {
+			"email": "Adresse courriel"
+		},
+		"time": {
+			"weekend": "Fin de semaine"
+		},
+		"devices": {
+			"mobile": "Cellulaire"
+		}
+	}
+}

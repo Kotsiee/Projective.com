@@ -549,8 +549,11 @@ Deno.test("settings: the roster's restore line points only at a Publish that exi
 		restoredNotice("team", "North Loop", "draft"),
 		"North Loop is back as a draft — publish it from its settings.",
 	);
-	// A business's Settings is still a placeholder with no Publish (#244 (d)): the fact alone.
-	assertEquals(restoredNotice("business", "Atlas Labs", "draft"), "Atlas Labs is back as a draft.");
+	// A business's Settings publishes too since Decision #713 closed #244 (d).
+	assertEquals(
+		restoredNotice("business", "Atlas Labs", "draft"),
+		"Atlas Labs is back as a draft — publish it from its settings.",
+	);
 	for (const kind of ["team", "business"] as WorkspaceKind[]) {
 		assertEquals(restoredNotice(kind, "N", "active"), "N is active again.");
 		assertEquals(restoredNotice(kind, "N", undefined), "N is active again.");

@@ -44,9 +44,26 @@ export function entryClassOf(entry: { kind: string; start: number; end: number }
 // #endregion
 
 // #region Alerts
-/** How an alert reaches its person. Each maps to its own catalog type, so preferences still narrow it. */
-export const ReminderChannel = z.enum(["in_app", "email"]);
+/**
+ * How an alert reaches its person, as they set it. `both` is stored as written and is one alert against
+ * {@link REMINDERS_MAX}; `fn_reminder_rows` expands it into an `in_app` row and an `email` row, so the
+ * producer only ever queues a {@link ReminderDelivery}.
+ */
+export const ReminderChannel = z.enum(["in_app", "email", "both"]);
 export type ReminderChannel = z.infer<typeof ReminderChannel>;
+
+/** One way an alert is delivered. Each maps to its own catalog type, so preferences still narrow it. */
+export type ReminderDelivery = Exclude<ReminderChannel, "both">;
+
+/**
+ * What each channel delivers: the expansion `scheduling.fn_reminder_rows` performs, held equal by
+ * `reminders.test.ts`.
+ */
+export const REMINDER_CHANNEL_DELIVERIES: Record<ReminderChannel, readonly ReminderDelivery[]> = {
+	in_app: ["in_app"],
+	email: ["email"],
+	both: ["in_app", "email"],
+};
 
 /** How far ahead an alert may be set, in minutes: one week. `fn_reminder_rows` holds the same cap. */
 export const REMINDER_LEAD_MAX_MINUTES = 10_080;
@@ -79,6 +96,7 @@ export const REMINDER_LEADS: readonly number[] = [0, 5, 10, 15, 30, 60, 120, 144
 export const REMINDER_CHANNEL_LABEL: Record<ReminderChannel, string> = {
 	in_app: "In-app",
 	email: "Email",
+	both: "In-app & Email",
 };
 
 /** "At the time", "10 minutes before", "1 hour before", "2 days before", "1 week before". */
@@ -99,23 +117,36 @@ export function reminderLabel(reminder: EntryReminder): string {
 	return `${reminderLeadLabel(reminder.minutes)} · ${REMINDER_CHANNEL_LABEL[reminder.channel]}`;
 }
 
-/** Nearest first, no two alike, capped: what a surface shows and what is stored. */
+/**
+ * Nearest first, one alert per lead, capped: what a surface shows and what is stored. The channels set
+ * at one lead are unioned, so `in_app` and `email` at the same lead become one `both`, and a `both`
+ * absorbs either.
+ */
 export function normalizeReminders(list: readonly EntryReminder[]): EntryReminder[] {
-	const seen = new Set<string>();
-	return [...list]
-		.sort((a, b) => a.minutes - b.minutes || a.channel.localeCompare(b.channel))
-		.filter((r) => {
-			const key = `${r.minutes}:${r.channel}`;
-			if (seen.has(key)) return false;
-			seen.add(key);
-			return true;
-		})
-		.slice(0, REMINDERS_MAX);
+	const byLead = new Map<number, Set<ReminderDelivery>>();
+	for (const r of list) {
+		const deliveries = byLead.get(r.minutes) ?? new Set<ReminderDelivery>();
+		for (const d of REMINDER_CHANNEL_DELIVERIES[r.channel]) deliveries.add(d);
+		byLead.set(r.minutes, deliveries);
+	}
+	// Every channel delivers at least one way, so no lead's set is empty.
+	return [...byLead]
+		.sort(([a], [b]) => a - b)
+		.slice(0, REMINDERS_MAX)
+		.map(([minutes, deliveries]): EntryReminder => ({
+			minutes,
+			channel: deliveries.size > 1 ? "both" : [...deliveries][0],
+		}));
 }
 
-/** The alert a new row starts as: the nearest in-app lead not yet in use, or `null` when all are. */
+/**
+ * The alert a new row starts as: the nearest lead with no alert at it yet, in the app, or `null` when
+ * every lead has one. A lead that already alerts by email is taken too: {@link normalizeReminders}
+ * keeps one alert per lead, so an in-app row there would merge into that one (as In-app & Email)
+ * and "Add a reminder" would add nothing.
+ */
 export function nextReminder(list: readonly EntryReminder[]): EntryReminder | null {
-	const used = new Set(list.filter((r) => r.channel === "in_app").map((r) => r.minutes));
+	const used = new Set(list.map((r) => r.minutes));
 	const minutes = REMINDER_LEADS.find((m) => m > 0 && !used.has(m));
 	return minutes === undefined ? null : { minutes, channel: "in_app" };
 }

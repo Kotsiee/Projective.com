@@ -264,14 +264,14 @@ function detail(steps: SetupStep[], over: Partial<WorkspaceDetail> = {}): Worksp
 	} as unknown as WorkspaceDetail;
 }
 
-Deno.test("an entity's checklist is its console's steps; invite and publish link to the console", () => {
+Deno.test("an entity's checklist is its console's steps, each linking where it is done", () => {
 	const list = entityChecklist(detail([
 		{
 			id: "invite",
 			label: "Invite a second member",
 			note: "",
 			done: true,
-			href: "",
+			href: "/teams/northloop/invitations",
 			actionable: true,
 		},
 		{
@@ -293,8 +293,10 @@ Deno.test("an entity's checklist is its console's steps; invite and publish link
 		{ id: "publish", label: "Publish", note: "", done: false, href: "", actionable: true },
 	]));
 	assertEquals(list.audience, "team");
+	// The console's Overview is this list (Decision #713): no step links back to it, save one with no
+	// address of its own.
 	assertEquals(list.steps.map((s) => [s.key, s.href]), [
-		["invite", "/teams/northloop"],
+		["invite", "/teams/northloop/invitations"],
 		["money", "/teams/northloop/payouts"],
 		["profile", "/@northloop"],
 		["publish", "/teams/northloop"],
@@ -1055,7 +1057,7 @@ Deno.test("identity: availability is derived from the hours and the held load, a
 		});
 	const free = at({ current: 2.4, cap: 10 });
 	assertEquals(free.availabilityStatus, "available");
-	assert(free.availabilityLabel?.startsWith("Available now"), free.availabilityLabel ?? "");
+	assert(free.availabilityLabel?.startsWith("Available, until"), free.availabilityLabel ?? "");
 	assertEquals(free.availabilityHref, "/@maris#availability", "changed where it is derived from");
 
 	const full = at({ current: 10, cap: 10 });

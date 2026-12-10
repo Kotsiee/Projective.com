@@ -64,6 +64,7 @@ import {
 	calendarZoom,
 	createClass,
 	createRequest,
+	createSeed,
 	deleteAsk,
 	deselectEvent,
 	eventReread,
@@ -470,17 +471,21 @@ export default function CalendarWorkspace(props: CalendarWorkspaceProps): JSX.El
 		calendarInspectMode.value = inspectMode;
 	}, [inspectMode]);
 
-	/** A band asked for a blank entry (the footer's New event, the lane's New event or reminder). */
+	/**
+	 * A band asked for a blank entry (the footer's New event, the lane's New event or reminder, or a
+	 * routine row's add, which seeds it in that routine).
+	 */
 	useEffect(() => {
 		if (createRequest.value === 0) return;
 		// On the reader's focus, but never behind the clock: a blank entry opens on the next free slot,
 		// and one meant for the past is moved there in the modal, which says so.
 		const start = Math.max(focusedAt(page.value), Math.ceil(clock() / SLOT_MS) * SLOT_MS);
 		const reminder = CREATE_KINDS.find((k) => k.instant);
+		const seed = createSeed.peek() ?? undefined;
 		if (createClass.peek() === "reminder" && reminder) {
-			composer.expandCreate({ start, end: start }, "", reminder.value);
+			composer.expandCreate({ start, end: start }, "", reminder.value, seed);
 		} else {
-			composer.expandCreate({ start, end: start + HOUR_MS }, "");
+			composer.expandCreate({ start, end: start + HOUR_MS }, "", undefined, seed);
 		}
 	}, [createRequest.value]);
 

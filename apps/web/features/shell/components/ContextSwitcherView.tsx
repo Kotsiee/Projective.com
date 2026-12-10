@@ -12,7 +12,8 @@ import { Tooltip } from "@projective/ui/feedback";
 import { TabMenu } from "@projective/ui/navigation";
 import { NavIcon } from "@web/features/shell/core/nav-icons.tsx";
 import { switcherCreateLink, switcherKinds } from "@web/features/shell/core/switcher-model.ts";
-import { UserAvatar } from "@web/components/UserAvatar.tsx";
+import { kindFallbackImage, UserAvatar } from "@web/components/UserAvatar.tsx";
+import { DEFAULT_BUSINESS_AVATAR_URL } from "@projective/types/user";
 
 /** Props for {@link ContextSwitcherView}. */
 export interface ContextSwitcherViewProps {
@@ -94,7 +95,13 @@ export function ContextSwitcherView(props: ContextSwitcherViewProps): JSX.Elemen
 		return list.map((m) =>
 			row(
 				m.id,
-				<Avatar label={m.name} image={m.avatar || undefined} size="sm" shape="square" />,
+				<Avatar
+					label={m.name}
+					image={m.avatar || undefined}
+					fallbackImage={kindFallbackImage(k)}
+					size="sm"
+					shape="square"
+				/>,
 				m.name,
 				`${workspaceRoleLabel(m.role)} · ${
 					m.memberCount === 1 ? "1 member" : `${m.memberCount} members`
@@ -178,7 +185,12 @@ export function ContextSwitcherView(props: ContextSwitcherViewProps): JSX.Elemen
 								{enterprises.map((o) =>
 									row(
 										o.id,
-										<Avatar label={o.name} size="sm" shape="square" />,
+										<Avatar
+											label={o.name}
+											fallbackImage={DEFAULT_BUSINESS_AVATAR_URL}
+											size="sm"
+											shape="square"
+										/>,
 										o.name,
 										o.owner ? "Owner" : "Member",
 										effCtx.contextType === "enterprise" && effCtx.contextId === o.id,

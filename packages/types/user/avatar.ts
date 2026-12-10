@@ -11,7 +11,8 @@ import { z } from "zod";
  *  2. **The OAuth provider's picture** — Google's `picture` / `avatar_url`, read from the identity's
  *     user metadata. That metadata is WRITABLE by its own user, so it is accepted only as an https URL
  *     on a provider CDN ({@link safeOAuthAvatarUrl}); anything else is dropped, never rendered.
- *  3. **The default picture** — {@link DEFAULT_AVATAR_URL}, applied by the UI rather than the data:
+ *  3. **The default picture** — {@link DEFAULT_AVATAR_URL} for a person (a team or a business has its
+ *     own, {@link defaultAvatarFor}), applied by the UI rather than the data:
  *     a projection still answers `null` for "this person has no picture", and `UserAvatar`
  *     (`apps/web/components/UserAvatar.tsx`) paints the default for a `null` AND for a photo that
  *     fails to load. Below the default sit the person's initials, should the default itself fail.
@@ -127,12 +128,39 @@ export function isOAuthProvider(provider: string | null | undefined): provider i
 
 /**
  * The picture shown for a person with no uploaded or OAuth picture, and for one whose picture fails
- * to load. Served from `apps/web/static/test_images/profile_1.jpg`.
- *
- * TEMPORARY (Decision #127): a stock face stands in until a designed default exists. Repointing or
- * removing it is a one-line change here — with it gone, `UserAvatar` falls straight to initials.
+ * to load: the designed person glyph, served from `apps/web/static/avatars/profile.png` (Decision
+ * #714, replacing #127's temporary stock face).
  */
-export const DEFAULT_AVATAR_URL = "/test_images/profile_1.jpg";
+export const DEFAULT_AVATAR_URL = "/avatars/profile.png";
+
+/** A team's stand-in picture (no logo, or one that fails to load): `static/avatars/team.png`. */
+export const DEFAULT_TEAM_AVATAR_URL = "/avatars/team.png";
+
+/**
+ * A business's — and an enterprise's — stand-in picture (no logo, or one that fails to load):
+ * `static/avatars/business.png`.
+ */
+export const DEFAULT_BUSINESS_AVATAR_URL = "/avatars/business.png";
+
+/**
+ * The owner kinds that are a PERSON across the app's projections (`ProfileKind`, the explore owner,
+ * the review author, the wallet scope, the workspace kind).
+ */
+const PERSON_KINDS: ReadonlySet<string> = new Set(["user", "client", "freelancer", "personal"]);
+
+/**
+ * The default picture for an owner of `kind`: {@link DEFAULT_AVATAR_URL} for a person,
+ * {@link DEFAULT_TEAM_AVATAR_URL} for a team, {@link DEFAULT_BUSINESS_AVATAR_URL} for a business or an
+ * enterprise, and `undefined` for anything else (an aggregate, an unknown kind) — which then falls to
+ * its initials.
+ */
+export function defaultAvatarFor(kind: string | null | undefined): string | undefined {
+	if (!kind) return undefined;
+	if (PERSON_KINDS.has(kind)) return DEFAULT_AVATAR_URL;
+	if (kind === "team") return DEFAULT_TEAM_AVATAR_URL;
+	if (kind === "business" || kind === "enterprise") return DEFAULT_BUSINESS_AVATAR_URL;
+	return undefined;
+}
 
 // #endregion
 

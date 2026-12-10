@@ -2076,6 +2076,12 @@
           "npm:preact@^10.29.0"
         ]
       },
+      "packages/i18n": {
+        "dependencies": [
+          "npm:@preact/signals@^2.9.0",
+          "npm:preact@^10.29.0"
+        ]
+      },
       "packages/types": {
         "dependencies": [
           "npm:tldts@7.5.4",

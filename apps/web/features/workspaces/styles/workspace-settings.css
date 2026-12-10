@@ -1,6 +1,10 @@
 /*
- * workspace-settings.css — the Settings module (`.wsp-settings`, Teams C6): Identity, Visibility and
- * Lifecycle in one column. Token-only, strict BEM, logical properties only.
+ * workspace-settings.css — a team's or business's Settings (`.wsp-settings`, Decision #713, on Teams
+ * C6; reworked by #715): the page head (its title and the module's commit, since Settings has no header
+ * band), the in-canvas rail (search over a tree of the sections) beside one section at a time, the
+ * attention list, a section's hairline list of where things are managed, and the settings island's
+ * form (Identity, Visibility, Lifecycle).
+ * Token-only, strict BEM, logical properties only.
  *
  * The three sections are separated the way §B.4 orders it: `--space-7` above each, then ONE hairline
  * on one edge — never a box, never a tonal card. Section titles take the label register
@@ -9,8 +13,184 @@
  * danger tone are the ui Button's and SelectButton's own — nothing here reaches inside them.
  */
 
-/* The block sits on the band's inner wrapper, so every element below has its block in the tree. */
+/* #region The frame — the page head, the rail and one section (Decisions #713, #715) */
+/* The head: the title on the start, the module's commit (Publish on a draft) on the end. */
+.wsp-settings__pagehead {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-3) var(--space-4);
+	padding: var(--space-5) var(--space-4) 0;
+}
+
+.wsp-settings__pagetitle {
+	margin: 0;
+	font-size: var(--text-xl);
+	font-weight: var(--fw-medium);
+	line-height: var(--leading-tight);
+	color: var(--on-surface);
+}
+
+.wsp-settings__commit:empty {
+	display: none;
+}
+
 .wsp-settings {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr);
+	gap: var(--space-5);
+	padding: var(--space-5) var(--space-4) var(--space-8);
+	min-inline-size: 0;
+}
+
+/* The rail: sticky beside the section from --bp-md, its one hairline on the inline end (§B.4). */
+.wsp-settings__rail {
+	min-inline-size: 0;
+}
+
+@media (min-width: 48rem) {
+	.wsp-settings__pagehead {
+		padding-inline: var(--space-5);
+	}
+
+	.wsp-settings {
+		grid-template-columns: 15rem minmax(0, 1fr);
+		gap: var(--space-6);
+		padding-inline: var(--space-5);
+	}
+
+	.wsp-settings__rail {
+		position: sticky;
+		inset-block-start: var(--space-4);
+		align-self: start;
+		max-block-size: calc(100dvh - var(--shell-topbar-h) - var(--space-8));
+		overflow-y: auto;
+		padding-inline-end: var(--space-4);
+		border-inline-end: var(--hairline);
+	}
+}
+
+.wsp-settings__nav {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+	min-inline-size: 0;
+}
+
+.wsp-settings__nomatch {
+	margin: 0;
+	color: var(--text-secondary);
+	font-size: var(--text-sm);
+}
+
+/* One section at a time, held to the reading measure. */
+.wsp-settings__main {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-6);
+	min-inline-size: 0;
+	max-inline-size: var(--measure);
+}
+
+.wsp-settings__heading {
+	margin: 0 0 var(--space-3);
+	font-size: var(--text-lg);
+	font-weight: var(--fw-medium);
+	line-height: var(--leading-snug);
+	color: var(--on-surface);
+}
+
+/* One section's own column: its heading, then what it holds, on the heading's own spacing. */
+.wsp-settings__leaf {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+	min-inline-size: 0;
+}
+
+/* A section's heading with its `?` hint beside it (Decision #715). */
+.wsp-settings__leafhead {
+	display: flex;
+	align-items: center;
+	gap: var(--space-1);
+}
+
+.wsp-settings__leafhead > .wsp-settings__heading {
+	margin: 0;
+}
+
+/* Where each part of a section is managed: hairline rows, never cards (Decision #715). */
+.wsp-settings__links {
+	display: flex;
+	flex-direction: column;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.wsp-settings__link {
+	position: relative;
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr) auto;
+	align-items: center;
+	gap: var(--space-3);
+	padding-block: var(--space-3);
+	color: var(--text-secondary);
+}
+
+.wsp-settings__link + .wsp-settings__link {
+	border-block-start: var(--hairline);
+}
+
+.wsp-settings__link-text {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+	min-inline-size: 0;
+}
+
+.wsp-settings__link-title {
+	font-weight: var(--fw-medium);
+	color: var(--on-surface);
+	text-decoration: none;
+}
+
+/* The whole row answers the link's press. */
+.wsp-settings__link-title::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+}
+
+.wsp-settings__link:hover .wsp-settings__link-title {
+	text-decoration: underline;
+	text-underline-offset: 0.2em;
+}
+
+.wsp-settings__link-desc {
+	font-size: var(--text-sm);
+	line-height: var(--leading-normal);
+}
+
+.wsp-settings__lead {
+	margin: 0;
+	max-inline-size: var(--measure);
+	color: var(--text-secondary);
+}
+
+/* A module screen hosted as a section (a business's KYB screen) sits on the section's own gutter. */
+.wsp-settings__main .wsp-band {
+	padding-inline: 0;
+}
+
+.wsp-settings__main .wsp-band:first-child {
+	padding-block-start: 0;
+}
+/* #endregion */
+
+/* The settings island's form: Identity, Visibility and Lifecycle as one column. */
+.wsp-settings__form {
 	display: flex;
 	flex-direction: column;
 	min-inline-size: 0;
