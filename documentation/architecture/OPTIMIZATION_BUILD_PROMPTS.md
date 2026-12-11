@@ -35,7 +35,7 @@ these with their `O·` prefix (Decision #412).
 | :-------- | :---------------------------------------------------------------------------------------------------------------------------------- | :---------------------------- | :--------- |
 | WP10a     | Single-flight in `ArcCache.through`, one `request-memo.ts`, `cachedGlobal` and the KV version keys                                  | `7f6b43d5` (merge `508c2290`) | `f2e25929` |
 | WP3b      | `invalidateCatalog()` bumps `["cache","v","catalogue"]`; other isolates refresh through SWR; a 5 min TTL                            | `0c1e474f` (merge `7e476d6e`) | `f2e25929` |
-| WP17      | SA §Caching Strategy: four tiers and their rules, Q11's placement table, version keys; `cachedGlobal` replaces `withCache`          | `WP17SHA`                     | `WP17SHA^` |
+| WP17      | SA §Caching Strategy: four tiers and their rules, Q11's placement table, version keys; `cachedGlobal` replaces `withCache`          | `568d2d22`                    | `568d2d22^` |
 | RED WP3   | D-09 keyset paging past `max_rows`, articles without `body`, SWR on expiry, parallel `byIds`, QW-8, QW-9                            | `92c7941f` (merge `b91de658`) | — (Wave 0) |
 | RED WP15  | QW-10's registry glyphs and one brand-marks module; QW-11's dead CSS (its search half went to RED WP14)                             | `e30b4111` (merge `8c825070`) | — (Wave 0) |
 | QW-1–QW-3 | `formatTicketMoney` takes a currency and its exponent; no sheet uses the four undefined tokens; `QuoteRequestModal` on `MoneyInput` | `660c9658`                    | — (Wave 0) |
