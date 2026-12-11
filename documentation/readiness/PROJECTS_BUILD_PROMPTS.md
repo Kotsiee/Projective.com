@@ -165,7 +165,7 @@ The operator's ruling is MW-59; it is not this file's row.
 | PJ-65 | 🟡 · Normal · UAT | **FL2** step 5 (with you) | The live Drive round trip is recorded: consent, browse, Add to Library into a folder, open (steps 1–4 landed, #568; the folder choice, the library listing a mount and Remove from Library landed 2026-12-11, #568 (b), (c), (i)) |
 | PJ-66 | ✅ · High · UAT   | FL3 ✅ (#563); the dialog fix (`0a862f88`) | Flipped: the Link settings dialog paints sharp above its scrim and takes its own presses (#570 (d)) |
 | PJ-68 | ✅ · High · UAT   | FL4 ✅ (#570)                 | A grant tells its grantee, and a share link cannot outlive its tier                                        |
-| PJ-78 | ❌ · Normal · PROD | — (no blocking exists; #402 (e) deferred, #570) | A person grant to someone in a block pair is refused, once blocking exists                  |
+| PJ-78 | ✅ · Normal · PROD | blocking (#749, `3c5f7983`) | Flipped: a person grant to anyone in a block with the sharer or the file's owner is refused, both ways |
 
 **Calendar, integrations & rooms** (68%)
 
@@ -192,7 +192,7 @@ after PM-WP1. The paths follow §0.2's order:
 | Disputes                       |   75% | WP4a ✅ (#602) 81% → EX4 88% → LP1 100% (EX2 ✅, #548; EX3 ✅, #558)                                               |
 | Messaging                      |   61% | MS5 ✅ (#595) → P2d ✅ (#630) 67% (CH1 ✅, #562; CH3 ✅, #560) → CH2 ✅ (#561) → LK1 ✅ (#624) 74% → CH4 ✅ (#559) + SN1 ✅ (#621) + SN2 ✅ (#637) + SN3 ✅ (#645) 78% → a hosted node (PRD-D10) 85% → T&S P-chain + SN6 91% → R2 100% |
 | Notifications                  |   75% | CD2 94% → NT5 100% (MS4 ✅, #590; NO2 ✅, #565; NO3 ✅, #567)                                                                    |
-| Files & assets                 |   64% | LK1 ✅ (#624) 68% → PJ-66's dialog note ✅ (`0a862f88`) 77% (FL3 ✅, #563) → FL2 + you 82% → SN1 ✅ (#621) + SN2 91% → blocking (PJ-78, no work order) 100% (FL4 ✅, #570; FL1 ✅, #564)   |
+| Files & assets                 |   64% | LK1 ✅ (#624) 68% → PJ-66's dialog note ✅ (`0a862f88`) 77% (FL3 ✅, #563) → FL2 + you 82% → SN1 ✅ (#621) + SN2 91% → blocking ✅ (#749, `3c5f7983`) 100% (FL4 ✅, #570; FL1 ✅, #564)   |
 | Calendar, integrations & rooms |   68% | CFG2 ✅ (#754) 75% → CD2 86% → LP1 100% (NO4 ✅, #571)                                                                    |
 
 **What MVP needs from this cluster:** the eight Critical · MVP rows not yet ✅, which are PJ-17,
@@ -321,7 +321,7 @@ below are kept from 2026-11-19, so the missing ones moved to PM §0.5 or were ru
 | 27 | Retention of soft-deleted files; when `storage_quota_enforced` flips (#58)                                                                   | FL1 ✅ (#564) | **Ruled #564:** as recommended: purge the bytes after 30 days and keep the row; the quota on in UAT, flipped by you                                                                                                    |
 | 28 | #394 (a) one Google connection or two; which connectors ship for UAT | FL2 ✅ (#568) | **Ruled #568:** as recommended: one Google client, two connections (`google_drive` beside `google`); Google Drive and S3 ship for UAT, and Dropbox, OneDrive and Frame.io are Planned |
 | 29 | #161 (a) a `fil-` slug and the old uuid links; **new contradiction**: F26's "no frames" vs #401's preview ladder                             | FL3 ✅ (#563) | **Ruled #563:** as recommended: a `fil-` slug, old uuid links 404 per #88, and the inspector's own CSP base with only the ladder's frames                                                                                      |
-| 30 | #402 (d) who a grant notifies; (k) re-ruled, so a tier drop revokes links; (e) a block check on person grants                                | FL4 ✅        | **Ruled #570:** as recommended for (d) and (k): person grants notify; group grants appear in Shared with me; a tier drop revokes after a confirm naming how many. (e) deferred: the platform has no blocking, so PJ-78 waits for it |
+| 30 | #402 (d) who a grant notifies; (k) re-ruled, so a tier drop revokes links; (e) a block check on person grants                                | FL4 ✅        | **Ruled #570:** as recommended for (d) and (k): person grants notify; group grants appear in Shared with me; a tier drop revokes after a confirm naming how many. (e) deferred until blocking existed; closed by #749 (`3c5f7983`): a person grant to anyone in a block with the sharer or the file's owner is refused, both ways (PJ-78 ✅) |
 | 31 | An owner-present run on your Zoom, Microsoft and Google accounts                                                                             | LP1           | Yes, in one sitting, once a public HTTPS origin exists                                                                                                                                                                   |
 | —  | T&S P2a's #147 (a) and P2b's cooling-off and cold DM (ruled, #622), SN1's production default (ruled, #621); CD2's hosted prerequisites (SCH-WP7's #344 (f) is ruled and built, #576) | their prompts | Their own                                                                                                                                                                                                                |
 

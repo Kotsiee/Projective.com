@@ -35,7 +35,7 @@ signed-in person).
 | :--------------- | ------: | ------------: | -: | --: | -: | --------------: |
 | **Investor MVP** | **94%** |            61 | 54 |   7 |  0 |               5 |
 | **UAT**          | **89%** |           194 | 151 |  41 |  2 |              10 |
-| **Production**   | **83%** |           257 | 174 |  70 | 13 |              17 |
+| **Production**   | **83%** |           258 | 175 |  71 | 12 |              17 |
 
 Seven ⏸ flows are excluded. The flow scores run higher than PRODUCTION_READINESS.md's because most
 flows complete end to end today; what they lack sits mostly in the platform layer that file tracks
@@ -43,9 +43,9 @@ flows complete end to end today; what they lack sits mostly in the platform laye
 
 | Cluster                                          | Flows | ✅ | 🟡 | ❌ |  ⏸ | Score |
 | :----------------------------------------------- | ----: | -: | -: | -: | -: | ----: |
-| ID — Identity, account, profile & public site    |    56 | 36 | 18 |  0 |  2 |   83% |
+| ID — Identity, account, profile & public site    |    57 | 36 | 19 |  0 |  2 |   82% |
 | MK — Discovery, marketplace, checkout & sessions |    66 | 41 | 20 |  4 |  1 |   81% |
-| PJ — Projects, collaboration, files & calendar   |    78 | 62 | 13 |  1 |  2 |   92% |
+| PJ — Projects, collaboration, files & calendar   |    78 | 63 | 13 |  0 |  2 |   92% |
 | MW — Money, workspaces, legal & operator         |    64 | 35 | 19 |  8 |  2 |   74% |
 
 **Critical flows not yet ✅, by the tier they gate:**
@@ -134,6 +134,7 @@ PRODUCTION_READINESS.md.
 | ID-45 | Screen-sharing privacy mode                                  | Any     | Settings → Privacy, ⌘⇧S                             | 🟡     | Normal   | PROD | ST3–ST5 built (#297, ST5 build notes 2026-12-11, `5a089f18`): Settings → Privacy & screen sharing, the account-menu switch, Ctrl/⌘ + Shift + S and the top-bar eye-off mark, over the engine (carriers, pre-paint restorer, cross-tab bridge with a text scrub, `ui-obscure` tiers, masked money fields with a hold-to-Show, masked inbox rows). `tests/e2e/screen-share.spec.ts` passes with JavaScript on and off, and its live test drives all four switches across two tabs. Open: whether Firefox, Edge and Safari let the page have the chord needs a person (#297 (a), QA SET-13), and toasts that embed a pre-formatted amount are not masked (#297 (f)) |
 | ID-46 | Delete account (30 days, cancellable)                        | Any     | Settings → Account, job `account-erasures`          | ✅     | Critical | PROD | Erasure reaches every personal row and sweeps the files' bytes (ERA1, #616, `daafc08b`); scheduling it leaves every seat (ERA3, #623, `1f5c2e86`); a person with money records leaves only a legal hold in Vault, destroyed when its periods pass, and a restore replays the erasure from its tombstone (ERA4, #631, `ERA4SHA`) (PRD-C19) |
 | ID-47 | Personal data export                                         | Any     | Settings → Account, job `account-data-exports`      | 🟡     | High     | PROD | Built (#450): request (recent sign-in, one a day) → ZIP of 15 domains → 7-day download, proved live on the shared stack; the hosted job dispatch waits on PRD-G6, the email on NT3 (PRD-E5) |
+| ID-57 | Block and unblock a person                                   | Any     | profile ⋯ menu and foot, conversation menu, Settings → Privacy, `/api/user/blocks` | 🟡     | High     | PROD | Built (#749, `3c5f7983`): both ways, a block stops new 1-1 conversations and their sends, person file grants, project, team and business invitations, applications, quote requests and follows; projects, teams and businesses the two share carry on, and the 1-1 history stays readable. Blocking removes the person grants and follows between them. The blocker gets Blocked people and refusals that name the person; the blocked person a neutral sentence and no notice; Standing never counts it. Open (#749 flags (a)–(d)): calendar invitations and discovery calls are not guarded, nor email invitations and their accept doors; invitations and applications sent before the block stand; pickers still list a blocked person |
 
 ### Profile & saved
 
@@ -369,7 +370,7 @@ Notification preferences are ID-42.
 | PJ-66 | File Inspector                                                | Any                | `/inspect/:fileSlug`, `/api/media/proxy/:id`                 | ✅     | High   | UAT  | FL3 done (#563): the page routes by `fil-` and a uuid 404s, the inspector CSP is its own viewer base (F26), a raw PDF is a sandboxed attachment (F20). The Access tab's Link settings dialog paints sharp above its scrim (`0a862f88`, #570 (d)): its panel was `position: static`, so once the enter transition settled the absolutely positioned scrim painted over it in every browser, blurring it and catching every press (a press on a choice closed the dialog); the panel is positioned now, like every other app modal's |
 | PJ-67 | Preview modal; project Files tab                              | Client, Freelancer | `/projects/:slug/files`                                      | ✅     | High   | MVP  | —                                                                                                                               |
 | PJ-68 | Share links and access grants                                 | Any                | `/api/files/{share-*,access}`, `/files?source=shared`        | ✅     | High   | UAT  | — (a person grant tells that person and every grant is listed in Shared with me; a tier drop below Anyone with the link revokes the file's links after a confirm naming how many: FL4, #570; the block check is PJ-78) |
-| PJ-78 | A person grant respects a block between two people           | Any                | `/api/files/access`                                          | ❌     | Normal | PROD | The platform has no blocking, so a file can be shared with anyone on Projective; #402 (e) deferred until blocking exists (FL4, #570) |
+| PJ-78 | A person grant respects a block between two people           | Any                | `/api/files/access`                                          | ✅     | Normal | PROD | — (#749, `3c5f7983`: `files.set_item_access` refuses a named person on either side of a block with the sharer or the file's owner, `PB403`; the blocker reads "You blocked {name}. Unblock them to share files with them.", the other side "You can't share this file with this person.", which never says block; blocking revokes the person grants already made between the two; probe `person_blocks.sql`) |
 
 ### Calendar, integrations & rooms
 
@@ -688,3 +689,4 @@ editing (MK-48), session cancel and attendance (MK-52, MK-53) and the operator's
 | 2026-12-11 | PJ-65 (#568 (b), (c), (i)): no row flips; PJ-65 narrowed (Add to Library asks for the folder, the library lists the added file there, and its adder can remove it from the library while it stays in Drive); still 🟡 on the live Drive round trip with you (FL2 step 5) | 94% | 88% | 83% |
 | 2026-12-11 | PJ-17 invitation mail (#753): no row flips; PJ-17 narrowed (the owner's ruling, in place of counsel's, put `project_invite_mail_enabled` on; every invitation email says why it came and carries a signed stop and a wrong-recipient report the inviter sees as Wrong address); it stays 🟡 on the hosted send, CD2 | 94% | 88% | 83% |
 | 2026-12-11 | Calls (#755): MK-50 🟡 → ✅ (confirm, propose, decline and no-show walked on `/calendar`; the call's reminder and a sitting's T-60 now email, proven in Mailpit through the dispatcher); MK-49 narrowed (both entry points walked, and S-33 verified: a visitor books from an open block's Book this slot); it stays 🟡 on a live Zoom or Microsoft room | 94% | 89% | 83% |
+| 2026-12-11 | Blocking between two people (#749, `3c5f7983`): PJ-78 ❌ → ✅ (a person file grant is refused, both ways, to anyone in a block with the sharer or the file's owner, and blocking revokes the grants already made between the two); ID-57 added, 🟡 (block and unblock a person from the profile, a conversation's menu or Settings → Privacy; open: calendar invitations and discovery calls, email invitations, invitations and applications sent before the block, and pickers that still list a blocked person) | 94% | 89% | 83% |
