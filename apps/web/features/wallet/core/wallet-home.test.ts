@@ -7,6 +7,7 @@ import {
 	ledgerFeed,
 	mergeLedger,
 	methodName,
+	payoutBankNoticeShown,
 	resolveHeroActions,
 	scheduleRows,
 	upcomingItems,
@@ -89,6 +90,8 @@ function overview(patch: Partial<WalletOverview> = {}): WalletOverview {
 			prompt: null,
 			href: null,
 		},
+		payoutBankFailed: false,
+		payoutDetailsHref: null,
 		standing: null,
 		personal: null,
 		team: null,
@@ -663,4 +666,18 @@ Deno.test("a cash-flow trend needs money moving in at least two buckets", () => 
 	assertFalse(hasTrend([point(0, 0), point(0, 0), point(0, 0)]));
 	assertFalse(hasTrend([point(0, 0), point(5000, 0), point(0, 0)]));
 	assert(hasTrend([point(5000, 0), point(0, 0), point(0, 1200)]));
+});
+
+Deno.test("payoutBankNoticeShown: the wallet says a bank payout failed until a later one re-pays it", () => {
+	const failed = overview({ payoutBankFailed: true });
+	assert(payoutBankNoticeShown(failed, "auto"), "the server's flag shows it");
+	assertFalse(payoutBankNoticeShown(overview(), "auto"), "nothing refused, or re-paid since");
+	assert(payoutBankNoticeShown(overview(), "failed"), "the dev axis simulates a refusal");
+	assertFalse(payoutBankNoticeShown(failed, "repaid"), "the dev axis simulates the re-payment");
+	const rollup = overview({
+		payoutBankFailed: true,
+		ref: { ...overview().ref, scope: "aggregate" },
+	});
+	assertFalse(payoutBankNoticeShown(rollup, "auto"), "the read-only rollup never says so");
+	assertFalse(payoutBankNoticeShown(rollup, "failed"));
 });

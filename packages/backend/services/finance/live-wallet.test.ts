@@ -6,6 +6,8 @@ import {
 	conversionPricedOf,
 	decidableBy,
 	LOCK_REASON,
+	payoutBankFailed,
+	payoutDetailsHref,
 	payoutRunLabel,
 	pendingByState,
 	type SmootherRow,
@@ -477,5 +479,77 @@ Deno.test("statements: an issued statement carries its own figures and its PDF",
 		[120_000, 4_000, 600, "EUR"],
 	);
 	assertEquals(statementRowOf(projector(), issued, true).periodLabel, "September 2026 · EUR");
+});
+// #endregion
+
+// #region X20: a failed bank payout is said until a later bank payout re-pays it (ruling M9)
+/** An entity's account as a viewer holding `caps` sees it, the entity addressed by `handle`. */
+function entityAccount(
+	scope: "team" | "business" | "enterprise",
+	caps: string[],
+	handle: string | null,
+): WalletAccount {
+	return {
+		...account("team", caps),
+		scope,
+		key: `${scope}:${TEAM}`,
+		owner: { handle } as WalletAccount["owner"],
+	};
+}
+
+Deno.test("payoutBankFailed: a payout the bank refused raises it until a later bank payout re-pays it", () => {
+	assert(payoutBankFailed(SELLER, [{ bank_status: "failed" }]), "refused, nothing re-paid it");
+	assert(
+		payoutBankFailed(SELLER, [{ bank_status: "paid" }, { bank_status: "failed" }]),
+		"one landed payout does not clear another that is still refused",
+	);
+	// `record_bank_payout` rewrites a re-paid row to `paid`: that row is the cleared notice.
+	assertFalse(
+		payoutBankFailed(SELLER, [{ bank_status: "paid" }]),
+		"re-paid by a later bank payout",
+	);
+	assertFalse(
+		payoutBankFailed(SELLER, [{ bank_status: "canceled" }]),
+		"a cancelled bank payout is paid again with nothing to fix",
+	);
+	assertFalse(payoutBankFailed(SELLER, [{ bank_status: null }]), "still on its way to the bank");
+	assertFalse(payoutBankFailed(SELLER, []), "no payout at all");
+});
+
+Deno.test("payoutBankFailed: raised only for a viewer the door tells — the owner or a withdraw holder", () => {
+	const failed = [{ bank_status: "failed" as const }];
+	assert(payoutBankFailed(entityAccount("team", ["withdraw"], "northloop"), failed));
+	assert(
+		payoutBankFailed(entityAccount("business", ["manage_members"], "acme"), failed),
+		"an owner",
+	);
+	assertFalse(
+		payoutBankFailed(entityAccount("team", ["view"], "northloop"), failed),
+		"a member who cannot withdraw cannot fix it",
+	);
+	assertFalse(payoutBankFailed(entityAccount("team", ["add_funds"], "northloop"), failed));
+});
+
+Deno.test("payoutDetailsHref: the payout details the door's notice links, at their current address", () => {
+	assertEquals(payoutDetailsHref(SELLER), "/settings/verification#payouts");
+	assertEquals(
+		payoutDetailsHref(entityAccount("team", ["withdraw"], "northloop")),
+		"/teams/northloop/settings?view=verification",
+	);
+	assertEquals(
+		payoutDetailsHref(entityAccount("business", ["manage_members"], "acme")),
+		"/businesses/acme/settings?view=verification",
+	);
+	assertEquals(
+		payoutDetailsHref(entityAccount("enterprise", ["manage_members"], "globex")),
+		null,
+		"an enterprise has no payout details page",
+	);
+	assertEquals(payoutDetailsHref(entityAccount("team", ["view"], "northloop")), null);
+	assertEquals(
+		payoutDetailsHref(entityAccount("team", ["withdraw"], null)),
+		null,
+		"no handle, no link",
+	);
 });
 // #endregion

@@ -8,9 +8,9 @@
 > [`FOUNDER_QUESTIONNAIRE.md`](FOUNDER_QUESTIONNAIRE.md) Part C); the readiness rows add #423, #435
 > and #460–#472.
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 8 open, 2 partly done, 42 done or superseded
+> **Verified against code 2026-11-23 at `f2e25929`.** 8 open, 1 partly done, 43 done or superseded
 > (§0 ledger). Runnable now: UI3, UI4
-> and UI6 (app lane, §0.2 for which may overlap); SV8 step 3.
+> and UI6 (app lane, §0.2 for which may overlap).
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -67,6 +67,7 @@
 | SV5  | Every converted figure states its rate's age; each wallet total is a `MoneyAggregate` (`estimated`, `asOf`, `stale`, `excluded`), never dropping a currency; one exponent list pinned TS = UI = SQL; every origin's rate at 4 s.f. in the viewer's locale; `toStripeAmount`; N33 | #588 | `6a4e8be1` |
 | SV6  | "Wallet covers" counts only the wallet that pays                                                          | `d2d7a07e`             | `f2e25929` |
 | SV7  | A seller who can't be paid reads as the seller's: `seller_unavailable` at checkout, a 403 at seat reservation, "Verify to publish" at publish; a team's roster shows each member's and pending invitee's payout readiness (#337 M4) | `72a61137`             | `a7be9b45` |
+| SV8  | A failed bank payout reaches whoever can fix it: `record_bank_payout` tells a team's, business's or enterprise's owner and every member who may withdraw, once each, linking the payout details; the wallet overview and the console Finance tab say so (one `InlineNotice`, `payoutBankFailed`) until a later bank payout re-pays it (#337 M9) | `06525205`, `SV8SHA` | `SV8SHA^` |
 | UI1  | The wallet sheets pass the §3 gates: a high-contrast block (opaque inks and glass, a dimmed ground, no live aurora), the static ground held at 4.5:1, the reserved-violet licence, opaque no-blur glass, §B.4.2 tints, marks-only dims, spacing for row rules, tokens for radii, borders and boxes; `wallet-contrast.test.ts`. Re-run on #680/#681's sheets: the ledger's re-read quiets marks only again, the board's forced-colours rim is a token, and the test pins the sheets' gates (`transparent` operands, opacity, reduced-motion twins) | `1a2672ea`; re-run `9aa1cf62` | `46c68872` |
 | UI2  | The wallet acts on the server's `decidable`; statement, bill and receipt PDFs fetched, a refusal said in words; Show more tier 4; `Button` href mode; a linked dialog opens on its title and returns focus; D-13's lane Top up superseded by #438 | `c2d24149` (#584)      | `8f104305` |
 | MR0  | The finance work orders refreshed, §F Track cells set, the money decision pack ruled (#466–#472)          | `19697b94`             | `f2e25929` |
@@ -96,7 +97,7 @@ file-disjoint. Inside a wave, §0.2 and §0.3 still decide what may overlap.
 | :------ | :--------------------------------------------------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------- |
 | 2 (UAT) | ✅ PM-GH1 (F23, #599) · ✅ DB14 (F6, #574)                                                                                            | ✅ SV5 (F20 → 🟡, #588) · ✅ UI1                                                                        |
 | ✔       | **UAT checkpoint:** F6, F14, F20 and F23 closed (F5: DB6, #532); re-score (MR9 step 1)                                               |                                                                                                           |
-| 3       | ✅ SV8 steps 1–2 (F11) → ✅ DB13 (#578) → ✅ DB20 (#579) → ✅ DB13b (#582; F13 closed with its ruled (a)) → ✅ MR3 (F12, #589) → ✅ MR5 (F8, #600)                           | ✅ UI2 (#584) → **UI6** · **UI4** (UI1, their wait, is done) · **UI3** · ✅ SV7 · **UI5** and **SV8** step 3                                                                     |
+| 3       | ✅ SV8 steps 1–2 (F11) → ✅ DB13 (#578) → ✅ DB20 (#579) → ✅ DB13b (#582; F13 closed with its ruled (a)) → ✅ MR3 (F12, #589) → ✅ MR5 (F8, #600)                           | ✅ UI2 (#584) → **UI6** · **UI4** (UI1, their wait, is done) · **UI3** · ✅ SV7 · **UI5** · ✅ SV8 step 3                                                                         |
 | 4       | ✅ MR8a → MR8b (F16, #607), alone in the SQL lane                                                                                   | —                                                                                                         |
 | Later   | ✅ DB18 step 4 (#586) · **E3** (SCH-WP6 landed, #581)                                                                                                     | **E1** (after PRD-K3, the SQL lane through MR3, UI3, UI5) → **E2** (after every UI prompt)           |
 | Last    | **MR9** re-scores §F → **Z1** sweeps the docs                                                                                      |                                                                                                           |
@@ -143,7 +144,7 @@ Why this order:
 | `00001020` (workspaces)              | — (DB9 done)                                             | identity rank, archive and seat items; SA G4                       |
 | `00002510` (grants)                  | —                                                        | many                                                               |
 | `stripe-webhook.ts` + `00001230`     | — (MR8b done, #607)                                      | —                                                                  |
-| `live-wallet.ts` / `wallet-scope.ts` | SV8, UI3                                                 | RED WP2                                                            |
+| `live-wallet.ts` / `wallet-scope.ts` | UI3                                                      | RED WP2                                                            |
 | `features/devtools` + `dev-seam.ts`  | UI3                                                      | SBP S6; IDG F6                                                     |
 
 ### 0.4 Cross-track waits
@@ -192,7 +193,8 @@ holds all three: `FOUNDER_QUESTIONNAIRE.md` Part D (#473, MR7).
 - **M2's safeguarding question:** how long escrow may sit in the platform balance under Separate
   Charges & Transfers (PRD-F15). Nothing here builds on it.
 - **M9:** a failed bank payout stays in the connected account's Stripe balance, as built (#202 (a)).
-  SV8 only tells the right people and changes no money path, so it needs no flag.
+  SV8 (done) tells the right people, and the wallet says so until a later bank payout re-pays it; it
+  changes no money path, so it needs no flag.
 - **#435 (a):** whether converting a held balance is a regulated service. `fx_checkout_enabled`
   stays off (PRD-F18), and DB18's own-wallet Convert is built behind it, locked (#586).
 
@@ -239,7 +241,7 @@ Readiness rules). A row stays 🟡 while a hosted or human step is left, named i
 | PRD-F8    | Critical · PROD         | ✅  | MR5 done (#600; test mode proven, the live run is F17's)                 | —                               |
 | PRD-F9    | High · PROD             | 🟡  | No prompt: a hosted send on both channels (DB16 done, MR4 done; PRD-G6) | ruled (#507 (E)(3))             |
 | PRD-F10   | High · PROD             | ✅  | DB8 done (#538; N24)                                                    | —                               |
-| PRD-F11   | High · PROD             | 🟡  | **SV8** step 3 (steps 1–2 done: who is told, the link)                  | ⚖️ M9 as built (no flag needed) |
+| PRD-F11   | High · PROD             | ✅  | SV8 done (steps 1–2 `06525205`; step 3, the wallet notice, `SV8SHA`)     | ⚖️ M9 as built (no flag needed) |
 | PRD-F12   | High · PROD             | ✅  | MR3 done (#589; DB21 #542, #543; DB19 #511)                            | —                               |
 | PRD-F13   | Normal · PROD           | ✅  | DB13, DB20, DB13b and the quote-offer bonus done (#578, #579, #582)    | —                               |
 | PRD-F14   | High · UAT              | ✅  | SBP S1–S4 done (S4 `86c9048c`)                                        | ruled (#252 (f); #472)          |
@@ -419,46 +421,6 @@ commit as the work:
 
 ## 4. Phase 2 — Fat services & thin route controllers
 
-### SV8 — A failed bank payout reaches whoever can fix it (M9)
-
-> **Status 2026-11-27:** steps 1 and 2 landed: `finance.record_bank_payout` tells a team's,
-> business's or enterprise's owner and every member who may withdraw, once each (a replay tells
-> nobody), and `payout.failed` links to the payout details (`payout_lifecycle.sql` §3c). Step 3 is
-> open, now in the app lane: SV5 has landed (#588), so it can run.
-
-```text
-PROMPT SV8: A failed bank payout reaches whoever can fix it, and the wallet says so until it is
-fixed
-
-ROLE: Backend engineer.
-
-CONTEXT: FDD X20. Decision #337, ruling M9 (⚖️ pending counsel; the as-built behaviour of #202 (a)):
-the money stays in the connected account's Stripe balance, Stripe pays it again once the bank
-details are fixed, and whoever can act on it is told (steps 1 and 2, landed: a person's owner, or a
-team's, business's or enterprise's owner and every member who may withdraw; the notice links to the
-payout details). What is left: nothing on the wallet keeps saying so while it is unresolved. This
-changes no money path, so it needs no flag; if counsel reverses M9, the return-to-wallet path is a
-new prompt.
-
-FILES:
-  - packages/backend/services/finance/live-wallet.ts (payoutBankFailed: a payout whose bank_status
-    is failed and that no later bank payout re-paid); packages/types/finance/wallet.ts
-  - the wallet overview's notice slot: one InlineNotice (a required disclosure) with a tier-5 link
-    to the payout details, the link record_bank_payout already sends: /settings/verification#payouts
-    for a person, /teams/<slug>/verification or /businesses/<slug>/verification for an entity. Copy
-    states facts only: "Stripe couldn't pay your bank. Update your payout details and Stripe will
-    send it again."
-
-STEPS:
-  3. The flag, the notice and its link; the notice goes when a later bank payout re-pays it.
-
-ACCEPTANCE: A unit test for payoutBankFailed; a screenshot of the notice at 390 and 1440.
-Readiness: closes PRD-F11 (USER_FLOWS MW-16).
-
-SAME CHANGE: Zod with the wallet flag; finance-model.md §8's Not built yet marker removed.
-HOT: live-wallet.ts.
-```
-
 ---
 
 ## 5. Phase 3 — Islands & design-system alignment
@@ -527,8 +489,8 @@ ACCEPTANCE: each axis value renders the matching lock or none; screenshots of th
 (bottom sheet) and 1440; one filled button per dialog footer.
 
 SAME CHANGE: the Dev Context Switcher axes in full; the finance-model.md §13 pots marker removed.
-HOT: WalletDialogs.tsx (never beside UI5), live-wallet.ts + wallet-scope.ts (SV8;
-RED WP2), features/devtools + dev-seam.ts (SBP S6; IDG F6). RED WP4 landed before this prompt
+HOT: WalletDialogs.tsx (never beside UI5), live-wallet.ts + wallet-scope.ts (RED
+WP2), features/devtools + dev-seam.ts (SBP S6; IDG F6). RED WP4 landed before this prompt
 (`a93dc688`): WalletHero's More menu is an ActionMenu and the display currency a CurrencySelect;
 keep them.
 ```

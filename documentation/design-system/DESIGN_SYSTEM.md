@@ -1266,8 +1266,10 @@ containing block for the overlays it renders.
 > not widen, the tile adds `--hairline-strong`). Inside a tile, the round marks, the `SelectButton`
 > track and row hover step to `--surface-2`.
 >
-> - **Overview:** the allocation meter on top; Cash flow + Upcoming & pending; Recent transactions
->   (View all →) + Payout & payment methods (Add method).
+> - **Overview:** while a bank payout has failed and no later one has re-paid it, one
+>   `InlineNotice` first (a required disclosure: the fact and a tier-5 **Payout details** link, for
+>   whoever may withdraw; FBP SV8); the allocation meter on top; Cash flow + Upcoming & pending;
+>   Recent transactions (View all →) + Payout & payment methods (Add method).
 > - **Analytics:** a five-figure strip (In · Out · Net · Locked in escrow · Projected clearances);
 >   Cash flow + By category; Release schedule + Top projects by allocation. The flows filter narrows
 >   only what moved: the series, the totals, the categories and the project moves. Standing figures

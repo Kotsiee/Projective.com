@@ -872,3 +872,41 @@ Deno.test("reliabilityHistory — an unknown attribute value reads as auto", asy
 	});
 });
 // #endregion
+
+// #region bankPayout (FBP SV8, Decision #337 ruling M9: the wallet's failed-bank-payout notice)
+const BANK_PAYOUT_ATTR = "data-dev-bank-payout";
+
+Deno.test("bankPayout — reflect writes the outcome while it simulates, and deletes it on auto, reset and off", async () => {
+	await withDocument((root) => {
+		assertEquals(ctx.DEV_DEFAULTS.bankPayout, "auto");
+		assertEquals(ctx.DEV_BANK_PAYOUTS.map((o) => o.value), ["auto", "failed", "repaid"]);
+		ctx.patchDevContext({ enabled: true, bankPayout: "failed" });
+		assertEquals(root.attributes.get(BANK_PAYOUT_ATTR), "failed");
+		assertEquals(seam.readDevSeam()?.bankPayout, "failed");
+
+		ctx.patchDevContext({ bankPayout: "repaid" });
+		assertEquals(root.attributes.get(BANK_PAYOUT_ATTR), "repaid");
+
+		ctx.patchDevContext({ bankPayout: "auto" });
+		assertFalse(root.attributes.has(BANK_PAYOUT_ATTR));
+		assertEquals(seam.readDevSeam()?.bankPayout, "auto");
+
+		ctx.patchDevContext({ bankPayout: "failed" });
+		ctx.setDevEnabled(false);
+		assertFalse(root.attributes.has(BANK_PAYOUT_ATTR));
+
+		ctx.setDevEnabled(true);
+		assertEquals(root.attributes.get(BANK_PAYOUT_ATTR), "failed");
+		ctx.resetDevContext();
+		assertFalse(root.attributes.has(BANK_PAYOUT_ATTR));
+	});
+});
+
+Deno.test("bankPayout — an unknown attribute value reads as auto", async () => {
+	await withDocument((root) => {
+		root.dataset.devPersona = "client";
+		root.dataset.devBankPayout = "bounced";
+		assertEquals(seam.readDevSeam()?.bankPayout, "auto");
+	});
+});
+// #endregion

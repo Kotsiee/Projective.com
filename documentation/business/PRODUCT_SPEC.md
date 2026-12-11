@@ -2605,10 +2605,12 @@ Money enters and leaves the platform through two deliberately asymmetric paths:
   money in the owner's Stripe payout account, where it already belongs to them: the owner is told to
   update their bank details (on a team's, business's or enterprise's account, its owner and every
   member who may withdraw are told), and Stripe pays it out again once they do; it is not pulled back
-  into the platform wallet (Decision #202; Decision #337, ruling M9, pending counsel). A bank payout
-  Stripe cancels is the same: the same people are told and Stripe pays it out again. A card payment
-  refunded at Stripe is taken back from the wallet it topped up, once per refunded part; what the
-  wallet no longer holds is the platform's loss and goes to a human (`finance-model.md` §15).
+  into the platform wallet (Decision #202; Decision #337, ruling M9, pending counsel). The wallet
+  says so to the same people, with a link to the payout details, until a later bank payout re-pays
+  it. A bank payout Stripe cancels is told to the same people, and Stripe pays it out again with
+  nothing to fix, so the wallet shows no notice. A card payment refunded at Stripe is taken back
+  from the wallet it topped up, once per refunded part; what the wallet no longer holds is the
+  platform's loss and goes to a human (`finance-model.md` §15).
 - **Earned money clears a 7-day safety window before it can be used** (root `CLAUDE.md` §8 Decision
   #191). A released escrow (a team's shares and vault cut included), a fair-exit or session payout
   (a session's once its 24-hour review window has passed) and a product sale show as **Pending** for

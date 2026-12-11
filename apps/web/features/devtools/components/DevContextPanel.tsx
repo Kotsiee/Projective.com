@@ -10,6 +10,7 @@ import {
 	DEV_AUTO_FUND_MODES,
 	DEV_AVAILABILITY_CONFLICTS,
 	DEV_PROMOTION_STATES,
+	DEV_BANK_PAYOUTS,
 	DEV_BASKET_SCENARIOS,
 	DEV_DELIVERIES,
 	DEV_ENTITLEMENTS,
@@ -1610,6 +1611,21 @@ export function DevContextPanel(props: DevContextPanelProps): JSX.Element {
 						value={o.walletAurora}
 						disabled={!o.enabled}
 						onChange={(walletAurora) => patchDevContext({ walletAurora })}
+					/>
+				</Field>
+
+				{
+					/* The wallet overview's failed-bank-payout notice (FBP SV8, ruling M9). Only a bank's
+				    `payout.failed` raises it, which no page control reaches; Failed shows the notice and
+				    its link, Re-paid hides it as a later bank payout does. Applies live. */
+				}
+				<Field label="Bank payout" hint="wallet notice">
+					<Segment
+						name="Bank payout"
+						options={DEV_BANK_PAYOUTS}
+						value={o.bankPayout}
+						disabled={!o.enabled}
+						onChange={(bankPayout) => patchDevContext({ bankPayout })}
 					/>
 				</Field>
 

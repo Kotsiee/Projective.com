@@ -39,6 +39,7 @@ import {
 } from "@features/wallet/core/wallet-model.ts";
 import { WalletCashFlow } from "@features/wallet/components/CashFlow.tsx";
 import { WalletDialogs } from "@features/wallet/components/WalletDialogs.tsx";
+import { PayoutBankNotice } from "@features/wallet/components/PayoutBankNotice.tsx";
 import { ActionIcon, FundStateIcon } from "@features/wallet/components/wallet-glyphs.tsx";
 import {
 	FINANCE_RECENT,
@@ -56,6 +57,8 @@ import {
  * FinanceScreen — a team's or a business's Finance module: the entity's wallet on the console canvas
  * (Decision #722), at parity with `/wallet`'s overview and without its hero.
  *
+ * - **A failed bank payout** — while the bank has refused a payout and nothing has re-paid it, the
+ *   wallet's `PayoutBankNotice` heads the band with its link to the payout details (FBP SV8).
  * - **Balance** — an unboxed `StatTileRow`: Total balance, then Available · Clearing · In escrow
  *   (Reserved while something is reserved), each a server `MoneyView` led by the wallet's own fund
  *   mark and a line saying what the state means here. While the account holds more than one currency
@@ -377,6 +380,7 @@ function Finance(props: FinanceScreenProps & { data: WalletHomeData }): JSX.Elem
 					aria-label="Balance"
 				>
 					<div class="wsp-band__inner">
+						<PayoutBankNotice overview={o} />
 						<StatTileRow label={`${name}'s balance`} class="wsp-finance__tiles">
 							{tiles.map((tile) => (
 								<StatTile

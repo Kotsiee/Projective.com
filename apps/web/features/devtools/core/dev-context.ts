@@ -75,6 +75,7 @@ import {
 	type DevAutoFundMode,
 	type DevAvailabilityConflict,
 	type DevBasketScenario,
+	type DevBankPayout,
 	type DevDelivery,
 	type DevEntitlement,
 	type DevPromotionState,
@@ -198,6 +199,7 @@ export type {
 	DevPromotionState,
 	DevFileAccess,
 	DevBasketScenario,
+	DevBankPayout,
 	DevDelivery,
 	DevEntitlement,
 	DevBusinessKyb,
@@ -445,6 +447,12 @@ export interface DevOverrides {
 	 * device memory and frame times are device facts no page control can change.
 	 */
 	walletAurora: DevWalletAurora;
+	/**
+	 * The wallet overview's failed-bank-payout notice (FBP SV8; Decision #337, ruling M9): `auto` the
+	 * server's read, `failed` the notice a refused bank payout leaves, `repaid` none, as once a later
+	 * bank payout re-pays it. Its own axis because only a bank's `payout.failed` sets it.
+	 */
+	bankPayout: DevBankPayout;
 	/**
 	 * The `/settings` attention dashboard and lane marks: the real facts, a fully set-up account, or
 	 * every rule tripped once. Its own axis because KYC, payout and connector states are server facts
@@ -921,6 +929,7 @@ export const DEV_DEFAULTS: DevOverrides = {
 	profileSetup: "auto",
 	discoveryScore: "auto",
 	walletAurora: "auto",
+	bankPayout: "auto",
 	settingsAttention: "auto",
 	accountLifecycle: "auto",
 	erasureCheck: "auto",
@@ -1220,6 +1229,16 @@ export const DEV_WALLET_AURORAS: ReadonlyArray<DevOption<DevWalletAurora>> = [
 	{ value: "auto", label: "Auto" },
 	{ value: "static", label: "Static" },
 	{ value: "animated", label: "Animated" },
+];
+
+/**
+ * Bank-payout options in display order (the wallet overview's failed-payout notice). `Failed` is the
+ * value worth having: it shows the notice no page control can raise.
+ */
+export const DEV_BANK_PAYOUTS: ReadonlyArray<DevOption<DevBankPayout>> = [
+	{ value: "auto", label: "Auto" },
+	{ value: "failed", label: "Failed" },
+	{ value: "repaid", label: "Re-paid" },
 ];
 
 /** Settings-attention options in display order (the `/settings` dashboard and the lane's marks). */
@@ -1966,6 +1985,8 @@ function reflect(next: DevOverrides): void {
 		} else delete root.dataset.devDiscoveryScore;
 		if (next.walletAurora !== "auto") root.dataset.devWalletAurora = next.walletAurora;
 		else delete root.dataset.devWalletAurora;
+		if (next.bankPayout !== "auto") root.dataset.devBankPayout = next.bankPayout;
+		else delete root.dataset.devBankPayout;
 		if (next.settingsAttention !== "auto") {
 			root.dataset.devSettingsAttention = next.settingsAttention;
 		} else delete root.dataset.devSettingsAttention;
@@ -2169,6 +2190,7 @@ function reflect(next: DevOverrides): void {
 		delete root.dataset.devProfileSetup;
 		delete root.dataset.devDiscoveryScore;
 		delete root.dataset.devWalletAurora;
+		delete root.dataset.devBankPayout;
 		delete root.dataset.devSettingsAttention;
 		delete root.dataset.devAccountLifecycle;
 		delete root.dataset.devErasureCheck;

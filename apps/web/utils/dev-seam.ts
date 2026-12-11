@@ -825,6 +825,16 @@ export type DevFileAccess = "auto" | "owner" | "editor" | "viewer" | "signed-out
 export type DevWalletAurora = "auto" | "static" | "animated";
 
 /**
+ * A bank's answer to the wallet's latest payout (FBP SV8; Decision #337, ruling M9): `auto` shows the
+ * server's read, `failed` the notice a refused bank payout leaves on the overview, `repaid` the wallet
+ * once a later bank payout has re-paid it (no notice). Its own axis because only a Connect
+ * `payout.failed` from the bank sets it, which no page control reaches. Client-side: the server's flag
+ * and its link stand; the notice's link is the account's own, so a forced notice on a wallet the
+ * viewer cannot act on has none.
+ */
+export type DevBankPayout = "auto" | "failed" | "repaid";
+
+/**
  * The `/settings` attention dashboard and the lane's marks (Decision #150). `auto` shows the real
  * facts; `clear` substitutes a fully set-up freelancer; `all` trips every attention rule once (an
  * unverified identity, no payout account, an unverified business, an expired connector, an unconfirmed
@@ -966,6 +976,8 @@ export interface DevSeamState {
 	 * reads as `auto`.
 	 */
 	walletAurora?: DevWalletAurora;
+	/** The simulated bank payout outcome. Optional like `walletAurora`; absent reads as `auto`. */
+	bankPayout?: DevBankPayout;
 	/** The simulated settings attention facts. Optional like `walletAurora`; absent reads as `auto`. */
 	settingsAttention?: DevSettingsAttention;
 	/** The simulated account lifecycle. Optional like `walletAurora`; absent reads as `auto`. */
@@ -1217,6 +1229,7 @@ const DISCOVERY_SCORES: readonly DevDiscoveryScore[] = [
 	"top_tier",
 ];
 const WALLET_AURORAS: readonly DevWalletAurora[] = ["auto", "static", "animated"];
+const BANK_PAYOUTS: readonly DevBankPayout[] = ["auto", "failed", "repaid"];
 const SETTINGS_ATTENTIONS: readonly DevSettingsAttention[] = ["auto", "clear", "all"];
 const ACCOUNT_LIFECYCLES: readonly DevAccountLifecycle[] = [
 	"auto",
@@ -1539,6 +1552,7 @@ export function readDevSeam(): DevSeamState | null {
 		discoveryScore: coerce(ds.devDiscoveryScore, DISCOVERY_SCORES, "auto"),
 		// Absent = `auto` here too.
 		walletAurora: coerce(ds.devWalletAurora, WALLET_AURORAS, "auto"),
+		bankPayout: coerce(ds.devBankPayout, BANK_PAYOUTS, "auto"),
 		settingsAttention: coerce(ds.devSettingsAttention, SETTINGS_ATTENTIONS, "auto"),
 		accountLifecycle: coerce(ds.devAccountLifecycle, ACCOUNT_LIFECYCLES, "auto"),
 		erasureCheck: coerce(ds.devErasureCheck, ERASURE_CHECKS, "auto"),

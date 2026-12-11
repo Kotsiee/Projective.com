@@ -1032,7 +1032,7 @@ Ref: MW-15","","","",""
 * Gap: the HTTP job skips without the FINANCE cron secret
 Ref: MW-17 (DB4)","","","",""
 "FIN-19","Wallets, Escrow & Payouts","Failed or cancelled bank payout","Built","Owner of a team/business payout","Webhook payout.failed (Stripe test bank account 000111111116)","1. Trigger a failed test payout","* The owner and withdrawers are told; the notice links the payout's details
-* Gap: no wallet notice (SV8 step 3)
+* The wallet overview says so, linking the payout details, until a later bank payout re-pays it
 Ref: MW-16","","","",""
 "FIN-20","Wallets, Escrow & Payouts","Instant payouts","Not Built / Planned","Freelancer","Wallet","1. Look for an instant payout","* Refused instant_payout_planned
 Ref: MW-18","","","",""

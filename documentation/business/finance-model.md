@@ -482,12 +482,13 @@ Breakdown: System Fee (5%) → £50 to the Fee Collection Account; Team Vault (1
   Stripe balance, where it is legally the account holder's, and Stripe pays it out again once the
   bank details are fixed. Whoever can act on it is told, with a link to the payout details: a
   person's own account tells its owner; a team's, business's or enterprise's tells the entity's owner
-  and every member who may withdraw from its vault, each once. The wallet's dashboard prompt to
-  update the payout details, kept until a later bank payout re-pays it, is **Not built yet**
-  (Decision #337, ruling M9; FBP SV8 step 3). It never returns to the platform wallet, which would
-  leave Projective holding client money. A bank payout Stripe cancels (Connect `payout.canceled`)
+  and every member who may withdraw from its vault, each once. Until a later bank payout re-pays
+  it, the wallet's overview (and a team's or business's console Finance tab) says so to the same
+  people, with the same link (FBP SV8). It never returns to the platform wallet, which would leave
+  Projective holding client money. A bank payout Stripe cancels (Connect `payout.canceled`)
   is treated the same way: the money is back in the connected account's balance, Stripe pays it out
-  again, the same people are told, and nothing moves in the ledger. Money
+  again, the same people are told, and nothing moves in the ledger; with nothing to fix, the wallet
+  shows no notice. Money
   returns to the wallet only when the transfer itself is refused, never made (`fail_payout`), or
   reversed by the platform (`transfer.reversed`). This is how it is built (Decision #202 (a)).
 

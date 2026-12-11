@@ -54,10 +54,12 @@ import {
 	formatMoney,
 	incomeSmootherFeeMinor,
 	paramMinor,
+	PAYOUT_SETUP_HREF,
 	PotAction,
 	RecurringRuleAction,
 	walletVariant,
 } from "@projective/types/finance";
+import { workspaceHref } from "@projective/types/workspace";
 import type { MoneyProjector } from "./commerce-money.ts";
 import { MONEY_LOCKED, moneyWritesLive } from "./money-gate.ts";
 import { type PayoutRunPlan, planPayoutRun } from "./payout-schedules.ts";
@@ -386,6 +388,76 @@ function verificationFor(ctx: WalletContext, account: WalletAccount, variant: Wa
 		// Both steps — the Level-2 identity check and the payout account — live on one page.
 		href: (verified && ctx.viewer.payoutReady) || kyc === "pending" ? null : "/settings/verification",
 	};
+}
+// #endregion
+
+// #region Failed bank payouts
+/** A `finance.payouts` row's onward payout to the bank, as the failed-bank check reads it. */
+export interface BankPayoutRow {
+	bank_status: "paid" | "failed" | "canceled" | null;
+}
+
+/**
+ * Whether this viewer may act on the account's payouts: the people `finance.record_bank_payout` tells
+ * of a failure. A personal wallet's owner holds every capability; on a team, business or enterprise
+ * vault it is a `withdraw` holder (`manage_members` expands to it, as `fn_has_vault_capability` reads
+ * it). Mirrors the door only to decide what to show; the money path is not touched.
+ */
+function actsOnPayouts(account: WalletAccount): boolean {
+	return account.capabilities.includes("withdraw");
+}
+
+/**
+ * Whether a bank refused one of the account's payouts and no later bank payout has re-paid it (FDD
+ * X20; Decision #337, ruling M9 ⚖️, as built in #202 (a)), for a viewer who may act on it. The rows
+ * are the account's payouts across all its wallets: the payout details are the account's, whatever
+ * currency the page is narrowed to.
+ *
+ * A row reads `failed` exactly while its money waits in the connected account's Stripe balance:
+ * `finance.record_bank_payout` marks it `paid` when a later bank payout carries the money back (its
+ * `payout_failure` balance transaction), and a failure never undoes a later payout that paid. A
+ * cancelled bank payout is not one: Stripe pays it again without the details changing, so there is
+ * nothing for the reader to fix.
+ */
+export function payoutBankFailed(account: WalletAccount, rows: readonly BankPayoutRow[]): boolean {
+	return actsOnPayouts(account) && rows.some((r) => r.bank_status === "failed");
+}
+
+/**
+ * Where the account's payout details are fixed, as `finance.record_bank_payout`'s notice links them: a
+ * person's Settings → Verification & payouts, or a team's or business's console Settings at its
+ * Verification section (the door's `/<kind>/<slug>/verification`, written at the address that segment
+ * now lives at). `null` for an enterprise, which has no such page, and for a viewer who may not act.
+ */
+export function payoutDetailsHref(account: WalletAccount): string | null {
+	if (!actsOnPayouts(account)) return null;
+	if (account.scope === "personal") return `${PAYOUT_SETUP_HREF}#payouts`;
+	const handle = account.owner.handle?.trim();
+	if ((account.scope !== "team" && account.scope !== "business") || !handle) return null;
+	return workspaceHref(account.scope, handle, "verification");
+}
+
+/**
+ * The account's payouts the bank refused and nothing has re-paid, read as the viewer across every one
+ * of its wallets (`finance.payouts` is visible to whoever can view the wallet); at most one row, since
+ * the answer is whether any exists.
+ */
+async function bankFailuresOf(
+	ctx: WalletContext,
+	account: WalletAccount,
+): Promise<BankPayoutRow[]> {
+	if (!actsOnPayouts(account)) return [];
+	const whole = ctx.accounts.find((a) => a.key === account.key) ?? account;
+	const ids = walletIds(whole);
+	if (ids.length === 0) return [];
+	const payouts = getUserClient(ctx.actor.accessToken).schema("finance").from("payouts");
+	const { data, error } = await payouts
+		.select("bank_status")
+		.in("wallet_id", ids)
+		.eq("bank_status", "failed")
+		.limit(1);
+	if (error) throw new Error(`finance.payouts read failed: ${error.message}`);
+	return (data ?? []) as BankPayoutRow[];
 }
 // #endregion
 
@@ -1181,13 +1253,15 @@ export async function overviewOf(ctx: WalletContext): Promise<WalletOverview> {
 	const account = ctx.target;
 	const variant = walletVariant(account.scope);
 	const ids = walletIds(account);
-	const [totals, recentRows, flow, allEscrows, { pending, onHold: frozen }] = await Promise.all([
-		readLedgerTotals(ctx, ids),
-		listLedger(ctx, ids, {}, 8),
-		overviewFlow(ctx, ids),
-		escrowsFor(ctx, account),
-		pendingFor(ctx, account),
-	]);
+	const [totals, recentRows, flow, allEscrows, { pending, onHold: frozen }, bankFailures] =
+		await Promise.all([
+			readLedgerTotals(ctx, ids),
+			listLedger(ctx, ids, {}, 8),
+			overviewFlow(ctx, ids),
+			escrowsFor(ctx, account),
+			pendingFor(ctx, account),
+			bankFailuresOf(ctx, account),
+		]);
 	// A one-currency view (Decision #435) counts only the money held in that currency.
 	const escrows = ctx.currency
 		? allEscrows.filter((e) => e.currency.toUpperCase() === ctx.currency)
@@ -1336,6 +1410,8 @@ export async function overviewOf(ctx: WalletContext): Promise<WalletOverview> {
 		potActions: pots,
 		capabilities: account.capabilities,
 		verification,
+		payoutBankFailed: payoutBankFailed(account, bankFailures),
+		payoutDetailsHref: payoutDetailsHref(account),
 		standing,
 		personal,
 		team,
@@ -1386,6 +1462,9 @@ async function aggregateOverview(ctx: WalletContext): Promise<WalletOverview> {
 		potActions: [],
 		capabilities: ["view"],
 		verification: personal ? verificationFor(ctx, personal, "personal") : verificationFor(ctx, ctx.accounts[0], "personal"),
+		// The rollup moves nothing: a failed bank payout is said on the wallet it was paid from.
+		payoutBankFailed: false,
+		payoutDetailsHref: null,
 		standing: null,
 		personal: null,
 		team: null,

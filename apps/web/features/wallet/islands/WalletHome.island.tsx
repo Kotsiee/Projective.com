@@ -84,6 +84,7 @@ import { VerificationGate } from "../components/VerificationGate.tsx";
 import { WalletPageNav } from "../components/WalletPageNav.tsx";
 import { WalletRails } from "../components/WalletRails.tsx";
 import { DocumentNotice } from "../components/DocumentNotice.tsx";
+import { PayoutBankNotice } from "../components/PayoutBankNotice.tsx";
 
 /** Props for {@link WalletHome}. */
 export interface WalletHomeProps {
@@ -616,11 +617,13 @@ function Home({ data }: { data: WalletHomeData }): JSX.Element {
 				</div>
 
 				{
-					/* The overview board (Decision #681): the allocation meter, then the cash flow beside what
-					   is upcoming and pending, then recent transactions beside the payment methods. */
+					/* The overview board (Decision #681): a failed bank payout's notice while one waits (FBP SV8),
+					   the allocation meter, then the cash flow beside what is upcoming and pending, then recent
+					   transactions beside the payment methods. */
 				}
 				{view === "overview" && (
 					<div class="wlt-board">
+						<PayoutBankNotice overview={o} />
 						{!aggregate && (
 							<AllocationMeter
 								overview={o}

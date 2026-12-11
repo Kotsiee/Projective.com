@@ -473,6 +473,33 @@ export function fundStateHint(state: FundState, overview: WalletOverview): strin
 export const ALLOCATION_ORDER: readonly FundState[] = FUND_STATE_ORDER;
 // #endregion
 
+// #region A failed bank payout
+/** What the failed-bank-payout notice says (FBP SV8): the fact and the fix, nothing more. */
+export const PAYOUT_BANK_FAILED_TEXT =
+	"Stripe couldn't pay your bank. Update your payout details and Stripe will send it again.";
+
+/**
+ * What the Dev Context Switcher's `bankPayout` axis simulates: the seam's `DevBankPayout`, spelled here
+ * so this module never loads the seam (a browser-only reader).
+ */
+export type BankPayoutSimulation = "auto" | "failed" | "repaid";
+
+/**
+ * Whether the wallet says a bank payout failed (FDD X20; Decision #337, ruling M9): the server's
+ * `payoutBankFailed`, unless the Dev Context Switcher's `bankPayout` axis simulates it (`failed` on
+ * any one wallet, `repaid` never). The read-only rollup moves nothing, so it never says so.
+ */
+export function payoutBankNoticeShown(
+	overview: Pick<WalletOverview, "payoutBankFailed" | "ref">,
+	simulated: BankPayoutSimulation,
+): boolean {
+	if (overview.ref.scope === "aggregate") return false;
+	if (simulated === "failed") return true;
+	if (simulated === "repaid") return false;
+	return overview.payoutBankFailed;
+}
+// #endregion
+
 // #region Payment methods
 /** The fields a saved method is named from. */
 export interface NamedMethod {

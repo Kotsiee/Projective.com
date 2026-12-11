@@ -91,6 +91,8 @@ function overview(patch: Partial<WalletOverview> = {}): WalletOverview {
 			prompt: null,
 			href: null,
 		},
+		payoutBankFailed: false,
+		payoutDetailsHref: null,
 		standing: null,
 		personal: null,
 		team: null,

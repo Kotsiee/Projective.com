@@ -987,6 +987,23 @@ export const WalletOverviewSchema = z.object({
 	capabilities: z.array(VaultCapability),
 	verification: WalletVerificationSchema,
 	/**
+	 * Whether a bank refused one of this account's payouts and no later bank payout has re-paid it
+	 * (FDD X20; Decision #337, ruling M9 ⚖️, as built in #202 (a)): a `finance.payouts` row on any of
+	 * the account's wallets whose `bank_status` is `failed`. `finance.record_bank_payout` marks a
+	 * re-paid row `paid`, so the flag clears on the first later bank payout that carries the money.
+	 * The money waits in the connected account's Stripe balance, never in the wallet. Raised only for a
+	 * viewer who may act on it, as the door tells them: the owner of a personal wallet, or a holder of
+	 * `withdraw` on an entity's; always `false` on the read-only rollup.
+	 */
+	payoutBankFailed: z.boolean().default(false),
+	/**
+	 * Where this account's payout details are fixed, as `finance.record_bank_payout`'s notice links
+	 * them: Settings → Verification & payouts (`/settings/verification#payouts`) for a person, the
+	 * console's Verification section for a team or a business. `null` for an enterprise, which has no
+	 * such page, for a viewer who may not act on its payouts, and on the rollup.
+	 */
+	payoutDetailsHref: z.string().max(200).nullable().default(null),
+	/**
 	 * The earned Standing rung + its commission taper. `null` for a buyer-only subject (a client
 	 * wallet, a business/enterprise vault) and for the read-only aggregate — those carry no
 	 * Standing, so the surface omits the gauge rather than drawing an empty one.
