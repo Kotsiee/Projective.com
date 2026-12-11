@@ -230,7 +230,8 @@ export type ContactAttachment = z.infer<typeof ContactAttachmentSchema>;
 /**
  * What the dropzone shows for one file. `uploading` carries a determinate progress bar; `scanning`
  * is the pipeline's own state while step 3 inspects the bytes; `ready` and `refused` are its two
- * outcomes (a hostile or unknown file is refused, never kept).
+ * outcomes (a hostile or unknown file is refused, and its bytes are not kept unless the known-image
+ * match holds them for preservation, T&S H1).
  */
 export type ContactAttachmentPhase = "queued" | "uploading" | "scanning" | "ready" | "refused";
 

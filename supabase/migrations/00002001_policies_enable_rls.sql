@@ -354,6 +354,10 @@ ALTER TABLE files.download_events ENABLE ROW LEVEL SECURITY;
 -- The publication gate's verdicts (T&S SN3): read-own, written only by the service role's door.
 ALTER TABLE files.publication_screenings ENABLE ROW LEVEL SECURITY;
 
+-- Files held for preservation (T&S H1, Decision #731): RLS on and no policy at all, so the schema's
+-- blanket grant reaches no row. Only files.hold_known_image writes it and only definers read it.
+ALTER TABLE files.item_holds ENABLE ROW LEVEL SECURITY;
+
 ALTER TABLE files.storage_usage ENABLE ROW LEVEL SECURITY;
 
 -- Who else may open a file (Decision #402): read by its owner and the named person, written only by

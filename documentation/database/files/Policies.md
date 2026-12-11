@@ -277,6 +277,15 @@ harmless precisely because RLS is on and no `INSERT` policy exists.
 observation, kept by `files.record_publication_screening` as the service role, the download audit's
 discipline. RLS on (`00002001`).
 
+## `files.item_holds`
+
+RLS on (`00002001`) and **no policy at all** (T&S H1, Decision #731): no client reads or writes a
+row, its uploader included, so a hold tells nobody it exists. No client role holds a grant on it
+either: `00002520` revokes the schema-wide one from `00002500`. `files.hold_known_image` writes it
+as the service role; the definers
+`files.fn_item_bytes_held`, `ops.discard_contact_attachment` and
+`ops.fn_claim_stale_contact_attachments` read it.
+
 ## `files.item_grants`
 
 `SELECT` ("Owners and named people can read file grants") for the file's owner and for the person a

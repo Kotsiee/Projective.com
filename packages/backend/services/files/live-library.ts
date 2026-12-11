@@ -90,7 +90,9 @@ const MAX_LIMIT = 200;
  * inspected. A link is written `uploaded` too, so this keeps every link.
  *
  * Everything else is a row with nothing behind it. A `pending_upload` whose browser went away before
- * the PUT finished never completes, a `quarantined` or `error` row's bytes were never kept, and a
+ * the PUT finished never completes, a `quarantined` or `error` row has nothing anyone may open (its
+ * bytes were deleted, or, held by the known-image match, kept in quarantine for preservation alone,
+ * T&S H1), and a
  * `scanning` row is mid-inspection — listing any of them draws a card that opens nothing, and matching
  * one in dedup tells a person their re-upload is a duplicate of a file that does not exist, which
  * costs them the upload. The in-flight state belongs to the upload drawer that started it.

@@ -28,6 +28,7 @@ export * from "./categories.ts";
 export * from "./assets.ts";
 export * from "./metadata.ts";
 export * from "./malware.ts";
+export * from "./holds.ts";
 export * from "./screening.ts";
 export * from "./message-screening.ts";
 export * from "./aspect.ts";

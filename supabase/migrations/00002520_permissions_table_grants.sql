@@ -981,6 +981,11 @@ GRANT SELECT ON TABLE files.items TO anon;
 -- tables safe is not a narrower grant, it is that RLS is on and no INSERT/UPDATE policy exists for
 -- them (00002011): the write path is the SECURITY DEFINER trigger and the fat backend, full stop.
 
+-- files.item_holds (T&S H1, #731) is the one exception: a server-only table with no policy at all,
+-- written by files.hold_known_image and read only by the purge, erasure and /contact guards. No client
+-- role keeps the schema-wide grant on it: a client read or write is refused outright (42501).
+REVOKE ALL ON TABLE files.item_holds FROM PUBLIC, anon, authenticated;
+
 
 -- --- reviews: read by anyone, written through the doors only (Decision #487) ---
 --

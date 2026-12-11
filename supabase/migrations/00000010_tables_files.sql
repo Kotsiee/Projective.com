@@ -383,6 +383,29 @@ CREATE TABLE files.publication_screenings (
 );
 -- #endregion
 
+-- #region files.item_holds — files kept for preservation (T&S H1, Decision #731; ruling T5 ⚖️)
+-- One row per file the known-image match held (PRODUCT_SPEC §Messaging 1.C; Decision #340, ruling T5,
+-- pending counsel). The upload is never promoted and its quarantine object is never deleted, because
+-- preserving it may be a legal duty: this row is what keeps it. files.fn_item_bytes_held reads it, so
+-- neither the 30-day purge (files.claim_purge) nor an account erasure (org.fn_erase_files,
+-- security.claim_erased_objects) takes the bytes, and the /contact sweep and Remove (00001655) skip a
+-- held upload. Written only by files.hold_known_image (00001160) as the service role. RLS is on with no
+-- policy (00002001) and no client role holds a grant (00002520), so no client reads a row and the
+-- uploader sees the generic refusal only; the row
+-- they can read says `quarantined` and nothing more. Who may open held material, for how long, and
+-- the report it goes to are counsel's; HASH_MATCH_LIVE stays off until they are named. A legal hold of
+-- another kind joins as another reason when one exists (Decision #564 flag (e)). Nothing updates or
+-- deletes a row, and the file it names cannot be hard-deleted while it stands.
+CREATE TABLE files.item_holds (
+    item_id uuid PRIMARY KEY REFERENCES files.items (id),
+    -- @projective/types/files FILE_HOLD_REASONS.
+    reason text NOT NULL CHECK (reason IN ('known_hash_match')),
+    -- The matcher that answered: its provider's name, never a hash or a byte.
+    matcher text NOT NULL CHECK (matcher ~ '^[a-z0-9_]{1,40}$'),
+    held_at timestamp with time zone NOT NULL DEFAULT now()
+);
+-- #endregion
+
 -- #region files.storage_usage — the metered rollup
 -- A materialised per-owner total, maintained by files.fn_recompute_usage (00001160) off triggers
 -- on files.items and files.item_variants. It exists because the quota gate runs on the INSERT

@@ -1,6 +1,7 @@
 import {
 	ASSET_METADATA_VERSION,
 	type AssetMetadata,
+	type FileHoldReason,
 	formatLimit,
 	isPasswordProtected,
 	LIBRARY_IMAGE_MAX_BYTES,
@@ -34,6 +35,7 @@ import {
 	MALWARE_SCAN_UNAVAILABLE,
 	scanForMalware,
 } from "./malware-scan.ts";
+import { HASH_MATCH_UNAVAILABLE, knownImageMatch } from "./known-image-match.ts";
 import { sanitizeSvg } from "./svg-sanitize.ts";
 import { acceptUpload, UNDECODABLE } from "./upload-acceptance.ts";
 
@@ -59,6 +61,8 @@ import { acceptUpload, UNDECODABLE } from "./upload-acceptance.ts";
  * `metadata.encrypted = true`, and a download of it asks first (Decision #662). Shortcuts, Windows
  * scripts and disk images are refused for every purpose, by the name they would open under (#662).
  * The envelope is always the server's own: what a client declared never survives the promote.
+ * Every picture, and a video's poster, meets the known-image match before the promote, whatever the
+ * purpose (T&S H1, Decision #731; `known-image-match.ts`, off behind `HASH_MATCH_LIVE`).
  */
 
 // #region Policies
@@ -223,25 +227,6 @@ export const ADMISSION_POLICIES: Readonly<Record<AdmissionPurpose, AdmissionPoli
 };
 // #endregion
 
-// #region The known-image match (H1's seam, off)
-
-/** What the known-image match answers: nothing found, or hold the file for preservation. */
-export type KnownImageMatch = { kind: "clear" } | { kind: "hold"; reason: string };
-
-/**
- * The known-image hash match (T&S H1, ⚖️ ruled pending counsel; Decision #340, ruling T5). It sees the
- * decoded still and the row id, after the decode and before the promote. H1 fills it in behind a flag
- * that defaults off; until then every file is `clear`. A `hold` is answered as {@link Admission}
- * `held`: the caller keeps the quarantine object (preservation) and parks the row, never deletes it.
- */
-export function knownImageMatch(
-	_decoded: ImageJobResult,
-	_rowId: string,
-): Promise<KnownImageMatch> {
-	return Promise.resolve({ kind: "clear" });
-}
-// #endregion
-
 // #region The sequence
 
 /** What the caller hands the sequence: the bytes it holds and the facts about them. */
@@ -279,10 +264,14 @@ export type Admission =
 		/** The envelope to keep on the refused row (an infected file's scan record), when there is one. */
 		metadata?: AssetMetadata;
 	}
-	/** The scan or the decode could not run: the row goes back to `pending_upload`, and a 503. */
+	/** The scan, the decode or a live match could not run: the row goes back to `pending_upload`, and a 503. */
 	| { kind: "unavailable"; message: string }
-	/** The known-image match held it: the row is parked and its quarantine object KEPT. */
-	| { kind: "held"; reason: string; metadata: AssetMetadata }
+	/**
+	 * The known-image match held it (T&S H1): the row is parked, its quarantine object KEPT, and the
+	 * reason recorded where only the server reads it. Carries no envelope: nothing about it is written
+	 * to the row the uploader can read.
+	 */
+	| { kind: "held"; reason: FileHoldReason; matcher: string }
 	| {
 		kind: "admitted";
 		sniffed: RefinedSniff | null;
@@ -387,6 +376,10 @@ export async function admitUpload(
 	// 4. The decode: a processable still, or a video's poster (the server does not decode video).
 	let decoded: ImageJobResult | null = null;
 	let metadata: AssetMetadata | undefined = verdict.clientMetadata;
+	/** What the known-image match sees: every picture, whatever the purpose, or a video's poster. */
+	let picture: { bytes: Uint8Array; mime: string } | null = sniffed?.family === "image"
+		? { bytes, mime: sniffed.mime }
+		: null;
 	const still = verdict.decode !== "none" && sniffed?.family === "image" &&
 		PROCESSABLE_IMAGE_MIME.includes(verdict.mime);
 	const video = verdict.decode === "media" && sniffed?.family === "video";
@@ -399,6 +392,7 @@ export async function admitUpload(
 		if (result.kind !== "ok") return result.admission;
 		decoded = result.decoded;
 		metadata = videoEnvelope(decoded, input.durationMs ?? 0);
+		picture = { bytes: input.poster, mime: posterSniff.mime };
 	} else if (still) {
 		const result = await decode(bytes, verdict.mime, policy, ingest);
 		if (result.kind !== "ok") return result.admission;
@@ -406,17 +400,29 @@ export async function admitUpload(
 		metadata = imageEnvelope(decoded);
 	}
 
-	// 5. The known-image match (H1's seam): it sees the decoded still before anything is promoted.
+	// 5. The known-image match (T&S H1, #731): every picture, in both zones, before anything is
+	// promoted. Off (`HASH_MATCH_LIVE`, pending counsel), it answers `clear` and sends nothing.
+	if (picture) {
+		const found = await match({
+			rowId: input.rowId,
+			purpose: policy.purpose,
+			bytes: picture.bytes,
+			mime: picture.mime,
+			decoded,
+		});
+		if (found.kind === "hold") {
+			return { kind: "held", reason: found.reason, matcher: found.matcher };
+		}
+		if (found.kind === "unavailable") {
+			return { kind: "unavailable", message: HASH_MATCH_UNAVAILABLE };
+		}
+	}
 	const envelope: AssetMetadata = {
 		...withoutServerKeys(metadata ?? genericEnvelope()),
 		...(scan.kind === "clean" ? { av: scan.record } : {}),
 		...(macros ? { macros: true } : {}),
 		...(encrypted ? { encrypted: true } : {}),
 	};
-	if (decoded) {
-		const found = await match(decoded, input.rowId);
-		if (found.kind === "hold") return { kind: "held", reason: found.reason, metadata: envelope };
-	}
 
 	// 6. What is stored: a cleaned SVG replaces what was uploaded.
 	let stored = bytes;
@@ -483,8 +489,25 @@ export interface Settled {
 	errors?: Record<string, string>;
 }
 
-/** The uploader's sentence for a file the known-image match held. */
+/**
+ * The uploader's sentence for a file the known-image match held: the same generic refusal, with the
+ * same `rejected` field code, as any hostile file, so nothing tells them why (T&S H1).
+ */
 export const HELD_MESSAGE = "This file can't be uploaded.";
+
+/** {@link settleAdmission}'s writes; the live service by default. A test supplies each. */
+export interface SettleDeps {
+	mark: typeof markUpload;
+	remove: (bucket: string, paths: readonly string[]) => Promise<boolean>;
+	/** `files.hold_known_image`: true held, false nothing to hold, `null` the door did not answer. */
+	hold: (id: string, matcher: string) => Promise<boolean | null>;
+}
+
+const LIVE_SETTLE: SettleDeps = {
+	mark: markUpload,
+	remove: removeObjects,
+	hold: holdKnownImage,
+};
 
 /**
  * Leave the row and its quarantine object as an outcome requires, and say what the route answers:
@@ -492,7 +515,10 @@ export const HELD_MESSAGE = "This file can't be uploaded.";
  * - `refused`: the object is deleted (its bytes are never kept) and the row is `quarantined` (hostile)
  *   or `error`, keeping the scan's record when there is one;
  * - `unavailable`: the row goes back to `pending_upload` and the object stays, so a retry finishes it;
- * - `held`: the row is `quarantined` with its envelope and the object is KEPT (H1's preservation).
+ * - `held`: the object is KEPT and never deleted (preservation, T&S H1): `files.hold_known_image`
+ *   parks the row `quarantined`, records the hold where no client reads it (`files.item_holds`) and
+ *   alerts operators, in one transaction. If that door does not answer, the row is still parked
+ *   `quarantined`, so the upload sweep never takes its object.
  *
  * Best-effort on the row (a failed write leaves it for the upload sweep); the object delete never
  * throws (`removeObjects` answers false).
@@ -500,17 +526,21 @@ export const HELD_MESSAGE = "This file can't be uploaded.";
 export async function settleAdmission(
 	row: { id: string; storage_path: string },
 	outcome: Exclude<Admission, { kind: "admitted" }>,
+	deps: SettleDeps = LIVE_SETTLE,
 ): Promise<Settled> {
 	if (outcome.kind === "unavailable") {
-		await markUpload(row.id, "pending_upload");
+		await deps.mark(row.id, "pending_upload");
 		return { status: 503, message: outcome.message };
 	}
 	if (outcome.kind === "held") {
-		await markUpload(row.id, "quarantined", outcome.metadata);
-		return { status: 422, message: HELD_MESSAGE, errors: { file: "held" } };
+		if (await deps.hold(row.id, outcome.matcher) === null) {
+			await deps.mark(row.id, "quarantined");
+			console.error("[files:hash-match] the hold was not recorded for", row.id);
+		}
+		return { status: 422, message: HELD_MESSAGE, errors: { file: "rejected" } };
 	}
-	await removeObjects("quarantine", [row.storage_path]);
-	await markUpload(row.id, outcome.hostile ? "quarantined" : "error", outcome.metadata);
+	await deps.remove("quarantine", [row.storage_path]);
+	await deps.mark(row.id, outcome.hostile ? "quarantined" : "error", outcome.metadata);
 	return {
 		status: 422,
 		message: outcome.message,
@@ -529,5 +559,21 @@ export async function markUpload(
 			.update({ status, ...(metadata ? { metadata } : {}), updated_at: new Date().toISOString() })
 			.eq("id", id);
 	} catch { /* the upload sweep finds it */ }
+}
+
+/**
+ * Hold one upload for preservation through `files.hold_known_image` (service role, T&S H1): true when
+ * it was held, false when the row was no longer mid-admission, `null` when the door did not answer.
+ */
+async function holdKnownImage(id: string, matcher: string): Promise<boolean | null> {
+	try {
+		const { data, error } = await getServiceClient().schema("files").rpc("hold_known_image", {
+			p_item_id: id,
+			p_matcher: matcher,
+		});
+		return error ? null : data === true;
+	} catch {
+		return null;
+	}
 }
 // #endregion

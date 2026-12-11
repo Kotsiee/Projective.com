@@ -1,5 +1,5 @@
 {
-	"$comment": "What each hosted release declares for every live feature gate the app reads (packages/backend/core/env-manifest.ts liveAppGates; OPERATIONS_BUILD_PROMPTS.md OPS6, PRD-G8). `deno task deploy:check` fails when the env file's value differs from this, or when a gate is missing here. The mock switches (USE_MOCKS, VITE_USE_MOCKS) are not declared: a hosted release never turns them on. Change a value here only as a release decision, in the change that ships it, and say why in its commit. EMBEDDINGS_ENABLED stays false until Voyage's DPA and written no-training terms are signed (Decision #340, ruling T5; providers spec §5). AUTH_SSO_ENABLED stays false until an identity provider can answer a domain: verified domains, SAML through GoTrue and JIT seats, on the Enterprise plan only (Decision #336, ruling S7 (b), (c); IDENTITY SSO1, X1). MALWARE_SCAN_LIVE stays false until the target's safety node is provisioned on its private link and answers (TRUST_SAFETY_BUILD_PROMPTS.md §8.3 H3; T&S SN1); until then every upload on that target answers 503 and stays in quarantine, by design (Decision #621 (A)). MODERATION_BACKEND_LIVE stays false until the same node answers /screen/image and /screen/video there (T&S SN3); until then every publication to a public surface (avatar, showcase, catalogue, group photo, a Public library copy) on that target answers 503, by design: nothing reaches the Glass Front unscreened. HOSTED_MODERATION_LIVE stays false until a human has signed Sightengine's data-processing terms and set its retention and no-training options, and the target holds its SIGHTENGINE_API_USER and SIGHTENGINE_API_SECRET (T&S SN4, Decision #340 ruling T2 (b), (c)); until then every publication to a public surface and every public-copy write (a headline, a bio, listing, product, article and service copy, a project's brief) on that target answers 503, by design.",
+	"$comment": "What each hosted release declares for every live feature gate the app reads (packages/backend/core/env-manifest.ts liveAppGates; OPERATIONS_BUILD_PROMPTS.md OPS6, PRD-G8). `deno task deploy:check` fails when the env file's value differs from this, or when a gate is missing here. The mock switches (USE_MOCKS, VITE_USE_MOCKS) are not declared: a hosted release never turns them on. Change a value here only as a release decision, in the change that ships it, and say why in its commit. EMBEDDINGS_ENABLED stays false until Voyage's DPA and written no-training terms are signed (Decision #340, ruling T5; providers spec §5). AUTH_SSO_ENABLED stays false until an identity provider can answer a domain: verified domains, SAML through GoTrue and JIT seats, on the Enterprise plan only (Decision #336, ruling S7 (b), (c); IDENTITY SSO1, X1). MALWARE_SCAN_LIVE stays false until the target's safety node is provisioned on its private link and answers (TRUST_SAFETY_BUILD_PROMPTS.md §8.3 H3; T&S SN1); until then every upload on that target answers 503 and stays in quarantine, by design (Decision #621 (A)). HASH_MATCH_LIVE stays false until counsel names the hash-list provider, the reporting body and the preservation rules (T&S H1, Decision #731; Decision #340, ruling T5 ⚖️); off, no picture or hash leaves the platform. MODERATION_BACKEND_LIVE stays false until the same node answers /screen/image and /screen/video there (T&S SN3); until then every publication to a public surface (avatar, showcase, catalogue, group photo, a Public library copy) on that target answers 503, by design: nothing reaches the Glass Front unscreened. HOSTED_MODERATION_LIVE stays false until a human has signed Sightengine's data-processing terms and set its retention and no-training options, and the target holds its SIGHTENGINE_API_USER and SIGHTENGINE_API_SECRET (T&S SN4, Decision #340 ruling T2 (b), (c)); until then every publication to a public surface and every public-copy write (a headline, a bio, listing, product, article and service copy, a project's brief) on that target answers 503, by design.",
 	"staging": {
 		"AUTH_BACKEND_LIVE": true,
 		"EXPLORE_BACKEND_LIVE": true,
@@ -17,6 +17,7 @@
 		"EMBEDDINGS_ENABLED": false,
 		"AUTH_SSO_ENABLED": false,
 		"MALWARE_SCAN_LIVE": false,
+		"HASH_MATCH_LIVE": false,
 		"MODERATION_BACKEND_LIVE": false,
 		"HOSTED_MODERATION_LIVE": false
 	},
@@ -37,6 +38,7 @@
 		"EMBEDDINGS_ENABLED": false,
 		"AUTH_SSO_ENABLED": false,
 		"MALWARE_SCAN_LIVE": false,
+		"HASH_MATCH_LIVE": false,
 		"MODERATION_BACKEND_LIVE": false,
 		"HOSTED_MODERATION_LIVE": false
 	}

@@ -58,6 +58,21 @@ Deno.test("the Turnstile pair is read from its canonical names", () => {
 	}
 });
 
+Deno.test("HASH_MATCH_LIVE is a boolean gate that defaults off (T&S H1, #731)", () => {
+	const before = Deno.env.get("HASH_MATCH_LIVE");
+	try {
+		Deno.env.delete("HASH_MATCH_LIVE");
+		assertEquals(serverEnv().hashMatchLive, false);
+		Deno.env.set("HASH_MATCH_LIVE", "XXXX-XXXX");
+		assertEquals(serverEnv().hashMatchLive, false);
+		Deno.env.set("HASH_MATCH_LIVE", "true");
+		assertEquals(serverEnv().hashMatchLive, true);
+	} finally {
+		if (before === undefined) Deno.env.delete("HASH_MATCH_LIVE");
+		else Deno.env.set("HASH_MATCH_LIVE", before);
+	}
+});
+
 Deno.test("AUTH_SSO_ENABLED is a boolean gate that defaults off (IDENTITY SSO1)", () => {
 	const before = Deno.env.get("AUTH_SSO_ENABLED");
 	try {

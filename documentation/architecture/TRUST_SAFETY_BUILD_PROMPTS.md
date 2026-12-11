@@ -6,9 +6,9 @@
 > row of [`PRODUCTION_READINESS.md`](../readiness/PRODUCTION_READINESS.md) §D (§0.6 maps them),
 > under Decision #340's rulings (#345 for the safety node, §8).
 >
-> **Verified against code 2026-11-23 at `f2e25929`; R1 landed after it.** 4 open, 1 partly done, 27
-> done (§0 ledger). Runnable now: H1 (SN4 landed, #651; SN5, #654; SN6, #653);
-> in `Projective-Safety`, N9.
+> **Verified against code 2026-11-23 at `f2e25929`; R1 landed after it.** 3 open, 1 partly done, 28
+> done (§0 ledger). Runnable now: in `Projective-Safety`, N9 (H1 landed with its
+> flag off, #731).
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -27,7 +27,7 @@ and Q0.2 (a) and (f); the questionnaire's Part C is the table.
 - **Migrations are edited in place** (root `CLAUDE.md` §1). Every prompt names the category file to
   edit. The one new category-1 file, `00001665_functions_ops_moderation.sql` (R1 created it with the report doors;
   `00001660` is MR4's `ops_alerts`), is a new home, not a patch file.
-- **IDs.** H1 is the hash-matching prompt (§6); §8.3's H1–H5 are human setup steps. N0–N5 are node
+- **IDs.** H1 was the hash-matching prompt (done, #731; §0.0); §8.3's H1–H5 are human setup steps. N0–N5 are node
   prompts, run in `Projective-Safety` (§8.4). Section numbers are kept from earlier versions (§2
   held the done E8), so old citations still resolve.
 - **Not in this track:** G16 (identity's erasure chain), G17 (#336), CAS F14 metering and CAS
@@ -69,12 +69,13 @@ and Q0.2 (a) and (f); the questionnaire's Part C is the table.
 | P2c | Counterparty-visible text masked inside the phase (SEC L7, T3-3): one `BEFORE` trigger per surface (`comms.tg_mask_protected_surface`) on a group's name, a ticket (title, descriptions, checklist, due-date note), a submission and its review, a revision request, a cohort sitting and an engagement's calendar entry, asking one predicate (`comms.fn_surface_is_protected`), markup read as shown and a checklist's ids kept; a shared file's name masked in its reader's projection (`comms.attachment_names`), never in the owner's library row; Tier 1 at each write service (`surface-screen.ts` over `comms.fn_write_is_protected`, a field-named 422, one counted refusal) and inside `comms.create_group_thread`; Tier 3 queues each surface and a shared file's name (seven queue kinds; `ops.tier3_window` answers a surface row alone; five report subjects) (#742) | `8644b602` | `26877e0d` |
 | N5 | The node is rebuilt and proven the same way on any host: `tests/smoke.sh` (every route; route, status and latency only), CI on every push and pull request (ruff, the unit and in-image screen tests, compose and Caddyfile checks, the pin and regex checks, a vulnerability scan, the live suite), a GHCR release per `v*` tag naming its digest, and `deploy/` for the Ubuntu VM (`deploy.sh up <digest>` and `rollback`; N10's encrypted spool installed; egress closed in `DOCKER-USER`, Docker's DNS included, and `check-egress.sh` proving it from inside each container) (`Projective-Safety`) | `4805aea` | `b7f915b7` |
 | N7 | The node fits its VM, measured under a burst and a signature reload: caps adding up to 7040 MiB (clamav 2560 on the VM), `cap_drop: [ALL]` with only what each service needs added back, a healthcheck on every service and a gateway that waits for all; per-engine slots (clamd 2, large 1, NudeNet and OCR 4, ffmpeg 2) answer a typed `busy` 503 before the body is read; `/healthz` checks every engine; `ConcurrentDatabaseReload yes`; OCR on one OpenMP thread; contract 0.5.0 (`Projective-Safety`) | `14547cf` | `b7f915b7` |
+| H1 | Known-image hash matching, built and switched off: `knownImageMatch` (`services/files/known-image-match.ts`) meets every picture an upload admits, in both zones and all four purposes, behind `HASH_MATCH_LIVE` (off until counsel; only the `none` matcher wired); a match is never promoted but held for preservation (`files.hold_known_image`; the server-only `files.item_holds`, which the purge, an erasure and the `/contact` sweep and Remove respect), the uploader seeing the generic refusal (#731) | #731 | `3805d0e8` |
 
 | Phase                        | Prompts                                                         | Why this order                                                                                                                                                                                                                                                                                                                      |
 | :--------------------------- | :-------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **1 — The leakage pipeline** | ✅ P1d → ✅ P2a → ✅ P2b → ✅ P2c; ✅ P2d                         | P1d builds Tier 1 and, in the same change, every Tier 2 category Tier 1 refuses (L8; PRODUCT_SPEC §Messaging 1.A: the database tier is the floor). P2a reuses P1d's categoriser for public copy. P2b widens the protected phase (T1) before P2c masks new surfaces with it. P2d closes the SEC grant leftovers.                     |
 | **2 — The moderation loop**  | ✅ R4 → ✅ R5 → ✅ R3 → ✅ R2                                     | SEC §3.3's order: the sink (R1, done), the penalty writer, Standing, the reviewer, then the report button last, so it never renders before a reviewer can act on it (root `CLAUDE.md` §3.11).                                                                                                                                                  |
-| **3 — The safety node**      | (SN1 ✅, #621; SN2 ✅, #637; SN3 ✅, #645; SN4 ✅, #651; SN5 ✅, #654; SN6 ✅, #653) H1 (SN2 ✅) | ClamAV, then the one admission contract, then the publication gate (NudeNet + OCR), then Sightengine, then video. SN1 has landed (#621); SN2 follows it in the same session. SN6 (Presidio) needs the review sink, the reviewer and the final phase predicate.                                                                      |
+| **3 — The safety node**      | (SN1 ✅, #621; SN2 ✅, #637; SN3 ✅, #645; SN4 ✅, #651; SN5 ✅, #654; SN6 ✅, #653; H1 ✅, #731, its flag off) | ClamAV, then the one admission contract, then the publication gate (NudeNet + OCR), then Sightengine, then video. SN1 has landed (#621); SN2 follows it in the same session. SN6 (Presidio) needs the review sink, the reviewer and the final phase predicate.                                                                      |
 | **Last**                     | Z1                                                              | Docs sweep, the SEC status column and the decision rows.                                                                                                                                                                                                                                                                            |
 
 **Across this repo, the node repo and the people who act.** SQL steps take the gaps in §0.3's serial
@@ -83,7 +84,7 @@ lanes. `00002510` has one writer at a time across all tracks, the identity erasu
 | Wave    | This repo                                                                 | Node repo / you                                              | Waits for                                                                            |
 | :------ | :------------------------------------------------------------------------ | :----------------------------------------------------------- | :----------------------------------------------------------------------------------- |
 | 1 (now) | ✅ P1d · ✅ P2d · ✅ SN1 · ✅ SN2             | N3's remux, ✅ N5, ✅ N7; §8.3 H1 keys                         | —                                                                                    |
-| 2       | ✅ R2 · ✅ SN3 · H1 · ✅ P2a → ✅ P2b → ✅ P2c                                    | Provision the UAT node (§8.3 H3); `MALWARE_SCAN_LIVE` in UAT | ✅ R3, #632 (R2; COMMS MS3 landed); ✅ SN2, #637 (SN3, H1); ✅ SN3, #645 (SN4, SN5); ✅ PM-WP4b (P2a–P2c); ✅ SCH-WP10 (`44382c08`, #413; P2c) |
+| 2       | ✅ R2 · ✅ SN3 · ✅ H1 · ✅ P2a → ✅ P2b → ✅ P2c                                    | Provision the UAT node (§8.3 H3); `MALWARE_SCAN_LIVE` in UAT | ✅ R3, #632 (R2; COMMS MS3 landed); ✅ SN2, #637 (SN3, H1); ✅ SN3, #645 (SN4, SN5); ✅ PM-WP4b (P2a–P2c); ✅ SCH-WP10 (`44382c08`, #413; P2c) |
 | 3       | ✅ SN4 · ✅ SN5 · ✅ SN6                                                       | Sightengine's data-processing terms signed; N9               | ✅ SN4, #651; ✅ SN5, #654; ✅ SN6, #653; ✅ P1d and ✅ SN6 (N9) |
 | —       | —                                                                         | A Web Risk key per hosted environment; counsel on H1        | PRD-D5 and PRD-D14 close outside code; N5's deploy installs N10's encrypted spool (built #661; ✅ N5, `4805aea`) |
 
@@ -91,7 +92,8 @@ lanes. `00002510` has one writer at a time across all tracks, the identity erasu
 ran SQL (landed, #742; SN6, #653; SN4, #651; SN3, #645; LK1 ran none, #624). At most **two SQL sessions at
 once** across all tracks, on disjoint migration files. Each announces its `deno task db:reset` to
 the other sessions, runs `deno task test:probes` after each reset, and finishes with its own clean
-`deno task test:probes:fresh`. H1 is app or node work only (so were R2, #635, and SN5, #654).
+`deno task test:probes:fresh`. H1 ran SQL of its own (`files.item_holds` and `files.hold_known_image`, #731); R2 (#635) and SN5
+(#654) were app or node work only.
 
 ### 0.1 Cross-track waits (⏳)
 
@@ -118,7 +120,7 @@ workload-verdict appeal on R1's sink, R4's reversal and R3's desk (all landed: #
 | `00005060` (jobs)                                       | — (SN6 landed, #653; R5, #629)          | F, M, P, C, OPS (one writer at a time; PROJECTS FL1 landed, #564) |
 | `00001060` (erasure)                                    | none (P1d's arm landed with I·ERA4, #628, #631) | I (none open: ERA1–ERA4 and MFA2 landed, #616, #620, #623, #631, #729), SEC G16 (landed) |
 | `00001300` (comms)                                      | — (P2c landed, #742; SN6, #653)                  | COMMS MS5 ✅ (#595); every CAS messaging step                     |
-| `00002510` (grants)                                     | — (SN6 landed, #653; R3, #632; SN4, #651) | many                                                              |
+| `00002510` (grants)                                     | — (H1 landed, #731; SN6, #653; R3, #632; SN4, #651) | many                                                              |
 | `features/devtools` + `dev-seam.ts`                     | — (SN3, #645; R3, #632)                  | identity MIN1; PROJECTS and PM (PROJECTS §0.2's list)       |
 | `00002520` (table grants)                               | — (R5 landed, #629)                    | many                                                              |
 | `00000012` (security tables)                            | none (R4 landed, #625)                 | — (identity HK1's drops landed, #614)                             |
@@ -128,7 +130,7 @@ workload-verdict appeal on R1's sink, R4's reversal and R3's desk (all landed: #
 | `00005001` (platform params)                            | — (SN6 landed, #653; SN3, #645; SN4, #651)   | F (FX margin and dials)                                           |
 | `00005010` (notification catalog)                       | — (SN3, #645; R3, #632)                  | COMMS NT1–NT5                                                     |
 | `MessagingBackendService.ts`, `projects/live-writes.ts` | ✅ R2 (#635; it changed neither)       | COMMS MS5 ✅ (#595); O D-06 / SC-9             |
-| `services/files/*`, `services/links/*`                  | H1 (SN3, #645; LK1, #624)              | PROJECTS FL2 (FL4 landed, #570; FL1, #564; FL3, #563)           |
+| `services/files/*`, `services/links/*`                  | — (H1 landed, #731; SN3, #645; LK1, #624) | PROJECTS FL2 (FL4 landed, #570; FL1, #564; FL3, #563)           |
 
 ### 0.3 These cannot run in parallel inside T
 
@@ -150,7 +152,7 @@ its options.
 | W1 (done) | Voyage's written no-training terms                                                                                                                                                            | A human obtains them before `EMBEDDINGS_ENABLED` is set (ruling T5)                                                                                                                              | Action                                    |
 | SN1 (done) | The node's VM and private link (4 vCPU / 8 GB, ruling T5; §8.3 H3)                                                                                                                            | A human provisions them; nothing here deploys. For UAT, provision once SN1 passes against a local node: don't wait for N5 or N3's remux, which deploy onto the same box later with no app change | Action; the timing is yours               |
 | PRD-D5    | A Web Risk key for every hosted environment (§8.3 H1.1) and a recorded live lookup of the test threat URL                                                                                     | —                                                                                                                                                                                                | Action                                    |
-| H1        | ⚖️ Known-image hash matching: provider, reporting body, preservation                                                                                                                          | Counsel decides; the flag stays off. PRD-D14 cannot reach ✅ without it                                                                                                                          | ⚖️                                        |
+| H1 (built, #731) | ⚖️ Known-image hash matching: provider, reporting body, preservation, who may open held material                                                                                                                          | Counsel decides; `HASH_MATCH_LIVE` stays off (built off, #731). PRD-D14 cannot reach ✅ without it                                                                                                                          | ⚖️                                        |
 | N7 (done) | Only if the measured peaks do not fit the 8 GB VM with at least 1 GiB left for the host: a 16 GB VM, EPI §6.1's two nodes (text and media), or lower concurrency                              | A 16 GB VM if clamd's signature reload is what overflows; lower concurrency slows every upload, and two nodes double the operations                                                              | Not needed: the measured peaks fit, with caps adding up to 7040 MiB and 1152 MiB left for the host (`14547cf`) |
 | N8        | The production link once OPS6 rules the app host: a private network the app joins (VPC peering or a WireGuard / Tailscale tunnel), or a public TLS address with mTLS, the bearer and an address allowlist | The private network, and an app host that can hold a tunnel; the public address contradicts Zone D's "private link only" and needs a decision row                                                | Waits for OPS6 (a)                        |
 | N10       | Where a large file's bytes sit while clamd scans it: an encrypted scratch volume wiped after each scan, a larger VM with a tmpfs to match, or a lower ceiling for sale originals              | The encrypted scratch volume, one large scan at a time; it amends the node's "scanned bytes never reach disk" rule, so it needs a decision row                                                   | **Ruled 2026-12-01 (#660):** the encrypted scratch volume; built (#661, `deploy/`), N5's deploy (`4805aea`) installs it |
@@ -200,7 +202,7 @@ header's READINESS line).
 | PRD-D11 | PROD · High     | SN4 ✅ (#651)          | —                                        | Flipped ✅ by SN4 (#651); its gate stays off until Sightengine's terms are signed                                                |
 | PRD-D12 | PROD · Normal   | ✅ N3 (the remux, `5064a5b`) → ✅ SN5 (#654) | —                              | Flipped ✅ by SN5 (#654)                                                                                                        |
 | PRD-D13 | PROD · Normal   | SN6 ✅ (#653); N9 after it | PJ-57 → ✅ (P1d–P2c landed; P2c, #742)    | Flipped ✅ by SN6 (#653); N9 narrows it                                                                                        |
-| PRD-D14 | PROD · Critical | H1                     | —                                        | 🟡 when H1 lands with its flag off; ✅ only after counsel, a signed provider agreement and the flag on in production            |
+| PRD-D14 | PROD · Critical | H1 ✅ (#731) → counsel | —                                        | 🟡 since H1 landed with its flag off (#731); ✅ only after counsel, a signed provider agreement and the flag on in production            |
 | PRD-D15 | PROD · Critical | ✅ N5 → ✅ N7 → N8       | —                                        | 🟡 on N5 (`4805aea`), narrowed by N7 (`14547cf`); ✅ when N8 has landed and a production host passes `smoke.sh` and `check-egress.sh` |
 
 **What UAT needs from §D:** only D3 (D4 closed by LK1, #624). D3's path: SN1 against a local node
@@ -346,47 +348,6 @@ complete.
 
 ---
 
-## 6. Phase 3 — The safety node
-
-### H1 — ⚖️ Known-image hash matching, built and switched off
-
-```text
-PROMPT H1: ⚖️ Known illegal imagery is hash-matched in both zones — built, switched off
-
-ROLE: Backend engineer. SEC §3.4; #340 (g) (Decision #340, ruling T5: yes, pending counsel;
-PRODUCT_SPEC §Messaging 1.C "Known illegal imagery is matched in both zones").
-DEPENDS: SN2 (landed, #637): the hook is `knownImageMatch` in `services/files/admission.ts`, between
-the decode and the promote; its `hold` keeps the quarantine object (`settleAdmission`).
-
-🧑 DECISION (⚖️) — never switch it on. Before anyone does, counsel names: the provider (PhotoDNA
-Cloud Service or an equivalent hash list); the reporting body per jurisdiction (NCMEC, IWF / NCA,
-…); the preservation period and who may access held material; and whether the provider becomes a
-sub-processor (it receives images or hashes of private files: EPI §3.4, SA, the privacy notice).
-
-FILES:
-  - packages/backend/services/files/known-image-match.ts (new: the KnownImageMatcher interface and
-    a `none` matcher, the only one wired)
-  - SN2's admission sequence (`services/files/admission.ts`, #637): every image, in both zones, before
-    the promote
-  - env: HASH_MATCH_LIVE (default false)
-  - EPI (a Proposed provider row), SA §Content moderation, PRODUCT_SPEC.md :1099-1102 ("Planned"
-    becomes "built behind an off switch, pending counsel")
-
-STEPS:
-  1. With HASH_MATCH_LIVE=false nothing changes, and no image or hash leaves the platform.
-  2. The match path, exercised only by tests with a fake matcher: no promote; the quarantine
-     object is retained, not deleted (preservation may be a legal duty); the row becomes
-     quarantined with reason known_hash_match; an ops.log_entries error row (scope
-     files.hash_match) alerts operators; the uploader sees the generic refusal only.
-  3. No Dev Context Switcher axis: the flag is off everywhere, so there is nothing to simulate.
-
-ACCEPTANCE: unit tests: flag off → the matcher is never called; a fake match → the hold path above
-and nothing promoted; grep shows the matcher has one call site.
-SAME CHANGE: the env contract entry with its reader; the PRODUCT_SPEC status sentence.
-```
-
----
-
 ## 7. Last — Docs
 
 ### Z1 — Trust & safety docs sweep and audit status
@@ -471,7 +432,7 @@ A service that must be hosted apart, such as the anti-piracy protection worker
 | **T3**               | (a) A public library file is served as a screened, metadata-stripped copy; (b) group photos are screened. These are the publish paths TRUST SN3 gates. |
 | **T4**               | The review sink is `ops.reports.source`, where Presidio findings land (TRUST R1, SN6).                                                                 |
 | **T5 (link safety)** | Google Web Risk (W1, done). W1 calls Web Risk in development too, so the ruling's Safe Browsing v4 development key is no longer used.                  |
-| **T5 ⚖️ (PhotoDNA)** | Ruled, pending counsel. TRUST H1 builds hash matching behind a flag that stays off; it is a separate vendor agreement, not part of these prompts.      |
+| **T5 ⚖️ (PhotoDNA)** | Ruled, pending counsel. TRUST H1 built hash matching behind a flag that stays off (#731); it is a separate vendor agreement, not part of these prompts.      |
 
 ### 8.3 Human setup (in order)
 
@@ -754,7 +715,7 @@ ruled, name the row that tracks them here, or open one at the end of its area.
 ### 8.6 Order at a glance
 
 1. **Rulings:** made (§8.2).
-2. **This repo, now:** H1 (§0; SN3 landed, #645; R2 done, #635; P2b done, #636; P2a done, #634; P2d done, #630; LK1 done, #624; SN1 landed, #621; SN2 landed, #637). SN2 folded SN1's
+2. **This repo:** H1 landed with its flag off (#731; SN3 landed, #645; R2 done, #635; P2b done, #636; P2a done, #634; P2d done, #630; LK1 done, #624; SN1 landed, #621; SN2 landed, #637). SN2 folded SN1's
    three hook points into one admission sequence, and SN3 gates every publication.
 3. **`Projective-Safety`:** §8.4's table. N9 runs now (N0–N5 and N7 are done: N3's remux, `5064a5b`; N5, `4805aea`; N7, `14547cf`; SN6, #653);
    N8 once OPS6 rules the app host; N10's route is built (#659) and its encrypted spool is built (#661) and installed by N5's deploy.

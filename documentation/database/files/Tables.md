@@ -411,6 +411,28 @@ publisher reads their own ([Policies.md](Policies.md)). Nothing updates or delet
 `idx_files_publication_screenings_suggestive` — `(item_id) WHERE suggestive`, the partial index
 `files.fn_is_suggestive` probes once per public picture a read projects.
 
+## 🔒 `files.item_holds`
+
+Files kept for preservation (T&S H1, Decision #731; Decision #340, ruling T5 ⚖️, pending counsel):
+one row per upload the known-image match held. The upload is never promoted, and its `quarantine`
+object is kept because preserving it may be a legal duty; this row is what keeps it.
+`files.fn_item_bytes_held` reads it, so neither the 30-day purge (`files.claim_purge`) nor an
+account erasure (`org.fn_erase_files`, `security.claim_erased_objects`) takes the bytes, and the
+`/contact` sweep and Remove skip a held upload. Written only by `files.hold_known_image` as the
+service role ([Functions.md](Functions.md)). RLS on with **no policy** and no client grant ([Policies.md](Policies.md)): no
+client reads a row, so the uploader learns nothing beyond the generic refusal, and the `files.items`
+row they can read says `quarantined` and nothing more (the hold is not in `metadata`, which the
+uploader reads). Nothing updates or deletes a row, and the file it names cannot be hard-deleted while
+it stands. Who may open held material, for how long, and the report it goes to are counsel's. Zod:
+`FileHoldSchema` (`@projective/types/files`, `holds.ts`).
+
+| Column      | Type        | Notes                                                                                           |
+| :---------- | :---------- | :---------------------------------------------------------------------------------------------- |
+| `item_id`   | uuid        | PK, FK → `files.items.id` (no `ON DELETE`): the held upload.                                    |
+| `reason`    | text        | `CHECK`: `known_hash_match` (`FILE_HOLD_REASONS`). A legal hold of another kind joins as another reason (Decision #564 flag (e)). |
+| `matcher`   | text        | `CHECK` `^[a-z0-9_]{1,40}$`: the matcher that answered, by name; never a hash or a byte.          |
+| `held_at`   | timestamptz | `DEFAULT now()`.                                                                                |
+
 ## 📊 `files.storage_usage`
 
 The metered rollup, maintained by `files.fn_recompute_usage` off triggers on `files.items` and
@@ -426,7 +448,8 @@ library on every upload is the kind of cost that only shows up once a tenant is 
 
 It counts stored bytes **and in-flight reservations**: a `pending_upload` / `scanning` row counts at
 its declared size (the quota gate charges a promotion only the delta), while a `quarantined` / `error`
-row — whose bytes were never kept — does not. See
+row — whose bytes were never kept, or, held by the known-image match (T&S H1), are kept for
+preservation alone — does not. See
 [Functions.md](Functions.md#-filesfn_recompute_usagep_owner_type-filesowner_kind-p_owner_id-uuid).
 
 ---

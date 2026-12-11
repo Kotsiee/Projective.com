@@ -1383,6 +1383,24 @@ classifiers below are **planned**.
 | Public | `avatars` · `showcase` · `catalogue` · `public_assets` | `org.users_public` (`headline`, `bio`, avatar/banner), `catalogue.*`, `marketplace.service_blueprints`, published `projects.projects` copy | **Required** before publication |
 | Private | `project` · `messages` · `personal` · `workspace` | `comms.project_messages`, `comms.dm_messages`, `projects.stage_submissions`, `files.items` in private buckets | **None** (the Decision #147 contact filter still runs) |
 
+**Known illegal imagery is matched in both zones (T&S H1, Decision #731; ruling T5 ⚖️).** It is
+platform integrity, not screening, so the Private zone's "None" does not exempt it (`PRODUCT_SPEC.md`
+§Messaging 1.C). Every picture an upload admits (a still, a video's poster) meets
+`services/files/known-image-match.ts` `knownImageMatch` in the one admission sequence, after the
+decode and before the envelope, in every purpose (`library_any`, `library_media`, `contact`,
+`intake`); a PDF, an archive or any other file is not a picture and is not matched. `HASH_MATCH_LIVE`
+(default `false`) stays off until counsel names the provider, the reporting body and who may open
+held material, and the `none` matcher is the only one wired: off, the matcher is never called and no
+picture or hash leaves the platform. A match is never promoted: `settleAdmission` calls
+`files.hold_known_image`, which parks the row `quarantined` with its quarantine object kept for
+preservation, records why in `files.item_holds` (RLS on, no policy: no client reads it), and writes
+one `files.hash_match` error row to `ops.log_entries` naming the file's id and the matcher; the
+uploader gets the same generic 422 as a hostile file. A matcher that throws fails closed (503, nothing
+promoted). `files.fn_item_bytes_held` counts a hold, so neither the 30-day purge nor an account
+erasure takes the bytes, and the `/contact` sweep and Remove leave a held upload alone. Not matched
+yet: a sale original over 50 MiB (`large-uploads.ts` checks it on its own path, not this sequence) and
+a video's frames beyond its poster.
+
 **The publication gate (`@server/services/media`, built by T&S SN3, Decision #645).** Quarantine
 admits every upload into a private library (`personal` / `workspace`, §Storage Lifecycle); a public
 object only ever comes from a later **publish** step: the rendition cut `writeRendition`
@@ -2804,7 +2822,7 @@ viruses.
    `library_media` for the media picker: processable stills and showcase videos; `contact`: pictures,
    PDFs and plain text; `intake` for a buyer question's file: pictures, PDFs, text, Office and ZIP,
    10 MB, MARKETPLACE SC13, Decision #639 (1b)) → the scan → the decode (media only, in a bounded queue: 8 waiting jobs, 30 s
-   each, a header that cannot be read refused) → the known-image match (H1's seam, off) → the
+   each, a header that cannot be read refused) → the known-image match (T&S H1, Decision #731: built, `HASH_MATCH_LIVE` off pending counsel; §Content moderation) → the
    server's own envelope. Each pipeline keeps only its claim and its promote. A file the node flags
    `macros`, or whose container carries a VBA project, is admitted with `metadata.macros`, may be
    shared privately or by link, and is never Public: the visibility route answers 422 and
@@ -2817,7 +2835,10 @@ viruses.
 3. **Promotion:** A file that passes is admitted to its destination (a person's private library in
    `personal`, with its WebP tiers) and the database record is updated; a public copy only ever
    reaches `avatars` / `showcase` as a pipeline-cut rendition. A file that fails is deleted from
-   quarantine and its row marked `quarantined` (a hostile file) or `error`.
+   quarantine and its row marked `quarantined` (a hostile file) or `error`. A picture the
+   known-image match holds is the one exception (T&S H1, Decision #731): its object stays in
+   quarantine for preservation, its row is `quarantined`, and a server-only `files.item_holds` row
+   keeps every sweep that deletes bytes away from it.
 4. **Publication gate (planned, Decision #148):** before any object is written to a **public**
    bucket (`avatars`, `showcase`, `catalogue`, `public_assets`), the moderation classifier must
    return a clean verdict. The gate sits at publication, not in quarantine: a quarantined upload
@@ -5721,6 +5742,13 @@ FILES_CRON_SECRET=XXXX-XXXX
 # gate off in development → skipped with one log line (Decision #621 (A)). Each hosted target declares
 # the gate (deploy/release-gates.json).
 MALWARE_SCAN_LIVE=false
+# HASH_MATCH_LIVE switches on the known-image hash match (T&S H1, Decision #731; Decision #340, ruling
+# T5 ⚖️; §Content moderation): every picture an upload admits, in both zones, is matched before it
+# leaves quarantine, and a match is held for preservation. Keep it false: counsel names the provider,
+# the reporting body and who may open held material first, and only the `none` matcher is wired. Off,
+# the matcher is never called and no picture or hash leaves the platform. Each hosted target declares
+# it false (deploy/release-gates.json).
+HASH_MATCH_LIVE=false
 # MODERATION_BACKEND_LIVE switches on the publication gate on the same node (T&S SN3; §Content
 # moderation): every picture bound for a public surface is screened by NudeNet and OCR first. Fails
 # closed: gate on and no answer → 503; gate off in production → 503, nothing published unscreened;

@@ -34,6 +34,7 @@ counters (`fn_recompute_usage`, `fn_record_download`).
 | `claim_purge(integer, timestamptz) → TABLE`          | `VOLATILE` | ✅      | `service_role`                  | Stamps `purged_at` on due soft-deleted files and answers their objects to delete. |
 | `release_purge(uuid[]) → integer`                    | `VOLATILE` | ✅      | `service_role`                  | Hands back a claimed file whose objects Storage refused.    |
 | `fn_item_bytes_held(uuid) → boolean`                 | `STABLE`   | ✅      | internal (`REVOKE`d)            | Whether anything that must keep a file's bytes names it: the purge's and the erasure's hold list (Decision #616). |
+| `hold_known_image(uuid, text) → boolean`             | `VOLATILE` | ✅      | `service_role`                  | Holds an upload the known-image match flagged, for preservation (T&S H1, Decision #731). |
 | `fn_can_read(uuid) → boolean`                        | `STABLE`   | ✅      | `authenticated` (it **is** the policy) | **The** read predicate for `files.items`.                   |
 | `fn_can_read_privately(files.items) → boolean`       | `STABLE`   | ✅      | definers only (`REVOKE`d)       | Every arm of `fn_can_read` but the public one (T&S SN3).    |
 | `fn_reads_public_copy(uuid) → boolean`               | `STABLE`   | ✅      | `authenticated` · svc           | Does the caller get a Public file's screened copy, not its original? (T3 (a)) |
@@ -190,8 +191,9 @@ anyone can open. Probe `file_purge.sql`.
   `projects.submission_files`, `finance.dispute_evidence`, a `finance.dispute_vaults` manifest, a
   `catalogue.product_versions` manifest, `finance.order_lines.asset_id`, an invoice's or a
   statement's PDF (`finance.invoices`, `finance.statements`) and a sent request's attachment
-  (`ops.contact_request_attachments`). A legal hold on a file has no record yet (Decision #564 flag
-  (e)); when one exists it joins this list. An account erasure asks the same list, plus a project's
+  (`ops.contact_request_attachments`), and a hold for preservation (`files.item_holds`: a picture
+  the known-image match held, T&S H1, Decision #731). A legal hold of another kind joins that table
+  as another reason (Decision #564 flag (e)). An account erasure asks the same list, plus a project's
   files and a held message's attachments (`org.fn_erasure_file_held`, IDENTITY ERA1, Decision #616).
 - An erased person's files are claimed sooner, by `security.claim_erased_objects` (the erasure sweep,
   `security/Functions.md`): the same `purged_at` stamp and the same release, so the 30-day purge never
@@ -214,6 +216,22 @@ anyone can open. Probe `file_purge.sql`.
   quarantine objects through the Storage API; a refused delete puts the rows back for the next run.
 
 ---
+
+## 🔒 `files.hold_known_image(p_item_id uuid, p_matcher text) → boolean`
+
+`VOLATILE` · `SECURITY DEFINER` · `search_path = ''` · `service_role` only (T&S H1, Decision #731;
+Decision #340, ruling T5 ⚖️). The admission's one writer for a held upload
+(`services/files/admission.ts` `settleAdmission`), reached only with `HASH_MATCH_LIVE` on, which
+stays off pending counsel. In one transaction: an upload still mid-admission (`scanning`, in
+`quarantine`) becomes `quarantined` with its object untouched and nothing about the match written
+to the row its uploader reads; one [`files.item_holds`](Tables.md#-filesitem_holds) row records the
+hold (`known_hash_match`, the matcher's name); and one `error` row in `ops.log_entries`
+(`scope = 'files.hash_match'`, `client_id = 'hash-match:<id>'`) alerts operators with the file's id
+and the matcher, never its name, a hash or a byte. Answers `true` when it held the file, `false`
+when the row was not mid-admission in quarantine (nothing changes). Refusals: `22023` (a field
+missing), `23514` (a matcher name the table refuses). When the call itself fails, the service parks
+the row `quarantined` anyway and the object is still kept. Probe:
+`supabase/probes/known_image_hold.sql`.
 
 ## 🛡️ `files.fn_guard_macros_private()` → trigger
 

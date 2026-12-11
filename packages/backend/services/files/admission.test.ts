@@ -8,10 +8,14 @@ import {
 	type AdmissionPolicy,
 	admitUpload,
 	CONTACT,
+	HELD_MESSAGE,
 	INTAKE,
 	LIBRARY_ANY,
 	LIBRARY_MEDIA,
+	settleAdmission,
+	type SettleDeps,
 } from "./admission.ts";
+import { HASH_MATCH_UNAVAILABLE, type KnownImageCandidate } from "./known-image-match.ts";
 import {
 	MALWARE_FOUND,
 	MALWARE_SCAN_UNAVAILABLE,
@@ -276,17 +280,133 @@ Deno.test("library_any: a client's forged av and macros never reach the envelope
 	]);
 });
 
-Deno.test("library_any: the known-image match can hold a decoded picture (H1's seam)", async () => {
+Deno.test("library_any: the known-image match can hold a decoded picture (T&S H1)", async () => {
+	const seen: KnownImageCandidate[] = [];
 	const out = await admitUpload(
 		input(LIBRARY_ANY, PNG, "shot.png"),
 		deps(undefined, {
-			match: () => Promise.resolve({ kind: "hold", reason: "known image" }),
+			match: (candidate) => {
+				seen.push(candidate);
+				return Promise.resolve({ kind: "hold", reason: "known_hash_match", matcher: "fake_list" });
+			},
 		}),
 	);
-	assertEquals(out.kind === "held" && [out.reason, out.metadata.av?.verdict], [
-		"known image",
-		"clean",
-	]);
+	assertEquals(out, { kind: "held", reason: "known_hash_match", matcher: "fake_list" });
+	assertEquals(
+		seen.map((c) => [c.rowId, c.purpose, c.mime, c.bytes === PNG, c.decoded === decoded]),
+		[
+			["row-1", "library_any", "image/png", true, true],
+		],
+	);
+});
+// #endregion
+
+// #region The known-image match in every purpose (T&S H1, Decision #731)
+const HOLD: AdmissionDeps["match"] = () =>
+	Promise.resolve({ kind: "hold", reason: "known_hash_match", matcher: "fake_list" });
+
+Deno.test("H1: a picture is matched in both zones, decoded or not: contact, intake, a video's poster", async () => {
+	const contact = await admitUpload(
+		input(CONTACT, PNG, "screen.png", { declaredMime: "image/png" }),
+		deps(undefined, { match: HOLD }),
+	);
+	assertEquals(contact.kind, "held");
+	const intake = await admitUpload(
+		input(INTAKE, PNG, "sketch.png"),
+		deps(undefined, { match: HOLD }),
+	);
+	assertEquals(intake.kind, "held");
+	const mp4 = new Uint8Array([0, 0, 0, 24, ...enc.encode("ftypisom"), ...new Array(52).fill(0)]);
+	const seen: KnownImageCandidate[] = [];
+	const video = await admitUpload(
+		input(LIBRARY_MEDIA, mp4, "clip.mp4", { poster: PNG, durationMs: 4200 }),
+		deps(undefined, {
+			match: (candidate) => {
+				seen.push(candidate);
+				return HOLD!(candidate);
+			},
+		}),
+	);
+	assertEquals(video.kind, "held");
+	assertEquals(seen[0].bytes === PNG && seen[0].mime, "image/png");
+});
+
+Deno.test("H1: what is not a picture never meets the matcher", async () => {
+	let calls = 0;
+	const count: AdmissionDeps["match"] = () => {
+		calls++;
+		return Promise.resolve({ kind: "clear" });
+	};
+	for (
+		const [policy, bytes, name, declaredMime] of [
+			[LIBRARY_ANY, PDF, "brief.pdf", "application/pdf"],
+			[CONTACT, PDF, "brief.pdf", "application/pdf"],
+			[INTAKE, DOCX, "letter.docx", "application/octet-stream"],
+		] as const
+	) {
+		const out = await admitUpload(
+			input(policy, bytes, name, { declaredMime }),
+			deps(undefined, { match: count }),
+		);
+		assertEquals(out.kind, "admitted", name);
+	}
+	assertEquals(calls, 0);
+});
+
+Deno.test("H1: a live matcher that cannot answer leaves the upload waiting behind a 503", async () => {
+	const out = await admitUpload(
+		input(LIBRARY_ANY, PNG, "shot.png"),
+		deps(undefined, { match: () => Promise.resolve({ kind: "unavailable" }) }),
+	);
+	assertEquals(out, { kind: "unavailable", message: HASH_MATCH_UNAVAILABLE });
+});
+
+/** settleAdmission's writes, recorded. */
+function recorder(hold: boolean | null = true) {
+	const log: string[] = [];
+	const settle: SettleDeps = {
+		mark: (id, status, metadata) => {
+			log.push(`mark ${id} ${status}${metadata ? " +metadata" : ""}`);
+			return Promise.resolve();
+		},
+		remove: (bucket, paths) => {
+			log.push(`remove ${bucket} ${paths.join(",")}`);
+			return Promise.resolve(true);
+		},
+		hold: (id, matcher) => {
+			log.push(`hold ${id} ${matcher}`);
+			return Promise.resolve(hold);
+		},
+	};
+	return { log, settle };
+}
+
+Deno.test("H1: a hold keeps the quarantine object, records the hold, and answers the generic refusal", async () => {
+	const { log, settle } = recorder();
+	const answer = await settleAdmission(
+		{ id: "row-1", storage_path: "u/row-1/shot.png" },
+		{ kind: "held", reason: "known_hash_match", matcher: "fake_list" },
+		settle,
+	);
+	assertEquals(log, ["hold row-1 fake_list"]);
+	assertEquals(answer, { status: 422, message: HELD_MESSAGE, errors: { file: "rejected" } });
+	// The same field code as any hostile file, so the answer says nothing about why.
+	const hostile = await settleAdmission(
+		{ id: "row-2", storage_path: "u/row-2/setup.exe" },
+		{ kind: "refused", hostile: true, message: "Programs can't be uploaded." },
+		recorder().settle,
+	);
+	assertEquals(hostile.errors, answer.errors);
+});
+
+Deno.test("H1: a hold the door did not record still parks the row, and never deletes the object", async () => {
+	const { log, settle } = recorder(null);
+	await settleAdmission(
+		{ id: "row-1", storage_path: "u/row-1/shot.png" },
+		{ kind: "held", reason: "known_hash_match", matcher: "fake_list" },
+		settle,
+	);
+	assertEquals(log, ["hold row-1 fake_list", "mark row-1 quarantined"]);
 });
 // #endregion
 
@@ -350,6 +470,27 @@ Deno.test("the admission path has one scan call and one decode call", async () =
 		);
 		assert(/admitUpload\(/.test(text), `${caller} runs the admission sequence`);
 	}
+});
+
+Deno.test("H1: the known-image matcher has one call site, the admission sequence", async () => {
+	const source = await Deno.readTextFile(new URL("./admission.ts", import.meta.url));
+	assertEquals(source.match(/\?\? knownImageMatch\b/g)?.length, 1);
+	assertEquals(source.match(/\bawait match\(/g)?.length, 1);
+	const services = new URL("../", import.meta.url);
+	const elsewhere: string[] = [];
+	const walk = async (dir: URL) => {
+		for await (const entry of Deno.readDir(dir)) {
+			if (entry.isDirectory) await walk(new URL(`${entry.name}/`, dir));
+			else if (entry.name.endsWith(".ts") && !entry.name.endsWith(".test.ts")) {
+				const file = new URL(entry.name, dir);
+				if (/\bknownImageMatch\b|\.match\(\s*candidate/.test(await Deno.readTextFile(file))) {
+					elsewhere.push(file.pathname.slice(services.pathname.length));
+				}
+			}
+		}
+	};
+	await walk(services);
+	assertEquals(elsewhere.sort(), ["files/admission.ts", "files/known-image-match.ts"]);
 });
 // #endregion
 

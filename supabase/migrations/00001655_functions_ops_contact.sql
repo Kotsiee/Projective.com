@@ -433,7 +433,9 @@ $$;
 -- still `library` until promoted) or already promoted (`purpose = 'contact'`) — that is not deleted
 -- and not linked to a request. One being checked right now (`scanning`: the pipeline is promoting
 -- it) is refused with 55006, try again in a moment. The row is locked, so a submission citing the
--- same file either links it first (and this refuses) or finds it deleted (and refuses).
+-- same file either links it first (and this refuses) or finds it deleted (and refuses). A picture the
+-- known-image match holds for preservation (files.item_holds, T&S H1) is refused as not theirs: its
+-- bytes stay, and the answer says nothing about why.
 -- Returns {id, bucket_id, storage_path}. Refusals: 42501 (no session), P0002 (not the caller's
 -- unsent contact attachment), 55006 (being checked).
 CREATE OR REPLACE FUNCTION ops.discard_contact_attachment (p_file_id uuid)
@@ -458,7 +460,8 @@ BEGIN
        AND (i.purpose = 'contact'::files.asset_purpose
             OR (i.purpose = 'library'::files.asset_purpose AND i.target_bucket = 'contact'))
        FOR UPDATE;
-    IF NOT FOUND OR EXISTS (SELECT 1 FROM ops.contact_request_attachments a WHERE a.file_id = p_file_id) THEN
+    IF NOT FOUND OR EXISTS (SELECT 1 FROM ops.contact_request_attachments a WHERE a.file_id = p_file_id)
+       OR EXISTS (SELECT 1 FROM files.item_holds h WHERE h.item_id = p_file_id) THEN
         RAISE EXCEPTION USING ERRCODE = 'P0002', MESSAGE = 'contact: no unsent attachment of yours has that id';
     END IF;
     IF v_item.status = 'scanning'::files.file_status THEN
@@ -486,6 +489,7 @@ COMMENT ON FUNCTION ops.discard_contact_attachment (uuid) IS
 -- each object, which the app then deletes (ContactBackendService.sweepAttachments). A row mid-check
 -- is skipped unless its check stalled an hour ago; rows another session holds (a submission linking
 -- them, a Remove) are skipped too (SKIP LOCKED), so a sweep never takes a file that is being sent.
+-- A picture the known-image match holds for preservation (files.item_holds, T&S H1) is never taken.
 -- Service role only.
 CREATE OR REPLACE FUNCTION ops.fn_claim_stale_contact_attachments (
     p_older_than interval DEFAULT interval '6 hours',
@@ -506,6 +510,7 @@ AS $$
            AND i.created_at < pg_catalog.now() - GREATEST(COALESCE(p_older_than, interval '6 hours'), interval '1 hour')
            AND (i.status <> 'scanning'::files.file_status OR i.updated_at < pg_catalog.now() - interval '1 hour')
            AND NOT EXISTS (SELECT 1 FROM ops.contact_request_attachments a WHERE a.file_id = i.id)
+           AND NOT EXISTS (SELECT 1 FROM files.item_holds h WHERE h.item_id = i.id)
          ORDER BY i.created_at
          LIMIT LEAST(GREATEST(COALESCE(p_limit, 100), 1), 1000)
            FOR UPDATE OF i SKIP LOCKED

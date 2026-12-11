@@ -235,6 +235,9 @@ export const ENV_MANIFEST: readonly EnvEntry[] = [
 	// The upload malware scan on the safety node (T&S SN1, Decision #621): each hosted target declares
 	// the gate (deploy/release-gates.json); off in production refuses every promote with a 503.
 	app("MALWARE_SCAN_LIVE", "gate", HOSTED),
+	// The known-image hash match (T&S H1, Decision #731; ruling T5 ⚖️): every picture, both zones,
+	// before the promote. Stays off pending counsel; only the `none` matcher is wired.
+	app("HASH_MATCH_LIVE", "gate", HOSTED),
 	// The publication gate on the same node (T&S SN3, EPI §6.3): off in production refuses every
 	// publication to a public surface with a 503.
 	app("MODERATION_BACKEND_LIVE", "gate", HOSTED),

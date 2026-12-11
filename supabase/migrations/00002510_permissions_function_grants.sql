@@ -2325,6 +2325,10 @@ REVOKE ALL ON FUNCTION files.release_purge (uuid[]) FROM PUBLIC, anon, authentic
 GRANT EXECUTE ON FUNCTION files.release_purge (uuid[]) TO service_role;
 REVOKE ALL ON FUNCTION files.fn_item_bytes_held (uuid) FROM PUBLIC, anon, authenticated;
 
+-- The known-image hold (T&S H1, Decision #731): the admission's settle, as the service role, only.
+REVOKE ALL ON FUNCTION files.hold_known_image (uuid, text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION files.hold_known_image (uuid, text) TO service_role;
+
 -- Who else may open a file (Decision #402). The three doors authorise the caller inside: the Access
 -- tab's read, its one save, and the picker's teams, businesses and projects.
 REVOKE ALL ON FUNCTION files.get_item_access (uuid) FROM public, anon;

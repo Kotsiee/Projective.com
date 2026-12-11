@@ -432,6 +432,15 @@ export interface ServerEnv {
 	 */
 	malwareScanLive: boolean;
 	/**
+	 * Whether every picture uploaded, in both zones, is hash-matched against known illegal imagery
+	 * before it leaves quarantine (T&S H1, Decision #731; Decision #340, ruling T5 ⚖️), from
+	 * `HASH_MATCH_LIVE`. Defaults **off**, and stays off: counsel names the provider, the reporting
+	 * body and the preservation rules first, and only the `none` matcher is wired. Off, the matcher is
+	 * never called and no picture or hash leaves the platform. Read through
+	 * `services/files/known-image-match.ts`.
+	 */
+	hashMatchLive: boolean;
+	/**
 	 * Whether every picture bound for a public surface is screened on the safety node first (T&S SN3,
 	 * EPI §6.3): NudeNet and OCR before an avatar, showcase, catalogue, group photo or Public library
 	 * copy is written, from `MODERATION_BACKEND_LIVE`. Defaults **off**. On, with a usable
@@ -702,6 +711,7 @@ export function serverEnv(): ServerEnv {
 		opsHealthToken: firstEnv("OPS_HEALTH_TOKEN"),
 		linkSafetyApiKey: firstEnv("LINK_SAFETY_API_KEY"),
 		malwareScanLive: (firstEnv("MALWARE_SCAN_LIVE") ?? "false").toLowerCase() === "true",
+		hashMatchLive: (firstEnv("HASH_MATCH_LIVE") ?? "false").toLowerCase() === "true",
 		moderationBackendLive:
 			(firstEnv("MODERATION_BACKEND_LIVE") ?? "false").toLowerCase() === "true",
 		safetyNodeUrl: firstEnv("SAFETY_NODE_URL"),

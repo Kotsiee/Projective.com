@@ -1852,7 +1852,11 @@ the first and the last, and every thumbnail cut from one of its frames is screen
 **Known illegal imagery is matched in both zones.** Every upload, private ones included, is
 hash-matched against known illegal imagery; it is platform integrity, not content moderation, so the
 private zone's safe harbor below does not exempt it (Decision #340, ruling T5, pending counsel).
-**Planned**, with the rest of the screening.
+**Built behind an off switch, pending counsel** (T&S H1, Decision #731). Until counsel names the
+provider, the reporting body and who may open held material, the switch stays off: nothing is
+matched and no image or hash leaves the platform. Once on, a match is never published or added to a
+library: the file is held for preservation and the person who uploaded it sees only the refusal any
+unacceptable file gets.
 
 **Private zone — the creative safe harbor.** Creative and technical work routinely needs adult or
 explicit material: character and anatomy modelling for games, life drawing, film and script

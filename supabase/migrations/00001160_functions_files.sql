@@ -142,9 +142,10 @@ $$;
 --     (finance.dispute_evidence; finance.dispute_vaults' manifest, whose files are submission files);
 --   * an order version (catalogue.product_versions' manifest) or an order line (finance.order_lines);
 --   * a legal record: an invoice's or a statement's PDF (finance.invoices, finance.statements) and a
---     sent /contact request's attachment (ops.contact_request_attachments).
--- A legal hold on a file has no record to name it yet (Decision #564 flag (e)): when one exists, it
--- joins this list.
+--     sent /contact request's attachment (ops.contact_request_attachments);
+--   * a hold for preservation (files.item_holds): a picture the known-image match held (T&S H1,
+--     Decision #731), whose quarantine object is kept. A legal hold of another kind joins that table
+--     as another reason when one exists (Decision #564 flag (e)).
 --
 -- files.claim_purge stamps up to p_limit due rows, oldest deletion first, under row locks (SKIP
 -- LOCKED: a row another session holds, such as one a reference's foreign-key check is locking, is
@@ -179,7 +180,8 @@ AS $$
         OR EXISTS (SELECT 1 FROM finance.order_lines ol WHERE ol.asset_id = p_item_id)
         OR EXISTS (SELECT 1 FROM finance.invoices iv WHERE iv.pdf_file_id = p_item_id)
         OR EXISTS (SELECT 1 FROM finance.statements st WHERE st.pdf_file_id = p_item_id)
-        OR EXISTS (SELECT 1 FROM ops.contact_request_attachments ca WHERE ca.file_id = p_item_id);
+        OR EXISTS (SELECT 1 FROM ops.contact_request_attachments ca WHERE ca.file_id = p_item_id)
+        OR EXISTS (SELECT 1 FROM files.item_holds h WHERE h.item_id = p_item_id);
 $$;
 
 CREATE OR REPLACE FUNCTION files.claim_purge (
@@ -234,6 +236,48 @@ AS $$
         RETURNING 1
     )
     SELECT count(*)::integer FROM released;
+$$;
+-- #endregion
+
+-- #region 2d. files.hold_known_image — keep a known image for preservation (T&S H1, Decision #731)
+-- The admission's one writer for a held upload (services/files/admission.ts settleAdmission, as the
+-- service role), reached only with HASH_MATCH_LIVE on, which stays off pending counsel (Decision #340,
+-- ruling T5 ⚖️). In one transaction: the upload, still mid-admission (`scanning`) in `quarantine`, is
+-- parked `quarantined` with its quarantine object untouched and nothing about the match written to
+-- the row its uploader can read; the hold is recorded in files.item_holds, which only definers read;
+-- and one `error` row in ops.log_entries (scope `files.hash_match`) alerts operators with the file's
+-- id and the matcher's name, never its name, a hash or a byte. Answers true when it held the file, false
+-- when the row was not mid-admission in quarantine (nothing changes). Refusals: 22023 (a field missing),
+-- 23514 (a matcher name the table refuses). Service role only.
+CREATE OR REPLACE FUNCTION files.hold_known_image (p_item_id uuid, p_matcher text)
+RETURNS boolean
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+    IF p_item_id IS NULL OR p_matcher IS NULL THEN
+        RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'holds: the file and the matcher are required';
+    END IF;
+    UPDATE files.items i
+       SET status = 'quarantined'::files.file_status, updated_at = pg_catalog.now()
+     WHERE i.id = p_item_id
+       AND i.bucket_id = 'quarantine'
+       AND i.status = 'scanning'::files.file_status;
+    IF NOT FOUND THEN
+        RETURN false;
+    END IF;
+    INSERT INTO files.item_holds (item_id, reason, matcher)
+    VALUES (p_item_id, 'known_hash_match', p_matcher)
+    ON CONFLICT (item_id) DO NOTHING;
+    INSERT INTO ops.log_entries (client_id, level, message, occurred_at, source, scope, data)
+    VALUES ('hash-match:' || p_item_id::text, 'error',
+            'An upload matched known illegal imagery; it is held in quarantine for preservation.',
+            pg_catalog.now(), 'server', 'files.hash_match',
+            pg_catalog.jsonb_build_object('item_id', p_item_id, 'matcher', p_matcher));
+    RETURN true;
+END;
 $$;
 -- #endregion
 

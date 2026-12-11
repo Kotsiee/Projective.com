@@ -37,12 +37,13 @@ const FIXTURES: Record<Target, Record<string, string>> = {
 
 /**
  * The declaration the fixtures are written against: every gate on; embeddings, SSO, the malware scan,
- * the publication gate and the hosted classifier off.
+ * the known-image match, the publication gate and the hosted classifier off.
  */
 const GATES_OFF = new Set([
 	"EMBEDDINGS_ENABLED",
 	"AUTH_SSO_ENABLED",
 	"MALWARE_SCAN_LIVE",
+	"HASH_MATCH_LIVE",
 	"MODERATION_BACKEND_LIVE",
 	"HOSTED_MODERATION_LIVE",
 ]);

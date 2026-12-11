@@ -40,7 +40,9 @@ import { declarationRoom, TOO_MANY_PENDING } from "../files/declarations.ts";
  *     `quarantined`; a type the bucket does not take, or bytes with no recognisable format, are
  *     refused as `error`), digests them in full, and promotes the original into
  *     `contact/{userId}/{assetId}/…` with `purpose = 'contact'` — only then `uploaded`, and only then
- *     linkable by `ops.submit_contact_request`. A refused file's bytes are never kept.
+ *     linkable by `ops.submit_contact_request`. A refused file's bytes are never kept; a picture the
+ *     known-image match holds (T&S H1) keeps them in quarantine for preservation, which the sweep and
+ *     Remove below leave alone, and its sender sees the same refusal as any other.
  *
  * The promotion runs as the service role (it writes the columns the pipeline guard withholds from a
  * client) and is reached only after the caller's session has proved the row is theirs. "Checking" is

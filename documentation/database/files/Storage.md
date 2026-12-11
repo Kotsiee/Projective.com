@@ -293,7 +293,8 @@ What a `/contact` request carries: PNG, JPEG, WebP, GIF, PDF or plain text, 10 M
 per request. A signed-in sender's file lands in `quarantine` like every upload (`target_bucket =
 'contact'` marks it for the contact pipeline, `services/contact/live-attachments.ts`); the complete
 step claims it (`scanning`), sniffs the bytes (`classifyContactBytes`: a program or a web page is
-refused and parked `quarantined`; an unknown or unaccepted type is refused as `error`; neither is kept)
+refused and parked `quarantined`; an unknown or unaccepted type is refused as `error`; neither is kept,
+unless the known-image match holds a picture for preservation, T&S H1)
 and promotes the original here with `files.items.purpose = 'contact'`, so the sender's library never
 lists it (and the library's own complete steps refuse a row with a `target_bucket`). The bucket's one
 storage policy is operator `SELECT` of objects a request links (`security.is_admin()` + the link);
@@ -396,10 +397,12 @@ the service's checks: the magic-byte sniff, a ClamAV scan on the safety node (T&
 #621; EPI §6.4) and, for a picture, a full decode. An infected file is deleted from here and its row
 `quarantined`; a scan that could not run leaves the object here and the row `pending_upload` behind a
 503. The verdict is kept as `files.items.metadata.av` ([Tables.md](Tables.md)). It is the only bucket a
-client writes.
+client writes. A picture the known-image match holds (T&S H1, Decision #731; `HASH_MATCH_LIVE`, off
+pending counsel) is the one refused upload whose object stays here: its row is `quarantined`, a
+`files.item_holds` row keeps it ([Tables.md](Tables.md#-filesitem_holds)), and no sweep deletes it.
 
 What each pipeline admits is one **admission policy** of `services/files/admission.ts` (T&S SN2,
-Decision #637; #339 (m)), run by one sequence (sniff → policy → scan → decode → known-image match →
+Decision #637; #339 (m)), run by one sequence (sniff → policy → scan → decode → known-image match, T&S H1, off →
 the server's envelope):
 
 | Policy          | Pipeline                                  | Admits                                                            | Largest            |
