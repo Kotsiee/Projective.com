@@ -1,6 +1,6 @@
 import type { JSX } from "preact";
 import { itemKindMeta } from "@projective/types/finance";
-import { ProgressiveImage } from "@projective/ui/display";
+import { MetaLine, ProgressiveImage } from "@projective/ui/display";
 import { Checkbox } from "@projective/ui/fields";
 import { Icon } from "@projective/ui/icons";
 import { Amount } from "./Amount.tsx";
@@ -196,10 +196,9 @@ export function BasketRow(props: BasketRowProps): JSX.Element {
 
 			{
 				/*
-				 * The kind chip. Outlined because it is the row's one categorical mark and §B.4 reserves a
-				 * full outline for something that is either interactive or genuinely a token; a revision is
-				 * a second, rarer mark and earns the warning ramp because it is money spent again on work
-				 * already delivered.
+				 * The line's kind as inline Meta text (§B.11): nothing happens when it is pressed, so it is
+				 * not drawn as something that could be. A paid revision is money spent again on work
+				 * already delivered, so "Revision" leads the line in words.
 				 */
 			}
 			{
@@ -213,10 +212,11 @@ export function BasketRow(props: BasketRowProps): JSX.Element {
 				 */
 			}
 			<div class="bsk-row__marks">
-				<p class="bsk-row__tags">
-					{item.revisionId && <span class="bsk-row__tag" data-tone="revision">Revision</span>}
-					<span class="bsk-row__tag">{itemKindLabel(item)}</span>
-				</p>
+				<MetaLine
+					class="bsk-row__tags"
+					size="xs"
+					items={[item.revisionId && "Revision", itemKindLabel(item)]}
+				/>
 
 				{price.saving && (
 					<p class="bsk-price__save" aria-hidden="true">

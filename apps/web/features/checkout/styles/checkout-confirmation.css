@@ -99,7 +99,12 @@
 	flex: none;
 	border-radius: var(--radius-full);
 	color: var(--cko-order-tone, var(--primary));
-	background: color-mix(in srgb, var(--cko-order-tone, var(--primary)) 16%, transparent);
+	/* The package's opaque status-tint recipe (`--warning-tint` & co.), over the banner's `--surface-1`. */
+	background: color-mix(
+		in oklab,
+		var(--cko-order-tone, var(--primary)) var(--status-tint-mix),
+		var(--surface-1)
+	);
 }
 
 .cko-order__banner[data-status="confirmed"] {
@@ -221,7 +226,8 @@
 /*
  * Alternating tint keyed on POSITION. A name-keyed rule (`[data-fulfilment="session"]`) would let
  * two tinted rows abut the moment the fulfilment mix changed, which is exactly the failure the
- * position rule cannot produce.
+ * position rule cannot produce. The tinted row is the next SOLID ramp tone, `--surface-1`, never a
+ * translucent wash (§B.4.2).
  */
 .cko-order__line {
 	display: grid;
@@ -233,7 +239,7 @@
 }
 
 .cko-order__line:nth-of-type(even) {
-	background: color-mix(in srgb, var(--surface-1) 62%, transparent);
+	background: var(--surface-1);
 	border-radius: var(--radius-base);
 }
 
@@ -360,8 +366,12 @@
 		border-color var(--dur-fast) var(--ease-standard);
 }
 
+/*
+ * The neutral step over `--surface-1`, a zebra row's ground: no brand wash on a state (#341 E3 Q4),
+ * and opaque, so the row beneath it cannot change what the hover reads as.
+ */
 .cko-order__act:hover {
-	background: color-mix(in srgb, var(--primary) 8%, transparent);
+	background: color-mix(in srgb, var(--on-surface) var(--tint-soft), var(--surface-1));
 	border-color: var(--primary);
 }
 
@@ -372,7 +382,7 @@
 
 .cko-order__act[aria-disabled="true"] {
 	color: var(--on-surface-variant);
-	border-color: color-mix(in srgb, var(--on-surface-variant) 45%, transparent);
+	border-color: var(--border-subtle);
 	cursor: default;
 }
 
@@ -623,7 +633,7 @@
 }
 
 .cko-order__recentitem:nth-of-type(even) {
-	background: color-mix(in srgb, var(--surface-1) 62%, transparent);
+	background: var(--surface-1);
 	border-radius: var(--radius-base);
 }
 
@@ -656,7 +666,7 @@
 }
 
 .cko-order__allorders:active {
-	transform: scale(0.97);
+	transform: scale(var(--btn-press-scale));
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -665,7 +675,7 @@
 	}
 }
 
-[data-motion="reduced"] .cko-order__allorders:active {
+:root[data-motion="reduced"] .cko-order__allorders:active {
 	transform: none;
 }
 /* #endregion */
@@ -728,12 +738,10 @@
 /* #endregion */
 
 /* #region Motion */
-@media (prefers-reduced-motion: reduce) {
-	.cko-order * {
-		transition-duration: 0.01ms !important;
-		animation-duration: 0.01ms !important;
-	}
-}
+/*
+ * The token layer (`styles/index.css`) zeroes every transition and animation under BOTH reduced-motion
+ * channels, so this sheet adds only the press's `transform: none`, beside the press rule above.
+ */
 /* #endregion */
 
 /*

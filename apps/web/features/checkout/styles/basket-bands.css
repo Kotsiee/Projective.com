@@ -119,8 +119,9 @@
     transition: background-color var(--dur-fast) var(--ease-standard);
 }
 
+/* The neutral step over the header band's own `--surface-1`, so the hover is opaque (§B.4.2). */
 .cko-band__btn:hover {
-    background: color-mix(in srgb, var(--on-surface) var(--tint-subtle), transparent);
+    background: color-mix(in srgb, var(--on-surface) var(--tint-subtle), var(--surface-1));
 }
 
 .cko-band__btn:focus-visible {

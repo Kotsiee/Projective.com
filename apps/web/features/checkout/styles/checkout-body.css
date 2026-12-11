@@ -107,7 +107,7 @@
 	align-items: center;
 	padding: var(--space-1) var(--space-3);
 	border-radius: var(--radius-full);
-	background: color-mix(in srgb, var(--primary) var(--tint-subtle), transparent);
+	background: var(--surface-2);
 	color: var(--text-secondary);
 	font-size: var(--text-2xs);
 }
@@ -270,9 +270,11 @@
 	display: flex;
 	gap: var(--space-3);
 	align-items: flex-start;
+	--cko-note-bg: color-mix(in srgb, var(--primary) var(--tint-subtle), var(--surface-1));
+
 	padding: var(--space-4);
 	border-radius: var(--radius-lg);
-	background: color-mix(in srgb, var(--primary) var(--tint-subtle), var(--surface-1));
+	background: var(--cko-note-bg);
 }
 
 .cko-note__icon {
@@ -330,7 +332,7 @@
 }
 
 .cko-note__dismiss:hover {
-	background: color-mix(in srgb, var(--on-surface) var(--tint-subtle), transparent);
+	background: color-mix(in srgb, var(--on-surface) var(--tint-subtle), var(--cko-note-bg));
 }
 
 .cko-note__dismiss:focus-visible {
@@ -362,7 +364,7 @@
 	inline-size: var(--shell-nav-block);
 	block-size: var(--shell-nav-block);
 	border-radius: var(--radius-base);
-	background: color-mix(in srgb, var(--on-surface) var(--tint-subtle), transparent);
+	background: var(--surface-2);
 	color: var(--text-secondary);
 }
 
@@ -439,11 +441,11 @@
 }
 
 /*
- * A line left out of this payment recedes but stays legible: it is still in the basket, and a row
- * faded to the point of unreadability reads as removed.
+ * A line left out of this payment keeps full ink (§A.4): it is still in the basket, and its unticked
+ * box is what says it is left out. Only its glyph recedes.
  */
-.cko-line[data-included="false"] {
-	opacity: 0.82;
+.cko-line[data-included="false"] .cko-line__glyph {
+	opacity: var(--bsk-aside-fade);
 }
 
 .cko-line[data-busy="true"] {
@@ -486,7 +488,7 @@
 }
 
 .cko-line__glyph {
-	background: color-mix(in srgb, var(--on-surface) var(--tint-subtle), transparent);
+	background: var(--surface-2);
 	color: var(--text-secondary);
 }
 
@@ -615,19 +617,32 @@
 	align-items: center;
 	padding: var(--space-1) var(--space-2);
 	border-radius: var(--radius-sm);
-	background: color-mix(in srgb, var(--on-surface) var(--tint-subtle), transparent);
+	background: var(--surface-2);
 	color: var(--text-secondary);
 	font-size: var(--text-2xs);
 }
 
-/* Tone carries a GLYPH as well as a hue in every case — a state never rides on colour alone (§A.5). */
+/*
+ * Tone carries a GLYPH as well as a hue in every case — a state never rides on colour alone (§A.5).
+ * The toned fills are the package's opaque status tints, and their ink is `--on-surface`, the pair
+ * `theme-engine.test.ts` pins at 4.5:1 or better in every mode and contrast state; the glyph keeps
+ * the tone.
+ */
 .cko-tag[data-tone="warning"] {
-	background: color-mix(in srgb, var(--warning) var(--tint-subtle), transparent);
+	background: var(--warning-tint);
+	color: var(--on-surface);
+}
+
+.cko-tag[data-tone="warning"] svg {
 	color: var(--warning);
 }
 
 .cko-tag[data-tone="credit"] {
-	background: color-mix(in srgb, var(--success) var(--tint-subtle), transparent);
+	background: var(--success-tint);
+	color: var(--on-surface);
+}
+
+.cko-tag[data-tone="credit"] svg {
 	color: var(--success);
 }
 /* #endregion */
@@ -639,7 +654,7 @@
 	margin-block-start: var(--space-3);
 	padding: var(--space-3);
 	border-radius: var(--radius-base);
-	background: color-mix(in srgb, var(--on-surface) var(--tint-subtle), transparent);
+	background: var(--surface-1);
 }
 
 .cko-stage,
@@ -696,8 +711,9 @@
 	transition: background-color var(--dur-fast) var(--ease-standard);
 }
 
+/* The neutral step over the block's own `--surface-1`: no brand wash on a state (#341 E3 Q4). */
 .cko-deliver__chip:hover {
-	background: color-mix(in srgb, var(--primary) var(--tint-subtle), transparent);
+	background: color-mix(in srgb, var(--on-surface) var(--tint-soft), var(--surface-1));
 }
 
 .cko-deliver__chip:focus-visible {
@@ -795,7 +811,7 @@
 
 /* A confirmed booking gets a quiet, positive edge — the only signal on the block that changes. */
 .cko-when[data-confirmed="true"] {
-	background: color-mix(in srgb, var(--success) var(--tint-subtle), transparent);
+	background: var(--success-tint);
 }
 
 .cko-when[data-confirmed="true"] .cko-when__mark {
@@ -1090,15 +1106,11 @@
 /*
  * Reduced motion jumps to the final state. Nothing on this surface animates a property that ENCODES
  * data — a price, a total or a fee disclosure — so a frozen animation clock cannot leave a figure
- * stating something untrue (the `/wallet` defect class).
+ * stating something untrue (the `/wallet` defect class). The token layer (`styles/index.css`) zeroes
+ * every transition and animation under BOTH channels — `prefers-reduced-motion` and
+ * `:root[data-motion="reduced"]` — so this sheet repeats neither; a press's `transform: none` is the
+ * one thing it must add, beside each press rule.
  */
-@media (prefers-reduced-motion: reduce) {
-	.cko *,
-	.cko-confirm * {
-		transition-duration: 0.01ms !important;
-		animation-duration: 0.01ms !important;
-	}
-}
 /* #endregion */
 
 /*

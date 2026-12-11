@@ -238,10 +238,11 @@
 	font-weight: var(--fw-semibold);
 }
 
+/* The disabled mix lands on the chip's own fill, so it is opaque and measurable (§B.4.2). */
 .ckod-chip:disabled {
 	cursor: not-allowed;
-	border-color: color-mix(in srgb, var(--fld-rest-bd) var(--fld-disabled-mix), transparent);
-	color: color-mix(in srgb, var(--fld-rest-fg) var(--fld-disabled-mix), transparent);
+	border-color: color-mix(in srgb, var(--fld-rest-bd) var(--fld-disabled-mix), var(--fld-rest-bg));
+	color: color-mix(in srgb, var(--fld-rest-fg) var(--fld-disabled-mix), var(--fld-rest-bg));
 }
 
 /* The identity's own mark: its avatar where it has one, otherwise the kind. Decorative either way. */
@@ -291,9 +292,10 @@
 	color: inherit;
 }
 
+/* The neutral step over the page's `--surface`: no brand wash on a state (#341 E3 Q4). */
 .ckod-chip--add:hover {
 	border-color: transparent;
-	background: color-mix(in srgb, var(--primary) var(--tint-soft), transparent);
+	background: color-mix(in srgb, var(--on-surface) var(--tint-soft), var(--surface));
 	text-decoration: underline;
 	text-underline-offset: 2px;
 }
@@ -302,6 +304,10 @@
 	.ckod-chip {
 		transition: none;
 	}
+}
+
+:root[data-motion="reduced"] .ckod-chip {
+	transition: none;
 }
 /* #endregion */
 

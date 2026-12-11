@@ -76,9 +76,9 @@ export function PromoField(props: PromoFieldProps): JSX.Element {
 					 * which sets the primitives' own `--field-*` / `--btn-*` channels. The `size` props below
 					 * are the ramp those overrides start from, not the final geometry.
 					 *
-					 * `filled secondary` is the footer rig's neutral commit pill: a commit reads the same
-					 * wherever it appears on this surface, and the amber stays unique to the CTA in the
-					 * summary card above (§B.8.2 — one filled accent per decision region).
+					 * Apply is a utility, not a commit: it checks a code and moves no money. So it is tier 4,
+					 * `neutral` `outlined` (§B.8.1), and the one fill in this region stays the summary card's
+					 * tier-1 Proceed to Checkout above (§B.8.2).
 					 */
 				}
 				<div class="bsk-promo__controls">
@@ -94,8 +94,8 @@ export function PromoField(props: PromoFieldProps): JSX.Element {
 					/>
 					<Button
 						type="submit"
-						variant="filled"
-						severity="secondary"
+						variant="outlined"
+						severity="neutral"
 						size="sm"
 						rounded
 						loading={busy}

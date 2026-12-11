@@ -54,6 +54,11 @@
     --bsk-row-pad: var(--space-4);
     --bsk-fact-fg: var(--text-secondary);
     /*
+	 * How far a line left out of the total recedes. It is applied to the line's PICTURE only: its text
+	 * keeps full ink, because faded text is text whose contrast nobody measured (§A.4).
+	 */
+    --bsk-aside-fade: 0.72;
+    /*
 	 * The shelf card's FIXED dimensions.
 	 *
 	 * Width is a track FLOOR: 12rem lands 5 cards across the ~1090px content column a 1440px desktop
@@ -466,12 +471,7 @@ a.bsk-eng__seller:focus-visible {
 
 .bsk-eng__tags {
     grid-area: tags;
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-1);
-    align-items: center;
-    justify-content: flex-end;
-    margin: 0;
+    text-align: end;
 }
 
 /*
@@ -503,7 +503,7 @@ a.bsk-eng__seller:focus-visible {
     }
 
     .bsk-eng__tags {
-        justify-content: flex-start;
+        text-align: start;
     }
 
     .bsk-eng__items {
@@ -742,21 +742,19 @@ a.bsk-eng__seller:focus-visible {
     border-block-end: 0;
 }
 
-/* A line that is not counted toward the total reads as set aside, not as broken. */
-.bsk-row[data-counted="false"] .bsk-row__media,
-.bsk-row[data-counted="false"] .bsk-row__main {
-    opacity: 0.72;
+/*
+ * A line that is not counted toward the total reads as set aside, not as broken: its unticked box says
+ * so, and its picture recedes. Its words keep full ink (§A.4) — they still name something in the basket.
+ */
+.bsk-row[data-counted="false"] .bsk-row__media {
+    opacity: var(--bsk-aside-fade);
 }
 
 /*
- * Two exemptions from that dimming, both restoring something the reader NEEDS to read. An unavailable
- * line is deselected, so it would otherwise dim the very sentence explaining why it cannot be bought;
- * and a parked line is already set apart by the shelf it sits in, so dimming it again is the same
- * statement made twice. Equal specificity to the rule above, so source order decides — these follow.
+ * A parked line is already set apart by the shelf it sits in, so receding it again is the same
+ * statement made twice. Equal specificity to the rule above, so source order decides — this follows.
  */
-.bsk-row[data-available="false"] .bsk-row__main,
-.bsk-row[data-parked="true"] .bsk-row__media,
-.bsk-row[data-parked="true"] .bsk-row__main {
+.bsk-row[data-parked="true"] .bsk-row__media {
     opacity: 1;
 }
 
@@ -785,11 +783,12 @@ a.bsk-eng__seller:focus-visible {
  * the transition is refused outright rather than merely not declared. This is the `/wallet` defect
  * class: a fact must never depend on an animation clock that may not be running.
  *
- * `--tint-soft` rather than `--tint-subtle`: at 6% over the row's own surface the tint is below the
- * threshold at which it reads as deliberate, and this one is meant to be found at a glance.
+ * The fill is the package's opaque `--warning-tint` (§B.4.2): a wash mixed against `transparent`
+ * composites onto whatever sits beneath it, so its contrast cannot be measured, and `--on-surface` on
+ * `--warning-tint` is pinned at 4.5:1 or better in all four mode/contrast states.
  */
 .bsk-row[data-flagged="true"] {
-    background: color-mix(in srgb, var(--warning) var(--tint-soft), transparent);
+    background: var(--warning-tint);
     transition: none;
 }
 
@@ -918,35 +917,12 @@ a.bsk-eng__seller:focus-visible {
 }
 
 /*
- * The kind chip. Outlined, because it is the row's one categorical mark and §B.4 reserves a full
- * outline for something that is genuinely a token. A revision is a second, rarer mark and takes the
- * warning ramp — money spent again on work already delivered — and it carries its own WORD, so the
- * tone is the second channel rather than the only one.
+ * The line's kind, and "Revision" before it when the line pays again for delivered work: a `MetaLine`
+ * of inline Meta text, never a pill (§B.11). Nothing happens when a kind is pressed, so nothing may
+ * look pressable; the word "Revision" is the whole signal and needs no tone.
  */
 .bsk-row__tags {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-1);
-    align-items: center;
-    justify-content: flex-end;
-    margin: 0;
-}
-
-.bsk-row__tag {
-    display: inline-flex;
-    align-items: center;
-    flex: none;
-    padding: var(--space-px) var(--space-2);
-    border: var(--hairline);
-    border-radius: var(--radius-full);
-    color: var(--text-secondary);
-    font-size: var(--text-2xs);
-    white-space: nowrap;
-}
-
-.bsk-row__tag[data-tone="revision"] {
-    border-color: var(--warning);
-    color: var(--warning);
+    text-align: end;
 }
 
 /* #endregion */
@@ -1210,7 +1186,7 @@ a.bsk-row__fact-value:focus-visible {
     }
 
     .bsk-row__tags {
-        justify-content: flex-start;
+        text-align: start;
     }
 
     .bsk-price {
@@ -1583,7 +1559,8 @@ a.bsk-row__fact-value:focus-visible {
     padding: var(--space-1) var(--space-3);
     border: 0;
     border-radius: var(--radius-full);
-    background: color-mix(in srgb, var(--on-surface) var(--tint-subtle), transparent);
+    /* Opaque: the neutral step over the summary card's own `--surface-1` (§B.4.2). */
+    background: color-mix(in srgb, var(--on-surface) var(--tint-subtle), var(--surface-1));
     color: var(--text-secondary);
     font-family: var(--font-sans);
     font-size: var(--text-xs);
@@ -1935,8 +1912,9 @@ a.bsk-row__fact-value:focus-visible {
     transition: background-color var(--dur-fast) var(--ease-standard);
 }
 
+/* One step past the chip's own tint, over the same `--surface-1`, so the hover is opaque (§B.4.2). */
 .bsk-promo__clear:hover {
-    background: color-mix(in srgb, currentcolor var(--tint-subtle), transparent);
+    background: color-mix(in srgb, currentcolor var(--tint), var(--surface-1));
 }
 
 .bsk-promo__clear:focus-visible {
@@ -2094,7 +2072,8 @@ a.bsk-row__fact-value:focus-visible {
  * Jump to the final state, and drop the decorative transforms outright rather than running them
  * instantly — a hover lift that teleports is worse than no lift. Nothing that encodes data animates on
  * this surface at all, so there is nothing a frozen animation clock could leave stating something
- * untrue (the `/wallet` defect class).
+ * untrue (the `/wallet` defect class). The in-app channel (Settings → Reduce motion,
+ * `:root[data-motion="reduced"]`) gets the same two rules: one behaviour, two triggers (§A.5).
  */
 @media (prefers-reduced-motion: reduce) {
 
@@ -2108,6 +2087,16 @@ a.bsk-row__fact-value:focus-visible {
         transform: none;
     }
 
+}
+
+:root[data-motion="reduced"] .bsk-row__media img,
+:root[data-motion="reduced"] .bsk-card__media img {
+    transition: none;
+}
+
+:root[data-motion="reduced"] .bsk-row:hover .bsk-row__media img,
+:root[data-motion="reduced"] .bsk-card:hover .bsk-card__media img {
+    transform: none;
 }
 
 /* #endregion */

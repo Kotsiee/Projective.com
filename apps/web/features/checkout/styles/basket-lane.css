@@ -122,8 +122,9 @@
 	transition: background-color var(--dur-fast) var(--ease-standard);
 }
 
+/* The neutral step over the lane's own `--surface-1`, so the hover is opaque (§B.4.2). */
 .bsk-lane__row:hover {
-	background: color-mix(in srgb, var(--on-surface) var(--tint-subtle), transparent);
+	background: color-mix(in srgb, var(--on-surface) var(--tint-subtle), var(--surface-1));
 }
 
 .bsk-lane__row:focus-visible {
@@ -153,7 +154,7 @@
     inline-size: var(--icon-md);
     block-size: var(--icon-md);
     border-radius: var(--radius-xs);
-    background: color-mix(in srgb, var(--on-surface) var(--tint-subtle), transparent);
+    background: var(--surface-2);
 }
 
 .bsk-lane__row-face img {
@@ -289,4 +290,9 @@
 	.bsk-lane__railbtn {
 		transition: none;
 	}
+}
+
+:root[data-motion="reduced"] .bsk-lane__row,
+:root[data-motion="reduced"] .bsk-lane__railbtn {
+	transition: none;
 }

@@ -725,7 +725,12 @@ export default function CheckoutPaymentScreen(props: CheckoutPaymentScreenProps)
 	const showsInvoicing = view.buyer.contextKind === "business" ||
 		view.owner.ownerType === "business" || view.owner.ownerType === "enterprise";
 	const detailsHref = props.detailsHref;
-	const payable = view.buyerCharge?.quote ? view.buyerCharge : view.totals.total;
+	/**
+	 * The exact charge (Decision #435): the locked quote in the billing currency, else the order's own
+	 * total in the listings' currency. Never the display estimate, which stays on the rail (FCA N29);
+	 * the display total stands in only when the lines span currencies and no single charge exists.
+	 */
+	const payable = view.buyerCharge ?? view.totals.total;
 	const buyLabel = submitting.value ? "Taking payment…" : `Buy Now · ${mask(payable.display)}`;
 	// The route the confirmation is actually about, so the dialog never names the instrument the buyer
 	// had selected when they pressed an express button instead.

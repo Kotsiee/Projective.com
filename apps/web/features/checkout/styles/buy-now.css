@@ -150,6 +150,9 @@
 
 /* #region Commit */
 .bnow__commit {
+	/* The settled tick's start size, named as the package names its own (`--cal-pop-scale`). */
+	--bnow-check-from: 0.6;
+
 	min-inline-size: 11rem;
 	font-variant-numeric: tabular-nums;
 }
@@ -164,11 +167,11 @@
 
 @keyframes bnow-check-in {
 	from {
-		transform: scale(0.6);
+		transform: scale(var(--bnow-check-from));
 	}
 
 	to {
-		transform: scale(1);
+		transform: none;
 	}
 }
 

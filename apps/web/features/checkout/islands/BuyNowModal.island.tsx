@@ -517,7 +517,8 @@ export default function BuyNowModal({ host = "lane" }: BuyNowModalProps): JSX.El
 		: chosenNone
 		? "Choose a stage to pay for"
 		: priced
-		? `Buy now · ${mask((view.buyerCharge?.quote ? view.buyerCharge : view.totals.total).display)}`
+		// The exact charge, never the display estimate (FCA N29); see CheckoutPaymentScreen's `payable`.
+		? `Buy now · ${mask((view.buyerCharge ?? view.totals.total).display)}`
 		: "Buy now";
 
 	const commitIcon = commit.value === "pending"

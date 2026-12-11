@@ -17,13 +17,15 @@ import type { CheckoutSessionContext, SavedCard } from "../types/checkout-types.
  * can. It mirrors the wallet's `ConfirmMoveModal`, which is the platform's established shape for an
  * irreversible money action, so a buyer meets one confirmation pattern rather than two.
  *
- * **The commit is not a safe primary.** A purchase is not destructive, so `danger` would overstate
- * it; it is also not routine, so the default filled primary — the same treatment as "Save" — would
- * understate it. `warning` is the register the platform already uses for a consequential gate, and
- * the button carries the exact server-formatted amount: a button reading "Confirm" asks the buyer to
+ * **The commit is tier 1.** A purchase is not destructive, so `danger` would overstate it; it is also
+ * not routine, so the default filled primary — the same treatment as "Save" — would understate it.
+ * It is the `accent` pill every money commit wears (DESIGN_SYSTEM §B.8.1, Decisions #157 and #424),
+ * and it carries the exact server-formatted amount: a button reading "Confirm" asks the buyer to
  * remember what they were told, and one reading "Pay £1,225.00" does not. When the charge is converted
  * into the buyer's own currency (Decision #435), that exact charge is the figure and the button, with
- * the listed total, the locked rate and the margin beside it.
+ * the listed total, the locked rate and the margin beside it. Otherwise the charge is the order's own
+ * total in the listings' currency, printed pinned in that currency: the figure and the button name it,
+ * never the display-currency estimate, which stays on the summary rail (FCA N29).
  *
  * **The outcome is not shown here.** The dialog closes the moment a charge lands and the body's
  * result panel takes focus, so there is exactly one place an outcome is rendered — including
@@ -65,7 +67,7 @@ export function ConfirmPayDialog(props: ConfirmPayDialogProps): JSX.Element {
 	const charge = session.buyerCharge;
 	const quote = charge?.quote ?? null;
 	const reference = listedReference(session);
-	const payable = charge && quote ? charge : session.totals.total;
+	const payable = charge ?? session.totals.total;
 	const mask = useMaskFigures();
 
 	const footer = (
@@ -108,6 +110,8 @@ export function ConfirmPayDialog(props: ConfirmPayDialogProps): JSX.Element {
 					<RevealHold label="Show amount">
 						{charge && quote && reference
 							? <Amount value={charge} size="hero" exact reference={reference} />
+							: charge
+							? <Amount value={charge} size="hero" hideOrigin pinned />
 							: <Amount value={session.totals.total} size="hero" hideOrigin />}
 					</RevealHold>
 				</p>
@@ -118,14 +122,6 @@ export function ConfirmPayDialog(props: ConfirmPayDialogProps): JSX.Element {
 							<dt class="cko-confirm__label">{quote.marginLabel}</dt>
 							<dd class="cko-confirm__value">
 								<Amount value={quote.margin} size="micro" exact />
-							</dd>
-						</div>
-					)}
-					{charge && !quote && charge.currency !== session.currency && (
-						<div class="cko-confirm__row">
-							<dt class="cko-confirm__label">Charged in {charge.currency}</dt>
-							<dd class="cko-confirm__value">
-								<Amount value={charge} size="micro" hideOrigin pinned />
 							</dd>
 						</div>
 					)}

@@ -1,6 +1,6 @@
 import type { JSX } from "preact";
 import type { Signal } from "@preact/signals";
-import { ProgressiveImage } from "@projective/ui/display";
+import { MetaLine, ProgressiveImage } from "@projective/ui/display";
 import { Tooltip } from "@projective/ui/feedback";
 import { Button, Checkbox } from "@projective/ui/fields";
 import { Icon } from "@projective/ui/icons";
@@ -209,9 +209,7 @@ export function BasketEngagement(props: BasketEngagementProps): JSX.Element {
 					</div>
 				</div>
 
-				<p class="bsk-eng__tags">
-					<span class="bsk-row__tag">{familyTag(section.group)}</span>
-				</p>
+				<MetaLine class="bsk-eng__tags" size="xs" items={[familyTag(section.group)]} />
 			</header>
 
 			<ul class="bsk-eng__items">

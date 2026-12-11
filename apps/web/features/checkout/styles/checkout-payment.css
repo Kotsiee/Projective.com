@@ -446,12 +446,17 @@
 	border-end-end-radius: var(--radius-lg);
 }
 
+/*
+ * Both fills are the neutral step over the list's own `--surface-1`, so they are opaque (§B.4.2):
+ * hover the quiet step, checked the workhorse `--tint` — never a brand wash on a state (#341 E3 Q4).
+ * The radio's ring and tick are the checked row's first channel; the fill is its second.
+ */
 .cko-cardlist__row:hover {
-	background: color-mix(in srgb, var(--on-surface) var(--tint-subtle), transparent);
+	background: color-mix(in srgb, var(--on-surface) var(--tint-subtle), var(--surface-1));
 }
 
 .cko-cardlist__row[data-checked="true"] {
-	background: color-mix(in srgb, var(--primary) var(--tint-subtle), transparent);
+	background: color-mix(in srgb, var(--on-surface) var(--tint), var(--surface-1));
 }
 
 /*

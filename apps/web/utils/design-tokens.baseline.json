@@ -6,8 +6,6 @@
 		"packages/ui/styles/index.css": 1
 	},
 	"b-literal-time": {
-		"apps/web/features/checkout/styles/checkout-body.css": 2,
-		"apps/web/features/checkout/styles/checkout-confirmation.css": 2,
 		"apps/web/features/explore/styles/explore-results.css": 1,
 		"apps/web/features/marketing/styles/hero-search.css": 1,
 		"apps/web/features/projects/styles/channel-header.css": 1,
@@ -65,9 +63,6 @@
 	"c-card-geometry": {},
 	"d-brand-wash-on-state": {
 		"apps/web/features/calendar/styles/event-modal.css": 1,
-		"apps/web/features/checkout/styles/checkout-body.css": 1,
-		"apps/web/features/checkout/styles/checkout-confirmation.css": 1,
-		"apps/web/features/checkout/styles/checkout-details.css": 1,
 		"apps/web/features/devtools/styles/log-inspector.css": 1,
 		"apps/web/features/files/styles/files-chrome.css": 1,
 		"apps/web/features/files/styles/files-hub.css": 1,
@@ -106,11 +101,6 @@
 	"e-translucent-background": {
 		"apps/web/features/calendar/styles/calendar-page.css": 1,
 		"apps/web/features/calendar/styles/event-modal.css": 8,
-		"apps/web/features/checkout/styles/basket-body.css": 2,
-		"apps/web/features/checkout/styles/basket-lane.css": 1,
-		"apps/web/features/checkout/styles/checkout-body.css": 8,
-		"apps/web/features/checkout/styles/checkout-confirmation.css": 3,
-		"apps/web/features/checkout/styles/checkout-payment.css": 1,
 		"apps/web/features/devtools/styles/log-inspector.css": 3,
 		"apps/web/features/files/styles/asset-picker.css": 3,
 		"apps/web/features/files/styles/files-hub.css": 12,

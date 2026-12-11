@@ -72,7 +72,7 @@
 }
 
 .cko-orders__owner:active {
-	transform: scale(0.97);
+	transform: scale(var(--btn-press-scale));
 }
 
 .cko-orders__owner:focus-visible {
@@ -257,7 +257,7 @@
 }
 
 .cko-orders__pager .cko-order__act:active {
-	transform: scale(0.97);
+	transform: scale(var(--btn-press-scale));
 }
 
 .cko-orders__pagerend {

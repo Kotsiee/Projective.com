@@ -40,6 +40,8 @@ const COMMITS: ReadonlyArray<readonly [string, number]> = [
 	["components/RequestApprovalDialog.tsx", 0],
 	["components/ConfirmPayDialog.tsx", 1],
 	["islands/AddPaymentMethodModal.island.tsx", 2],
+	// Buy Now's Pay commits the one-item purchase in place (Decision #404; FCA N9).
+	["islands/BuyNowModal.island.tsx", 1],
 	["islands/CheckoutDetailsScreen.island.tsx", 1],
 	["islands/CheckoutPaymentScreen.island.tsx", 1],
 	["islands/SaveDetailsModal.island.tsx", 1],
