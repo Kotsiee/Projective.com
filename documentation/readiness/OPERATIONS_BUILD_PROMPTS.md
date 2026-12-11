@@ -40,7 +40,7 @@ runbook, linked and not restated.
 | LD2                      | `money-gate.ts`: every money write refuses 503 with `FINANCE_BACKEND_LIVE` off (#497)                         | `ac7d4348`, `1d9b6dc7` | `f2e25929` (`LIVE_DATA_BUILD_PROMPTS.md`) |
 | LD3                      | `MocksForcedError` under `USE_MOCKS`; the registry pinned by a test; `PROFILE_BACKEND_LIVE` retired (#505)    | `322c4dc9`, `b496f1df` | `f2e25929` (`LIVE_DATA_BUILD_PROMPTS.md`) |
 | LD4                      | Production never serves fixtures: one rule, a 503 per refusing domain, a boot report (#738)                   | `e4b48571`               | `f72030d2`                                 |
-| CFG2                     | The vault key rotates: a two-key ring, a re-seal job under the refresh's own lease, a per-key census, the runbook; drilled (#754) | this commit | `d11790c9` |
+| CFG2                     | The vault key rotates: a two-key ring, a re-seal job under the refresh's own lease, a per-key census, the runbook; drilled (#754) | `fcd2c504` | `d11790c9` |
 
 ### 0.1 Row → work order
 
