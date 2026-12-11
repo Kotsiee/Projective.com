@@ -36,7 +36,7 @@ these with their `O·` prefix (Decision #412).
 | WP10a     | Single-flight in `ArcCache.through`, one `request-memo.ts`, `cachedGlobal` and the KV version keys                                  | `7f6b43d5` (merge `508c2290`) | `f2e25929` |
 | WP3b      | `invalidateCatalog()` bumps `["cache","v","catalogue"]`; other isolates refresh through SWR; a 5 min TTL                            | `0c1e474f` (merge `7e476d6e`) | `f2e25929` |
 | WP17      | SA §Caching Strategy: four tiers and their rules, Q11's placement table, version keys; `cachedGlobal` replaces `withCache`          | `568d2d22`                    | `568d2d22^` |
-| WP8       | `design-tokens.gate.test.ts` and its ratchet baseline (rules a–e); the card families on `--card-*`; the reviews summary uncarded | `WP8SHA`                      | `WP8SHA^`  |
+| WP8       | `design-tokens.gate.test.ts` and its ratchet baseline (rules a–e); the card families on `--card-*`; the reviews summary uncarded | `ec1ead02`                    | `ec1ead02^` |
 | WP10b     | FX memory → KV → DB under `["fx"]`; guest profile and similar-rail caches; a 1 h reference memo; the lane's seats in one entry      | `f17bad74`                    | `f17bad74^` |
 | Q9        | Hook stamps `layoutDirection` and `timezone`; `me` and `setup` read identity, preferences and a personal handle from the token      | `cdda7adb`                    | `cdda7adb^`   |
 | WP13      | `/api/user/me` is the chrome in one read: `chrome()` serves `{user, setup}` from one tenant entry the person's writes re-key        | `3ae0cf84`                    | `3ae0cf84^`   |
@@ -55,7 +55,7 @@ Fixed outside any prompt: U-09's shared scope picker (`ScopeSelect`, `21309eeb`)
 | :---------------------------------- | :-------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **2 — Read paths**                  | WP2 → WP11; ✅ WP13                | WP2 memoised the wallet context (`e43fab18`); its Q13 check found two shown figures from the 1,000-row window, so WP11 is **P0**. WP2's step 5 is runnable: WP5a landed ticketHref() (`7598b916`). WP13 landed (`3ae0cf84`); its badge step is COMMS NT6 (#726). |
 | **3 — Shared rules & server flags** | WP5b → WP6; Q15                   | WP5b and WP6 write the projects function files, so they follow PM-WP6. Q15 follows WP2 (the wallet DTO) and F·UI3/UI4 (the wallet literals).                                                              |
-| **4 — UI & design system**          | WP4 → WP16; WP7; ✅ WP8 → WP9      | WP4 and WP7 follow the finance UI prompts that edit the same files. WP8 landed the stylesheet gate (`WP8SHA`) that WP9 drives to zero. WP16's last step follows WP4, which edits both of its modal files.             |
+| **4 — UI & design system**          | WP4 → WP16; WP7; ✅ WP8 → WP9      | WP4 and WP7 follow the finance UI prompts that edit the same files. WP8 landed the stylesheet gate (`ec1ead02`) that WP9 drives to zero. WP16's last step follows WP4, which edits both of its modal files.             |
 | **Last**                            | Z1                                | Docs sweep and the audit's status column.                                                                                                                                                                 |
 
 **Cross-track waits.** A prompt waits on the named step because both write the same file.
@@ -655,12 +655,12 @@ ACCEPTANCE:
 ### WP9 — No brand washes, no boxed facts, no metadata pills, one device per split pane
 
 > **Status 2026-12-11:** Open; waits on F·UI5 (not started) and F·UI6 step 1 (PM-WP9 landed, #604;
-> WP8 landed, `WP8SHA`). Ruled (Decision #728): F·UI6 step 1 owns every
+> WP8 landed, `ec1ead02`). Ruled (Decision #728): F·UI6 step 1 owns every
 > translucent fill in the checkout sheets (`.cko-contract` in `checkout-payment.css`,
 > `checkout-body.css`) and the checkout kind labels, so WP9 fixes only the checkout rows WP8's gate
-> still lists after it. At `WP8SHA` the gate's rule (d) stands at 51 in 38 sheets, and its rule (e)
-> counts every translucent resting fill (250 in 87 sheets): a superset of U-23's 26 region
-> backgrounds, so WP9 fixes the regions and leaves a status pill's tint to the ratchet.
+> still lists after it. At `ec1ead02` the gate's rule (d) stands at 51 in 38 sheets, and its
+> rule (e) counts every translucent resting fill (250 in 87 sheets): a superset of U-23's 26
+> region backgrounds, so WP9 fixes the regions and leaves a status pill's tint to the ratchet.
 
 ```text
 PROMPT WP9: No brand washes, no boxed facts, no metadata pills, one device per split pane
@@ -677,7 +677,7 @@ over a known parent (#330) is the sanctioned active fill everywhere (Decision #3
 a layout region inside an elevated panel carries one tonal step or one hairline, never a shadow and
 never both, and the list is refreshed (ruling E3 Q5). Audit SC-7, SC-8.
 
-WAITS: WP8 merged (the gate and its baseline; met, `WP8SHA`); F·UI5 merged (the checkout
+WAITS: WP8 merged (the gate and its baseline; met, `ec1ead02`); F·UI5 merged (the checkout
 components); F·UI6 step 1 merged (it owns the checkout sheets' fills and kind labels, Decision
 #728). PM-WP9 has landed (#604).
 Re-read DESIGN_SYSTEM.md from main first.
