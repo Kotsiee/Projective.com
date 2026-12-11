@@ -43,6 +43,7 @@ import {
 } from "../core/files-state.ts";
 import { uploadReport } from "../core/upload-drawer-state.ts";
 import { disconnectDrive, paintFolder, removeRows, setVisibility } from "../core/files-actions.ts";
+import { removalHeader, removalMessage } from "../core/removal-copy.ts";
 import { linksWouldStopNote, visibilityLabel } from "@projective/types/files";
 import type { PressPoint } from "../core/press-point.ts";
 import { usePressTracking } from "../hooks/use-press-tracking.ts";
@@ -584,11 +585,9 @@ export default function FilesFooterRig(props: FilesFooterRigProps): JSX.Element 
 
 			<ConfirmDialog
 				visible={removalOpen}
-				header={`Delete ${pendingRemoval.value?.name ?? "this"}?`}
-				message={pendingRemoval.value?.folderIds.length
-					? "Everything inside goes with it, and anyone holding a share link loses access."
-					: "It moves to deleted, and anyone holding a share link loses access."}
-				acceptLabel="Delete"
+				header={removalHeader(pendingRemoval.value)}
+				message={removalMessage(pendingRemoval.value)}
+				acceptLabel={pendingRemoval.value?.unmountFrom ? "Remove" : "Delete"}
 				rejectLabel="Keep"
 				acceptSeverity="danger"
 				onAccept={() => {

@@ -33,10 +33,12 @@ import {
 	FOLDER_COLUMNS,
 	type FolderRow,
 	fmtDateTime,
+	isMountedSource,
 	ITEM_COLUMNS,
 	type ItemRow,
 	MANAGED_SOURCES,
 	toAssetFolder,
+	toAssetSource,
 } from "./asset-row.ts";
 import { canFileInto, type FilesOwner, readAsset } from "./live-library.ts";
 import { copyName, movedSubtree, subtreeOf } from "./library-tree.ts";
@@ -593,6 +595,13 @@ async function moveFolders(
  * Delete assets. Nothing is hard-deleted: `deleted_at` is stamped, so the deletion is recoverable and
  * the quota rollup drops the bytes; every share link over them is closed too, so a link does not
  * outlive its file as a broken download.
+ *
+ * A mounted connector file the viewer added is taken out the same way (Decision #568 (c)): the stamp
+ * is the one column of a mount its owner may write (#314 (B)). It removes Projective's reference only:
+ * nothing is sent to the provider, the purge never claims a mount (`files.claim_purge` takes stored
+ * rows alone) and the quota never counted one, so the file stays where it lives, and adding it again
+ * brings the same row back (`mountAsset`). A folder takes the viewer's mounts inside it along, as it
+ * takes their uploads, so no live row is left filed in a deleted folder.
  */
 export async function removeAssets(actor: Actor, input: DeleteAssets): Promise<Result<{ removed: number }>> {
 	const db = filesDb(actor);
@@ -622,14 +631,15 @@ export async function removeAssets(actor: Actor, input: DeleteAssets): Promise<R
 
 	const sweep = (column: "id" | "folder_id", values: readonly string[]) =>
 		db.from("items").update({ deleted_at: stamp }).in(column, [...values])
-			.in("source", MANAGED_SOURCES).eq("owner_user_id", actor.userId).is("deleted_at", null)
-			.select("id");
+			.eq("owner_user_id", actor.userId).is("deleted_at", null)
+			.select("id, source");
 	// The files go first: a failure then leaves a live, emptied folder, never a deleted one hiding them.
 	const sweeps = await Promise.all([
 		...(assetIds.length > 0 ? [sweep("id", assetIds)] : []),
 		...(subtree.length > 0 ? [sweep("folder_id", subtree)] : []),
 	]);
 	const removed: string[] = [];
+	let unmounted = 0;
 	for (const { data, error } of sweeps) {
 		if (error?.code === "22P02") {
 			return { ok: false, status: 404, message: "Nothing could be deleted." };
@@ -641,7 +651,9 @@ export async function removeAssets(actor: Actor, input: DeleteAssets): Promise<R
 		// answer (SC13, #648 (1c)): the guard's own sentence says which.
 		if (error?.code === "PS409") return { ok: false, status: 409, message: error.message };
 		if (error) throw new Error(`files.items update failed: ${error.message}`);
-		removed.push(...((data ?? []) as Array<{ id: string }>).map((r) => r.id));
+		const rows = (data ?? []) as Array<{ id: string; source: string }>;
+		removed.push(...rows.map((r) => r.id));
+		unmounted += rows.filter((r) => isMountedSource(toAssetSource(r.source))).length;
 	}
 	if (subtree.length > 0) {
 		const { error } = await db.from("folders").update({ deleted_at: stamp }).in("id", subtree).is(
@@ -664,12 +676,21 @@ export async function removeAssets(actor: Actor, input: DeleteAssets): Promise<R
 			.eq("created_by", actor.userId).is("revoked_at", null);
 	}
 	const count = removed.length + folderIds.length;
-	const noun = folderIds.length > 0 ? "item" : "file";
 	return {
 		ok: true,
 		data: { removed: count },
-		message: `Deleted ${count} ${noun}${count === 1 ? "" : "s"}.`,
+		message: removalMessage(count, unmounted, folderIds.length > 0),
 	};
+}
+
+/**
+ * What a removal says. Taking only mounts out deleted nothing, so it says they left the library; any
+ * upload, link or folder in the sweep makes it a delete, as before.
+ */
+export function removalMessage(count: number, unmounted: number, folders: boolean): string {
+	const plural = count === 1 ? "" : "s";
+	if (!folders && unmounted === count) return `Removed ${count} file${plural} from the library.`;
+	return `Deleted ${count} ${folders ? "item" : "file"}${plural}.`;
 }
 
 /** The refusal a Public scope gets for a macro-bearing file, naming the field (AV-5). */

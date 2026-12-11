@@ -192,4 +192,21 @@ export function moveTargetsOf(
 	walk(roots, 1);
 	return out;
 }
+
+/**
+ * Where a connected drive's file may be added (Decision #568 (b)): the library's root first, then every
+ * library folder in tree order. The list starts at the root and nothing is left out, because adding a
+ * file the library already holds files that one row where asked. Mounts are never targets.
+ */
+export function addTargetsOf(tree: readonly AssetTreeNode[], rootLabel: string): MoveTarget[] {
+	return [
+		{ folderId: null, label: rootLabel, depth: 0 },
+		...moveTargetsOf(tree, { rootLabel, currentFolderId: null, movingFolderIds: [] }),
+	];
+}
+
+/** What the library's root is called in the tree: its own label, else "Library". */
+export function libraryRootLabel(tree: readonly AssetTreeNode[]): string {
+	return tree.find((node) => node.nodeKind === "root")?.label || "Library";
+}
 // #endregion

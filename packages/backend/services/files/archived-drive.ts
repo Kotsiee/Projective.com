@@ -11,7 +11,12 @@ export function sealArchivedPage(page: AssetListPage): AssetListPage {
 	return {
 		...page,
 		readOnly: true,
-		items: page.items.map((item) => ({ ...item, canManage: false, shareSlug: null })),
+		items: page.items.map((item) => ({
+			...item,
+			canManage: false,
+			...(item.canUnmount ? { canUnmount: false } : {}),
+			shareSlug: null,
+		})),
 		folders: page.folders.map((folder) => ({ ...folder, canManage: false, shareSlug: null })),
 	};
 }

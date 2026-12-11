@@ -92,7 +92,9 @@ import {
 	shareHrefOf,
 } from "../core/files-actions.ts";
 import { shareRow } from "@features/share/core/share-menu.ts";
-import { canShareAsLink, inspectable } from "@projective/types/files";
+import { canShareAsLink, inspectable, sourceLabel } from "@projective/types/files";
+import { addTargetsOf, libraryRootLabel, type MoveTarget } from "../core/folder-inspector.ts";
+import { AddToLibraryDialog } from "../components/AddToLibraryDialog.tsx";
 import {
 	canGoBack,
 	canGoForward,
@@ -793,11 +795,44 @@ export default function FilesHub(props: FilesHubProps): JSX.Element {
 	const reportOpen = useSignal(false);
 	const reportSubject = useSignal<ReportSubject | null>(null);
 
-	/** A drive file filed in the library: the drive view does not change, so the toast says it landed. */
-	async function addDriveFile(asset: AssetItem): Promise<void> {
-		if (await addToLibrary(asset)) {
-			toast.show({ severity: "success", summary: "Added to your Library", detail: asset.name });
+	// Add to Library (Decision #568 (b)): the file being added and where it may go, for the chooser.
+	const adding = useSignal<AssetItem | null>(null);
+	const addTargets = useSignal<MoveTarget[]>([]);
+	const addOpen = useSignal(false);
+
+	/** Ask where a drive file goes. A library with no folder has one answer, so it adds at once. */
+	function addDriveFile(asset: AssetItem): void {
+		const targets = addTargetsOf(tree.peek(), libraryRootLabel(tree.peek()));
+		if (targets.length === 1) {
+			void addInto(asset, targets[0]);
+			return;
 		}
+		adding.value = asset;
+		addTargets.value = targets;
+		addOpen.value = true;
+	}
+
+	/** A drive file filed in the library: the drive view does not change, so the toast says it landed. */
+	async function addInto(asset: AssetItem, target: MoveTarget): Promise<void> {
+		addOpen.value = false;
+		if (await addToLibrary(asset, target.folderId)) {
+			toast.show({
+				severity: "success",
+				summary: target.folderId ? `Added to ${target.label}` : "Added to your Library",
+				detail: asset.name,
+			});
+		}
+	}
+
+	/** Take a connected drive's file out of the library: the confirmation says it stays at its provider. */
+	function askUnmount(asset: AssetItem): void {
+		pendingRemoval.value = {
+			assetIds: [asset.id],
+			folderIds: [],
+			name: asset.name,
+			unmountFrom: sourceLabel(asset.source),
+		};
+		removalOpen.value = true;
 	}
 
 	function askRemoval(name: string, assetIds: string[], folderIds: string[]): void {
@@ -872,6 +907,15 @@ export default function FilesHub(props: FilesHubProps): JSX.Element {
 					command: () => askRemoval(asset.name, [asset.id], []),
 				},
 			]
+			: []),
+		...(asset.canUnmount
+			? [{
+				key: "unmount",
+				label: "Remove from Library",
+				icon: "trash" as const,
+				danger: true,
+				command: () => askUnmount(asset),
+			}]
 			: []),
 	]).current;
 
@@ -1366,6 +1410,16 @@ export default function FilesHub(props: FilesHubProps): JSX.Element {
 				context={{ kind: "files" }}
 			/>
 			<ReportDialog open={reportOpen} subject={reportSubject.value} />
+			<AddToLibraryDialog
+				open={addOpen}
+				asset={adding.value}
+				targets={addTargets.value}
+				busy={busy.value}
+				onChoose={(target) => {
+					const asset = adding.peek();
+					if (asset) void addInto(asset, target);
+				}}
+			/>
 			{seeded.value ? <Toast position="bottom-center" /> : null}
 		</div>
 	);

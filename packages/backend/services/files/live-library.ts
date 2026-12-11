@@ -222,7 +222,11 @@ interface Library {
 	items: ItemRow[];
 }
 
-/** The whole library: its live folders and its live library-purpose assets. */
+/**
+ * The whole library: its live folders and its live library-purpose assets, a connected drive's file
+ * added to it included (Decision #568): it lists where it was filed, read-only but for its adder's
+ * Remove from Library, and its folder rollups count it as an item of no stored bytes.
+ */
 async function loadLibrary(actor: Actor, owner: FilesOwner): Promise<Library> {
 	const db = filesDb(actor);
 	const [folders, items] = await Promise.all([
@@ -237,7 +241,6 @@ async function loadLibrary(actor: Actor, owner: FilesOwner): Promise<Library> {
 			// library asset; listing them would show one picture three times.
 			.eq("purpose", "library")
 			.eq("status", SETTLED)
-			.is("source_connection_id", null)
 			.order("created_at", { ascending: false })
 			.limit(LIBRARY_WINDOW),
 	]);

@@ -272,6 +272,9 @@ export default function FilesInspector(): JSX.Element {
 				onSetVisibility={(target, visibility) => void setVisibility(target, visibility)}
 				onDelete={(target) =>
 					void removeRows({ assetIds: [target.id], folderIds: [], name: target.name })}
+				onUnmount={writable
+					? (target) => void removeRows({ assetIds: [target.id], folderIds: [], name: target.name })
+					: undefined}
 				onReport={canReportFile(asset, viewerId.value)
 					? () => (reportOpen.value = true)
 					: undefined}

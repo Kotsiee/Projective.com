@@ -162,7 +162,7 @@ The operator's ruling is MW-59; it is not this file's row.
 | :---- | :---------------- | :----------------------------- | :--------------------------------------------------------------------------------------------------------- |
 | PJ-63 | 🟡 · High · MVP   | T&S SN1 ✅ (#621) + SN2 ✅ (#637) (FL1 ✅, #564) → you | Uploads are scanned; stale uploads and quarantine objects leave the bucket (every byte metered and deleted files' bytes purged, #564) |
 | PJ-64 | ✅ · Normal · UAT | T&S LK1 ✅ (#624)              | Flipped: offline or with no key, a link reads "unchecked" and goes through `/exit`                         |
-| PJ-65 | 🟡 · Normal · UAT | **FL2** step 5 (with you) | The live Drive round trip is recorded: consent, browse, Add to Library, open (steps 1–4 landed, #568) |
+| PJ-65 | 🟡 · Normal · UAT | **FL2** step 5 (with you) | The live Drive round trip is recorded: consent, browse, Add to Library into a folder, open (steps 1–4 landed, #568; the folder choice, the library listing a mount and Remove from Library landed 2026-12-11, #568 (b), (c), (i)) |
 | PJ-66 | ✅ · High · UAT   | FL3 ✅ (#563); the dialog fix (`0a862f88`) | Flipped: the Link settings dialog paints sharp above its scrim and takes its own presses (#570 (d)) |
 | PJ-68 | ✅ · High · UAT   | FL4 ✅ (#570)                 | A grant tells its grantee, and a share link cannot outlive its tier                                        |
 | PJ-78 | ❌ · Normal · PROD | — (no blocking exists; #402 (e) deferred, #570) | A person grant to someone in a block pair is refused, once blocking exists                  |
@@ -575,7 +575,11 @@ Closes PJ-65 (🟡 → ✅) once you have walked it.
 by cursor and a drive's search is Drive's own; S3 connects on its credential form
 (`fn_open_s3_connection` / `fn_store_s3_connection`, probe `s3_connection.sql`). Stop 28 is ruled
 (#568): one Google client, two connections; Google Drive and S3 ship for UAT, and Dropbox, OneDrive
-and Frame.io are Planned. Step 5 is left, and it needs you.
+and Frame.io are Planned. **2026-12-11 (#568 (b), (c), (i)):** Add to Library asks for the folder
+when the library has one; the library lists an added file where it was filed (it showed nowhere
+before); and the person who added it can take it out again with Remove from Library, which leaves
+the file in Drive and touches no quota (walked on a seeded mount at 1440 and 390). Step 5 is left,
+and it needs you; it now also walks the folder choice.
 
 ```text
 PROMPT FL2 (step 5 of 5): the live Drive round trip, with the owner present
@@ -586,12 +590,13 @@ CONTEXT (verified at #568):
   - IntegrationsBackendService.importAsset mounts through mountAsset (live-library-writes.ts);
     the hub's drive files carry "Add to Library". Everything was exercised against faked Google
     answers only (#394 (c)).
-  - #568's flags (b) no folder choice from the hub and (c) no way to remove a mount are open and
-    are not this step.
+  - #568's flags (b) and (c) are closed and (i) is fixed (2026-12-11): Add to Library opens the
+    folder chooser when the library has a folder, the library lists the mount where it was filed,
+    and its adder can remove it (the file stays in Drive).
 
 STEPS:
-  5. With me present: the live Drive round trip on my account (consent, browse, import, open),
-     recorded like #386 with no secret printed.
+  5. With me present: the live Drive round trip on my account (consent, browse, import into a
+     library folder made first, open from that folder), recorded like #386 with no secret printed.
 
 ACCEPTANCE: the live round trip is recorded; a screenshot of Add to Library and of the mounted
 file in the library.

@@ -2040,8 +2040,11 @@ connector row an adapter returns carries `canManage: false`, and the registry pr
 (`services/files/asset-row.ts` `toAssetItem` / `toAssetFolder`, `projects/live-files.ts`,
 `messaging/live-workspace.ts`) refuse it for any `isMountedSource` row whoever owns it; quota counts
 `source = 'supabase'` only (`files.fn_recompute_usage`, `fn_check_storage_quota`). Since
-Decision #314 the write side holds the same line: `moveAssets` / `removeAssets` / `setVisibility`
-(`services/files/live-library-writes.ts`) act only on `MANAGED_SOURCES` rows, and the database
+Decision #314 the write side holds the same line: `moveAssets` / `setVisibility`
+(`services/files/live-library-writes.ts`) act only on `MANAGED_SOURCES` rows, `removeAssets` takes a
+mount only to stamp it deleted (the one column #314 (B) leaves its adder, surfaced as the server-derived
+`canUnmount`, Decision #568 (c); nothing reaches the provider and `files.claim_purge` never claims it),
+and the database
 guards refuse a client's rename, move, re-share or re-owning of a mounted item or folder, any
 client-inserted mount, any client row filed under a mounted folder, and any client hard delete
 (`files.fn_guard_pipeline_columns`, `files.fn_guard_folder_columns`, `files.fn_guard_hard_delete`),
@@ -2060,7 +2063,10 @@ provider's paging runs over the matches, and the tree reads every page of a fold
 `POST /api/integrations/import`) mounts a REFERENCE: the server reads the object's facts from the
 provider and `mountAsset` (`services/files/live-library-writes.ts`) writes the row as the service role
 after the caller's session has proved the library and the folder, one row per object per connection
-(`items_external_unique`).
+(`items_external_unique`). The hub asks for the folder (`AddToLibraryDialog`, the root then every
+library folder, `folder-inspector.addTargetsOf`) whenever the library has one (Decision #568 (b)),
+and the library lists the mount in that folder (`live-library.ts` `loadLibrary`), read-only, an item of
+no stored bytes in the folder rollups.
 
 A team's or business's drive mounts two read-only places beside its library (Decision #723):
 Project files and Shared with {entity}, addressed `?path=mnt-projects[/mnt-<prj-slug>]` and

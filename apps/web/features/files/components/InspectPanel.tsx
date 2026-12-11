@@ -20,6 +20,7 @@ import {
 import { profileHref } from "@web/features/projects/core/routing.ts";
 import { FileTypeIcon } from "@web/features/projects/components/FileTypeIcon.tsx";
 import { assetMediaSrc } from "../core/asset-media.ts";
+import { removalMessage } from "../core/removal-copy.ts";
 import { thumbPlan } from "../core/thumbs/thumb-plan.ts";
 import { usePictureFallback } from "../hooks/use-picture-fallback.ts";
 import { AssetThumb } from "./AssetThumb.tsx";
@@ -83,6 +84,11 @@ export interface InspectPanelProps {
 	onSetVisibility: (asset: AssetItem, visibility: AssetVisibility) => void;
 	/** Soft-delete the asset. Only reachable when `asset.canManage`. */
 	onDelete: (asset: AssetItem) => void;
+	/**
+	 * Take a connected drive's file out of the library (Decision #568 (c)). Only reachable when
+	 * `asset.canUnmount`; a host that offers no removal (a picker) omits it.
+	 */
+	onUnmount?: (asset: AssetItem) => void;
 	/** Report the file (T&S R2): passed only when the viewer may (`canReportFile`). */
 	onReport?: (asset: AssetItem) => void;
 	/**
@@ -440,6 +446,56 @@ export function InspectPanel(props: InspectPanelProps): JSX.Element | null {
 									size="sm"
 									icon={<Icon name="trash" />}
 									label="Delete"
+									disabled={busy}
+									onClick={() => (confirmingDelete.value = true)}
+								/>
+							)}
+					</div>
+				)
+				: null}
+
+			{props.onUnmount && asset.canUnmount
+				? (
+					<div class="fh-inspect__manage">
+						{confirmingDelete.value
+							? (
+								<div class="fh-inspect__confirm" role="group" aria-label="Confirm remove">
+									<p class="fh-inspect__confirmnote">
+										{removalMessage({
+											assetIds: [asset.id],
+											folderIds: [],
+											name: asset.name,
+											unmountFrom: sourceLabel(asset.source),
+										})}
+									</p>
+									<div class="fh-inspect__confirmrow">
+										<Button
+											severity="danger"
+											variant="text"
+											size="sm"
+											label="Remove"
+											loading={busy}
+											onClick={() => {
+												confirmingDelete.value = false;
+												props.onUnmount?.(asset);
+											}}
+										/>
+										<Button
+											variant="text"
+											size="sm"
+											label="Keep"
+											onClick={() => (confirmingDelete.value = false)}
+										/>
+									</div>
+								</div>
+							)
+							: (
+								<Button
+									severity="danger"
+									variant="text"
+									size="sm"
+									icon={<Icon name="trash" />}
+									label="Remove from Library"
 									disabled={busy}
 									onClick={() => (confirmingDelete.value = true)}
 								/>

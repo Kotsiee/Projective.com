@@ -4384,10 +4384,17 @@ opens per file) · Move (an anchored `Popover` of the library's folders, `.fh-in
 indented by depth) · Delete (the footer rig's `ConfirmDialog`)); Move and Delete act on the rows the
 viewer uploaded and say so when that is fewer than were picked, and on a read-only place, where
 none of the three can act, the panel gives the place's own sentence (`readOnlyNote`) rather than
-standing empty. The pure rules are
+standing empty. A connected drive's file carries "Add to Library": where the library has a folder,
+`AddToLibraryDialog` (`components/`, `.fh-addto`; `open` · `asset` · `targets` · `busy` ·
+`onChoose`) lists its root then every folder, indented by depth like Move, focus on the root, one
+press adding the file there; a press scales, removed under both reduced-motion channels (Decision
+#568 (b)). A mount the viewer added (`canUnmount`) carries "Remove from Library" in its menu and in
+`InspectPanel` (`onUnmount?`, the panel's inline confirm), and the footer rig's `ConfirmDialog` then
+says the file stays at its provider and only the reference goes (`core/removal-copy.ts`, #568 (c)).
+The pure rules are
 `core/folder-inspector.ts` (`placeKindOf`, `accessNoteOf`, `canAddFolderAt`,
-`summariseSelection`, `placeStats`, `moveTargetsOf`, and `sizeLabelOf`, pinned to the server's
-`fmtSize`), unit-tested. Screen sharing (§B.14): `AssetThumb` loads and draws no picture and no
+`summariseSelection`, `placeStats`, `moveTargetsOf`, `addTargetsOf`, and `sizeLabelOf`, pinned to
+the server's `fmtSize`), unit-tested. Screen sharing (§B.14): `AssetThumb` loads and draws no picture and no
 code lines while the mode is on (the card keeps its tile), and `LinkCard`'s and `FileCard`'s
 pictures are `ProgressiveImage obscure="ground"`, because a grid is a dense surface; `FileCard`
 carries it everywhere it is drawn (project Files, attachment and submission tabs). `FolderTreePanel`'s

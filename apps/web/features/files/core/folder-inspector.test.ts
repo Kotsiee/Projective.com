@@ -3,7 +3,9 @@ import { fmtSize } from "@server/services/files/asset-row.ts";
 import type { AssetFolder, AssetItem, AssetTreeNode } from "../types/file-types.ts";
 import {
 	accessNoteOf,
+	addTargetsOf,
 	canAddFolderAt,
+	libraryRootLabel,
 	moveTargetsOf,
 	type PlaceFacts,
 	placeKindOf,
@@ -175,4 +177,36 @@ Deno.test("moveTargetsOf offers library folders, never the selection, its inside
 			.map((t) => t.folderId),
 		["f-briefs", "f-old", "f-assets", "f-logos"],
 	);
+});
+
+Deno.test("addTargetsOf starts at the root and offers every library folder, never a mount (#568 (b))", () => {
+	const tree: AssetTreeNode[] = [
+		node("root", null, [
+			node("briefs", "f-briefs", [node("old", "f-old")]),
+			node("assets", "f-assets"),
+		], { nodeKind: "root", label: "Library" }),
+		node("drive", null, [node("drv-a", "drv-a", [], { readOnly: true })], { nodeKind: "drive" }),
+	];
+	assertEquals(addTargetsOf(tree, "Library"), [
+		{ folderId: null, label: "Library", depth: 0 },
+		{ folderId: "f-briefs", label: "briefs", depth: 1 },
+		{ folderId: "f-old", label: "old", depth: 2 },
+		{ folderId: "f-assets", label: "assets", depth: 1 },
+	]);
+	// A library with no folders offers its root alone, so the hub adds straight to it.
+	assertEquals(addTargetsOf([node("root", null, [], { nodeKind: "root" })], "Library"), [
+		{ folderId: null, label: "Library", depth: 0 },
+	]);
+});
+
+Deno.test("libraryRootLabel reads the root node's own label, else Library", () => {
+	assertEquals(
+		libraryRootLabel([node("root", null, [], { nodeKind: "root", label: "Atelier Nova" })]),
+		"Atelier Nova",
+	);
+	assertEquals(
+		libraryRootLabel([node("root", null, [], { nodeKind: "root", label: "" })]),
+		"Library",
+	);
+	assertEquals(libraryRootLabel([]), "Library");
 });

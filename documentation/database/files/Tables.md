@@ -275,6 +275,13 @@ token.
   carries a category, not the provider's type). The one-per-object key makes adding it again the same
   row, filed where it was asked for; a soft-deleted mount comes back; one in another library is refused
   (409), never moved out of it.
+- **Removed by its adder, as a soft delete only** (Decision #568 (c)). `fn_guard_pipeline_columns`
+  leaves a mount's owner the `deleted_at` stamp (and the shelf marks) and refuses its name, folder,
+  visibility and library (42501); the UPDATE policy limits the stamp to `owner_user_id = auth.uid()`.
+  `removeAssets` writes it under the caller's session and the hub offers it as "Remove from Library"
+  (`canUnmount`). The row keeps its provider references; `files.claim_purge` takes `supabase` rows
+  only, so a removed mount is never purged and no Storage delete is aimed at its `link/{id}` address.
+  Probe `mount_unmount.sql`.
 
 ---
 

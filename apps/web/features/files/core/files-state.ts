@@ -285,6 +285,11 @@ export interface PendingRemoval {
 	folderIds: string[];
 	/** What the confirmation calls them. */
 	name: string;
+	/**
+	 * Set when the row is a connected drive's file leaving the library (Decision #568 (c)): the
+	 * provider's name, so the confirmation says the file stays there and only the reference goes.
+	 */
+	unmountFrom?: string;
 }
 
 /** The delete awaiting confirmation; `null` when none is. */

@@ -107,3 +107,22 @@ Deno.test("sealing keeps everything a reader sees: names, visibility, crumbs, to
 	assertEquals(sealed.crumbs, page.crumbs);
 	assertEquals([sealed.total, sealed.hasMore, sealed.scope], [2, false, "workspace"]);
 });
+
+Deno.test("an archived drive offers no removal of a member's own mount either (#568 (c))", () => {
+	const page = memberPage();
+	const mountCtx = {
+		viewerId: MEMBER,
+		folderPaths: new Map<string, string[]>(),
+		downloaded: new Set<string>(),
+		shareSlugs: new Map<string, string>(),
+		now: Date.parse("2026-10-21T00:00:00.000Z"),
+	};
+	const mount = toAssetItem(
+		{ ...item("6a1d2c3b-4e5f-4a6b-8c7d-9e0f1a2b3c4d"), source: "google_drive", bucket_id: "link" },
+		mountCtx,
+	);
+	assertEquals(mount.canUnmount, true);
+	const sealed = sealArchivedPage({ ...page, items: [...page.items, mount] });
+	assertEquals(sealed.items.map((a) => a.canUnmount), [undefined, undefined, false]);
+	assertEquals(AssetListPageSchema.safeParse(sealed).success, true);
+});

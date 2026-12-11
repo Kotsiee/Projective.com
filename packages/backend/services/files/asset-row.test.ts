@@ -152,6 +152,17 @@ Deno.test("toAssetItem: a mounted connector row is read-only even to its owner; 
 	assertEquals([link.canManage, stored.canManage], [true, true]);
 });
 
+Deno.test("toAssetItem: only the person who added a mount may take it out of the library (#568 (c))", () => {
+	const own = AssetItemSchema.parse(toAssetItem(row({ source: "google_drive" }), CTX));
+	const theirs = toAssetItem(row({ source: "google_drive", owner_user_id: "someone-else" }), CTX);
+	const signedOut = toAssetItem(row({ source: "google_drive" }), { ...CTX, viewerId: "" });
+	const stored = toAssetItem(row(), CTX);
+	assertEquals([own.canManage, own.canUnmount], [false, true]);
+	assertEquals([theirs.canUnmount, signedOut.canUnmount], [undefined, undefined]);
+	// A stored file or link is governed by canManage alone.
+	assertEquals([stored.canManage, stored.canUnmount], [true, undefined]);
+});
+
 Deno.test("toAssetItem: a console drive names a row's uploader; a personal library names nobody", () => {
 	const maris = { id: CTX.viewerId, name: "Maris Delacroix", avatar: null, handle: "maris" };
 	const named = AssetItemSchema.parse(

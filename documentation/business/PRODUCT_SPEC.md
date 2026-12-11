@@ -5782,7 +5782,13 @@ Planned**: their clients exist but stay switched off until each provider's app i
   saved and never shown again. The form lists the bucket once before it saves anything.
 - **Add to Library** files a drive file in the library as a reference: nothing is copied, it does not
   count against the storage quota, it stays read-only in Files, and it opens where it lives. Adding it
-  again is the same entry; a file already in another library stays there.
+  again is the same entry; a file already in another library stays there. The person picks where it
+  goes: a list of the library's root and every folder, starting at the root; a library with no folders
+  takes it at the root straight away (Decision #568 (b)).
+- **Remove from Library** takes a drive file out of the library again. Only the person who added it
+  can, and not in an archived workspace. It removes Projective's reference and nothing else: the file
+  stays in the drive untouched, it is never purged, and the storage quota never counted it. Adding it
+  again brings the same entry back (Decision #568 (c)).
 
 ### Deduplication and download history
 
