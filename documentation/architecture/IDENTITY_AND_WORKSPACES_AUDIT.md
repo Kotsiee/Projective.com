@@ -88,7 +88,7 @@
 - **Done (ERA4, #631, `ERA4SHA`):** F1 and the rest of K1. An account erasure keeps only a legal
   hold of the identity set in Vault, destroyed when its classes pass; a restore replays every erasure
   from a PII-free tombstone also kept off the database; probe `legal_hold_vault.sql`.
-- **Done (ARC1, `ARC1SHA`):** IW-M5. An archive re-projects every member's vault rights to
+- **Done (ARC1, `580a4a89`):** IW-M5. An archive re-projects every member's vault rights to
   `view` and a restore gives them back; a team's archive waits for `wallet_balance`, `pending_funds`
   and `pending_payouts`; an archived team takes no money in; probe `team_archive_money.sql`. One
   finance follow-up: `finance.settle_card_payment` still credits a team card top-up captured after
@@ -444,7 +444,7 @@ requires a current seat** (`00001210:369-391`): defence in depth against any pro
 | **Account erased**                      | nothing                                                                                                                                | ❌ **IW-H5**      |
 | Reconciliation                          | No job re-derives vault rights; the scheduled reconcilers cover ledgers only (`00005060_seed_scheduled_jobs.sql:47`)                   | ⚠️ Low            |
 
-Status: IW-M5 Fixed (ARC1, `ARC1SHA`: the re-projection on archive and restore, and the `wallet_balance`,
+Status: IW-M5 Fixed (ARC1, `580a4a89`: the re-projection on archive and restore, and the `wallet_balance`,
 `pending_funds` and `pending_payouts` team blockers); IW-H5 Ruled → I1 (c), Fixed (ERA3, #623); the reconciler Open (no prompt).
 
 ---
