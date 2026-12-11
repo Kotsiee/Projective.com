@@ -1,7 +1,7 @@
 import type { JSX, RefObject } from "preact";
 import { useRef } from "preact/hooks";
-import { useSignal } from "@preact/signals";
-import { Popover, Tooltip } from "@projective/ui/feedback";
+import { Tooltip } from "@projective/ui/feedback";
+import { ActionMenu, type MenuItem } from "@projective/ui/navigation";
 import { Icon } from "@projective/ui/icons";
 import { MetaLine } from "@projective/ui/display";
 import { MoneyView } from "@projective/ui/display/money";
@@ -193,12 +193,22 @@ function MorePill(
 		onAction: (a: ResolvedAction) => void;
 	},
 ): JSX.Element {
-	const open = useSignal(false);
+	// A locked row stays live: its command opens the dialog that explains the lock and links the fix,
+	// while the row itself reads "…, unavailable" with the reason as its Tooltip and description.
+	const model: MenuItem[] = items.map((item) => ({
+		key: item.action,
+		label: item.label,
+		glyph: <ActionIcon action={item.action} size="sm" />,
+		locked: item.locked,
+		disabledReason: item.locked ? item.reason ?? undefined : undefined,
+		ariaLabel: item.locked ? `${item.label}, unavailable` : undefined,
+		command: () => onAction(item),
+	}));
 	return (
-		<Popover
-			open={open}
+		<ActionMenu
+			model={model}
+			aria-label="More actions"
 			placement="bottom"
-			class="wlt-glass-pop wlt-more-pop"
 			trigger={(api) => (
 				<button
 					type="button"
@@ -216,28 +226,7 @@ function MorePill(
 					<span class="wlt-pill__label">More</span>
 				</button>
 			)}
-		>
-			<div class="wlt-menu" role="menu" aria-label="More actions">
-				{items.map((item) => (
-					<button
-						key={item.action}
-						type="button"
-						role="menuitem"
-						class="ui-menu-item wlt-menu__item"
-						data-locked={item.locked ? "true" : undefined}
-						aria-label={actionName(item) ?? undefined}
-						onClick={() => {
-							open.value = false;
-							onAction(item);
-						}}
-					>
-						<ActionIcon action={item.action} size="sm" class="ui-menu-item__icon wlt-menu__icon" />
-						<span class="wlt-menu__label">{item.label}</span>
-						{item.locked && <Icon name="lock" size="xs" class="wlt-menu__lock" />}
-					</button>
-				))}
-			</div>
-		</Popover>
+		/>
 	);
 }
 

@@ -1,5 +1,5 @@
 /*
- * #region Anchored popovers — the hero's selector and the More menu
+ * #region Anchored popovers — the hero's selector (the More menu is the package ActionMenu)
  *
  * The package panel's own glass surface (`ui-menu-surface`); its rows are the shared `ui-menu-item`,
  * `--menu-inset` in from the rim so their corners stay concentric with the panel's.
@@ -89,20 +89,4 @@
 
 .wlt-scope-menu__check {
 	color: var(--on-surface);
-}
-
-.wlt-menu {
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-px);
-	min-inline-size: 14rem;
-}
-
-.wlt-menu__item[data-locked="true"] {
-	color: var(--on-surface-variant);
-}
-
-.wlt-menu__lock {
-	margin-inline-start: auto;
-	color: var(--on-surface-variant);
 }

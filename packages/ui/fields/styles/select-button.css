@@ -25,15 +25,18 @@
 	--sb-font: var(--fld-fs-sm);
 	--sb-radius: var(--radius-full);
 	--sb-ink-selected: var(--primary-ink);
+	--sb-status-bd: transparent;
+	--sb-status-bg: var(--surface-1);
 
 	display: inline-flex;
 	align-items: stretch;
 	gap: var(--space-1);
 	block-size: var(--sb-height);
-	padding: var(--space-1);
-	border: none;
+	/* The status border is reserved at rest, so the padding gives back its width: same box either way. */
+	padding: calc(var(--space-1) - var(--fld-bw));
+	border: var(--fld-bw) solid var(--sb-status-bd);
 	border-radius: var(--sb-radius);
-	background: var(--surface-1);
+	background: var(--sb-status-bg);
 	overflow: visible;
 }
 :root[data-theme="dark"] .ui-select-button {
@@ -132,22 +135,29 @@
 
 /* #region Status accents */
 /*
- * The track has no border to tint any more, so a status paints a ring on the pill instead. A ring
- * rather than a border so it costs no layout and cannot resize the control when a field turns invalid.
- * The §A.5 mark channel is the caller's to render beside the group; colour alone never states a status.
+ * A status tints the track's reserved `--fld-bw` border and, for invalid and warning, its fill — the
+ * same `--fld-*` channels a field uses (field.css §Status), so it costs no layout and never resizes
+ * the control. Like a field's, the colour stands down while the group holds focus: a red contour that
+ * survives focus competes with the focused segment for the reader's eye, and a group that stays red
+ * while it is being corrected has stopped reporting anything. No status rule declares `box-shadow`
+ * (select-button.test.ts): the selected segment's lift and its focus treatment are box-shadows, and a
+ * status shadow would replace them rather than compose. The §A.5 mark channel is the caller's to render
+ * beside the group; colour alone never states a status.
  */
-.ui-select-button--invalid {
-	box-shadow: 0 0 0 1px var(--fld-invalid-bd);
+.ui-select-button--invalid:not(:focus-within) {
+	--sb-status-bd: var(--fld-invalid-bd);
+	--sb-status-bg: var(--fld-invalid-bg);
 }
-.ui-select-button--invalid .ui-select-button__option[aria-pressed="true"],
-.ui-select-button--invalid .ui-select-button__option[aria-checked="true"] {
+.ui-select-button--invalid:not(:focus-within) .ui-select-button__option[aria-pressed="true"],
+.ui-select-button--invalid:not(:focus-within) .ui-select-button__option[aria-checked="true"] {
 	color: var(--danger);
 }
-.ui-select-button--success {
-	box-shadow: 0 0 0 1px var(--fld-valid-bd);
+.ui-select-button--success:not(:focus-within) {
+	--sb-status-bd: var(--fld-valid-bd);
 }
-.ui-select-button--warning {
-	box-shadow: 0 0 0 1px var(--fld-warning-bd);
+.ui-select-button--warning:not(:focus-within) {
+	--sb-status-bd: var(--fld-warning-bd);
+	--sb-status-bg: var(--fld-warning-bg);
 }
 /* #endregion */
 

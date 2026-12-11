@@ -929,56 +929,11 @@
 	color: var(--text-secondary);
 }
 
+/* The package TabStrip (lane tone); the inspector only places it and draws the seam beneath it. */
 .tkc-insp__tabs {
 	flex: none;
-	display: flex;
-	gap: var(--space-3);
 	padding-inline: var(--space-4);
 	border-block-end: var(--hairline);
-}
-
-.tkc-insp__tab {
-	position: relative;
-	padding: var(--space-2) 0;
-	border: none;
-	background: transparent;
-	font: inherit;
-	font-size: var(--text-xs);
-	font-weight: var(--fw-medium);
-	color: var(--text-secondary);
-	cursor: pointer;
-	transition: color var(--dur-fast) var(--ease-standard);
-}
-
-.tkc-insp__tab:hover {
-	color: var(--on-surface);
-}
-
-.tkc-insp__tab[aria-selected="true"] {
-	color: var(--on-surface);
-	font-weight: var(--fw-semibold);
-}
-
-.tkc-insp__tab::after {
-	content: "";
-	position: absolute;
-	inset-inline: 0;
-	inset-block-end: -1px;
-	block-size: 2px;
-	border-radius: var(--radius-full);
-	background: var(--primary);
-	transform: scaleX(0);
-	transition: transform var(--dur-medium) var(--ease-emphasized);
-}
-
-.tkc-insp__tab[aria-selected="true"]::after {
-	transform: none;
-}
-
-.tkc-insp__tab:focus-visible {
-	outline: none;
-	box-shadow: none;
-	border-radius: var(--radius-sm);
 }
 
 .tkc-insp__body {
@@ -1186,9 +1141,4 @@
 	}
 }
 
-@media (prefers-reduced-motion: reduce) {
-	.tkc-insp__tab::after {
-		transition: none;
-	}
-}
 /* #endregion */

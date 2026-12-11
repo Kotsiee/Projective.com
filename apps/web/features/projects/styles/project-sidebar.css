@@ -260,27 +260,6 @@
 
 /* #endregion */
 
-/* #region Kebab menu (shared vocabulary with the feed card's menu) */
-.ui-popover.proj-cardmenu-pop .ui-popover__content {
-	padding: var(--menu-inset);
-}
-
-.proj-cardmenu {
-	display: flex;
-	flex-direction: column;
-	min-inline-size: 12rem;
-}
-
-.proj-cardmenu__icon {
-	font-size: 0.95rem;
-}
-
-.proj-cardmenu__label {
-	flex: 1 1 auto;
-}
-
-/* #endregion */
-
 /* #region Contextual header (card-LESS — sits directly on the lane surface, §B.4) */
 .proj-ctx {
 	display: flex;

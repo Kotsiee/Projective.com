@@ -299,14 +299,14 @@
 	align-items: center;
 }
 
-/* The link keeps symmetric padding, so its dot centres under the label; the caret button tucks into
-   the link's trailing padding instead. */
+/* The link keeps symmetric padding, so its dot centres under the label. The caret button sits after
+   it without overlapping it, two separate 24px targets (WCAG 2.5.8), and draws its caret at its
+   start, so the caret still reads as the label's own. */
 .site-header__explore-toggle {
 	display: inline-grid;
-	place-items: center;
+	place-items: center start;
 	inline-size: var(--space-5);
 	block-size: var(--site-ctl-h);
-	margin-inline-start: calc(var(--space-2) * -1);
 	padding: 0;
 	border: 0;
 	border-radius: var(--radius-full);

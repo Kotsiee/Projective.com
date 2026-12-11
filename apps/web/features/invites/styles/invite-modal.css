@@ -78,20 +78,12 @@
 	color: var(--danger);
 }
 
-.inv-suggest {
-	position: absolute;
-	inset-block-start: calc(100% + var(--space-1));
-	inset-inline: 0;
-	z-index: var(--z-popover);
-	margin: 0;
-	padding: var(--menu-inset);
-	list-style: none;
-}
-.inv-suggest[hidden] {
-	display: none;
-}
-.inv-suggest__item[data-active] {
-	background: var(--menu-item-tint);
+/* A suggestion row inside the AutoComplete panel: avatar, name, then the @handle. */
+.inv-suggest__item {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	min-inline-size: 0;
 }
 .inv-suggest__name {
 	min-inline-size: 0;

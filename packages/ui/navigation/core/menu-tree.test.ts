@@ -17,6 +17,7 @@ import {
 	resolveHover,
 	resolveLevels,
 	resolveMenuKey,
+	rowAccess,
 	submenuRows,
 	typeaheadTarget,
 } from "./menu-tree.ts";
@@ -165,6 +166,46 @@ Deno.test("disabled rows are readable but inert", () => {
 		resolveMenuKey({ key: "ArrowRight", items: disabledParent, index: 0, depth: 0 }),
 		{ type: "none" },
 	);
+});
+
+Deno.test("a locked row is readable and still runs, so its command can explain the lock", () => {
+	const rows: MenuItem[] = [
+		{ label: "Add money" },
+		{ label: "Withdraw", locked: true, disabledReason: "Finish verification to withdraw." },
+		{ label: "Statements" },
+	];
+	const press = (k: string, index: number) =>
+		resolveMenuKey({ key: k, items: rows, index, depth: 0 });
+	assertEquals(press("ArrowDown", 0), { type: "focus", index: 1 });
+	assertEquals(press("End", 0), { type: "focus", index: 2 });
+	assertEquals(press("Enter", 1), { type: "activate", index: 1 });
+	assertEquals(press(" ", 1), { type: "activate", index: 1 });
+	assertEquals(typeaheadTarget(rows, 0, "w"), 1);
+});
+
+Deno.test("rowAccess: a locked row carries its reason but stays live; a disabled one is inert", () => {
+	const reason = "Finish verification to withdraw.";
+	assertEquals(rowAccess({ label: "Withdraw", locked: true, disabledReason: reason }), {
+		inert: false,
+		locked: true,
+		reason,
+	});
+	assertEquals(rowAccess({ label: "Design", disabled: true, disabledReason: reason }), {
+		inert: true,
+		locked: false,
+		reason,
+	});
+	assertEquals(
+		rowAccess({ label: "Both", disabled: true, locked: true, disabledReason: reason }),
+		{ inert: true, locked: false, reason },
+		"disabled wins: an inert row draws no lock",
+	);
+	assertEquals(rowAccess({ label: "Add money", disabledReason: reason }), {
+		inert: false,
+		locked: false,
+		reason: null,
+	});
+	assertEquals(rowAccess({ label: "Withdraw", locked: true }).reason, null);
 });
 
 Deno.test("Left and Escape close one level; Escape at the root closes the menu", () => {

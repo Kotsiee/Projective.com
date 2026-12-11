@@ -38,6 +38,27 @@ export function opensOnContextMenu(item: MenuItem): boolean {
 	return item.submenuOn === "contextmenu" && isSubmenu(item);
 }
 
+/** How a row answers the keyboard and explains itself. */
+export interface RowAccess {
+	/** A `disabled` row: readable, but Enter, Space and a click do nothing. */
+	inert: boolean;
+	/** A `locked` row that is not also disabled: it draws a lock and still runs its command. */
+	locked: boolean;
+	/** The `disabledReason` a disabled or locked row carries, or `null`. */
+	reason: string | null;
+}
+
+/**
+ * Resolve a row's access state. A `locked` row stays live, so its command can open the dialog that
+ * explains the lock and links the fix; a `disabled` row is inert and wins when both are set.
+ */
+export function rowAccess(item: MenuItem): RowAccess {
+	const inert = !!item.disabled;
+	const locked = !inert && !!item.locked;
+	const reason = (inert || locked) && item.disabledReason ? item.disabledReason : null;
+	return { inert, locked, reason };
+}
+
 /** True for the synthetic `emptyLabel` row produced by {@link submenuRows}. */
 export function isEmptyRow(item: MenuItem): boolean {
 	return item.key === EMPTY_ROW_KEY;

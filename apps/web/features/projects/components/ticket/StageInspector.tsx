@@ -4,6 +4,7 @@ import { computed, useSignal } from "@preact/signals";
 import { Button, DatePicker, MultiSelect, Select, SelectButton } from "@projective/ui/fields";
 import { RichTextEditor } from "@projective/ui/editor";
 import { HintPopover, Tooltip } from "@projective/ui/feedback";
+import { TabStrip } from "@projective/ui/navigation";
 import { Icon } from "@projective/ui/icons";
 import { sanitizeRichText } from "@projective/types/richtext";
 import {
@@ -265,13 +266,16 @@ function RunsField(props: StageInspectorProps): JSX.Element {
 	);
 }
 
+/** The inspector's one tab panel; its content follows the active tab. */
+const PANEL_ID = "tkc-insp-panel";
+
 export function StageInspector(props: StageInspectorProps): JSX.Element {
 	const { item, stageTickets, editable, currency, included } = props;
 	const { ref, stage, costCents, workload } = item;
 	const tab = useSignal<"overview" | "config">("config");
 
-	const tabId = (t: string) => `tkc-insp-${t}`;
-	const panelId = (t: string) => `tkc-insp-panel-${t}`;
+	/** The TabStrip names each tab `{PANEL_ID}-tab-{key}`, so the one panel labels itself by it. */
+	const tabId = (t: string) => `${PANEL_ID}-tab-${t}`;
 	const baseCents = ref.unitPriceCents ?? stage?.unitPriceCents ?? null;
 	const owed = fundingRollup(stageTickets);
 	const fixed = stageIntensityLocked(stage);
@@ -325,36 +329,24 @@ export function StageInspector(props: StageInspectorProps): JSX.Element {
 			</div>
 			{props.funding ? <div class="tkc-insp__funding">{props.funding}</div> : null}
 
-			<div class="tkc-insp__tabs" role="tablist" aria-label="Stage panel">
-				<button
-					type="button"
-					id={tabId("config")}
-					role="tab"
-					class="tkc-insp__tab"
-					aria-selected={tab.value === "config"}
-					aria-controls={panelId("config")}
-					onClick={() => (tab.value = "config")}
-				>
-					This ticket
-				</button>
-				<button
-					type="button"
-					id={tabId("overview")}
-					role="tab"
-					class="tkc-insp__tab"
-					aria-selected={tab.value === "overview"}
-					aria-controls={panelId("overview")}
-					onClick={() => (tab.value = "overview")}
-				>
-					Stage overview
-				</button>
-			</div>
+			<TabStrip
+				label="Stage panel"
+				tone="lane"
+				class="tkc-insp__tabs"
+				items={[
+					{ key: "config", label: "This ticket" },
+					{ key: "overview", label: "Stage overview" },
+				]}
+				activeKey={tab.value}
+				panelId={PANEL_ID}
+				onSelect={(key) => (tab.value = key)}
+			/>
 
 			{tab.value === "config"
 				? (
 					<div
 						class="tkc-insp__body"
-						id={panelId("config")}
+						id={PANEL_ID}
 						role="tabpanel"
 						aria-labelledby={tabId("config")}
 					>
@@ -492,7 +484,7 @@ export function StageInspector(props: StageInspectorProps): JSX.Element {
 				: (
 					<div
 						class="tkc-insp__body"
-						id={panelId("overview")}
+						id={PANEL_ID}
 						role="tabpanel"
 						aria-labelledby={tabId("overview")}
 					>

@@ -63,43 +63,22 @@
 	gap: var(--space-2);
 }
 
-.wsp-chan-edit__grid {
+/*
+ * The marks are the package SelectButton, its one-line pill laid out as a wrapping grid of square
+ * glyph cells: the radiogroup and its arrows are the package's, only the geometry is the dialog's.
+ */
+.ui-select-button.wsp-chan-edit__marks {
 	display: grid;
 	grid-template-columns: repeat(auto-fill, minmax(2.25rem, 1fr));
-	gap: var(--space-1);
+	block-size: auto;
+	border-radius: var(--radius-lg);
 }
 
-/* A swatch is a control, so it carries the one full border the separation hierarchy allows. */
-.wsp-chan-edit__swatch {
-	display: inline-grid;
-	place-items: center;
+.wsp-chan-edit__marks .ui-select-button__option {
 	block-size: 2.25rem;
-	padding: 0;
-	border: var(--space-px) solid var(--hairline);
-	border-radius: var(--radius-sm);
-	background: var(--surface-1);
-	color: var(--text-secondary);
+	padding-inline: 0;
+	border-radius: var(--radius-md);
 	font-size: var(--text-base);
-	line-height: 1;
-	cursor: pointer;
-	transition:
-		background-color var(--dur-fast) var(--ease-standard),
-		border-color var(--dur-fast) var(--ease-standard),
-		var(--btn-transition-press);
-}
-
-.wsp-chan-edit__swatch:hover {
-	background: var(--surface-2);
-}
-
-.wsp-chan-edit__swatch[aria-checked="true"] {
-	border-color: var(--primary);
-	background: var(--tint);
-	color: var(--on-surface);
-}
-
-.wsp-chan-edit__swatch:active {
-	transform: scale(var(--btn-press-scale-icon));
 }
 
 .wsp-chan-edit__custom {
@@ -113,25 +92,5 @@
 	flex: none;
 	font-size: var(--text-xs);
 	color: var(--text-secondary);
-}
-/* #endregion */
-
-/* #region Reduced motion */
-@media (prefers-reduced-motion: reduce) {
-	.wsp-chan-edit__swatch {
-		transition: none;
-	}
-
-	.wsp-chan-edit__swatch:active {
-		transform: none;
-	}
-}
-
-:root[data-motion="reduced"] .wsp-chan-edit__swatch {
-	transition: none;
-}
-
-:root[data-motion="reduced"] .wsp-chan-edit__swatch:active {
-	transform: none;
 }
 /* #endregion */

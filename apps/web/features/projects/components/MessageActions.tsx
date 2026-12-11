@@ -1,7 +1,8 @@
-import type { JSX, RefObject } from "preact";
+import { cloneElement, type JSX, type RefObject } from "preact";
 import { useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
-import { Popover, Tooltip } from "@projective/ui/feedback";
+import { Tooltip } from "@projective/ui/feedback";
+import { ActionMenu, type MenuItem } from "@projective/ui/navigation";
 import type { ChatMessage } from "../types/projects-types.ts";
 import { FlagIcon, KebabIcon, StarIcon, TrashIcon } from "./glyphs.tsx";
 import { PinIcon } from "./channel-glyphs.tsx";
@@ -18,7 +19,8 @@ import { MESSAGE_MENU_OPEN_EVENT, type MessageMenuOpenDetail } from "@web/utils/
  * buttons are the only interactive surface, so only they take a tint, on hover. The rail is always in
  * the layout and only its opacity changes, so revealing it never reflows the feed.
  *
- * The meatball opens a Popover with Pin · Favourite; React opens a small emoji quick-picker.
+ * The meatball opens an ActionMenu with Pin · Favourite · Edit · Delete · Report; React opens an
+ * ActionMenu whose one row is the emoji quick-picker ({@link ReactionRow}).
  * In highlight mode the same actions render as {@link MessageContextMenu} instead, and the feed hides
  * this toolbar, so a message never shows two menus.
  *
@@ -64,6 +66,63 @@ export interface MessageActionsProps {
  */
 export const QUICK_EMOJI = REACTION_EMOJI;
 
+// #region Reaction row
+/**
+ * The emoji quick-picker, as the one row of the React menu. Each emoji is a `menuitem` named for what
+ * it does; Left and Right (mirrored right-to-left), Home and End move along the row inside the menu,
+ * and a pick closes the menu before it reacts, so focus is back on the React button.
+ */
+function ReactionRow(
+	{ onPick }: { onPick: (emoji: string) => void },
+): JSX.Element {
+	const row = useRef<HTMLDivElement>(null);
+
+	function onKeyDown(e: JSX.TargetedKeyboardEvent<HTMLElement>, index: number): void {
+		if (e.key === "Enter" || e.key === " ") {
+			e.stopPropagation();
+			return;
+		}
+		const cells = row.current?.querySelectorAll<HTMLElement>("button");
+		if (!cells) return;
+		const rtl = getComputedStyle(e.currentTarget).direction === "rtl";
+		const last = cells.length - 1;
+		const target = e.key === "Home"
+			? 0
+			: e.key === "End"
+			? last
+			: e.key === "ArrowRight"
+			? index + (rtl ? -1 : 1)
+			: e.key === "ArrowLeft"
+			? index + (rtl ? 1 : -1)
+			: undefined;
+		if (target === undefined) return;
+		e.preventDefault();
+		e.stopPropagation();
+		cells[(target + cells.length) % cells.length]?.focus();
+	}
+
+	return (
+		<div class="msg-react" ref={row}>
+			{QUICK_EMOJI.map((emoji, index) => (
+				<button
+					key={emoji}
+					type="button"
+					role="menuitem"
+					class="msg-react__emoji"
+					aria-label={`React with ${emoji}`}
+					tabIndex={-1}
+					onClick={() => onPick(emoji)}
+					onKeyDown={(e) => onKeyDown(e, index)}
+				>
+					{emoji}
+				</button>
+			))}
+		</div>
+	);
+}
+// #endregion
+
+/** The ghost toolbar beside a message bubble: Reply, React, Copy and the overflow menu. */
 export function MessageActions(props: MessageActionsProps): JSX.Element {
 	const {
 		message,
@@ -103,6 +162,61 @@ export function MessageActions(props: MessageActionsProps): JSX.Element {
 		return () => globalThis.removeEventListener(MESSAGE_MENU_OPEN_EVENT, onOtherMenu);
 	}, []);
 
+	const reactModel: MenuItem[] = [{
+		key: "react",
+		label: "Add reaction",
+		content: (close) => (
+			<ReactionRow
+				onPick={(emoji) => {
+					close();
+					onReact(emoji);
+				}}
+			/>
+		),
+	}];
+
+	const menuModel: MenuItem[] = [
+		...(canPin
+			? [{
+				key: "pin",
+				label: message.pinned ? "Unpin message" : "Pin message",
+				glyph: cloneElement(PinIcon),
+				command: onTogglePin,
+			}]
+			: []),
+		{
+			key: "favourite",
+			label: message.favorited ? "Remove favourite" : "Favourite",
+			glyph: cloneElement(StarIcon),
+			command: onToggleFavorite,
+		},
+		...(props.onEdit
+			? [{
+				key: "edit",
+				label: "Edit message",
+				glyph: cloneElement(EditIcon),
+				command: props.onEdit,
+			}]
+			: []),
+		...(props.onDelete
+			? [{
+				key: "delete",
+				label: "Delete for everyone",
+				glyph: cloneElement(TrashIcon),
+				danger: true,
+				command: props.onDelete,
+			}]
+			: []),
+		...(props.onReport
+			? [{
+				key: "report",
+				label: "Report message",
+				glyph: cloneElement(FlagIcon),
+				command: props.onReport,
+			}]
+			: []),
+	];
+
 	return (
 		<div class="msg-actions" data-own={own ? "true" : undefined}>
 			<Tooltip content="Reply" placement="top">
@@ -111,11 +225,11 @@ export function MessageActions(props: MessageActionsProps): JSX.Element {
 				</button>
 			</Tooltip>
 
-			<Popover
-				open={reactOpen}
+			<ActionMenu
+				model={reactModel}
+				aria-label="Add reaction"
 				placement="top"
-				allowOverflow={["top"]}
-				class="msg-react-pop"
+				open={reactOpen}
 				onOpenChange={() => notify()}
 				trigger={(api) => (
 					<Tooltip content="Add reaction" placement="top">
@@ -133,24 +247,7 @@ export function MessageActions(props: MessageActionsProps): JSX.Element {
 						</button>
 					</Tooltip>
 				)}
-			>
-				<div class="msg-react" role="menu" aria-label="Add reaction">
-					{QUICK_EMOJI.map((e) => (
-						<button
-							key={e}
-							type="button"
-							role="menuitem"
-							class="msg-react__emoji"
-							onClick={() => {
-								onReact(e);
-								reactOpen.value = false;
-							}}
-						>
-							{e}
-						</button>
-					))}
-				</div>
-			</Popover>
+			/>
 
 			<Tooltip content="Copy" placement="top">
 				<button type="button" class="msg-actions__btn" aria-label="Copy message" onClick={onCopy}>
@@ -158,10 +255,11 @@ export function MessageActions(props: MessageActionsProps): JSX.Element {
 				</button>
 			</Tooltip>
 
-			<Popover
-				open={menuOpen}
+			<ActionMenu
+				model={menuModel}
+				aria-label="Message actions"
 				placement="bottom-end"
-				class="msg-menu-pop"
+				open={menuOpen}
 				onOpenChange={() => notify()}
 				trigger={(api) => (
 					<Tooltip content="More" placement="top">
@@ -179,82 +277,7 @@ export function MessageActions(props: MessageActionsProps): JSX.Element {
 						</button>
 					</Tooltip>
 				)}
-			>
-				<div class="msg-menu" role="menu" aria-label="Message actions">
-					{canPin && (
-						<button
-							type="button"
-							role="menuitem"
-							class="ui-menu-item msg-menu__item"
-							onClick={() => {
-								onTogglePin();
-								menuOpen.value = false;
-							}}
-						>
-							<span class="ui-menu-item__icon msg-menu__icon" aria-hidden="true">{PinIcon}</span>
-							<span class="msg-menu__label">
-								{message.pinned ? "Unpin message" : "Pin message"}
-							</span>
-						</button>
-					)}
-					<button
-						type="button"
-						role="menuitem"
-						class="ui-menu-item msg-menu__item"
-						onClick={() => {
-							onToggleFavorite();
-							menuOpen.value = false;
-						}}
-					>
-						<span class="ui-menu-item__icon msg-menu__icon" aria-hidden="true">{StarIcon}</span>
-						<span class="msg-menu__label">
-							{message.favorited ? "Remove favourite" : "Favourite"}
-						</span>
-					</button>
-					{props.onEdit && (
-						<button
-							type="button"
-							role="menuitem"
-							class="ui-menu-item msg-menu__item"
-							onClick={() => {
-								menuOpen.value = false;
-								props.onEdit?.();
-							}}
-						>
-							<span class="ui-menu-item__icon msg-menu__icon" aria-hidden="true">{EditIcon}</span>
-							<span class="msg-menu__label">Edit message</span>
-						</button>
-					)}
-					{props.onDelete && (
-						<button
-							type="button"
-							role="menuitem"
-							class="ui-menu-item ui-menu-item--danger msg-menu__item"
-							onClick={() => {
-								menuOpen.value = false;
-								props.onDelete?.();
-							}}
-						>
-							<span class="ui-menu-item__icon msg-menu__icon" aria-hidden="true">{TrashIcon}</span>
-							<span class="msg-menu__label">Delete for everyone</span>
-						</button>
-					)}
-					{props.onReport && (
-						<button
-							type="button"
-							role="menuitem"
-							class="ui-menu-item msg-menu__item"
-							onClick={() => {
-								menuOpen.value = false;
-								props.onReport?.();
-							}}
-						>
-							<span class="ui-menu-item__icon msg-menu__icon" aria-hidden="true">{FlagIcon}</span>
-							<span class="msg-menu__label">Report message</span>
-						</button>
-					)}
-				</div>
-			</Popover>
+			/>
 		</div>
 	);
 }

@@ -657,32 +657,6 @@
 
 /* #endregion */
 
-/* #region Plus menu (popover) */
-.ui-popover.chat-composer-pop .ui-popover__content {
-	padding: var(--menu-inset);
-}
-
-.chat-composer__menu {
-	display: flex;
-	flex-direction: column;
-	min-inline-size: 12.5rem;
-}
-
-.chat-composer__menu-icon {
-	font-size: 1.05rem;
-}
-
-/* The row's shortcut, as `.ui-menu__shortcut` draws one: trailing, mono, meta ink. */
-.chat-composer__menu-keys {
-	margin-inline-start: auto;
-	padding-inline-start: var(--space-4);
-	font-family: var(--font-mono);
-	font-size: var(--text-xs);
-	color: var(--text-secondary);
-}
-
-/* #endregion */
-
 /* #region Capture notice + hidden input */
 .chat-composer__notice {
 	margin-block-start: var(--space-2);

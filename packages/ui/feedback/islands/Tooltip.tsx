@@ -52,6 +52,13 @@ export interface TooltipProps {
 	 * it and not the dialog it sits in. The anchor must hold a focusable `<button>`.
 	 */
 	toggleOnPress?: boolean;
+	/**
+	 * The anchor carries `aria-describedby` to the tooltip while it shows (default `true`). Pass `false`
+	 * when the control inside already names the same text through its own `aria-describedby` and
+	 * sits in a role that limits its children (a `menu` row): a described span is no longer a generic
+	 * wrapper, so the menu would own a child it may not.
+	 */
+	describes?: boolean;
 	/** Gap between anchor and tooltip, px (default 6). */
 	offset?: number;
 	/** Extra class(es) merged onto the tooltip surface. */
@@ -104,6 +111,7 @@ export function Tooltip(props: TooltipProps): JSX.Element {
 		interactive = false,
 		whenTruncated = false,
 		toggleOnPress = false,
+		describes = true,
 		offset = 6,
 		class: className,
 	} = props;
@@ -259,7 +267,7 @@ export function Tooltip(props: TooltipProps): JSX.Element {
 		<span
 			ref={triggerRef}
 			class={cx("ui-tooltip__anchor", whenTruncated && "ui-tooltip__anchor--truncate")}
-			aria-describedby={mounted ? tipId : undefined}
+			aria-describedby={mounted && describes ? tipId : undefined}
 			onPointerEnter={() => show("pointer")}
 			onPointerLeave={leave}
 			// Capture phase: a control inside that stops its press from bubbling still ends the hint.

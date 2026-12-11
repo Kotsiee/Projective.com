@@ -1,6 +1,7 @@
-import type { JSX, RefObject } from "preact";
+import { cloneElement, type JSX, type RefObject } from "preact";
 import type { ReadonlySignal, Signal } from "@preact/signals";
-import { Popover, Tooltip } from "@projective/ui/feedback";
+import { Tooltip } from "@projective/ui/feedback";
+import { ActionMenu } from "@projective/ui/navigation";
 import { shortcutOn } from "@features/shortcuts/core/shortcut-registry.ts";
 import { PlusIcon, TrashIcon } from "../glyphs.tsx";
 import {
@@ -16,7 +17,7 @@ import {
 import type { AudioRecorderApi } from "../../hooks/useAudioRecorder.ts";
 import type { VoiceGestureHandlers } from "./ComposerAudioRecorder.tsx";
 
-/** The primary site sidebar the Plus popover must never slide under (edge-detection). */
+/** The primary site sidebar the Plus menu must never slide under (edge-detection). */
 const SHELL_AVOID = [".ui-app-shell__sidebar"] as const;
 
 // #region Leading action
@@ -24,7 +25,7 @@ const SHELL_AVOID = [".ui-app-shell__sidebar"] as const;
 export interface ComposerLeadingActionProps {
 	/** A voice memo holds the field — the control becomes Discard. */
 	hasVoice: boolean;
-	/** The Plus popover's open state. */
+	/** The Plus menu's open state. */
 	plusOpen: Signal<boolean>;
 	/** The tray is full — the Plus control is disabled. */
 	atCapacity: boolean;
@@ -38,12 +39,11 @@ export interface ComposerLeadingActionProps {
 	onAttachFromLibrary: () => void;
 }
 
-/** Left control — the Plus popover (Upload from Device · Attach from Library), or Discard while a voice memo is active. */
+/** Left control — the Plus menu (Upload from Device · Attach from Library), or Discard while a voice memo is active. */
 export function ComposerLeadingAction(
 	{ hasVoice, plusOpen, atCapacity, apple, onDiscard, onUploadFromDevice, onAttachFromLibrary }:
 		ComposerLeadingActionProps,
 ): JSX.Element {
-	const mod = apple ? "Meta" : "Control";
 	const library = shortcutOn("attach-library") ? (apple ? "⌘U" : "Ctrl+U") : null;
 	const device = shortcutOn("attach-device") ? (apple ? "⇧⌘U" : "Ctrl+Shift+U") : null;
 	return hasVoice
@@ -60,12 +60,27 @@ export function ComposerLeadingAction(
 			</Tooltip>
 		)
 		: (
-			<Popover
+			<ActionMenu
+				model={[
+					{
+						key: "device",
+						label: "Upload from Device",
+						glyph: cloneElement(UploadIcon),
+						shortcut: device ?? undefined,
+						command: onUploadFromDevice,
+					},
+					{
+						key: "library",
+						label: "Attach from Library",
+						glyph: cloneElement(LibraryIcon),
+						shortcut: library ?? undefined,
+						command: onAttachFromLibrary,
+					},
+				]}
+				aria-label="Add attachment"
 				open={plusOpen}
 				placement="top-start"
 				avoid={SHELL_AVOID}
-				allowOverflow={["top"]}
-				class="chat-composer-pop"
 				trigger={(api) => (
 					<Tooltip
 						content="Add attachment"
@@ -88,36 +103,7 @@ export function ComposerLeadingAction(
 						</button>
 					</Tooltip>
 				)}
-			>
-				<div class="chat-composer__menu" role="menu" aria-label="Add attachment">
-					<button
-						type="button"
-						role="menuitem"
-						class="ui-menu-item chat-composer__menu-item"
-						aria-keyshortcuts={device ? `${mod}+Shift+U` : undefined}
-						onClick={onUploadFromDevice}
-					>
-						<span class="ui-menu-item__icon chat-composer__menu-icon" aria-hidden="true">
-							{UploadIcon}
-						</span>
-						<span>Upload from Device</span>
-						{device && <span class="chat-composer__menu-keys" aria-hidden="true">{device}</span>}
-					</button>
-					<button
-						type="button"
-						role="menuitem"
-						class="ui-menu-item chat-composer__menu-item"
-						aria-keyshortcuts={library ? `${mod}+U` : undefined}
-						onClick={onAttachFromLibrary}
-					>
-						<span class="ui-menu-item__icon chat-composer__menu-icon" aria-hidden="true">
-							{LibraryIcon}
-						</span>
-						<span>Attach from Library</span>
-						{library && <span class="chat-composer__menu-keys" aria-hidden="true">{library}</span>}
-					</button>
-				</div>
-			</Popover>
+			/>
 		);
 }
 // #endregion

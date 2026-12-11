@@ -145,6 +145,11 @@ export interface MenuItem {
 	label?: string;
 	/** Icon token/name for renderers that map it (kept string to stay library-agnostic). */
 	icon?: string;
+	/**
+	 * A leading glyph element drawn in `icon`'s slot, for a vocabulary the shared icon registry does
+	 * not own (a domain glyph). Decorative: the row's label names it. Read by ActionMenu.
+	 */
+	glyph?: VNode;
 	/** Navigation target — rendered as an anchor when present. */
 	url?: string;
 	/** Anchor target attribute (e.g. `_blank`). */
@@ -158,8 +163,17 @@ export interface MenuItem {
 	 * {@link MenuItem.disabledReason} can be read.
 	 */
 	disabled?: boolean;
-	/** Why a `disabled` row is refused — shown in a Tooltip and announced as its description. */
+	/** Why a `disabled` or `locked` row is refused — shown in a Tooltip and announced as its description. */
 	disabledReason?: string;
+	/**
+	 * Refused, but still live: ActionMenu draws a lock glyph and carries {@link MenuItem.disabledReason}
+	 * as the row's Tooltip and description, and Enter, Space or a click still run `command` — so the
+	 * command can open the dialog that explains the lock and links its fix. `disabled` wins when both
+	 * are set.
+	 */
+	locked?: boolean;
+	/** The row's accessible name when the visible label is not enough (e.g. "Withdraw, unavailable"). */
+	ariaLabel?: string;
 	/** Destructive row — drawn in the danger role. */
 	danger?: boolean;
 	/** One line of Meta-register secondary text under the label (e.g. "Pending invite"). */

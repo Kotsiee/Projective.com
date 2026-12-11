@@ -68,7 +68,7 @@
 }
 /* #endregion */
 
-/* #region The display-currency list (the selector's menu — wallet-popovers.css) */
+/* #region The display-currency choice (the selector's menu — wallet-popovers.css; a CurrencySelect) */
 .wlt-currency {
 	display: flex;
 	flex-direction: column;
@@ -87,35 +87,6 @@
 	color: var(--wlt-attention-ink);
 }
 
-/* Ten currencies outgrow a phone's menu: the list scrolls inside it, the wallets above stay put. */
-.wlt-currency__list {
-	list-style: none;
-	margin: 0;
-	padding: 0;
-	display: flex;
-	flex-direction: column;
-	gap: var(--space-px);
-	max-block-size: min(17rem, 38vh);
-	overflow-y: auto;
-	overscroll-behavior: contain;
-}
-
-.wlt-currency__item {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr) auto;
-}
-
-.wlt-currency__item[aria-checked="true"] {
-	background: var(--menu-item-tint);
-}
-
-.wlt-currency__item:disabled {
-	cursor: progress;
-}
-
-.wlt-currency__check {
-	color: var(--on-surface);
-}
 /* #endregion */
 
 @media (prefers-reduced-motion: reduce) {

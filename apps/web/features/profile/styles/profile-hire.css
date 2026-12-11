@@ -634,63 +634,6 @@
 	outline: none;
 }
 
-/* The flavour: a real radiogroup of two segments sharing one outline (the `/view` modal's own). */
-.pf-consult__type {
-	display: grid;
-	grid-template-columns: repeat(2, minmax(0, 1fr));
-	gap: var(--space-2);
-}
-
-.pf-consult__typeopt {
-	display: flex;
-	flex-direction: column;
-	gap: 2px;
-	padding: var(--space-3);
-	border: 1px solid var(--hairline-strong-color);
-	border-radius: var(--radius-base);
-	background: transparent;
-	color: var(--on-surface);
-	font: inherit;
-	text-align: start;
-	cursor: pointer;
-	transform: scale(1);
-	transition:
-		background-color var(--dur-fast) var(--ease-standard),
-		border-color var(--dur-fast) var(--ease-standard),
-		transform var(--dur-press, 50ms) var(--ease-standard);
-}
-
-.pf-consult__typeopt:hover {
-	background: var(--surface-1);
-}
-
-.pf-consult__typeopt:active {
-	transform: scale(0.985);
-}
-
-.pf-consult__typeopt[data-active="true"] {
-	border-color: var(--on-surface);
-	background: var(--surface-1);
-}
-
-.pf-consult__typeopt:focus-visible {
-	outline: none;
-	box-shadow: var(--focus-ring-shadow);
-}
-
-.pf-consult__typelabel {
-	font-size: var(--text-sm);
-	font-weight: var(--fw-medium);
-	line-height: var(--leading-snug);
-}
-
-.pf-consult__typemeta {
-	font-size: var(--text-xs);
-	line-height: var(--leading-snug);
-	color: var(--text-secondary);
-	font-variant-numeric: tabular-nums;
-}
-
 /* The custom start: a section under one hairline, the tumbler beside the computed end. */
 .pf-consult__custom {
 	display: flex;
@@ -898,8 +841,7 @@
 
 @media (max-width: 767px) {
 	.pf-wizard__cards,
-	.pf-wizard__row,
-	.pf-consult__type {
+	.pf-wizard__row {
 		grid-template-columns: minmax(0, 1fr);
 	}
 }
@@ -908,13 +850,11 @@
 
 /* #region Reduced motion — both channels, `transform: none`, never a zero duration (§B.12) */
 @media (prefers-reduced-motion: reduce) {
-	.pf-consult__typeopt:active,
 	.pf-wizard__card:active {
 		transform: none;
 	}
 }
 
-:root[data-motion="reduced"] .pf-consult__typeopt:active,
 :root[data-motion="reduced"] .pf-wizard__card:active {
 	transform: none;
 }

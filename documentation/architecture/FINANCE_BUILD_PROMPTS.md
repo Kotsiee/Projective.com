@@ -159,8 +159,9 @@ Why this order:
   the deadline bonus toggle now shows on One-Offs and Pipelines (#578).
 - **RED WP2 / WP11** (the wallet read path, SQL aggregates) no longer wait: SV5 landed (#588; its
   flag (a) asks WP11 for a `DISTINCT ON` view of the newest rate per quote). **RED WP4** (keyboard on
-  money paths) waits for UI3 and UI5. **RED WP7** (the money sweep and its lint ban) waits for
-  UI5 (SBP S5 is done, `44fdc428`).
+  money paths) landed first, by the owner's choice (`WP4SHA`): UI3 and UI5 build on its
+  `ActionMenu`, `SelectButton` and `CurrencySelect`. **RED WP7** (the money sweep and its lint
+  ban) waits for UI5 (SBP S5 is done, `44fdc428`).
 - **Marketplace:** CK4 (checkout tax, #490) has landed, off (#544); SC7 (#493) has landed (#545):
   its royalty leg is a `product_royalty` pending credit, recovered with the seller's by DB21's paths.
 - **LEGAL_COMPLIANCE LG4** (landed, #643) added one enqueue line each to `fn_mature_pending_releases`
@@ -576,7 +577,9 @@ ACCEPTANCE: each axis value renders the matching lock or none; screenshots of th
 
 SAME CHANGE: the Dev Context Switcher axes in full; the finance-model.md §13 pots marker removed.
 HOT: WalletDialogs.tsx (never beside UI5), live-wallet.ts + wallet-scope.ts (SV8;
-RED WP2), features/devtools + dev-seam.ts (SBP S6; IDG F6). RED WP4 waits for this prompt.
+RED WP2), features/devtools + dev-seam.ts (SBP S6; IDG F6). RED WP4 landed before this prompt
+(`WP4SHA`): WalletHero's More menu is an ActionMenu and the display currency a CurrencySelect;
+keep them.
 ```
 
 ### UI4 — Ledger, analytics and charts: tabular, accessible, shape-coded, expandable
@@ -655,7 +658,7 @@ Readiness: completes PRD-F20 and PRD-F21.
 
 SAME CHANGE: DESIGN_SYSTEM.md §C.1 with the MoneyView change; the M5 (f) marker removed.
 HOT: WalletDialogs.tsx (never beside UI3), apps/web/features/checkout/**, packages/ui. RED
-WP4 and WP7 wait for this prompt.
+WP7 waits for this prompt; RED WP4 landed before it (`WP4SHA`).
 ```
 
 ### UI6 — Checkout design gates and the commit's honesty (N28)

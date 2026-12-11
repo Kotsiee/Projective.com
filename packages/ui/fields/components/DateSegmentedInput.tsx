@@ -29,7 +29,7 @@ export interface DateSegmentedInputProps {
 	parts: DateParts;
 	/** Per-segment raw typing buffers — what a segment shows while it is being typed into. */
 	buffers: Record<DateSegmentKind, string>;
-	/** Is the calendar popover open? Decides what Enter means and nothing else. */
+	/** Is the calendar popover open? Decides what Enter means, and whether the first segment names it. */
 	open: boolean;
 	/** `id` of the popover, for `aria-controls`. */
 	panelId: string;
@@ -319,9 +319,10 @@ export function DateSegmentedInput(props: DateSegmentedInputProps): JSX.Element 
 				aria-invalid={first ? (outOfRange || props["aria-invalid"]) : undefined}
 				aria-required={first && required ? true : undefined}
 				aria-describedby={first ? props["aria-describedby"] : undefined}
-				aria-haspopup={first ? "dialog" : undefined}
-				aria-expanded={first ? open : undefined}
-				aria-controls={first ? panelId : undefined}
+				// A spinbutton may not carry `aria-haspopup` or `aria-expanded` (ARIA 1.2); the picker's
+				// calendar button holds the popup state. This segment names the panel only while it is
+				// open, since a closed panel is not in the DOM and a missing id is an invalid reference.
+				aria-controls={first && open ? panelId : undefined}
 				onKeyDown={(e) => onSegmentKeyDown(kind, e)}
 				onBeforeInput={(e) => {
 					// Every text-entry channel is prevented and re-routed, so the element's own value can

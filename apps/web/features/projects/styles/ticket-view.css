@@ -1554,19 +1554,6 @@
 }
 /* #endregion */
 
-/* #region Kebab menu */
-.ui-popover.tkv-menu .ui-popover__content {
-	padding: var(--menu-inset);
-}
-
-.tkv-menu__items {
-	display: flex;
-	flex-direction: column;
-	gap: 2px;
-	min-inline-size: 12rem;
-}
-/* #endregion */
-
 /* #region Responsive — the side panel is the first thing to go */
 @media (max-width: 900px) {
 	.tkv__side {

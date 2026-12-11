@@ -6,6 +6,7 @@ import { cx } from "../../core/cx.ts";
 import { useControllable } from "../hooks/useControllable.ts";
 import { useId } from "../hooks/useId.ts";
 import { ariaInvalid } from "../core/field.ts";
+import { segmentKey } from "../core/segment-keys.ts";
 import type { BaseFieldProps, Bindable, Option, ValueChange } from "../types/mod.ts";
 
 /** Props for {@link SelectButton}. */
@@ -105,40 +106,15 @@ export function SelectButton(props: SelectButtonProps): JSX.Element {
 		refs[i]?.focus();
 	};
 
-	const step = (from: number, delta: 1 | -1) => {
-		const n = options.length;
-		if (n === 0) return;
-		let i = from;
-		for (let s = 0; s < n; s++) {
-			i = (i + delta + n) % n;
-			if (isEnabled(i)) {
-				focusTo(i);
-				if (!multiple) toggle(i);
-				return;
-			}
-		}
-	};
-
 	const onKeyDown = (e: JSX.TargetedKeyboardEvent<HTMLElement>, i: number) => {
+		const target = segmentKey(e.key, i, options.map((_, k) => isEnabled(k)));
+		if (target !== undefined) {
+			e.preventDefault();
+			focusTo(target);
+			if (!multiple) toggle(target);
+			return;
+		}
 		switch (e.key) {
-			case "ArrowRight":
-			case "ArrowDown":
-				e.preventDefault();
-				step(i, 1);
-				break;
-			case "ArrowLeft":
-			case "ArrowUp":
-				e.preventDefault();
-				step(i, -1);
-				break;
-			case "Home":
-				e.preventDefault();
-				step(-1, 1);
-				break;
-			case "End":
-				e.preventDefault();
-				step(0, -1);
-				break;
 			case " ":
 			case "Enter":
 				// A toggle and a linked radio both act on Space; a linked radio's Enter would otherwise
@@ -198,6 +174,7 @@ export function SelectButton(props: SelectButtonProps): JSX.Element {
 							href={optDisabled ? undefined : href}
 							role={asLinks ? undefined : "radio"}
 							class="ui-select-button__option"
+							aria-label={opt.ariaLabel}
 							aria-current={asLinks && selected ? "true" : undefined}
 							aria-checked={asLinks ? undefined : selected}
 							aria-disabled={optDisabled || undefined}
@@ -224,6 +201,7 @@ export function SelectButton(props: SelectButtonProps): JSX.Element {
 						type="button"
 						role={multiple ? undefined : "radio"}
 						class="ui-select-button__option"
+						aria-label={opt.ariaLabel}
 						aria-pressed={multiple ? selected : undefined}
 						aria-checked={multiple ? undefined : selected}
 						tabIndex={i === tabbableIndex ? 0 : -1}

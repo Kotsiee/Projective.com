@@ -7,6 +7,7 @@ import {
 	type DateValue,
 	FileUpload,
 	FormControl,
+	SelectButton,
 	Textarea,
 	ToggleSwitch,
 } from "@projective/ui/fields";
@@ -196,20 +197,26 @@ export default function ScopeBriefModal(
 					tabIndex={-1}
 				>
 					<h3 class="sbk__sectiontitle" id="sbk-scope-label">What to fund now</h3>
-					<div class="sbk__scope" role="radiogroup" aria-labelledby="sbk-scope-label">
-						<ScopeOption
-							label="Stage 1 only"
-							hint="Fund the first stage. The rest follow as the work does."
-							checked={scope.value === "first_stage"}
-							onSelect={() => (scope.value = "first_stage")}
-						/>
-						<ScopeOption
-							label="The whole engagement"
-							hint={`Fund all ${stageCount} stages up front.`}
-							checked={scope.value === "whole_project"}
-							onSelect={() => (scope.value = "whole_project")}
-						/>
-					</div>
+					<SelectButton
+						aria-label="What to fund now"
+						fluid
+						options={[
+							{
+								value: "first_stage",
+								label: "Stage 1 only",
+								description: "Fund the first stage. The rest follow as the work does.",
+							},
+							{
+								value: "whole_project",
+								label: "The whole engagement",
+								description: `Fund all ${stageCount} stages up front.`,
+							},
+						]}
+						value={scope.value}
+						onValueChange={(next) => {
+							if (next === "first_stage" || next === "whole_project") scope.value = next;
+						}}
+					/>
 				</section>
 			)}
 
@@ -391,24 +398,6 @@ export default function ScopeBriefModal(
 
 // #region Parts
 /** One funding-scope choice. A real `radio`, so the group is arrow-navigable without a keymap. */
-function ScopeOption(
-	props: { label: string; hint: string; checked: boolean; onSelect: () => void },
-): JSX.Element {
-	return (
-		<button
-			type="button"
-			role="radio"
-			class="sbk__scopeopt"
-			aria-checked={props.checked}
-			data-active={props.checked ? "true" : undefined}
-			onClick={props.onSelect}
-		>
-			<span class="sbk__scopelabel">{props.label}</span>
-			<span class="sbk__scopehint">{props.hint}</span>
-		</button>
-	);
-}
-
 /** Human file size. Binary units, because that is what an operating system reports. */
 function prettyBytes(bytes: number): string {
 	if (bytes < 1024) return `${bytes} B`;

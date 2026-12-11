@@ -4,7 +4,14 @@ import { useRef } from "preact/hooks";
 import { Avatar } from "@projective/ui/display";
 import { Icon } from "@projective/ui/icons";
 import { Dialog, InlineNotice } from "@projective/ui/feedback";
-import { Button, FormControl, InputText, Textarea } from "@projective/ui/fields";
+import {
+	Button,
+	FormControl,
+	InputText,
+	type Option,
+	SelectButton,
+	Textarea,
+} from "@projective/ui/fields";
 import {
 	CHANNEL_EMOJI_MAX,
 	CHANNEL_TITLE_MAX,
@@ -26,6 +33,12 @@ import {
 } from "../core/channel-model.ts";
 
 const FORM_ID = "wsp-channel-edit";
+
+/** The marks the dialog offers: the `#` (no emoji), then the work-shaped emoji (Decision #308). */
+const MARK_OPTIONS: Option[] = [
+	{ value: "", label: "#", ariaLabel: "No emoji" },
+	...CHANNEL_EMOJI.map((mark) => ({ value: mark, label: mark })),
+];
 
 /** Props for {@link ChannelEditDialog}. */
 export interface ChannelEditDialogProps {
@@ -181,31 +194,16 @@ export function ChannelEditDialog(props: ChannelEditDialogProps): JSX.Element {
 					>
 						{({ id, describedBy }) => (
 							<div class="wsp-chan-edit__emoji">
-								<div class="wsp-chan-edit__grid" role="radiogroup" aria-label="Channel emoji">
-									<button
-										type="button"
-										role="radio"
-										class="wsp-chan-edit__swatch"
-										aria-checked={emoji.value.trim() === ""}
-										aria-label="No emoji"
-										onClick={() => (emoji.value = "")}
-									>
-										#
-									</button>
-									{CHANNEL_EMOJI.map((e) => (
-										<button
-											key={e}
-											type="button"
-											role="radio"
-											class="wsp-chan-edit__swatch"
-											aria-checked={emoji.value.trim() === e}
-											aria-label={e}
-											onClick={() => (emoji.value = e)}
-										>
-											{e}
-										</button>
-									))}
-								</div>
+								<SelectButton
+									aria-label="Channel emoji"
+									class="wsp-chan-edit__marks"
+									options={MARK_OPTIONS}
+									value={emoji.value.trim()}
+									onValueChange={(mark) => {
+										emoji.value = mark as string;
+										refusal.value = null;
+									}}
+								/>
 								<InputText
 									id={id}
 									aria-describedby={describedBy}

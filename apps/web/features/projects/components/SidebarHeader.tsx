@@ -1,8 +1,6 @@
-import type { JSX, RefObject, VNode } from "preact";
-import { useSignal } from "@preact/signals";
+import { cloneElement, type JSX, type RefObject, type VNode } from "preact";
 import { requestShare } from "@web/features/share/core/share-request.ts";
-import { Popover } from "@projective/ui/feedback";
-import { LaneBackLink } from "@projective/ui/navigation";
+import { ActionMenu, LaneBackLink, type MenuItem } from "@projective/ui/navigation";
 import {
 	ArchiveIcon,
 	BookmarkIcon,
@@ -27,7 +25,7 @@ import {
 /** The kebab menu actions — the feed card's `CardMenuAction` vocabulary. */
 export type SidebarMenuAction = "open" | "share" | "complete" | "reopen" | "archive" | "cancel";
 
-interface MenuItem {
+interface SidebarMenuRow {
 	action: SidebarMenuAction;
 	label: string;
 	icon: VNode;
@@ -39,7 +37,7 @@ interface MenuItem {
  * inert: neither has a backend or a product rule yet. Cancel and Archive render only when the island
  * says this viewer may take them; Cancel's label names the engagement's kind.
  */
-const MENU_ITEMS: readonly MenuItem[] = [
+const MENU_ITEMS: readonly SidebarMenuRow[] = [
 	{ action: "open", label: "Open in new tab", icon: ExternalLinkIcon },
 	{ action: "share", label: "Share", icon: ShareIcon },
 	{ action: "complete", label: "Complete project", icon: CheckIcon },
@@ -90,7 +88,6 @@ export function SidebarHeader(
 		onMenuAction,
 	}: SidebarHeaderProps,
 ): JSX.Element {
-	const menuOpen = useSignal(false);
 	const href = `/projects/${slug}`;
 	const offered = MENU_ITEMS
 		.filter((mi) => {
@@ -111,12 +108,8 @@ export function SidebarHeader(
 			return label ? { ...mi, label } : mi;
 		});
 
+	/** Open in new tab is a link row; every other action routes here. */
 	function handleMenu(action: SidebarMenuAction): void {
-		menuOpen.value = false;
-		if (action === "open") {
-			globalThis.open?.(href, "_blank", "noopener");
-			return;
-		}
 		if (action === "share") {
 			requestShare({ href, title, noun: "project" });
 			return;
@@ -140,12 +133,27 @@ export function SidebarHeader(
 					{BookmarkIcon}
 				</button>
 
-				<Popover
-					open={menuOpen}
+				<ActionMenu
+					model={offered.map((mi): MenuItem =>
+						mi.action === "open"
+							? {
+								key: mi.action,
+								label: mi.label,
+								glyph: cloneElement(mi.icon),
+								url: href,
+								target: "_blank",
+							}
+							: {
+								key: mi.action,
+								label: mi.label,
+								glyph: cloneElement(mi.icon),
+								danger: mi.danger,
+								command: () => handleMenu(mi.action),
+							}
+					)}
+					aria-label={`Actions for ${title}`}
 					placement="bottom-end"
 					avoid={SHELL_AVOID}
-					allowOverflow={["bottom"]}
-					class="proj-cardmenu-pop"
 					trigger={(api) => (
 						<button
 							type="button"
@@ -161,25 +169,7 @@ export function SidebarHeader(
 							{KebabIcon}
 						</button>
 					)}
-				>
-					<div class="proj-cardmenu" role="menu" aria-label={`Actions for ${title}`}>
-						{offered.map((mi) => (
-							<button
-								key={mi.action}
-								type="button"
-								role="menuitem"
-								class="ui-menu-item proj-cardmenu__item"
-								data-danger={mi.danger ? "true" : undefined}
-								onClick={() => handleMenu(mi.action)}
-							>
-								<span class="ui-menu-item__icon proj-cardmenu__icon" aria-hidden="true">
-									{mi.icon}
-								</span>
-								<span class="proj-cardmenu__label">{mi.label}</span>
-							</button>
-						))}
-					</div>
-				</Popover>
+				/>
 			</div>
 		</div>
 	);

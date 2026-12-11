@@ -1,9 +1,8 @@
 import type { JSX } from "preact";
 import { useSignal } from "@preact/signals";
 import { Tooltip } from "@projective/ui/feedback";
-import { SelectButton } from "@projective/ui/fields";
+import { CurrencySelect, SelectButton } from "@projective/ui/fields";
 import { Icon } from "@projective/ui/icons";
-import { CurrencyLabel } from "@projective/ui/display";
 import { DISPLAY_CURRENCIES } from "@projective/types/finance";
 import { commitDisplayCurrency } from "@web/features/shell/core/currency-state.ts";
 import { openSettings } from "@features/settings/core/settings-bridge.ts";
@@ -86,8 +85,8 @@ export function DownloadButton(
  * The display-currency choice inside the scope selector's menu (Decision #681 merged the hero's corner
  * currency trigger into the selector). It writes the SAME store as Settings → Language & region and the
  * checkout's picker, so they can never disagree about what the page is drawn in; the page hears the
- * change and re-reads its figures converted server-side. Each row is the standard `CurrencyLabel`.
- * `onPicked` closes the menu that hosts it.
+ * change and re-reads its figures converted server-side. It is the package `CurrencySelect`, whose
+ * trigger and options draw the standard `CurrencyLabel`. `onPicked` closes the menu that hosts it.
  */
 export function CurrencyChoices(
 	{ current, onPicked }: { current: string; onPicked: () => void },
@@ -115,27 +114,15 @@ export function CurrencyChoices(
 					Showing {current} on this device — it couldn’t be saved to your account.
 				</p>
 			)}
-			<ul class="wlt-currency__list" role="radiogroup" aria-label="Display currency">
-				{DISPLAY_CURRENCIES.map((option) => {
-					const selected = option.code === current;
-					return (
-						<li key={option.code}>
-							<button
-								type="button"
-								role="radio"
-								aria-checked={selected ? "true" : "false"}
-								aria-label={`${option.code}, ${option.label}, ${option.countryName}`}
-								class="ui-menu-item wlt-currency__item"
-								disabled={saving.value !== null}
-								onClick={() => void pick(option.code)}
-							>
-								<CurrencyLabel currency={option} />
-								{selected && <Icon name="check" size="xs" class="wlt-currency__check" />}
-							</button>
-						</li>
-					);
-				})}
-			</ul>
+			<CurrencySelect
+				currencies={DISPLAY_CURRENCIES}
+				aria-label="Display currency"
+				value={current}
+				onValueChange={(code) => void pick(code)}
+				disabled={saving.value !== null}
+				size="sm"
+				fluid
+			/>
 		</div>
 	);
 }

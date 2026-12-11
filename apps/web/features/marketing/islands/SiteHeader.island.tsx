@@ -5,6 +5,7 @@ import ThemeToggle from "@web/features/theme/islands/ThemeToggle.island.tsx";
 import { MEGA_MENUS } from "../core/megamenu-data.ts";
 import { Icon } from "@projective/ui/icons";
 import { Drawer } from "@projective/ui/feedback";
+import { useDismiss } from "@projective/ui/hooks";
 import { Logo } from "@web/components/Logo.tsx";
 import { Wordmark } from "@web/components/Wordmark.tsx";
 import { withRedirect } from "@features/auth/core/redirect.ts";
@@ -73,6 +74,7 @@ export default function SiteHeader(
 	const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null); // hover-intent grace timer
 	const searchRef = useRef<HTMLFormElement>(null);
 	const toggleRef = useRef<HTMLButtonElement>(null);
+	const exploreRef = useRef<HTMLLIElement>(null);
 	const barRef = useRef<HTMLDivElement>(null);
 	// Whichever search is on screen: Ctrl/⌘ + `/` reaches the hero's pill while the header's is away.
 	const shortcutScope = useRef<HTMLElement>(null);
@@ -124,20 +126,22 @@ export default function SiteHeader(
 		};
 	}, []);
 
-	// Escape dismisses the open megamenu and hands focus back to its disclosure button, since the panel
-	// it sat in turns inert; clean up the hover-intent timer on unmount.
-	useEffect(() => {
-		const onKey = (e: KeyboardEvent) => {
-			if (e.key !== "Escape" || !exploreOpen.value) return;
+	// Escape dismisses the open megamenu through the shared escape stack, so an overlay opened above it
+	// closes first, and hands focus back to its disclosure button, since the panel it sat in turns
+	// inert. Pointer-out is the hover-intent timer's, so an outside press is not this hook's.
+	useDismiss({
+		open: exploreOpen.value,
+		panelRef: exploreRef,
+		triggerRef: toggleRef,
+		closeOnOutside: false,
+		onDismiss: () => {
 			if (document.activeElement?.closest(".site-header__explore")) toggleRef.current?.focus();
 			exploreOpen.value = false;
-		};
-		document.addEventListener("keydown", onKey);
-		return () => {
-			document.removeEventListener("keydown", onKey);
-			cancelClose();
-		};
-	}, []);
+		},
+	});
+
+	// Clean up the hover-intent timer on unmount.
+	useEffect(() => () => cancelClose(), []);
 
 	// The form also submits natively (`action`); hydrated, an empty query lands on `/explore`, not `?q=`.
 	function submitSearch(e: Event) {
@@ -184,6 +188,7 @@ export default function SiteHeader(
 							return (
 								<li
 									key={link.href}
+									ref={exploreRef}
 									class={`site-header__explore${open ? " is-open" : ""}`}
 									onMouseEnter={openExplore}
 									onMouseLeave={scheduleClose}

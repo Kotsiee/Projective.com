@@ -40,7 +40,7 @@ import {
 	TicketGlyph,
 } from "./submission-glyphs.tsx";
 import { UserAvatar } from "@web/components/UserAvatar.tsx";
-import { ResizeFrame } from "@projective/ui/fields";
+import { FormControl, Textarea, useFieldValidation } from "@projective/ui/fields";
 
 /**
  * SubmissionReviewModal — the full-screen client review workspace (Part 4). A `.ui-splitter` divides a
@@ -174,6 +174,17 @@ export function SubmissionReviewModal(props: SubmissionReviewModalProps): JSX.El
 	const guidelines = useFrameState(cache, uid, "guidelines", "");
 	const annotations = useFrameState<Annotation[]>(cache, uid, "annotations", []);
 	const draftNote = useFrameState(cache, uid, "draftNote", "");
+	/**
+	 * A revision needs overall guidelines or at least one file annotation. The verdict paints only once
+	 * the reader has been in the field and left it, and stands down while they are back in it.
+	 */
+	const guides = useFieldValidation({
+		problem: () =>
+			annotations.value.length === 0 && !guidelines.value.trim()
+				? "Write overall guidelines, or annotate a file, to request a revision."
+				: null,
+		problemStatus: "gate",
+	});
 	const restored = useRef(frame ? cache.has(uid, "rightMode") : false);
 	const expandRef = useRef<HTMLButtonElement>(null);
 	useFileTriggerFocus(frame ?? null, () => expandRef.current);
@@ -507,22 +518,20 @@ export function SubmissionReviewModal(props: SubmissionReviewModalProps): JSX.El
 																</div>
 															</dl>
 															<div class="subm-work__note">
-																<label class="subm-work__notelabel" for="subm-note">
-																	Client feedback on this file
-																</label>
-																<ResizeFrame>
-																	<textarea
-																		id="subm-note"
-																		class="subm-work__notefield"
-																		rows={2}
-																		placeholder="Add a note or annotation for the freelancer…"
-																		value={draftNote.value}
-																		onInput={(
-																			e,
-																		) => (draftNote.value =
-																			(e.target as HTMLTextAreaElement).value)}
-																	/>
-																</ResizeFrame>
+																<FormControl label="Client feedback on this file">
+																	{(a) => (
+																		<Textarea
+																			id={a.id}
+																			aria-describedby={a.describedBy}
+																			rows={2}
+																			autoResize
+																			maxRows={8}
+																			placeholder="Add a note or annotation for the freelancer…"
+																			value={draftNote}
+																			fluid
+																		/>
+																	)}
+																</FormControl>
 																<div class="subm-work__noteactions">
 																	<button
 																		type="button"
@@ -581,22 +590,30 @@ export function SubmissionReviewModal(props: SubmissionReviewModalProps): JSX.El
 													: (
 														<div class="subm-notes">
 															<div class="subm-notes__guides">
-																<label class="subm-work__notelabel" for="subm-guides">
-																	Overall revision guidelines
-																</label>
-																<ResizeFrame>
-																	<textarea
-																		id="subm-guides"
-																		class="subm-work__notefield"
-																		rows={3}
-																		placeholder="Global guidance for this revision (required unless you annotate files)…"
-																		value={guidelines.value}
-																		onInput={(
-																			e,
-																		) => (guidelines.value =
-																			(e.target as HTMLTextAreaElement).value)}
-																	/>
-																</ResizeFrame>
+																<FormControl
+																	label="Overall revision guidelines"
+																	status={guides.hintStatus.value}
+																	error={guides.message.value ?? undefined}
+																>
+																	{(a) => (
+																		<div
+																			onFocusIn={guides.handlers.onFocus}
+																			onFocusOut={guides.handlers.onBlur}
+																		>
+																			<Textarea
+																				id={a.id}
+																				aria-describedby={a.describedBy}
+																				rows={3}
+																				autoResize
+																				maxRows={10}
+																				placeholder="Global guidance for this revision (required unless you annotate files)…"
+																				value={guidelines}
+																				status={guides.status.value}
+																				fluid
+																			/>
+																		</div>
+																	)}
+																</FormControl>
 															</div>
 															<ul class="subm-notes__list">
 																{review.notes.map((n) => (

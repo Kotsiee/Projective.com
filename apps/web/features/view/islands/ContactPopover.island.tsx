@@ -22,6 +22,7 @@ import {
 import { useCtaFeedback } from "../core/cta-feedback.ts";
 import type { ContactActionKind, ServiceBookingOffer } from "@projective/types/services";
 import { Textarea } from "@projective/ui/fields";
+import { Menu } from "@projective/ui/navigation";
 
 /**
  * ContactPopover — the **Contact Me** secondary control and its context-sensitive menu.
@@ -202,7 +203,7 @@ export default function ContactPopover(
 							: "evp-cta__ghost"}
 						aria-expanded={api.expanded ? "true" : "false"}
 						aria-controls={api.panelId}
-						aria-haspopup="menu"
+						aria-haspopup="dialog"
 						onClick={api.toggle}
 					>
 						{variant === "band" || variant === "outlined"
@@ -302,27 +303,31 @@ export default function ContactPopover(
 						</div>
 					)
 					: (
-						<div class="sbk-contact__list" role="menu">
-							{contact.value.actions.map((action) => (
-								<button
-									key={action.kind}
-									type="button"
-									role="menuitem"
-									class="ui-menu-item sbk-contact__item"
-									onClick={() => act(action.kind)}
-								>
-									<Icon
-										name={glyphFor(action.kind)}
-										size="sm"
-										class="ui-menu-item__icon"
-										aria-hidden
-									/>
-									<span class="sbk-contact__itemtext">
-										<span class="sbk-contact__itemlabel">{action.label}</span>
-										<span class="sbk-contact__itemhint">{action.description}</span>
-									</span>
-								</button>
-							))}
+						<div class="sbk-contact__list">
+							<Menu
+								aria-label="Contact options"
+								model={contact.value.actions.map((action) => ({
+									key: action.kind,
+									label: action.label,
+									hint: action.description,
+									class: "sbk-contact__item",
+									command: () => act(action.kind),
+								}))}
+								itemTemplate={(item) => (
+									<>
+										<Icon
+											name={glyphFor(item.key as ContactActionKind)}
+											size="sm"
+											class="ui-menu-item__icon"
+											aria-hidden
+										/>
+										<span class="sbk-contact__itemtext">
+											<span class="sbk-contact__itemlabel">{item.label}</span>
+											<span class="sbk-contact__itemhint">{item.hint}</span>
+										</span>
+									</>
+								)}
+							/>
 							{contact.value.requiresSignIn && (
 								<p class="sbk-contact__signin">
 									You will be asked to sign in first.

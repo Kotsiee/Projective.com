@@ -1,4 +1,4 @@
-import type { JSX, RefObject } from "preact";
+import type { JSX } from "preact";
 import { useSignal } from "@preact/signals";
 // The project channel-header chrome (`.chan-*`) verbatim, so an entity channel reads as the same room
 // as a project channel and a conversation; the island import bundles it (and the details panel's
@@ -6,8 +6,7 @@ import { useSignal } from "@preact/signals";
 import "@web/features/projects/styles/channel-header.css";
 import "../styles/workspace.css";
 import { Avatar } from "@projective/ui/display";
-import { ConfirmDialog, Drawer, Popover, Toast, Tooltip, useToast } from "@projective/ui/feedback";
-import { Icon } from "@projective/ui/icons";
+import { ConfirmDialog, Drawer, Toast, Tooltip, useToast } from "@projective/ui/feedback";
 import { TabStrip, useMediaQuery } from "@projective/ui/navigation";
 import { useIsMobile } from "@projective/ui/hooks";
 import { channelLabel, type EntityChannel, type WorkspaceKind } from "@projective/types/workspace";
@@ -33,6 +32,7 @@ import {
 	WSP_CHANNEL_PANEL_ID,
 } from "../components/ChannelDetails.tsx";
 import { ChannelEditDialog } from "../components/ChannelEditDialog.tsx";
+import { ChannelActionMenu } from "@web/features/projects/components/ChannelActionMenu.tsx";
 
 /**
  * WorkspaceChannelHeader — the header band on a team's or business's channel (Decision #308), the
@@ -81,7 +81,6 @@ export default function WorkspaceChannelHeader(props: WorkspaceChannelHeaderProp
 	const mark = channelMarkOf(channel);
 	const starred = useSignal(channel.starred ?? false);
 	const muted = useSignal(channel.muted ?? false);
-	const menuOpen = useSignal(false);
 	const editOpen = useSignal(false);
 	const confirmArchive = useSignal(false);
 	const archiving = useSignal(false);
@@ -251,92 +250,45 @@ export default function WorkspaceChannelHeader(props: WorkspaceChannelHeaderProp
 					</Tooltip>
 				)}
 
-				<Popover
-					open={menuOpen}
-					placement="bottom-end"
-					class="chan-menu-pop"
-					trigger={(api) => (
-						<button
-							type="button"
-							ref={api.ref as RefObject<HTMLButtonElement>}
-							class="chan-action"
-							data-on={api.expanded ? "true" : undefined}
-							aria-haspopup="menu"
-							aria-label="Channel actions"
-							aria-expanded={api.expanded}
-							aria-controls={api.panelId}
-							onClick={api.toggle}
-						>
-							<MessagingIcon name="kebab" />
-						</button>
-					)}
-				>
-					<div class="chan-menu" role="menu" aria-label="Channel actions">
-						<button
-							type="button"
-							role="menuitemcheckbox"
-							aria-checked={muted.value}
-							class="ui-menu-item chan-menu__item"
-							onClick={() => {
-								menuOpen.value = false;
-								void toggleMute();
-							}}
-						>
-							<span class="ui-menu-item__icon chan-menu__icon" aria-hidden="true">
-								<MessagingIcon name={muted.value ? "bell" : "mute"} />
-							</span>
-							<span class="chan-menu__label">
-								{muted.value ? "Unmute channel" : "Mute channel"}
-							</span>
-						</button>
-						{canManage && (
-							<button
-								type="button"
-								role="menuitem"
-								class="ui-menu-item chan-menu__item"
-								onClick={() => {
-									menuOpen.value = false;
+				<ChannelActionMenu
+					label="Channel actions"
+					triggerLabel="Channel actions"
+					glyph={<MessagingIcon name="kebab" />}
+					model={[
+						{
+							key: "mute",
+							label: muted.value ? "Unmute channel" : "Mute channel",
+							glyph: <MessagingIcon name={muted.value ? "bell" : "mute"} />,
+							command: () => void toggleMute(),
+						},
+						...(canManage
+							? [{
+								key: "edit",
+								label: "Edit channel",
+								icon: "edit",
+								command: () => {
 									editOpen.value = true;
-								}}
-							>
-								<span class="ui-menu-item__icon chan-menu__icon" aria-hidden="true">
-									<Icon name="edit" size="sm" />
-								</span>
-								<span class="chan-menu__label">Edit channel</span>
-							</button>
-						)}
-						<button
-							type="button"
-							role="menuitem"
-							class="ui-menu-item chan-menu__item"
-							onClick={() => {
-								copyLink();
-								menuOpen.value = false;
-							}}
-						>
-							<span class="ui-menu-item__icon chan-menu__icon" aria-hidden="true">
-								<Icon name="link" size="sm" />
-							</span>
-							<span class="chan-menu__label">{copied.value ? "Link copied" : "Copy link"}</span>
-						</button>
-						{canArchive && (
-							<button
-								type="button"
-								role="menuitem"
-								class="ui-menu-item chan-menu__item"
-								onClick={() => {
-									menuOpen.value = false;
+								},
+							}]
+							: []),
+						{
+							key: "copy",
+							label: copied.value ? "Link copied" : "Copy link",
+							icon: "link",
+							command: copyLink,
+						},
+						...(canArchive
+							? [{
+								key: "archive",
+								label: "Archive channel",
+								glyph: <MessagingIcon name="archive" />,
+								command: () => {
 									confirmArchive.value = true;
-								}}
-							>
-								<span class="ui-menu-item__icon chan-menu__icon" aria-hidden="true">
-									<MessagingIcon name="archive" />
-								</span>
-								<span class="chan-menu__label">Archive channel</span>
-							</button>
-						)}
-					</div>
-				</Popover>
+								},
+							}]
+							: []),
+					]}
+				/>
 			</div>
 			{/* #endregion */}
 

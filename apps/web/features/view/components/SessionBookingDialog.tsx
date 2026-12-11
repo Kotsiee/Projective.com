@@ -1,7 +1,14 @@
 import type { ComponentChildren, JSX } from "preact";
 import { type ReadonlySignal, useComputed, useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
-import { Button, FormControl, NumberInput, Select, Textarea } from "@projective/ui/fields";
+import {
+	Button,
+	FormControl,
+	NumberInput,
+	Select,
+	SelectButton,
+	Textarea,
+} from "@projective/ui/fields";
 import { InlineNotice } from "@projective/ui/feedback";
 import { Icon } from "@projective/ui/icons";
 import { MoneyView } from "@projective/ui/display/money";
@@ -449,28 +456,18 @@ export function SessionBookingDialog(props: SessionBookingDialogProps): JSX.Elem
 					</h3>
 
 					{isCall.value && bothCallTypes && (
-						<div class="sbk__calltype" role="radiogroup" aria-label="Call type">
-							<button
-								type="button"
-								role="radio"
-								class="sbk__calltypeopt"
-								aria-checked={callType.value === "courtesy"}
-								data-active={callType.value === "courtesy" ? "true" : undefined}
-								onClick={() => (callType.value = "courtesy")}
-							>
-								Free intro · {call!.courtesyDurationMinutes} min
-							</button>
-							<button
-								type="button"
-								role="radio"
-								class="sbk__calltypeopt"
-								aria-checked={callType.value === "paid"}
-								data-active={callType.value === "paid" ? "true" : undefined}
-								onClick={() => (callType.value = "paid")}
-							>
-								Paid consult · {call!.paidDurationMinutes} min
-							</button>
-						</div>
+						<SelectButton
+							aria-label="Call type"
+							fluid
+							options={[
+								{ value: "courtesy", label: `Free intro · ${call!.courtesyDurationMinutes} min` },
+								{ value: "paid", label: `Paid consult · ${call!.paidDurationMinutes} min` },
+							]}
+							value={callType.value}
+							onValueChange={(next) => {
+								if (next === "courtesy" || next === "paid") callType.value = next;
+							}}
+						/>
 					)}
 
 					{isCohort.value
@@ -670,7 +667,7 @@ export function SessionBookingDialog(props: SessionBookingDialogProps): JSX.Elem
 					>
 						{(a) => (
 							<Textarea
-								id="sbk-note"
+								id={a.id}
 								aria-describedby={a.describedBy}
 								status={a.status}
 								value={note}

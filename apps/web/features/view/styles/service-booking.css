@@ -433,83 +433,8 @@
 }
 
 /* ============================================================================
- * Call-type selector
+ * Stage ledger (the call-type and scope choices are the package SelectButton)
  * ========================================================================== */
-.sbk__calltype {
-    display: flex;
-    gap: var(--space-2);
-}
-
-.sbk__calltypeopt {
-    flex: 1 1 0;
-    min-inline-size: 0;
-    padding: var(--space-2) var(--space-3);
-    border: var(--hairline);
-    border-radius: var(--radius-base);
-    background: var(--surface-1);
-    color: var(--on-surface);
-    font-size: var(--text-sm);
-    cursor: pointer;
-    transition: background-color var(--dur-fast) var(--spring-standard),
-        border-color var(--dur-fast) var(--spring-standard);
-}
-
-.sbk__calltypeopt[data-active="true"] {
-    border-color: var(--on-surface);
-    background: var(--surface-2);
-    font-weight: var(--fw-medium);
-}
-
-.sbk__calltypeopt:focus-visible {
-    outline: none;
-    box-shadow: none;
-}
-
-/* ============================================================================
- * Scope selector + stage ledger
- * ========================================================================== */
-.sbk__scope {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2);
-}
-
-.sbk__scopeopt {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 2px;
-    padding: var(--space-3);
-    border: var(--hairline);
-    border-radius: var(--radius-base);
-    background: var(--surface-1);
-    color: var(--on-surface);
-    text-align: start;
-    cursor: pointer;
-    transition: background-color var(--dur-fast) var(--spring-standard),
-        border-color var(--dur-fast) var(--spring-standard);
-}
-
-.sbk__scopeopt[data-active="true"] {
-    border-color: var(--on-surface);
-    background: var(--surface-2);
-}
-
-.sbk__scopeopt:focus-visible {
-    outline: none;
-    box-shadow: none;
-}
-
-.sbk__scopelabel {
-    font-size: var(--text-sm);
-    font-weight: var(--fw-medium);
-}
-
-.sbk__scopehint {
-    font-size: var(--text-xs);
-    color: var(--text-secondary);
-}
-
 /*
  * The stage ledger. Hairline-separated rows, never a card each (§B.9.7): it is static content
  * describing what the selection above resolves to.
@@ -738,6 +663,11 @@
     display: flex;
     flex-direction: column;
     padding: var(--menu-inset);
+}
+
+/* The package Menu's list sits inside this padding, so it adds none of its own. */
+.sbk-contact__list .ui-menu__list {
+	padding: 0;
 }
 
 /* The glyph sits on the label's line, not centred against the two-line text. */
@@ -973,8 +903,6 @@
 
     .sbk-day,
     .sbk-slot,
-    .sbk__scopeopt,
-    .sbk__calltypeopt,
     .sbk-rail__page,
     .sbk-contact__item,
     .sbk-contact__send {

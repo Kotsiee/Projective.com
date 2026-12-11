@@ -5,7 +5,7 @@ import { Icon, ICON_PATHS, type IconName } from "../../icons/mod.ts";
 import { Tooltip } from "../../feedback/islands/Tooltip.tsx";
 import { Avatar } from "../../display/components/Avatar.tsx";
 import { isSeparator, itemKey } from "../core/menu.ts";
-import { isEmptyRow, isSubmenu, opensOnContextMenu } from "../core/menu-tree.ts";
+import { isEmptyRow, isSubmenu, opensOnContextMenu, rowAccess } from "../core/menu-tree.ts";
 
 // #region Props
 /** Row event handlers, each receiving the row's index within its level. */
@@ -45,7 +45,8 @@ export function actionMenuRowId(levelId: string, index: number): string {
  * included), a leading `image` avatar in place of the icon when given, hairline
  * separators, and parent rows advertising `aria-haspopup`/`aria-expanded`/`aria-controls` with a
  * caret. Disabled rows stay focusable (`aria-disabled`) and explain themselves through a Tooltip
- * plus `aria-describedby`. Presentational only — every behaviour arrives through `handlers`.
+ * plus `aria-describedby`; a locked row does the same with a lock glyph and no `aria-disabled`,
+ * since it still runs. Presentational only — every behaviour arrives through `handlers`.
  */
 export function ActionMenuRows(props: ActionMenuRowsProps): JSX.Element {
 	const { items, levelId, openIndex, flyoutId, handlers, onClose } = props;
@@ -76,13 +77,15 @@ export function ActionMenuRows(props: ActionMenuRowsProps): JSX.Element {
 		const parent = isSubmenu(item);
 		const open = parent && openIndex === index;
 		const empty = isEmptyRow(item);
-		const reason = item.disabled && item.disabledReason ? item.disabledReason : null;
+		const { inert, locked, reason } = rowAccess(item);
 		const reasonId = reason ? `${id}-reason` : undefined;
 
 		const content = (
 			<>
 				{item.image !== undefined
 					? <Avatar image={item.image} label={item.label} size="sm" class="ui-action-menu__image" />
+					: item.glyph
+					? <span class="ui-menu-item__icon" aria-hidden="true">{item.glyph}</span>
 					: isIconName(item.icon) && <Icon name={item.icon} size="sm" class="ui-menu-item__icon" />}
 				<span class="ui-action-menu__text">
 					<span class="ui-action-menu__label">{item.label}</span>
@@ -93,6 +96,7 @@ export function ActionMenuRows(props: ActionMenuRowsProps): JSX.Element {
 				{parent && !opensOnContextMenu(item) && (
 					<Icon name="chevron-right" size="sm" class="ui-action-menu__caret" />
 				)}
+				{locked && <Icon name="lock" size="sm" class="ui-action-menu__lock" />}
 				{reason && <span id={reasonId} hidden>{reason}</span>}
 			</>
 		);
@@ -106,11 +110,13 @@ export function ActionMenuRows(props: ActionMenuRowsProps): JSX.Element {
 				"ui-menu-item ui-action-menu__item",
 				parent && "ui-action-menu__item--parent",
 				item.danger && "ui-menu-item--danger ui-action-menu__item--danger",
-				item.disabled && "ui-action-menu__item--disabled",
+				inert && "ui-action-menu__item--disabled",
+				locked && "ui-action-menu__item--locked",
 				empty && "ui-action-menu__item--empty",
 				item.class,
 			),
-			"aria-disabled": item.disabled ? ("true" as const) : undefined,
+			"aria-label": item.ariaLabel,
+			"aria-disabled": inert ? ("true" as const) : undefined,
 			"aria-haspopup": parent ? ("menu" as const) : undefined,
 			"aria-expanded": parent ? open : undefined,
 			"aria-controls": open && flyoutId ? flyoutId : undefined,
@@ -125,7 +131,7 @@ export function ActionMenuRows(props: ActionMenuRowsProps): JSX.Element {
 			? (
 				<a
 					{...shared}
-					href={item.disabled ? undefined : item.url}
+					href={inert ? undefined : item.url}
 					target={item.target}
 					rel={item.target === "_blank" ? "noopener" : undefined}
 				>
@@ -139,7 +145,11 @@ export function ActionMenuRows(props: ActionMenuRowsProps): JSX.Element {
 			);
 
 		return reason
-			? <Tooltip key={itemKey(item, index)} content={reason}>{row}</Tooltip>
+			? (
+				<Tooltip key={itemKey(item, index)} content={reason} describes={false}>
+					{row}
+				</Tooltip>
+			)
 			: <span key={itemKey(item, index)} class="ui-action-menu__slot">{row}</span>;
 	};
 

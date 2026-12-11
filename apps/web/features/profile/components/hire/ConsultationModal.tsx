@@ -411,35 +411,31 @@ export default function ConsultationModal(
 				: (
 					<div class="pf-consult__body" ref={bodyRef}>
 						{both && (
-							<div class="pf-consult__type" role="radiogroup" aria-label="Call type">
-								<button
-									type="button"
-									role="radio"
-									class="pf-consult__typeopt"
-									aria-checked={callType.value === "courtesy"}
-									data-active={callType.value === "courtesy" ? "true" : undefined}
-									onClick={() => switchType("courtesy")}
-								>
-									<span class="pf-consult__typelabel">Free intro</span>
-									<span class="pf-consult__typemeta">{offer.courtesyDurationMinutes} min</span>
-								</button>
-								<button
-									type="button"
-									role="radio"
-									class="pf-consult__typeopt"
-									aria-checked={callType.value === "paid"}
-									data-active={callType.value === "paid" ? "true" : undefined}
-									onClick={() => switchType("paid")}
-								>
-									<span class="pf-consult__typelabel">Paid consultation</span>
-									<span class="pf-consult__typemeta">
-										{offer.paidDurationMinutes} min ·{" "}
-										{offer.feeAmountMinor !== null && offer.feeCurrency
-											? mask(formatMoney(offer.feeAmountMinor, offer.feeCurrency))
-											: "Priced on request"}
-									</span>
-								</button>
-							</div>
+							<SelectButton
+								aria-label="Call type"
+								fluid
+								options={[
+									{
+										value: "courtesy",
+										label: "Free intro",
+										description: `${offer.courtesyDurationMinutes} min`,
+									},
+									{
+										value: "paid",
+										label: "Paid consultation",
+										// The fee stays a masked string here until WP7 moves option figures onto MoneyView.
+										description: `${offer.paidDurationMinutes} min · ${
+											offer.feeAmountMinor !== null && offer.feeCurrency
+												? mask(formatMoney(offer.feeAmountMinor, offer.feeCurrency))
+												: "Priced on request"
+										}`,
+									},
+								]}
+								value={callType.value}
+								onValueChange={(next) => {
+									if (next === "courtesy" || next === "paid") switchType(next);
+								}}
+							/>
 						)}
 
 						<div ref={firstFieldRef} tabIndex={-1} class="pf-consult__when">

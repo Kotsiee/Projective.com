@@ -6,8 +6,8 @@
 > its §4 remediation map, and §2's questions Q1–Q17, formerly ADC) under the owner's rulings on
 > Decision #341 (E1–E3).
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 8 open, 2 partly done, 12 done (§0 ledger).
-> Runnable now: WP5b, WP2 (step 5), WP11 (P0).
+> **Verified against code 2026-11-23 at `f2e25929`.** 7 open, 2 partly done, 13 done (§0 ledger).
+> Runnable now: WP5b, WP2 (step 5), WP11 (P0), WP16 (step 3).
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -42,12 +42,13 @@ these with their `O·` prefix (Decision #412).
 | WP13      | `/api/user/me` is the chrome in one read: `chrome()` serves `{user, setup}` from one tenant entry the person's writes re-key        | `3ae0cf84`                    | `3ae0cf84^`   |
 | Q12       | Every catalogue load measured; `CATALOG_BUDGET` (32 MiB of JSON or a 1 s p95 reload, #740) warns the ops log once a day             | `ec0b5f3d`, `be8c80f8`        | `ec0b5f3d^` |
 | WP5a      | Parity-tested homes: pipeline range, IQR floor, even split, work sets, Chain Reaction default, `ticketHref`, money/rate/% text      | `7598b916`                    | `7598b916^` |
+| WP4       | 13 menus on `ActionMenu` (a locked row reads its reason); money radios on `SelectButton`; `Select`, `CurrencySelect`, `TabStrip`, `AutoComplete`, `Textarea`; the header's Escape on the shared stack; U-26 | `WP4SHA` | `WP4SHA^` |
 | RED WP3   | D-09 keyset paging past `max_rows`, articles without `body`, SWR on expiry, parallel `byIds`, QW-8, QW-9                            | `92c7941f` (merge `b91de658`) | — (Wave 0) |
 | RED WP15  | QW-10's registry glyphs and one brand-marks module; QW-11's dead CSS (its search half went to RED WP14)                             | `e30b4111` (merge `8c825070`) | — (Wave 0) |
 | QW-1–QW-3 | `formatTicketMoney` takes a currency and its exponent; no sheet uses the four undefined tokens; `QuoteRequestModal` on `MoneyInput` | `660c9658`                    | — (Wave 0) |
 
-Fixed outside any prompt: U-09's shared scope picker (`ScopeSelect`, `21309eeb`) and U-30's native
-`title` (`7ffe91b6`).
+Fixed outside any prompt: U-09's shared scope picker (`ScopeSelect`, `21309eeb`), U-30's native
+`title` (`7ffe91b6`) and U-11's `TagSelect`, deleted with `/join`'s rework (#663, `4b89b155`).
 
 ### Run order
 
@@ -55,7 +56,7 @@ Fixed outside any prompt: U-09's shared scope picker (`ScopeSelect`, `21309eeb`)
 | :---------------------------------- | :-------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **2 — Read paths**                  | WP2 → WP11; ✅ WP13                | WP2 memoised the wallet context (`e43fab18`); its Q13 check found two shown figures from the 1,000-row window, so WP11 is **P0**. WP2's step 5 is runnable: WP5a landed ticketHref() (`7598b916`). WP13 landed (`3ae0cf84`); its badge step is COMMS NT6 (#726). |
 | **3 — Shared rules & server flags** | WP5b → WP6; Q15                   | WP5b and WP6 write the projects function files, so they follow PM-WP6. Q15 follows WP2 (the wallet DTO) and F·UI3/UI4 (the wallet literals).                                                              |
-| **4 — UI & design system**          | WP4 → WP16; WP7; ✅ WP8 → WP9      | WP4 and WP7 follow the finance UI prompts that edit the same files. WP8 landed the stylesheet gate (`ec1ead02`) that WP9 drives to zero. WP16's last step follows WP4, which edits both of its modal files.             |
+| **4 — UI & design system**          | WP16; WP7; ✅ WP8 → WP9            | WP7 follows the finance UI prompts that edit the same files. WP8 landed the stylesheet gate (`ec1ead02`) that WP9 drives to zero. WP16's last step is ready: WP4 has landed.                                            |
 | **Last**                            | Z1                                | Docs sweep and the audit's status column.                                                                                                                                                                 |
 
 **Cross-track waits.** A prompt waits on the named step because both write the same file.
@@ -63,7 +64,6 @@ Fixed outside any prompt: U-09's shared scope picker (`ScopeSelect`, `21309eeb`)
 | Prompt                 | Waits for                                                                     | Status on 2026-11-23                                                                  |
 | :--------------------- | :---------------------------------------------------------------------------- | :------------------------------------------------------------------------------------ |
 | WP2, WP11              | F·SV5 (`live-wallet.ts` / `wallet-scope.ts`)                                  | Met: F·SV5 merged (#588); its flag (a) asks WP11 for a newest-rate-per-quote view.    |
-| WP4                    | F·UI2, F·UI3, F·UI5                                                           | Open: F·UI2 done (#584); F·UI3 and F·UI5 not started.                                 |
 | WP7                    | F·UI5, S·S5 (and F·UI3, which edits `WalletDialogs.tsx`)                      | Open: on 2026-12-11 F·UI3 and F·UI5 had not started; S5 is done (`44fdc428`), and WP7 leaves `PlanBlock.tsx`. Its 🧑 is ruled (#727). |
 | WP5b, WP6              | PM-WP6 (`00001110` / `00001140` and the board files)                          | Met: PM-WP6 landed (`4be0dc3e`), with L-03 (§0.3).                                   |
 | Q15                    | WP2; F·UI3, F·UI4 (`wallet-home.ts`, `AnalyticsView.tsx`)                     | Open: WP2's `home()` landed (`e43fab18`); F·UI3 and F·UI4 are open.                     |
@@ -74,9 +74,7 @@ These cannot run in parallel because they edit the same files:
 - WP2 / WP11 / Q15 (`live-wallet.ts`, `WalletBackendService.ts`, the wallet DTO) (F·SV5 merged,
   #588)
 - WP5b / WP6 (`packages/types/projects/*`; `00001110`, `00001140`)
-- WP6 / WP7 (`stage-funding.ts`); WP4 / WP7 (`ConsultationModal.tsx`, `ScopeBriefModal.island.tsx`,
-  the wallet components); WP4 / WP16 (`TicketView.tsx`,
-  `SubmissionReviewModal.tsx`)
+- WP6 / WP7 (`stage-funding.ts`)
 - WP9 / WP16 (the modal sheets)
 - SQL: WP11, WP5b and WP6. At most two at once, never two on `00002510`
 
@@ -96,14 +94,13 @@ These cannot run in parallel because they edit the same files:
   `SYSTEM_ARCHITECTURE.md` (every track). Check `git log` on these before starting.
 
 **Peer warning:** other sessions edit `apps/web/features/wallet/**` and
-`apps/web/features/checkout/**`. Check `git status` before WP4, WP7 or WP9.
+`apps/web/features/checkout/**`. Check `git status` before WP7 or WP9.
 
 ### 0.1 The work packages
 
 | ID    | Audit rows                                                                 | Ruling                      |
 | :---- | :------------------------------------------------------------------------- | :-------------------------- |
 | WP2   | DB-1, QW-4 (D-01, D-02)                                                    | #341 E1 Q13                 |
-| WP4   | SC-1, SC-2 (U-02, U-03, U-05–U-08, U-13–U-15), plus U-10, U-11, U-16, U-26 | none needed (audit §4.2)    |
 | WP5b  | SC-3 (L-09 SQL half)                                                       | #338 P5 (e) = #341 flag (n) |
 | WP6   | SC-4 (L-06, L-08, L-20)                                                    | #338 P5 (e) = #341 flag (n) |
 | WP7   | SC-5 (L-11, L-13), FDD N10, L-01's locale half                             | #341 E2                     |
@@ -509,81 +506,6 @@ literal remains outside the landing.
 
 ## 6. Phase 4 — UI & design system
 
-### WP4 — Keyboard-complete money paths
-
-> **Status 2026-11-28:** Open; waits on F·UI3, UI5. Three surfaces were fixed outside it and
-> left the lists below: U-09's shared scope picker (`ScopeSelect`, `21309eeb`), `lane-parts.tsx`'s
-> menus on `ActionMenu` (`728b1250`), and `EventPopoverActions.tsx`, rewritten by SCH-WP10
-> (`44382c08`) with no hand-built menu. `ContactPopover.island.tsx` was rewritten in `862a4b14`
-> (#524) and still draws `role="menu"`.
-
-```text
-PROMPT WP4: Every money-path choice is keyboard-complete through @projective/ui
-
-ROLE: Frontend engineer (Preact + @projective/ui). Code + CSS.
-
-CONTEXT: Money actions and choices are hand-built without a keyboard model. WalletHero's money
-actions sit in a Popover role="menu" with no arrow keys, and a locked row shows a bare lock glyph,
-so the reason is lost (U-02). Thirteen more menus are hand-built; the ticket menu exposes
-role=dialog behind aria-haspopup="menu" (U-03). Escrow and payment choices are role="radio" buttons
-with no roving tabindex (U-05). Seat steppers that drive the charged amount are raw type=number
-inputs (U-06). ServiceModifier has its own document listeners and an in-tree listbox (U-07). The
-site header has a document-level Escape listener (U-08). role="tab" has no roving tabindex (U-13). The wallet display-currency
-radiogroup has an <li> between group and radio (U-14). Segmented controls lack a keyboard model
-(U-15). The revision and brief commit paths use raw textareas (U-16). Two comboboxes lack
-aria-activedescendant, and one renders duplicate ids (U-10, U-11). SelectButton's status ring never
-clears on focus (U-26). Audit SC-1, SC-2; quick-win and structural work needing no ruling.
-
-WAITS: F·UI3 and F·UI5 merged (WalletHero, WalletTools, the dialogs and checkout). PM-WP9 has
-landed (#604), so it no longer holds TicketView.tsx or StageInspector.tsx.
-
-FILES (line numbers from the 2026-10-30 tree; re-find them):
-  - SC-1, ActionMenu (@projective/ui/navigation; disabledReason, hint, danger, linkActionItems):
-    apps/web/features/wallet/components/WalletHero.tsx (:270) first; then one shared slot for the
-    three chan-menu copies in apps/web/features/projects/islands/ChannelHeader.island.tsx,
-    apps/web/features/messaging/islands/ConversationHeader.island.tsx and
-    apps/web/features/workspaces/islands/WorkspaceChannelHeader.island.tsx; then
-    projects/components/MessageActions.tsx,
-    projects/components/composer/ComposerActions.tsx, projects/components/SidebarHeader.tsx,
-    shell/islands/UserActions.island.tsx,
-    projects/components/ticket/TicketView.tsx (TicketMenu), view/islands/ContactPopover.island.tsx
-  - SC-2: SelectButton or RadioGroup for view/islands/ScopeBriefModal.island.tsx (:310),
-    view/islands/SessionBookingModal.island.tsx (:308-318) and profile/components/hire/
-    ConsultationModal.tsx (:407-418); NumberStepper for SessionBookingModal (:365) and
-    profile/components/hire/ServiceDetailModal.tsx (:449); Select for
-    projects/components/ServiceModifier.tsx (:28-42); the shared explore/components/ScopeSelect.tsx
-    onto Select only if it lacks the keyboard model; MegaMenu for SiteHeader (:127-140); TabStrip
-    for projects/components/ticket/StageInspector.tsx; CurrencySelect for
-    wallet/components/WalletTools.tsx (:66, :342)
-  - U-10 invites/components/InviteBar.tsx (the combobox moved there in `8b63f2b0`) → AutoComplete
-    freeText; U-11
-    auth/components/TagSelect.tsx → TagCombobox; U-16 projects/components/SubmissionReviewModal.tsx
-    (:501, :575) and ScopeBriefModal (:243) → Textarea + useFieldValidation
-  - U-26 packages/ui/fields/styles/select-button.css (:139-149): status paint on the --fld-* border
-    and fill, never a box-shadow + its DESIGN_SYSTEM.md §C.1 row
-  - the feature sheets whose hand-built menu, radio and stepper CSS becomes dead (delete it)
-
-STEPS:
-  1. Before each migration, a keyboard test of the target behaviour (arrows, Home/End, Escape
-     returns focus to the trigger, Tab leaves the group), using the package's existing test
-     harness for that component.
-  2. Migrate one surface at a time, keeping each control's behaviour and copy. A locked money
-     action uses disabledReason, so the reason is read, not a bare glyph.
-  3. The money segmented controls keep their description text (SelectButton option descriptions);
-     the seat steppers keep min/max, and the charged amount updates exactly as before. Keep every
-     control where the conversion lane puts it (§3.10).
-  4. Delete the dead hand-built CSS. Press feedback stays transform: scale only.
-  5. ContactList (G-4) and RoleToggle (G-6) wait on package gaps: leave them unless the gap exists.
-
-ACCEPTANCE:
-  - A Playwright keyboard pass over /wallet (the More actions menu), a /view service page (Fund
-    Stage 1 vs the whole engagement; seats), the profile hire ConsultationModal and the site
-    header: every choice reachable and operable by keyboard, Escape restores focus, axe-core shows
-    zero serious issues.
-  - No hand-built role="menu", role="radio" or type="number" remains in the files above.
-  - Screenshots at 1440 and 390 of each migrated money surface; one filled button per region.
-```
-
 ### WP7 — Every visible figure through `MoneyView`
 
 ```text
@@ -601,7 +523,7 @@ formatMoney and Intl.NumberFormat; strings only in aria and sentences (Decision 
 ADC Q16 A + C).
 
 WAITS: F·UI5 and S·S5 merged (S5 fixes PlanBlock.tsx: leave it); F·UI3 merged
-(WalletDialogs.tsx). Not beside WP4 or WP6, nor while P·WP6/WP9 are open on the ticket
+(WalletDialogs.tsx). Not beside WP6, nor while P·WP6/WP9 are open on the ticket
 components or ProjectBoard.island.tsx.
 
 RULED (Decision #727; #344 (c), option (a)): a commit button that shows a figure renders a verb
@@ -736,7 +658,8 @@ surface (checkout summary, project sidebar, the ticket and event modals, explore
 > **Status 2026-12-11:** Partly done (`f1500f46`). `Overlay` is deleted, `useAppModal` and its test
 > are in `packages/ui/overlay/hooks/`, eight of the ten modals use it, and DESIGN_SYSTEM §C.1 and
 > §B.10.1 record both. Step 3 remains for `TicketView` and `SubmissionReviewModal`, which WP4 also
-> edits: on 2026-12-11 the owner ruled to build the rest without them and finish these two after WP4.
+> edited: on 2026-12-11 the owner ruled to build the rest without them and finish these two after
+> WP4, which has landed (`WP4SHA`). Step 3 is ready.
 
 ```text
 PROMPT WP16: Move TicketView and SubmissionReviewModal onto useAppModal
@@ -746,10 +669,11 @@ ROLE: Design-system engineer (Preact hooks). Code + docs.
 CONTEXT: useAppModal (packages/ui/overlay/hooks/useAppModal.ts) composes usePresence, BodyPortal,
 the Backdrop props, useFocusTrap, useDismiss and a modal-band useOverlayStack claim, with no
 layout (Decision #341, ruling E3 Q17; ADC Q17 B; SC-10). Overlay is deleted and eight app modals
-use the hook (f1500f46). Two still assemble the pieces by hand because WP4 edits them: TicketView
-(its TicketMenu) and SubmissionReviewModal (U-16).
+use the hook (f1500f46). Two still assemble the pieces by hand because WP4 edited them: TicketView
+(its TicketMenu, now an ActionMenu) and SubmissionReviewModal (U-16: its notes are Textarea).
 
-WAITS: WP4 merged. WP9 edits only their stylesheets, which this step leaves alone.
+WAITS: met. WP4 has merged (WP4SHA). WP9 edits only their stylesheets, which this step leaves
+alone.
 
 FILES:
   - projects/components/ticket/TicketView.tsx; projects/components/SubmissionReviewModal.tsx

@@ -177,7 +177,6 @@ export default function UserActions(
 		identity: serverIdentity = null,
 	}: UserActionsProps,
 ): JSX.Element {
-	const createOpen = useSignal(false);
 	const profileOpen = useSignal(false);
 	const notifOpen = useSignal(false);
 	// Shared, so a ticket's In basket control elsewhere on the page opens this same drawer.
@@ -932,33 +931,35 @@ export default function UserActions(
 	return (
 		<div class="shell-util">
 			{/* Create — context-aware quick-create menu (desktop; Create is a bottom-nav primary on mobile) */}
-			<button
-				ref={createBtn}
-				type="button"
-				class="shell-util__btn shell-util__slot--desktop"
+			<ActionMenu
+				model={createOptions.map((opt) => ({
+					key: opt.key,
+					label: opt.label,
+					url: opt.href,
+					glyph: <NavIcon name={opt.icon} />,
+					// The link-intent prefetch reads this class (installLinkIntentPrefetch above).
+					class: "shell-menu__item",
+				}))}
 				aria-label="Create"
-			>
-				<NavIcon name="create" />
-			</button>
-			<Popover open={createOpen} targetRef={createBtn} placement="bottom-end" class="shell-pop">
-				<ul class="shell-menu" role="menu" aria-label="Create">
-					{createOptions.map((opt) => (
-						<li key={opt.key} role="none">
-							<a
-								role="menuitem"
-								class="ui-menu-item shell-menu__item"
-								href={opt.href}
-								onClick={() => (createOpen.value = false)}
-							>
-								<span class="ui-menu-item__icon shell-menu__icon">
-									<NavIcon name={opt.icon} />
-								</span>
-								<span class="shell-menu__label">{opt.label}</span>
-							</a>
-						</li>
-					))}
-				</ul>
-			</Popover>
+				placement="bottom-end"
+				trigger={(api) => (
+					<button
+						ref={(el) => {
+							(api.ref as { current: HTMLElement | null }).current = el;
+							createBtn.current = el;
+						}}
+						type="button"
+						class="shell-util__btn shell-util__slot--desktop"
+						aria-label="Create"
+						aria-haspopup="menu"
+						aria-expanded={api.expanded}
+						aria-controls={api.panelId}
+						onClick={api.toggle}
+					>
+						<NavIcon name="create" />
+					</button>
+				)}
+			/>
 
 			{/* Messages — mobile-only header action (a top-level destination in the mobile shell) */}
 			<a

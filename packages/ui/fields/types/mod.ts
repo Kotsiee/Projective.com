@@ -142,6 +142,11 @@ export interface Option<V = string> {
 	 * filter alongside the label; typeahead still matches the label alone.
 	 */
 	description?: string;
+	/**
+	 * The option's accessible name, for a renderer that draws its label as a glyph whose own name says
+	 * the wrong thing (`SelectButton`'s `#` segment is "No emoji"). Unset, the label names it.
+	 */
+	ariaLabel?: string;
 }
 
 /** A group of options for the grouped rendering path (Select/MultiSelect/Listbox). */

@@ -825,11 +825,7 @@ button.msg-quote:focus-visible {
 	box-shadow: none;
 }
 
-/* React quick-picker */
-.ui-popover.msg-react-pop .ui-popover__content {
-	padding: var(--space-1);
-}
-
+/* React quick-picker — the one row of the React ActionMenu (MessageActions' ReactionRow) */
 .msg-react {
 	display: flex;
 	gap: 2px;
@@ -851,24 +847,10 @@ button.msg-quote:focus-visible {
 		transform var(--dur-fast) var(--spring-standard);
 }
 
-.msg-react__emoji:hover {
+.msg-react__emoji:is(:hover, :focus) {
+	outline: none;
 	background: var(--surface-2);
 	transform: scale(1.15);
-}
-
-/* Meatball menu */
-.ui-popover.msg-menu-pop .ui-popover__content {
-	padding: var(--menu-inset);
-}
-
-.msg-menu {
-	display: flex;
-	flex-direction: column;
-	min-inline-size: 11rem;
-}
-
-.msg-menu__icon {
-	font-size: 0.95rem;
 }
 
 /* #endregion */

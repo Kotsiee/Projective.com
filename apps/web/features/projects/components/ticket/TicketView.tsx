@@ -1,4 +1,4 @@
-import type { JSX } from "preact";
+import type { JSX, RefObject } from "preact";
 import { useEffect, useRef } from "preact/hooks";
 /*
  * The ticket surface carries its OWN stylesheet.
@@ -20,7 +20,8 @@ import { Backdrop, BodyPortal, useFrameScroll, useFrameState } from "@projective
 import { useDismiss, useFocusTrap, useMediaQuery, useOverlayStack } from "@projective/ui/hooks";
 import { Splitter, SplitterPanel } from "@projective/ui/layout";
 import { Button, InlineEdit, InputText } from "@projective/ui/fields";
-import { ConfirmDialog, Popover, Tooltip } from "@projective/ui/feedback";
+import { ConfirmDialog, Tooltip } from "@projective/ui/feedback";
+import { ActionMenu, type MenuItem } from "@projective/ui/navigation";
 import { Icon } from "@projective/ui/icons";
 import type { ContextType } from "@projective/types/auth";
 import type {
@@ -399,7 +400,6 @@ export function TicketView(props: TicketViewProps): JSX.Element {
 		side: isClient ? "payer" : "payee",
 		currency: server.currency,
 	});
-	const menuOpen = useSignal(false);
 	const exitOpen = useSignal(false);
 	const contestOpen = useSignal(false);
 	const exitOffered = isClient && !creating && Boolean(server.slug) && Boolean(props.onSettled) &&
@@ -429,9 +429,9 @@ export function TicketView(props: TicketViewProps): JSX.Element {
 	const answerOpen = useSignal(false);
 
 	/**
-	 * The menu → dialog hand-off: close the menu, wait until its panel has left the DOM (capped at a
-	 * second), park focus on the menu's trigger, THEN open the dialog — so the dialog captures a focus
-	 * target that survives, and closing it returns there rather than to `<body>`.
+	 * The menu → dialog hand-off. ActionMenu runs a row's command only after it has closed and parked
+	 * focus on its trigger, so the dialog captures a focus target that survives, and closing it returns
+	 * there rather than to `<body>`.
 	 */
 	function openEndTicket(): void {
 		openFromMenu(exitOpen);
@@ -439,18 +439,7 @@ export function TicketView(props: TicketViewProps): JSX.Element {
 
 	/** {@link openEndTicket}'s hand-off for any dialog the menu opens. */
 	function openFromMenu(dialog: { value: boolean }): void {
-		menuOpen.value = false;
-		const started = Date.now();
-		const step = (): void => {
-			const menuGone = !document.querySelector(".ui-popover.tkv-menu");
-			if (!menuGone && Date.now() - started < 1000) {
-				setTimeout(step, 40);
-				return;
-			}
-			panelRef.current?.querySelector<HTMLElement>('.tkv__act[aria-haspopup="menu"]')?.focus();
-			dialog.value = true;
-		};
-		setTimeout(step, 0);
+		dialog.value = true;
 	}
 	const fairExitState = fairExit.state;
 	const fairExitDisputeId = fairExitState?.status === "contested" ? fairExitState.disputeId : null;
@@ -931,11 +920,23 @@ export function TicketView(props: TicketViewProps): JSX.Element {
 						<div class="tkv__acts">
 							{!creating && card.slug
 								? (
-									<Popover
-										class="tkv-menu"
+									<ActionMenu
+										model={ticketMenu({
+											ticketSlug: card.slug,
+											projectId: props.projectId,
+											hasBoard: props.hasBoard ?? false,
+											onEndTicket: exitOffered ? openEndTicket : undefined,
+											onReportWorkload: reportOffered ? () => openFromMenu(fileOpen) : undefined,
+											onDelete: isClient && !creating && props.onDelete
+												? () => props.onDelete?.(server)
+												: undefined,
+											deleteMode: props.deleteMode,
+											onCreateLinked: props.onCreateLinked
+												? () => props.onCreateLinked?.(server)
+												: undefined,
+										})}
+										aria-label="Ticket actions"
 										placement="bottom-end"
-										label="Ticket actions"
-										open={menuOpen}
 										trigger={(api) => (
 											<button
 												type="button"
@@ -944,35 +945,13 @@ export function TicketView(props: TicketViewProps): JSX.Element {
 												aria-haspopup="menu"
 												aria-expanded={api.expanded ? "true" : "false"}
 												aria-controls={api.panelId}
-												// deno-lint-ignore no-explicit-any
-												ref={api.ref as any}
+												ref={api.ref as RefObject<HTMLButtonElement>}
 												onClick={api.toggle}
 											>
 												<Icon name="kebab" size="sm" />
 											</button>
 										)}
-									>
-										<TicketMenu
-											ticketSlug={card.slug}
-											projectId={props.projectId}
-											hasBoard={props.hasBoard ?? false}
-											onEndTicket={exitOffered ? openEndTicket : undefined}
-											onReportWorkload={reportOffered ? () => openFromMenu(fileOpen) : undefined}
-											onDelete={isClient && !creating && props.onDelete
-												? () => {
-													menuOpen.value = false;
-													props.onDelete?.(server);
-												}
-												: undefined}
-											deleteMode={props.deleteMode}
-											onCreateLinked={props.onCreateLinked
-												? () => {
-													menuOpen.value = false;
-													props.onCreateLinked?.(server);
-												}
-												: undefined}
-										/>
-									</Popover>
+									/>
 								)
 								: null}
 							{
@@ -1345,7 +1324,7 @@ export function TicketView(props: TicketViewProps): JSX.Element {
  * until it can be performed. That transition is offered to the client side as **End this ticket**
  * (Fair Exit, Decision #338 ruling P2 (a)), last and in the danger tone, which opens its confirmation.
  */
-function TicketMenu(
+function ticketMenu(
 	props: {
 		ticketSlug: string;
 		projectId: string;
@@ -1359,7 +1338,7 @@ function TicketMenu(
 		/** Create a project linked to this ticket (Decision #678); absent unless the host offers it. */
 		onCreateLinked?: () => void;
 	},
-): JSX.Element {
+): MenuItem[] {
 	const deleteMode = props.deleteMode ?? "archive";
 	const href = ticketShareHref({
 		current: typeof location === "undefined" ? null : location.pathname + location.search,
@@ -1367,76 +1346,47 @@ function TicketMenu(
 		hasBoard: props.hasBoard,
 		ticketSlug: props.ticketSlug,
 	});
-	return (
-		<div class="tkv-menu__items">
-			<button
-				type="button"
-				class="ui-menu-item tkv-menu__item"
-				onClick={() => {
-					const url = `${globalThis.location?.origin ?? ""}${href}`;
-					void navigator.clipboard?.writeText(url);
-				}}
-			>
-				<Icon name="link" size="xs" class="ui-menu-item__icon" />
-				Copy link
-			</button>
-			<a class="ui-menu-item tkv-menu__item" href={href} target="_blank" rel="noopener noreferrer">
-				<Icon name="external-link" size="xs" class="ui-menu-item__icon" />
-				Open in a new tab
-			</a>
-			{props.onCreateLinked
-				? (
-					<button
-						type="button"
-						class="ui-menu-item tkv-menu__item"
-						onClick={props.onCreateLinked}
-					>
-						<Icon name="projects" size="xs" class="ui-menu-item__icon" />
-						Create project from ticket…
-					</button>
-				)
-				: null}
-			{props.onReportWorkload
-				? (
-					<button
-						type="button"
-						class="ui-menu-item tkv-menu__item"
-						onClick={props.onReportWorkload}
-					>
-						<Icon name="flag" size="xs" class="ui-menu-item__icon" />
-						Report workload
-					</button>
-				)
-				: null}
-			{props.onEndTicket
-				? (
-					<button
-						type="button"
-						class="ui-menu-item ui-menu-item--danger tkv-menu__item"
-						onClick={props.onEndTicket}
-					>
-						<Icon name="logout" size="xs" class="ui-menu-item__icon" />
-						End this ticket
-					</button>
-				)
-				: null}
-			{props.onDelete
-				? (
-					<button
-						type="button"
-						class="ui-menu-item ui-menu-item--danger tkv-menu__item"
-						onClick={props.onDelete}
-					>
-						<Icon
-							name={deleteMode === "delete" ? "trash" : "archive-box"}
-							size="xs"
-							class="ui-menu-item__icon"
-						/>
-						{ticketDeleteLabel(deleteMode)}
-					</button>
-				)
-				: null}
-		</div>
-	);
+	const rows: (MenuItem | null)[] = [
+		{
+			key: "copy",
+			label: "Copy link",
+			icon: "link",
+			command: () => {
+				const url = `${globalThis.location?.origin ?? ""}${href}`;
+				void navigator.clipboard?.writeText(url);
+			},
+		},
+		{ key: "open", label: "Open in a new tab", icon: "external-link", url: href, target: "_blank" },
+		props.onCreateLinked
+			? {
+				key: "create-linked",
+				label: "Create project from ticket…",
+				icon: "projects",
+				command: props.onCreateLinked,
+			}
+			: null,
+		props.onReportWorkload
+			? { key: "report", label: "Report workload", icon: "flag", command: props.onReportWorkload }
+			: null,
+		props.onEndTicket
+			? {
+				key: "end",
+				label: "End this ticket",
+				icon: "logout",
+				danger: true,
+				command: props.onEndTicket,
+			}
+			: null,
+		props.onDelete
+			? {
+				key: "delete",
+				label: ticketDeleteLabel(deleteMode),
+				icon: deleteMode === "delete" ? "trash" : "archive-box",
+				danger: true,
+				command: props.onDelete,
+			}
+			: null,
+	];
+	return rows.filter((row): row is MenuItem => row !== null);
 }
 // #endregion

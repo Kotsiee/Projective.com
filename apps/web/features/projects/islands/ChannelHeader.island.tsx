@@ -1,8 +1,8 @@
-import { cloneElement, type JSX, type RefObject } from "preact";
+import { cloneElement, type JSX } from "preact";
 import { useSignal } from "@preact/signals";
 import { useEffect } from "preact/hooks";
 import "../styles/channel-header.css";
-import { ConfirmDialog, Drawer, Popover, Tooltip } from "@projective/ui/feedback";
+import { ConfirmDialog, Drawer, Tooltip } from "@projective/ui/feedback";
 import { Icon } from "@projective/ui/icons";
 import { CHANNEL_TABS, type ChannelMeta, visibleChannelTabKeys } from "../core/channel-view.ts";
 import { readDevSeam, resolveViewer, watchDevSeam } from "../core/submission-access.ts";
@@ -33,6 +33,7 @@ import {
 import { ChatIcon, FilesIcon, PanelIcon } from "../components/channel-glyphs.tsx";
 import { KebabIcon, StarIcon, TicketIcon } from "../components/glyphs.tsx";
 import { ChatFindButton } from "../components/ChatFindButton.tsx";
+import { ChannelActionMenu } from "../components/ChannelActionMenu.tsx";
 import { LocalKeys, readStored, writeStored } from "@web/utils/storage-keys.ts";
 import { openPopout } from "@web/features/messaging/core/popout-state.ts";
 import { TabStrip, useMediaQuery } from "@projective/ui/navigation";
@@ -195,7 +196,6 @@ export default function ChannelHeader(props: ChannelHeaderProps): JSX.Element {
 	const panelDocks = activeTab === "chat" && inflow;
 	// ChatPopoutHost draws no window below `--bp-md`, so Pop out chat is not offered there (§3.11).
 	const phone = useIsMobile();
-	const menuOpen = useSignal<boolean>(false);
 	const copied = useSignal<boolean>(false);
 	/** The take-out confirm (a pair DM seen through the project only, Decision #560). */
 	const takeOutOpen = useSignal<boolean>(false);
@@ -433,151 +433,73 @@ export default function ChannelHeader(props: ChannelHeaderProps): JSX.Element {
 					</button>
 				</Tooltip>
 
-				<Popover
-					open={menuOpen}
-					placement="bottom-end"
-					class="chan-menu-pop"
-					trigger={(api) => (
-						<button
-							type="button"
-							ref={api.ref as RefObject<HTMLButtonElement>}
-							class="chan-action"
-							data-on={api.expanded ? "true" : undefined}
-							aria-haspopup="menu"
-							aria-label="More actions"
-							aria-expanded={api.expanded}
-							aria-controls={api.panelId}
-							onClick={api.toggle}
-						>
-							{cloneElement(KebabIcon)}
-						</button>
-					)}
-				>
-					<div class="chan-menu" role="menu" aria-label="Channel actions">
+				<ChannelActionMenu
+					label="Channel actions"
+					glyph={cloneElement(KebabIcon)}
+					model={[
+						// Star has a row only below `--bp-md`, where its own button leaves the trailing tray. The
+						// menu draws only once opened, on the client, so reading the breakpoint in JS carries no
+						// hydration hazard and the action is never offered twice (Part D.3). Pop out chat has no
+						// row: below `--bp-md` ChatPopoutHost draws no window, so it would do nothing (§3.11,
+						// PRD-E21).
+						...(phone
+							? [{
+								key: "star",
+								label: isStarred.value ? "Unstar channel" : "Star channel",
+								glyph: cloneElement(StarIcon),
+								command: () => void toggleStar(),
+							}]
+							: []),
 						{
-							/*
-							 * Star lives here only below `--bp-md`, where its dedicated button drops out of the
-							 * trailing tray. Both copies are always in the DOM and the visible one is chosen by
-							 * `@media` alone — no JS breakpoint, so there is no hydration mismatch and the action
-							 * is never present twice (Part D.3). Pop out chat has no copy here: below `--bp-md`
-							 * ChatPopoutHost draws no window, so the item would do nothing (§3.11, PRD-E21).
-							 */
-						}
-						<button
-							type="button"
-							role="menuitemcheckbox"
-							aria-checked={isStarred.value}
-							class="ui-menu-item chan-menu__item chan-menu__item--mobile"
-							onClick={() => {
-								toggleStar();
-								menuOpen.value = false;
-							}}
-						>
-							<span class="ui-menu-item__icon chan-menu__icon" aria-hidden="true">
-								{cloneElement(StarIcon)}
-							</span>
-							<span class="chan-menu__label">
-								{isStarred.value ? "Unstar channel" : "Star channel"}
-							</span>
-						</button>
-						<button
-							type="button"
-							role="menuitemcheckbox"
-							aria-checked={isMuted.value}
-							class="ui-menu-item chan-menu__item"
-							onClick={() => {
-								toggleMute();
-								menuOpen.value = false;
-							}}
-						>
-							<span class="ui-menu-item__icon chan-menu__icon" aria-hidden="true">
-								{cloneElement(isMuted.value ? BellIcon : BellOffIcon)}
-							</span>
-							<span class="chan-menu__label">
-								{isMuted.value ? "Unmute notifications" : "Mute notifications"}
-							</span>
-						</button>
-						<button
-							type="button"
-							role="menuitemcheckbox"
-							aria-checked={isPinned.value}
-							class="ui-menu-item chan-menu__item"
-							onClick={() => {
-								togglePin();
-								menuOpen.value = false;
-							}}
-						>
-							<span class="ui-menu-item__icon chan-menu__icon" aria-hidden="true">
-								{cloneElement(PinIcon)}
-							</span>
-							<span class="chan-menu__label">
-								{isPinned.value ? "Unpin channel" : "Pin channel"}
-							</span>
-						</button>
-						<button
-							type="button"
-							role="menuitem"
-							class="ui-menu-item chan-menu__item"
-							onClick={() => {
-								menuOpen.value = false;
+							key: "mute",
+							label: isMuted.value ? "Unmute notifications" : "Mute notifications",
+							glyph: cloneElement(isMuted.value ? BellIcon : BellOffIcon),
+							command: toggleMute,
+						},
+						{
+							key: "pin",
+							label: isPinned.value ? "Unpin channel" : "Pin channel",
+							glyph: cloneElement(PinIcon),
+							command: togglePin,
+						},
+						{
+							key: "info",
+							label: "Channel info",
+							glyph: cloneElement(InfoIcon),
+							command: () => {
 								// "Channel info" only ever OPENS — on a docked view it never shuts the panel.
 								if (!panelDocks) detailsOpen.value = true;
 								else if (!contextPanelDocked.value) toggleContextPanel();
-							}}
-						>
-							<span class="ui-menu-item__icon chan-menu__icon" aria-hidden="true">
-								{cloneElement(InfoIcon)}
-							</span>
-							<span class="chan-menu__label">Channel info</span>
-						</button>
-						<button
-							type="button"
-							role="menuitem"
-							class="ui-menu-item chan-menu__item"
-							onClick={() => {
-								copyLink();
-								menuOpen.value = false;
-							}}
-						>
-							<span class="ui-menu-item__icon chan-menu__icon" aria-hidden="true">
-								{cloneElement(LinkIcon)}
-							</span>
-							<span class="chan-menu__label">{copied.value ? "Link copied" : "Copy link"}</span>
-						</button>
-						{canOpenStage.value && (
-							<button
-								type="button"
-								role="menuitem"
-								class="ui-menu-item chan-menu__item"
-								onClick={() => {
-									menuOpen.value = false;
+							},
+						},
+						{
+							key: "copy",
+							label: copied.value ? "Link copied" : "Copy link",
+							glyph: cloneElement(LinkIcon),
+							command: copyLink,
+						},
+						...(canOpenStage.value
+							? [{
+								key: "open-stage",
+								label: "Open this stage now",
+								glyph: cloneElement(CalendarIcon),
+								command: () => {
 									openStageOpen.value = true;
-								}}
-							>
-								<span class="ui-menu-item__icon chan-menu__icon" aria-hidden="true">
-									{cloneElement(CalendarIcon)}
-								</span>
-								<span class="chan-menu__label">Open this stage now</span>
-							</button>
-						)}
-						{canTakeOut && (
-							<button
-								type="button"
-								role="menuitem"
-								class="ui-menu-item chan-menu__item"
-								onClick={() => {
-									menuOpen.value = false;
+								},
+							}]
+							: []),
+						...(canTakeOut
+							? [{
+								key: "take-out",
+								label: "Take out of this project",
+								glyph: cloneElement(DmIcon),
+								command: () => {
 									takeOutOpen.value = true;
-								}}
-							>
-								<span class="ui-menu-item__icon chan-menu__icon" aria-hidden="true">
-									{cloneElement(DmIcon)}
-								</span>
-								<span class="chan-menu__label">Take out of this project</span>
-							</button>
-						)}
-					</div>
-				</Popover>
+								},
+							}]
+							: []),
+					]}
+				/>
 			</div>
 
 			<Drawer

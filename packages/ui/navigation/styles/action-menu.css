@@ -96,6 +96,17 @@
 	transform: scaleX(-1);
 }
 
+/* A locked row (`MenuItem.locked`) reads quieter and ends on its lock glyph; it still runs. */
+.ui-action-menu__item--locked {
+	color: var(--on-surface-variant);
+}
+
+.ui-action-menu__lock {
+	flex: none;
+	margin-inline-start: auto;
+	color: var(--on-surface-variant);
+}
+
 @keyframes ui-action-menu-enter-sub {
 	from {
 		opacity: 0;

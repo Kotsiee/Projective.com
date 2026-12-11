@@ -214,40 +214,6 @@
 
 /* #endregion */
 
-/* #region Kebab menu */
-.ui-popover.chan-menu-pop .ui-popover__content {
-	padding: var(--menu-inset);
-}
-
-.chan-menu {
-	display: flex;
-	flex-direction: column;
-	min-inline-size: 12rem;
-}
-
-/*
- * The menu item that stands in for the Star button once it drops below `--bp-md`. Hidden here,
- * revealed by the responsive query, so the action is reachable at both widths and never present
- * twice. Pop out chat has no stand-in: below `--bp-md` there is no pop-out window to open.
- *
- * COMPOUND (0,2,0), not the bare modifier. `.ui-menu-item` also declares `display`, and a bare
- * `.chan-menu__item--mobile` is only (0,1,0) — it ties, so the winner is decided by source order
- * alone. Written that way it shipped both copies visible on desktop.
- */
-.chan-menu__item.chan-menu__item--mobile {
-	display: none;
-}
-
-.chan-menu__icon {
-	font-size: 0.95rem;
-}
-
-.chan-menu__label {
-	flex: 1 1 auto;
-}
-
-/* #endregion */
-
 /* #region Details drawer body */
 .chan-details {
 	margin: 0;
@@ -459,17 +425,12 @@
 
 	/*
 	 * Below the breakpoint the trailing tray keeps only the two controls that open something (details,
-	 * kebab); Star moves INTO the kebab menu, whose `--desktop`/`--mobile` items are swapped by this same
-	 * query. Pure CSS both ways — no JS breakpoint, so no hydration mismatch (Part D.3, mirroring
-	 * `.shell-util__slot--desktop`/`--mobile`). Pop out chat simply leaves: ChatPopoutHost draws no
-	 * window on a phone (PRD-E21).
+	 * kebab); Star moves INTO the kebab menu (ChannelActionMenu), which adds its row at this same width.
+	 * The menu draws only once opened, on the client, so its row is chosen in JS with no hydration
+	 * hazard. Pop out chat simply leaves: ChatPopoutHost draws no window on a phone (PRD-E21).
 	 */
 	.chan-action--desktop {
 		display: none;
-	}
-
-	.chan-menu__item.chan-menu__item--mobile {
-		display: flex;
 	}
 }
 

@@ -2,7 +2,7 @@ import type { JSX } from "preact";
 import type { Signal } from "@preact/signals";
 import { batch, useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
-import { Button, FieldMark, Select } from "@projective/ui/fields";
+import { AutoComplete, Button, Select } from "@projective/ui/fields";
 import { UserAvatar } from "@web/components/UserAvatar.tsx";
 import {
 	type InviteRecipient,
@@ -34,10 +34,11 @@ import {
  * so an answer never moves the rows below it. A lock reason (no grantable role, no free seat, a
  * business's manager cap) is said in the same slot before anything is pressed.
  *
- * The field is a combobox over the people the viewer works with (`suggest`): ArrowUp/ArrowDown move,
- * Enter picks, and a pick replaces the fragment being typed. It wears `InputText`'s own field classes,
- * so its rest, hover, focus and invalid states are the §A.7 token layer's, and its invalid contour
- * paints only once focus has left it.
+ * The field is the package `AutoComplete` in free-text mode, a combobox over the people the viewer
+ * works with (`suggest`): ArrowUp/ArrowDown move, Enter picks, Escape shuts the list, and a pick
+ * replaces the fragment being typed; Enter with no row active submits the form. Its rest, hover,
+ * focus and invalid states are the §A.7 token layer's, and its invalid contour paints only once focus
+ * has left it.
  */
 
 // #region Props
@@ -73,9 +74,6 @@ export function InviteBar(props: InviteBarProps): JSX.Element {
 	const role = useSignal(fallbackRole);
 	const sending = useSignal(false);
 	const message = useSignal<{ tone: Tone; text: string } | null>(null);
-	const focused = useSignal(false);
-	const highlight = useSignal(-1);
-	const inputRef = useRef<HTMLInputElement>(null);
 
 	// The role the surface last proposed: a reopen seeded to another role (a role's own row) re-seeds.
 	const seededFor = useRef(props.defaultRoleId);
@@ -92,7 +90,6 @@ export function InviteBar(props: InviteBarProps): JSX.Element {
 			draft.value = "";
 			sending.value = false;
 			message.value = null;
-			highlight.value = -1;
 			role.value = fallbackRole;
 		});
 	}, [isOpen]);
@@ -101,63 +98,35 @@ export function InviteBar(props: InviteBarProps): JSX.Element {
 	const pending = draftBatch(draft.value, role.value, props.refuse);
 	const inField = new Set(pending.queue.map((r) => r.key));
 	const fragment = typedFragment(draft.value);
-	const suggestions = props.suggest && focused.value && fragment.length >= SUGGEST_MIN &&
-			!fragment.includes("@") && contacts.query.value === fragment && !contacts.loading.value
-		? contacts.contacts.value.filter((c) => {
+	const suggestions = props.suggest && fragment.length >= SUGGEST_MIN && !fragment.includes("@") &&
+			contacts.query.value === fragment && !contacts.loading.value
+		? contacts.contacts.value.flatMap((c) => {
 			const handle = normaliseHandle(c.handle);
 			return handle !== null && !inField.has(`handle:${handle}`) &&
-				!(props.excludeHandles?.has(handle) ?? false);
+					!(props.excludeHandles?.has(handle) ?? false)
+				? [{ handle, name: c.name, avatar: c.avatar }]
+				: [];
 		}).slice(0, SUGGESTION_LIMIT)
 		: [];
-	const listOpen = suggestions.length > 0;
-	const active = listOpen && highlight.value >= 0 && highlight.value < suggestions.length
-		? highlight.value
-		: -1;
+	const avatarOf = new Map(suggestions.map((s) => [s.handle, s.avatar]));
 
 	const lock = props.blocked ?? seatProblem(props.seats, pending.queue.length) ??
 		props.queueProblem?.(pending.queue) ?? null;
 	const shown = lock ? { tone: "danger" as const, text: lock } : message.value;
-	const painted = !focused.value && shown?.tone === "danger" && !lock;
+	const painted = shown?.tone === "danger" && !lock;
 	const inviteBlocked = sending.value || roles.length === 0 || lock !== null || !draft.value.trim();
 
 	// #region Handlers
-	function onInput(value: string): void {
-		batch(() => {
-			draft.value = value;
-			focused.value = true;
-			message.value = null;
-			highlight.value = -1;
-		});
+	/** Ask for the people matching the fragment being typed (the field's text after its last comma). */
+	function complete(text: string): void {
 		if (!props.suggest) return;
-		const q = typedFragment(value);
+		const q = typedFragment(text);
 		if (q.length >= SUGGEST_MIN && !q.includes("@")) contacts.setQuery(q);
 	}
 
-	function pick(index: number): void {
-		const handle = normaliseHandle(suggestions[index]?.handle);
-		if (!handle) return;
-		batch(() => {
-			draft.value = withPicked(draft.peek(), handle);
-			highlight.value = -1;
-		});
-		inputRef.current?.focus();
-	}
-
-	function onKeyDown(event: KeyboardEvent): void {
-		if (event.key === "ArrowDown" && listOpen) {
-			event.preventDefault();
-			highlight.value = (active + 1) % suggestions.length;
-		} else if (event.key === "ArrowUp" && listOpen) {
-			event.preventDefault();
-			highlight.value = active <= 0 ? suggestions.length - 1 : active - 1;
-		} else if (event.key === "Enter" && active >= 0) {
-			event.preventDefault();
-			pick(active);
-		} else if (event.key === "Escape" && listOpen) {
-			event.stopPropagation();
-			focused.value = false;
-			highlight.value = -1;
-		}
+	/** A pick replaces the fragment being typed with the chosen @handle. */
+	function pick(handle: string): void {
+		draft.value = withPicked(draft.peek(), handle);
 	}
 
 	async function send(): Promise<void> {
@@ -199,7 +168,6 @@ export function InviteBar(props: InviteBarProps): JSX.Element {
 	}
 	// #endregion
 
-	const listId = `inv-suggest-${props.targetId}`;
 	const messageId = `inv-message-${props.targetId}`;
 
 	return (
@@ -213,65 +181,34 @@ export function InviteBar(props: InviteBarProps): JSX.Element {
 		>
 			<div class="inv-bar__row">
 				<div class="inv-bar__field">
-					<span
-						class={`ui-field ui-input ui-field--size-md ui-field--outlined ui-field--fluid${
-							painted ? " ui-field--invalid" : ""
-						}`}
-					>
-						<input
-							ref={inputRef}
-							class="ui-field__input ui-input__input"
-							type="text"
-							value={draft.value}
-							placeholder="Email or @handle…"
-							aria-label={`Invite people to this ${props.noun} by email or @handle`}
-							aria-describedby={shown ? messageId : undefined}
-							aria-invalid={painted ? "true" : undefined}
-							role={props.suggest ? "combobox" : undefined}
-							aria-autocomplete={props.suggest ? "list" : undefined}
-							aria-expanded={props.suggest ? (listOpen ? "true" : "false") : undefined}
-							aria-controls={props.suggest ? listId : undefined}
-							aria-activedescendant={active >= 0 ? `${listId}-${active}` : undefined}
-							autoComplete="off"
-							autoCapitalize="none"
-							spellcheck={false}
-							enterKeyHint="send"
-							disabled={sending.value}
-							onInput={(e) => onInput((e.target as HTMLInputElement).value)}
-							onKeyDown={onKeyDown}
-							onFocus={() => (focused.value = true)}
-							onBlur={() => (focused.value = false)}
-						/>
-						<span class="ui-field__mark" aria-hidden="true">
-							<FieldMark status={painted ? "invalid" : "default"} />
-						</span>
-					</span>
-					{props.suggest && (
-						<ul
-							id={listId}
-							class="ui-menu-surface inv-suggest"
-							role="listbox"
-							aria-label="People you work with"
-							hidden={!listOpen}
-						>
-							{suggestions.map((c, i) => (
-								<li
-									key={c.id}
-									id={`${listId}-${i}`}
-									role="option"
-									aria-selected={i === active ? "true" : "false"}
-									class="ui-menu-item inv-suggest__item"
-									data-active={i === active ? "true" : undefined}
-									onMouseDown={(e) => e.preventDefault()}
-									onClick={() => pick(i)}
-								>
-									<UserAvatar image={c.avatar} label={c.name} size="sm" />
-									<span class="inv-suggest__name">{c.name}</span>
-									<span class="inv-suggest__handle">@{normaliseHandle(c.handle)}</span>
-								</li>
-							))}
-						</ul>
-					)}
+					<AutoComplete
+						freeText
+						fluid
+						value={draft}
+						suggestions={suggestions.map((c) => ({
+							value: c.handle,
+							label: c.name,
+							description: `@${c.handle}`,
+						}))}
+						minLength={SUGGEST_MIN}
+						delay={0}
+						emptyMessage={null}
+						onComplete={complete}
+						onValueChange={() => (message.value = null)}
+						onSelect={(item) => pick(item.value)}
+						itemTemplate={(item) => (
+							<span class="inv-suggest__item">
+								<UserAvatar image={avatarOf.get(item.value) ?? null} label={item.label} size="sm" />
+								<span class="inv-suggest__name">{item.label}</span>
+								<span class="inv-suggest__handle">{item.description}</span>
+							</span>
+						)}
+						placeholder="Email or @handle…"
+						aria-label={`Invite people to this ${props.noun} by email or @handle`}
+						aria-describedby={shown ? messageId : undefined}
+						status={painted ? "invalid" : "default"}
+						disabled={sending.value}
+					/>
 				</div>
 				<Select
 					class="inv-bar__role"

@@ -272,17 +272,10 @@
 
 /* #endregion */
 
-/* #region Header Popover menus (Create + Account) */
+/* #region Header Popover menu (Account; Create is the package ActionMenu) */
 /* Rows sit `--menu-inset` in from the rim so their corners stay concentric with the panel's. */
 .shell-pop .ui-popover__content {
     padding: var(--menu-inset);
-}
-
-.shell-menu {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-    min-inline-size: 12rem;
 }
 
 .shell-menu__icon {

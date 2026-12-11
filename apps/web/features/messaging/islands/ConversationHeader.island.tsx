@@ -1,4 +1,4 @@
-import type { JSX, RefObject } from "preact";
+import type { JSX } from "preact";
 import { useComputed, useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
 // Reuse the project channel-header chrome (`.chan-*`) verbatim for a byte-identical look; the island
@@ -6,8 +6,7 @@ import { useEffect, useRef } from "preact/hooks";
 import "@web/features/projects/styles/channel-header.css";
 import "../styles/conversation.css";
 import { Avatar } from "@projective/ui/display";
-import { Popover, Toast, Tooltip, useToast } from "@projective/ui/feedback";
-import { Icon } from "@projective/ui/icons";
+import { Toast, Tooltip, useToast } from "@projective/ui/feedback";
 import { MediaCropPicker } from "@web/features/files/components/media-crop/MediaCropPicker.tsx";
 import { TabStrip, useMediaQuery } from "@projective/ui/navigation";
 import { useIsMobile } from "@projective/ui/hooks";
@@ -29,6 +28,7 @@ import {
 import { muteOverrides, setConversationMuted } from "../core/conversation-overlays.ts";
 import { toggleSaved } from "@features/saved/core/saved-state.ts";
 import { ChatFindButton } from "@web/features/projects/components/ChatFindButton.tsx";
+import { ChannelActionMenu } from "@web/features/projects/components/ChannelActionMenu.tsx";
 import type { ConversationDetail, GroupPhotoInput } from "../types/messaging-types.ts";
 
 /**
@@ -63,7 +63,6 @@ export default function ConversationHeader(props: ConversationHeaderProps): JSX.
 	const { detail, base, activeTab } = props;
 	const isStarred = useSignal(detail.starred);
 	const isMuted = useComputed(() => muteOverrides.value[detail.id] ?? detail.muted);
-	const menuOpen = useSignal(false);
 	const copied = useSignal(false);
 	const photoOpen = useSignal(false);
 	const toastMounted = useSignal(false);
@@ -219,114 +218,56 @@ export default function ConversationHeader(props: ConversationHeaderProps): JSX.
 					</Tooltip>
 				)}
 
-				<Popover
-					open={menuOpen}
-					placement="bottom-end"
-					class="chan-menu-pop"
-					trigger={(api) => (
-						<button
-							type="button"
-							ref={api.ref as RefObject<HTMLButtonElement>}
-							class="chan-action"
-							data-on={api.expanded ? "true" : undefined}
-							aria-haspopup="menu"
-							aria-label="More actions"
-							aria-expanded={api.expanded}
-							aria-controls={api.panelId}
-							onClick={api.toggle}
-						>
-							<MessagingIcon name="kebab" />
-						</button>
-					)}
-				>
-					<div class="chan-menu" role="menu" aria-label="Conversation actions">
-						<button
-							type="button"
-							role="menuitemcheckbox"
-							aria-checked={isMuted.value}
-							class="ui-menu-item chan-menu__item"
-							onClick={() => {
-								void toggleMute();
-								menuOpen.value = false;
-							}}
-						>
-							<span class="ui-menu-item__icon chan-menu__icon" aria-hidden="true">
-								<MessagingIcon name="mute" />
-							</span>
-							<span class="chan-menu__label">
-								{isMuted.value ? "Unmute conversation" : "Mute conversation"}
-							</span>
-						</button>
-						{isGroup && (
-							<button
-								type="button"
-								role="menuitem"
-								class="ui-menu-item chan-menu__item"
-								onClick={() => {
-									menuOpen.value = false;
+				<ChannelActionMenu
+					label="Conversation actions"
+					glyph={<MessagingIcon name="kebab" />}
+					model={[
+						{
+							key: "mute",
+							label: isMuted.value ? "Unmute conversation" : "Mute conversation",
+							glyph: <MessagingIcon name="mute" />,
+							command: () => void toggleMute(),
+						},
+						...(isGroup
+							? [{
+								key: "photo",
+								label: detail.avatar ? "Change group photo" : "Add group photo",
+								icon: "image",
+								command: () => {
 									photoOpen.value = true;
-								}}
-							>
-								<span class="ui-menu-item__icon chan-menu__icon" aria-hidden="true">
-									<Icon name="image" size="sm" />
-								</span>
-								<span class="chan-menu__label">
-									{detail.avatar ? "Change group photo" : "Add group photo"}
-								</span>
-							</button>
-						)}
-						{isGroup && detail.avatar && (
-							<button
-								type="button"
-								role="menuitem"
-								class="ui-menu-item chan-menu__item"
-								onClick={() => {
-									menuOpen.value = false;
+								},
+							}]
+							: []),
+						...(isGroup && detail.avatar
+							? [{
+								key: "remove-photo",
+								label: "Remove group photo",
+								glyph: <MessagingIcon name="trash" />,
+								command: () => {
 									void savePhoto(null).then((message) => {
 										if (!message) return;
 										if (!document.querySelector(".ui-toast")) toastMounted.value = true;
 										toast.show({ severity: "danger", summary: message, life: 5000 });
 									});
-								}}
-							>
-								<span class="ui-menu-item__icon chan-menu__icon" aria-hidden="true">
-									<MessagingIcon name="trash" />
-								</span>
-								<span class="chan-menu__label">Remove group photo</span>
-							</button>
-						)}
-						{detail.canAddMembers && (
-							<button
-								type="button"
-								role="menuitem"
-								class="ui-menu-item chan-menu__item"
-								onClick={() => {
-									openAddMembers(detail.id, detail.participants.map((p) => p.id));
-									menuOpen.value = false;
-								}}
-							>
-								<span class="ui-menu-item__icon chan-menu__icon" aria-hidden="true">
-									<MessagingIcon name="addMember" />
-								</span>
-								<span class="chan-menu__label">Add members</span>
-							</button>
-						)}
-						<button
-							type="button"
-							role="menuitem"
-							class="ui-menu-item chan-menu__item"
-							onClick={() => {
-								copyLink();
-								menuOpen.value = false;
-							}}
-						>
-							<span class="ui-menu-item__icon chan-menu__icon" aria-hidden="true">
-								<MessagingIcon name="chat" />
-							</span>
-							<span class="chan-menu__label">{copied.value ? "Link copied" : "Copy link"}</span>
-						</button>
-					</div>
-				</Popover>
+								},
+							}]
+							: []),
+						...(detail.canAddMembers
+							? [{
+								key: "add-members",
+								label: "Add members",
+								glyph: <MessagingIcon name="addMember" />,
+								command: () => openAddMembers(detail.id, detail.participants.map((p) => p.id)),
+							}]
+							: []),
+						{
+							key: "copy",
+							label: copied.value ? "Link copied" : "Copy link",
+							glyph: <MessagingIcon name="chat" />,
+							command: copyLink,
+						},
+					]}
+				/>
 			</div>
 			{isGroup && (
 				<MediaCropPicker
