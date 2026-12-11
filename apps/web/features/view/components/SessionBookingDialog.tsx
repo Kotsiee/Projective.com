@@ -138,6 +138,12 @@ export function SessionBookingDialog(props: SessionBookingDialogProps): JSX.Elem
 	const loading = useSignal(false);
 	const loadError = useSignal<string | null>(null);
 	const error = useSignal<string | null>(null);
+	/**
+	 * Whether pressing Try again could change the answer. A refusal that names a field (a free-call
+	 * cooldown, a taken slot) gives the same answer to the same request, so only a failure that names
+	 * none offers the retry.
+	 */
+	const retryable = useSignal(true);
 	const cta = useCtaFeedback();
 	const bodyRef = useRef<HTMLDivElement>(null);
 	const firstRef = useRef<HTMLDivElement>(null);
@@ -315,6 +321,7 @@ export function SessionBookingDialog(props: SessionBookingDialogProps): JSX.Elem
 
 	async function submit(): Promise<boolean> {
 		error.value = null;
+		retryable.value = true;
 		const o = offer.value;
 		if (!o) return false;
 		if (!ready.value) {
@@ -350,6 +357,7 @@ export function SessionBookingDialog(props: SessionBookingDialogProps): JSX.Elem
 			const res = out.value;
 			if (!res.ok || !res.data) {
 				error.value = res.message ?? "We couldn't request that call.";
+				retryable.value = !res.errors || Object.keys(res.errors).length === 0;
 				if (res.errors?.slotId) void loadGrid(windowFrom.value);
 				return false;
 			}
@@ -392,6 +400,7 @@ export function SessionBookingDialog(props: SessionBookingDialogProps): JSX.Elem
 		if (!res.ok || !res.data) {
 			if (intakeState.fromServer(res.message, res.errors)) return false;
 			error.value = res.message ?? "We couldn't add that to your basket.";
+			retryable.value = !res.errors || Object.keys(res.errors).length === 0;
 			if (res.errors?.slotId || res.errors?.slotIds) void loadGrid(windowFrom.value);
 			return false;
 		}
@@ -700,9 +709,9 @@ export function SessionBookingDialog(props: SessionBookingDialogProps): JSX.Elem
 						class="sbk__notice"
 						icon={<Icon name="error" size="xs" />}
 						text={error.value}
-						actionLabel={ready.value ? "Try again" : undefined}
+						actionLabel={ready.value && retryable.value ? "Try again" : undefined}
 						busy={cta.phase === "pending"}
-						onAction={ready.value ? () => void cta.run(submit) : undefined}
+						onAction={ready.value && retryable.value ? () => void cta.run(submit) : undefined}
 					/>
 				)}
 				{simulated && <SimulationOutcome />}

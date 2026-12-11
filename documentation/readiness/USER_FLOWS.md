@@ -34,8 +34,8 @@ signed-in person).
 | Tier             |   Score | Flows counted | ✅ |  🟡 | ❌ | Critical not ✅ |
 | :--------------- | ------: | ------------: | -: | --: | -: | --------------: |
 | **Investor MVP** | **94%** |            61 | 54 |   7 |  0 |               5 |
-| **UAT**          | **88%** |           194 | 150 |  42 |  2 |              10 |
-| **Production**   | **83%** |           257 | 173 |  71 | 13 |              17 |
+| **UAT**          | **89%** |           194 | 151 |  41 |  2 |              10 |
+| **Production**   | **83%** |           257 | 174 |  70 | 13 |              17 |
 
 Seven ⏸ flows are excluded. The flow scores run higher than PRODUCTION_READINESS.md's because most
 flows complete end to end today; what they lack sits mostly in the platform layer that file tracks
@@ -44,7 +44,7 @@ flows complete end to end today; what they lack sits mostly in the platform laye
 | Cluster                                          | Flows | ✅ | 🟡 | ❌ |  ⏸ | Score |
 | :----------------------------------------------- | ----: | -: | -: | -: | -: | ----: |
 | ID — Identity, account, profile & public site    |    56 | 36 | 18 |  0 |  2 |   83% |
-| MK — Discovery, marketplace, checkout & sessions |    66 | 40 | 21 |  4 |  1 |   81% |
+| MK — Discovery, marketplace, checkout & sessions |    66 | 41 | 20 |  4 |  1 |   81% |
 | PJ — Projects, collaboration, files & calendar   |    78 | 62 | 13 |  1 |  2 |   92% |
 | MW — Money, workspaces, legal & operator         |    64 | 35 | 19 |  8 |  2 |   74% |
 
@@ -61,7 +61,7 @@ PRODUCTION_READINESS.md.
 
 | Gap                                                              | Tracked as             | Flows it holds back                                                           |
 | :--------------------------------------------------------------- | :--------------------- | :---------------------------------------------------------------------------- |
-| No email, push or SMS reaches anyone; in-app only                | PRD-E4, E5, E6, E7, E9 | ID-06, 16, 20, 38, 42 · MK-13, 16, 50 · PJ-17, 60, 61, 62, 71 · MW-16, 20, 33 |
+| No email, push or SMS reaches anyone; in-app only                | PRD-E4, E5, E6, E7, E9 | ID-06, 16, 20, 38, 42 · MK-13, 16 · PJ-17, 60, 61, 62, 71 · MW-16, 20, 33 |
 | Chat has no live delivery and no single send door                | PRD-E2, E3             | PJ-47, 49, 50                                                                 |
 | ~~`/home` built (#633), not yet walked signed in~~ — walked 2026-12-01 | PRD-A1 ✅              | None now                                                                      |
 | ~~Fixtures served under a live gate~~ — closed by LD1 (#495)     | PRD-B1 ✅              | None now. A failed read in PJ-01 – PJ-42 is a 401 / 503 with Try again, never fixtures; no row's status rested on it alone |
@@ -237,8 +237,8 @@ PRODUCTION_READINESS.md.
 | ID    | Flow                                                       | Persona       | Entry                                               | Status | Crit   | Gate | What's missing                                                                                                         |
 | :---- | :--------------------------------------------------------- | :------------ | :-------------------------------------------------- | :----- | :----- | :--- | :--------------------------------------------------------------------------------------------------------------------- |
 | MK-48 | Set availability and the call offer                        | Seller        | `/[handle]` in place                                | ✅     | High   | UAT  | — (#439)                                                                                                               |
-| MK-49 | Request a courtesy / discovery call                        | Buyer         | profile Consultation modal, `/view` Contact         | 🟡     | High   | UAT  | Rooms never run on a live Zoom or Microsoft account (#386, #392); the visitor composer fix (S-33) unverified on `main` |
-| MK-50 | Host answers a call: confirm, decline, propose, no-show    | Seller        | `/calendar` CallActionBar                           | 🟡     | High   | UAT  | Reminders in-app only (S-18)                                                                                           |
+| MK-49 | Request a courtesy / discovery call                        | Buyer         | profile Consultation modal, `/view` Contact         | 🟡     | High   | UAT  | Walked 2026-12-11 (#755): @noor asked by the profile's Consultation modal and by `/view` Contact, and a visitor, signed in or out, gets no composer and books from an open block's Book this slot (S-33). Left: rooms never run on a live Zoom or Microsoft account (#386, #392) |
+| MK-50 | Host answers a call: confirm, decline, propose, no-show    | Seller        | `/calendar` CallActionBar                           | ✅     | High   | UAT  | Walked 2026-12-11 (#755): confirm, propose, decline and no-show each tell the other party; the call's reminder now emails as well (S-18), proven locally in Mailpit through the dispatcher. Its hosted send is CD2's (PRD-E5) |
 | MK-51 | Paid consultation                                          | Buyer         | profile Hire → `/checkout`                          | ✅     | Normal | PROD | Walked (SCH-WP6, `a6fe17fe`, #581): profile Hire → `/checkout` → held on the host's Consultations engagement; the host confirms; on both calendars |
 | MK-52 | Attend a sitting: join, presence, lessons, "did it happen" | Buyer, Seller | session workspace, `/api/sessions/*`, `/meet/:room` | 🟡     | High   | UAT  | Unproven on live provider accounts; group sittings not on the seat-holder's calendar (SCH-WP7)                         |
 | MK-53 | Cancel a seat or session for a refund (24-hour rule)       | Buyer         | session sidebar, `/api/sessions/memberships/:id/cancel` | ✅    | High   | UAT  | — (SCH-WP7, S-22: the seat's Cancel states before the press what it would do, from the server's `fn_cancel_preview`: full refund, the 60-minute grace, the provider moved it, or the provider keeps the payment; probe `session_windows.sql` §2, §3. Walked live 2026-12-01: @noor's seat on a cohort 21 days out read "Full refund — the cohort's first session is more than 24 hours away" before the press, and **Cancel my seat** refunded the US$90 in full to her wallet and gave the seat back to the cohort, 16 of 16) |
@@ -687,3 +687,4 @@ editing (MK-48), session cancel and attendance (MK-52, MK-53) and the operator's
 | 2026-12-11 | OPS CFG2 (`fcd2c504`, #754): PJ-75 🟡 → ✅ (the token vault's key rotates without stranding a connection or losing a refresh, drilled on a throwaway DB; PRD-H2 ✅) | 94% | 88% | 83% |
 | 2026-12-11 | PJ-65 (#568 (b), (c), (i)): no row flips; PJ-65 narrowed (Add to Library asks for the folder, the library lists the added file there, and its adder can remove it from the library while it stays in Drive); still 🟡 on the live Drive round trip with you (FL2 step 5) | 94% | 88% | 83% |
 | 2026-12-11 | PJ-17 invitation mail (#753): no row flips; PJ-17 narrowed (the owner's ruling, in place of counsel's, put `project_invite_mail_enabled` on; every invitation email says why it came and carries a signed stop and a wrong-recipient report the inviter sees as Wrong address); it stays 🟡 on the hosted send, CD2 | 94% | 88% | 83% |
+| 2026-12-11 | Calls (#755): MK-50 🟡 → ✅ (confirm, propose, decline and no-show walked on `/calendar`; the call's reminder and a sitting's T-60 now email, proven in Mailpit through the dispatcher); MK-49 narrowed (both entry points walked, and S-33 verified: a visitor books from an open block's Book this slot); it stays 🟡 on a live Zoom or Microsoft room | 94% | 89% | 83% |

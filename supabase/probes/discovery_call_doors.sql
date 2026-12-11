@@ -10,6 +10,7 @@
 --   5  no-show   from start + the presence window, never against yourself, never against evidence
 --   6  the sweep completes courtesy calls past their end, and only those
 --   7  reminders one row per person per reminder, re-timed by a move, withdrawn by a cancellation
+--   7b S-18: the call reminder and a sitting's T-60 also email, within each person's preferences
 --   8  S-16: a signed-in stranger cannot read the caps; the owner reads them through the door
 --   9  grants and the job registry
 --
@@ -477,6 +478,80 @@ BEGIN
     PERFORM pg_temp.act(NULL);
     PERFORM pg_temp.check(NOT EXISTS (SELECT 1 FROM comms.notification_queue q
         WHERE q.entity_id = v_call AND q.status = 'scheduled'), 'a cancelled call withdraws its reminders');
+END $$;
+-- #endregion
+
+-- #region 7b. S-18: the call reminder and a sitting's T-60 also email, within each person's preferences
+-- The queue worker (comms.fn_process_queue) turns a due row into a notification through fn_notify, which
+-- writes one pending `email` delivery for the dispatcher wherever the router keeps email. The host keeps
+-- email on; the requester turns Schedule email off, so theirs stays in the app.
+DO $$
+DECLARE
+    v_host uuid;
+    v_req uuid := current_setting('probe.requester')::uuid;
+    v_call_host uuid := current_setting('probe.host')::uuid;
+    v_project uuid;
+    v_stage uuid;
+    v_cohort uuid;
+    v_event uuid;
+    v_start timestamptz := now() + interval '65 minutes';
+    v_call uuid;
+BEGIN
+    SELECT p.id, s.id, p.owner_user_id INTO v_project, v_stage, v_host
+      FROM projects.projects p JOIN projects.project_stages s ON s.project_id = p.id
+     WHERE p.owner_user_id IS NOT NULL AND p.owner_user_id <> v_req
+     ORDER BY p.id LIMIT 1;
+    INSERT INTO projects.cohorts (project_id, project_stage_id, name)
+    VALUES (v_project, v_stage, 'Probe email reminders') RETURNING id INTO v_cohort;
+    INSERT INTO projects.cohort_memberships (cohort_id, user_id) VALUES (v_cohort, v_req);
+    INSERT INTO projects.session_events (cohort_id, title, start_time, end_time)
+    VALUES (v_cohort, 'Probe emailed sitting', v_start, v_start + interval '1 hour') RETURNING id INTO v_event;
+    v_call := pg_temp.call('confirmed', v_start, v_start + interval '30 minutes');
+
+    UPDATE comms.notification_prefs SET email = true, in_app = true, muted_until = NULL
+     WHERE user_id IN (v_host, v_req, v_call_host);
+    DELETE FROM comms.notification_type_mutes WHERE user_id IN (v_host, v_req, v_call_host);
+    DELETE FROM comms.notification_category_prefs WHERE user_id IN (v_host, v_req, v_call_host);
+    INSERT INTO comms.notification_category_prefs (user_id, category, email) VALUES (v_req, 'schedule', false);
+
+    PERFORM scheduling.fn_enqueue_due_reminders();
+    -- Time passes: every reminder of the two is due.
+    UPDATE comms.notification_queue q SET scheduled_for = now()
+     WHERE q.entity_id IN (v_event, v_call) AND q.status = 'scheduled';
+    PERFORM comms.fn_process_queue();
+
+    PERFORM pg_temp.check((SELECT count(*) = 2 FROM comms.notification_queue q
+        WHERE q.entity_id = v_call AND q.status = 'sent' AND q.notification_id IS NOT NULL),
+        'the worker turns both call reminders into notifications');
+    PERFORM pg_temp.check(EXISTS (SELECT 1 FROM comms.notifications n
+        JOIN comms.notification_deliveries d ON d.notification_id = n.id
+        WHERE n.entity_id = v_call AND n.type = 'call.reminder' AND n.user_id = v_call_host
+          AND d.channel = 'email' AND d.status = 'pending'),
+        'the call reminder waits for the dispatcher as an email');
+    PERFORM pg_temp.check(EXISTS (SELECT 1 FROM comms.notifications n
+        WHERE n.entity_id = v_call AND n.type = 'call.reminder' AND n.user_id = v_req
+          AND 'in_app' = ANY (n.channels) AND NOT ('email' = ANY (n.channels)))
+        AND NOT EXISTS (SELECT 1 FROM comms.notification_deliveries d
+            JOIN comms.notifications n ON n.id = d.notification_id
+            WHERE n.entity_id = v_call AND n.user_id = v_req AND d.channel = 'email'),
+        'and stays in the app for a person who turned Schedule email off');
+    PERFORM pg_temp.check((SELECT bool_and(n.title LIKE 'Your call starts in %')
+        FROM comms.notifications n WHERE n.entity_id = v_call AND n.type = 'call.reminder'),
+        'its title, the email''s subject, says when');
+
+    PERFORM pg_temp.check(EXISTS (SELECT 1 FROM comms.notifications n
+        JOIN comms.notification_deliveries d ON d.notification_id = n.id
+        WHERE n.entity_id = v_event AND n.type = 'session.reminder_60m' AND n.user_id = v_host
+          AND d.channel = 'email' AND d.status = 'pending'
+          AND n.title = 'Your session starts in 1 hour'),
+        'a sitting''s T-60 waits for the dispatcher as an email, titled with its lead');
+    PERFORM pg_temp.check((SELECT count(*) = 4 FROM comms.notifications n
+        WHERE n.entity_id = v_event AND n.type IN ('session.reminder_15m', 'session.reminder_5m')
+          AND NOT ('email' = ANY (n.channels))),
+        'its T-15 and T-5 stay in the app and on push');
+    PERFORM pg_temp.check(NOT EXISTS (SELECT 1 FROM comms.notifications n
+        WHERE n.entity_id = v_event AND n.body NOT LIKE '"Probe emailed sitting"%'),
+        'the sitting''s title stays in the body, which no email carries');
 END $$;
 -- #endregion
 

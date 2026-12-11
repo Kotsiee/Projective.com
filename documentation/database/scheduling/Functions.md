@@ -551,6 +551,12 @@ whose time has passed is skipped. The dedupe key names the person as well as the
 alone. It first withdraws any queued reminder its entity no longer keeps. `EXECUTE` to `service_role`
 only.
 
+What reaches email is the catalog's (S-18, Decision #755): `call.reminder` and `session.reminder_60m`
+default to in-app, email and push; the T-15 and T-5 reminders stay in the app and on push, and each
+person's preferences still decide. Because the title becomes the email's subject, it says when
+(`Your call starts in 1 hour`, through `fn_reminder_words`) and never names the sitting, whose title
+stays in the body. Probe: `supabase/probes/discovery_call_doors.sql` §7b.
+
 Calendar entries are its third section (Decision #388): every entry `fn_event_takes_reminders` admits,
 for each of `fn_event_holders`, one row per alert of `fn_event_alerts`, on `event.reminder` or
 `event.reminder_email` so the channel stays on the catalog and the person's preferences still narrow

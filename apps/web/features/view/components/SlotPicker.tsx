@@ -83,9 +83,12 @@ export function SlotPicker(props: SlotPickerProps): JSX.Element {
 			>
 				{slots.map((slot) => {
 					const isSelected = selected.includes(slot.id);
-					// At the cap an UNSELECTED pill is refused; a selected one must stay pressable or the
-					// buyer cannot change their mind without starting over.
-					const blocked = !slot.available || (atCap && !isSelected);
+					// Only a taken time is drawn as refused. With one time to pick, another press SWAPS the
+					// pick (the host replaces it), so nothing is refused at the cap; with several, the
+					// (max + 1)th press is refused without striking the rest, which would read as the
+					// provider running out of time. A selected pill always stays pressable.
+					const blocked = !slot.available;
+					const refused = blocked || (max > 1 && atCap && !isSelected);
 					return (
 						<button
 							key={slot.id}
@@ -98,7 +101,7 @@ export function SlotPicker(props: SlotPickerProps): JSX.Element {
 							aria-disabled={blocked ? "true" : undefined}
 							data-selected={isSelected ? "true" : undefined}
 							data-blocked={blocked ? "true" : undefined}
-							onClick={() => !blocked && onToggle(slot.id)}
+							onClick={() => !refused && onToggle(slot.id)}
 						>
 							<span class="sbk-slot__time">{slotTime(slot, grid.viewerTimezone)}</span>
 							{slot.seatsRemaining !== null && slot.available && (

@@ -3828,8 +3828,13 @@ BEGIN
                   FROM projects.cohort_memberships cm
                  WHERE cm.cohort_id = r.cohort_id AND cm.status = 'active'
             LOOP
+                -- The title says when, because it is also an email's subject (S-18), and the
+                -- sitting's own title stays in the body, which never leaves Projective.
                 PERFORM comms.fn_enqueue(
-                    u, t.key, 'Your session starts soon',
+                    u, t.key,
+                    pg_catalog.format('Your session starts %s', pg_catalog.lower(scheduling.fn_reminder_words(
+                        (EXTRACT(EPOCH FROM t.default_lead_time) / 60)::integer
+                    ))),
                     pg_catalog.format('"%s" starts at the time on your calendar.', r.title),
                     v_at, pg_catalog.format('sitting:%s:%s:%s', r.id, t.key, u),
                     'projects.session_events', r.id,
@@ -3853,7 +3858,10 @@ BEGIN
         CONTINUE WHEN v_at <= v_now;
         FOREACH u IN ARRAY ARRAY[r.host_user_id, r.requester_user_id] LOOP
             PERFORM comms.fn_enqueue(
-                u, 'call.reminder', 'Your call starts soon',
+                u, 'call.reminder',
+                pg_catalog.format('Your call starts %s', pg_catalog.lower(scheduling.fn_reminder_words(
+                    (EXTRACT(EPOCH FROM v_call_lead) / 60)::integer
+                ))),
                 'It is at the time on your calendar.',
                 v_at, pg_catalog.format('call:%s:%s', r.id, u),
                 'scheduling.discovery_calls', r.id,

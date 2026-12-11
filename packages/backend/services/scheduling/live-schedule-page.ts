@@ -8,6 +8,7 @@ import {
 import { getAnonClient } from "../../core/supabase.ts";
 import { readPublicCallOffer } from "./live-call-offer.ts";
 import type { ScheduleOwner } from "./live-slots.ts";
+import { openBlocks, shortestCallMinutes } from "./open-blocks.ts";
 
 /**
  * live-schedule-page — the PUBLIC view of a provider's calendar: their published bands, their time
@@ -125,6 +126,47 @@ export async function readSchedulePage(
 			};
 		});
 
+		const rulesJoined = joinTouchingBands(((rules.data ?? []) as RuleRow[]).map((r) => ({
+			weekday: r.weekday,
+			startMinute: r.start_minute,
+			endMinute: r.end_minute,
+			kind: "working_hours" as const,
+		})));
+		const blackoutSpans = ((blackouts.data ?? []) as BlackoutRow[]).map((b) => ({
+			start: Date.parse(b.starts_at),
+			end: Date.parse(b.ends_at),
+			// Already "Unavailable" where the owner kept it private — decided in the database.
+			label: b.label,
+		}));
+
+		// A person's own availability page offers the open time a call can be asked for in, as blocks
+		// whose Book this slot opens the request on that day (C7 (a), S-33). A listing's schedule books
+		// nothing, and a person who takes no calls has nothing to offer.
+		const callMinutes = meta.scope === "availability" ? shortestCallMinutes(callOffer) : null;
+		if (callMinutes !== null) {
+			const open = openBlocks({
+				rules: rulesJoined,
+				busy: events,
+				blackouts: blackoutSpans,
+				from: window.from,
+				to: window.to,
+				now: meta.now,
+				timezone: row.timezone,
+				minMinutes: callMinutes,
+			});
+			for (const block of open) {
+				events.push({
+					id: `open-${block.start}`,
+					title: "Available",
+					kind: "availability",
+					status: "available",
+					start: block.start,
+					end: block.end,
+					masked: true,
+				});
+			}
+		}
+
 		return {
 			scope: meta.scope,
 			title: meta.title,
@@ -134,18 +176,8 @@ export async function readSchedulePage(
 			viewerCanBook: meta.viewerCanBook,
 			availability: {
 				timezone: row.timezone,
-				rules: joinTouchingBands(((rules.data ?? []) as RuleRow[]).map((r) => ({
-					weekday: r.weekday,
-					startMinute: r.start_minute,
-					endMinute: r.end_minute,
-					kind: "working_hours" as const,
-				}))),
-				blackouts: ((blackouts.data ?? []) as BlackoutRow[]).map((b) => ({
-					start: Date.parse(b.starts_at),
-					end: Date.parse(b.ends_at),
-					// Already "Unavailable" where the owner kept it private — decided in the database.
-					label: b.label,
-				})),
+				rules: rulesJoined,
+				blackouts: blackoutSpans,
 			},
 			events,
 			callOffer: callOffer ?? undefined,
