@@ -45,14 +45,14 @@ a gap here updates the row (status + evidence), recomputes the scoreboard below,
 | :--------------- | ------: | -----------: | --: | -: | -: | ----------: |
 | **Investor MVP** | **94%** |           14 |  13 |  0 |  1 |           0 |
 | **UAT**          | **88%** |           74 |  59 | 10 |  5 |           0 |
-| **Production**   | **72%** |          179 | 106 | 36 | 37 |           5 |
+| **Production**   | **72%** |          180 | 107 | 36 | 37 |           5 |
 
 One ⏸ row (PRD-F18) is excluded.
 
 | Area                               | Rows | ✅ | 🟡 | ❌ | Score |
 | :--------------------------------- | ---: | -: | -: | -: | ----: |
 | A. Product surfaces & navigation   |   10 |  5 |  1 |  4 |   59% |
-| B. Live data paths & feature flags |    8 |  5 |  1 |  2 |   81% |
+| B. Live data paths & feature flags |    9 |  6 |  1 |  2 |   82% |
 | C. Security & access control       |   43 | 36 |  4 |  3 |   91% |
 | D. Trust, safety & moderation      |   22 | 10 |  4 |  8 |   61% |
 | E. Communications & delivery       |   21 | 13 |  7 |  1 |   76% |
@@ -104,8 +104,9 @@ Work orders for every open row, with the run order:
 | PRD-B4 | Flags are honest: none dead, each scoped as documented                | ✅     | Normal   | UAT  | LD3 (#505): under `USE_MOCKS` every Supabase client factory throws `MocksForcedError` and every live-only service answers its own 503, so `dev:mock` reaches no database (a 366-page crawl as guest and stub persona: no 500, no "permission denied"; one FX read reached a sentinel on the Supabase port and is not reproduced, #505 (e)). `mocks/registry.ts` has one entry per DB-reaching service directory with its gate, what it covers and its fixture road, pinned by `mocks/registry.test.ts`; `PROFILE_BACKEND_LIVE` retired; counts computed by `describeDataSources()` | LD3   |
 | PRD-B5 | A gated-off surface refuses in production instead of serving fixtures | 🟡     | Normal   | PROD | Contact and Newsletter answer 503; Community serves fixtures and stores nothing (`services/community/community-source.ts`)                                                                                      | LD4   |
 | PRD-B6 | A worked ticket can be archived                                       | ✅     | Normal   | UAT  | Delete archives a ticket with history after its refund or Fair Exit split (`projects.delete_ticket`, `tickets.archived_at`); a stage with history archives too, and no DELETE reaches either (PM-WP4b, #605)              | PM    |
-| PRD-B7 | The money kill switch covers money a project's lifecycle moves      | ❌     | Normal   | PROD | Accepting a submission and approving or cancelling a stage release or refund escrow through `services/projects/live-settlement.ts` under `PROJECTS_BACKEND_LIVE`, whatever `FINANCE_BACKEND_LIVE` says (#497 (a)); the owner rules whether the switch should stop them too | 🧑 #497 (a) |
+| PRD-B7 | The money kill switch covers money a project's lifecycle moves      | ✅     | Normal   | PROD | #734 (the owner's ruling on #497 (a)): with `FINANCE_BACKEND_LIVE` off, accepting a submission, approving or opening a stage, a Fair Exit on a stage or a ticket and its contest, and cancelling a project answer the money gate's 503 before any request (`moneyStepRefused`, after the signed-in check); a revision request, a paid round's raise, completing, reopening and the previews keep working. `settlement-money-gate.test.ts` (no request with it off) and the static `settlement-money-gate.gate.test.ts`. The board's own escrow side effects are PRD-B9 | #734 ✅ |
 | PRD-B8 | A project page whose read fails says so, not "Project does not exist" | ❌     | Normal   | UAT  | Found by LD1 (#495). `features/projects/core/project-access.ts:95-100` reads a refused detail (a lapsed session's 401, an unreachable database's 503) as a miss, so `[projectSlug]/{index,details,preview}.tsx` and its `_middleware.ts` 303 to `/projects?notice=project-not-found`. `ProjectOverviewScreen` and `ProjectSetupScreen` render "Project not found" on the same failure. No fixtures are shown, but the words are false. The lane, the board, `/projects` and the project lane were fixed in LD1 | —     |
+| PRD-B9 | The money kill switch covers the board's escrow side effects        | ❌     | Normal   | PROD | Found by #734 (b): a claim or an assignment binds or holds escrow, a move into a stage holds what was prepaid there and a cancel or a send-back to New refunds it (the ticket triggers), and deleting a stage or a ticket, removing a seat and an agreed due date settle money first, all whatever `FINANCE_BACKEND_LIVE` says. The owner rules whether the switch stops them, and how: the doors gated whole, or a precise guard in SQL that refuses only a write that would move money (recommended) | 🧑 #734 (b) |
 
 ## C. Security & access control
 
@@ -354,7 +355,8 @@ Work orders for every open row, with the run order:
 | Escrow holding period                                                                  | PRD-F15            | Pending counsel (#337); brief: `FOUNDER_QUESTIONNAIRE.md` Part D Q1 (#473) |
 | Is PRD-F9 done once the alert is built, or only after a hosted send? (MR4 says ✅; the readiness addendum says 🟡 while a hosted step is left) | PRD-F9 | Ruled 2026-11-19 (owner, #507 (E)(3)): 🟡 until a hosted send on both channels |
 | CSAM hash matching vendor (PhotoDNA)                                                   | PRD-D14            | Pending counsel (T5); brief: `FOUNDER_QUESTIONNAIRE.md` Part E2.9 (#528) |
-| Does the money kill switch also stop money a project's lifecycle moves (accept, approve, cancel)? | PRD-B7             | Open (#497 (a)): today those follow `PROJECTS_BACKEND_LIVE` |
+| Does the money kill switch also stop money a project's lifecycle moves (accept, approve, cancel)? | PRD-B7             | Ruled 2026-12-11 (owner, #497 (a) → #734): yes, refused with the money gate's 503; built |
+| Does the money kill switch also stop the board's escrow side effects (a claim, a move, deleting a stage or a ticket, removing a seat), and how? | PRD-B9             | Open (#734 (b)): the doors gated whole, or a precise guard in SQL (recommended) |
 | FX spread and live rate feed                                                           | PRD-F18            | Pending counsel (#435 (a)); brief: `FOUNDER_QUESTIONNAIRE.md` Part D Q3 (#473). Feed provider ruled (#471) |
 | System wallets and double-entry (MR8)                                                  | PRD-F16            | Ruled 2026-11-18 (#463): A · A, a journal before PROD, written in the money doors; built (#607) |
 | May a buyer add a deadline bonus to an accepted quote offer? (FBP DB13b left it bonus-free) | PRD-F13          | Ruled 2026-11-27 (#582 (a)): A, the same rule; built |
@@ -603,3 +605,4 @@ Work orders for every open row, with the run order:
 | 2026-12-11 | IDENTITY MFA2 (#729; app `22b3a386`, SQL `94da491d`) and MFA3 (`34e5c526`): PRD-C17 🟡 → ✅ (a code from the last 10 minutes and a live session before the six sensitive actions, at the route and inside the doors, the payout doors included; a two-step reset holds withdrawals 72 hours); MIN2 (`5dc3eac9`): PRD-C20 🟡 → ✅ (the minors' proxy built behind `org.minor_workspace_proxy`, off pending counsel); PRD-C42 opened ❌ (a payout schedule is saved without a code, found by MFA3) | 94% | 88% |  72% |
 | 2026-12-11 | PRD-C43 opened ❌ (an erasure by a person without an authenticator asks only a typed CONFIRM; the current-password re-check Decision #729 (B) keeps was never built; found by MFA2's app half) | 94% | 88% |  72% |
 | 2026-12-11 | PRD-A8 (#735): ❌ → 🟡 (the landing launch gate's #303 (a) and (b): compression in the app, the head tags in `<head>`; §7's LCP on a quiet host and PRD-M1 hold the rest) | 94% | 88% | 72% |
+| 2026-12-11 | #734: PRD-B7 ❌ → ✅ (with `FINANCE_BACKEND_LIVE` off, a project's settlement steps that move money answer the money gate's 503; the owner's ruling on #497 (a)); new PRD-B9 ❌ (the board's own escrow side effects, 🧑 #734 (b)) | 94% | 88% |  72% |

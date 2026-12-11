@@ -1656,8 +1656,15 @@ offers a press that can only be refused. `money-gate.test.ts` proves each
 refuses before any request; `money-gate.gate.test.ts` fails when a finance door the database does
 not declare `STABLE` is called from a function that skips the chokepoint, unless it is allowlisted
 with its reason (the service-role webhook and cron doors, a rate lock, telemetry). Money a project's
-own lifecycle moves (accepting a submission, approving or cancelling a stage) goes through the
-projects services, not this flag (PRD-B7). The wallet is the **finance face of the active context**
+own lifecycle moves is behind the same switch (PRD-B7, #734): each `ProjectBackendService`
+settlement step whose door moves money (accepting a submission, approving or opening a stage, a
+Fair Exit on a stage or a ticket and its contest, cancelling a project) asks `moneyStepRefused`
+after the signed-in check and answers the same 503 before any request. A revision request, a paid
+round's raise, completing or reopening an engagement and the previews move none and keep working,
+and the fixture road, whose stub moves none, is not refused. `settlement-money-gate.test.ts` and
+the static `settlement-money-gate.gate.test.ts` hold it. The board's own escrow side effects (a
+claim, a move, deleting a stage or a ticket) are not behind it yet (PRD-B9, #734 (b)).
+The wallet is the **finance face of the active context**
 (Decisions #16/#17): the same route resolves a different wallet via a `?w=scope:id` switcher override.
 Full feature detail is logged in the root `CLAUDE.md` §8 Decision #55; the single-page presentation
 that replaced the deep pages is Decision #122.
@@ -5730,8 +5737,9 @@ PROJECTS_BACKEND_LIVE=false
 MESSAGING_BACKEND_LIVE=false
 CATALOGUE_BACKEND_LIVE=false
 LOGGING_BACKEND_LIVE=false
-# Money: the kill switch (services/finance/money-gate.ts). Off, every user-initiated money write and
-# every Stripe rail answers 503 before any door; the rails also need the Stripe keys. Reads stay live.
+# Money: the kill switch (services/finance/money-gate.ts). Off, every user-initiated money write (a
+# project's settlement steps that move money included, #734) and every Stripe rail answers 503 before
+# any door; the rails also need the Stripe keys. Reads stay live.
 FINANCE_BACKEND_LIVE=false
 # (No WORKSPACE_BACKEND_LIVE: the Teams & Businesses console is live-only since 2026-09-28, like the
 # profile — there is no fixture branch left for a gate to choose.)

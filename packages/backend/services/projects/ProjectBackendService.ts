@@ -61,6 +61,7 @@ import {
 import { EmailInvitationService } from "./EmailInvitationService.ts";
 import { fetchProjectOverview } from "./live-overview.ts";
 import { rollupFundingState } from "../finance/funding-state.ts";
+import { moneyWritesLive, moneyWritesOff } from "../finance/money-gate.ts";
 import {
 	applyProjectUpdate,
 	archiveProjectRow,
@@ -1420,6 +1421,23 @@ function settlementDenied<T>(actor: ReadActor, action: string): ServiceResult<T>
 		return fail<T>(401, { message: "Your session expired. Sign in again to continue." });
 	}
 	return null;
+}
+
+/**
+ * The money switch for a settlement step that moves money (PRD-B7, the owner's ruling on Decision
+ * #497 (a), Decision #734): `null` to go on, else the money gate's own `503` (`MONEY_WRITES_OFF`,
+ * `details.code = "money_writes_off"`, `services/finance/money-gate.ts`) while `FINANCE_BACKEND_LIVE`
+ * is off. Each step asks it right after {@link settlementDenied}, so the order is SA §Integration
+ * Blueprints 1.2's: signed in (401), then the switch (503), then the step's own checks and its door. A
+ * refused step sends no request and changes nothing.
+ *
+ * The fixture road (`PROJECTS_BACKEND_LIVE` off) is not refused: its stub moves no money and says so
+ * ("simulated — no escrow moved"). `settlement-money-gate.gate.test.ts` fails when a door that moves
+ * money is called from a step that does not ask this first.
+ */
+function moneyStepRefused<T>(): ServiceResult<T> | null {
+	if (!isProjectsBackendLive()) return null;
+	return moneyWritesLive() ? null : moneyWritesOff<T>();
 }
 // #endregion
 
@@ -4445,6 +4463,25 @@ export class ProjectBackendService {
 	}
 
 	// #region Stage settlement
+	// The money switch (PRD-B7, Decision #734): with `FINANCE_BACKEND_LIVE` off, every step below whose
+	// door moves money answers the money gate's 503 before it sends a request (`moneyStepRefused`). Each
+	// door's verdict, read from its SQL:
+	// - review_submission `accept` releases the ticket's held escrow (fn_accept_submission →
+	//   fn_settle_ticket_stage → finance.fn_release_ticket_escrow): gated. `request_revision` moves nothing.
+	// - approve_stage releases, refunds what nobody claimed and may open the next stage (fn_settle_stage):
+	//   gated.
+	// - open_stage holds escrow for each waiting ticket under the Chain Reaction (fn_open_stage →
+	//   finance.fn_hold_ticket_escrow): gated, though a personal project or a stage with the Chain
+	//   Reaction off holds nothing.
+	// - cancel_stage_fair_exit and cancel_ticket_fair_exit pay, refund or open a window on held escrow:
+	//   gated.
+	// - contest_fair_exit raises a ticket dispute on the window's money (finance.fn_raise_ticket_dispute),
+	//   which holds it until the ruling, the same raise `DisputeBackendService.open` gates: gated.
+	// - cancel_project refunds and settles under Fair Exit (fn_settle_project_escrow): gated.
+	// - request_paid_revision only raises the round (the Buy Now that pays it is finance's gated
+	//   fundPaidRevision), copy_deliverables_to_source copies files, complete_project refuses while
+	//   anything is held or reserved (PF409) and closes only unfunded work, reopen_project writes a
+	//   status: none moves money, so none is gated. Previews and reads are never gated.
 	/**
 	 * Record a reviewer's verdict on one submission (`projects.review_submission`).
 	 *
@@ -4455,6 +4492,9 @@ export class ProjectBackendService {
 	 *
 	 * The stub records the verdict over the unit and moves nothing else — no revision request, no
 	 * ticket move — because those are rows the live read derives and the fixture read does not.
+	 *
+	 * An `accept` moves money, so with the money switch off it answers the money gate's 503 and sends
+	 * nothing; a `request_revision` moves none and keeps working (PRD-B7).
 	 */
 	static async reviewSubmission(
 		input: ReviewSubmission,
@@ -4462,6 +4502,10 @@ export class ProjectBackendService {
 	): Promise<ServiceResult<SubmissionReviewed>> {
 		const denied = settlementDenied<SubmissionReviewed>(actor, "review a submission");
 		if (denied) return denied;
+		if (input.decision === "accept") {
+			const off = moneyStepRefused<SubmissionReviewed>();
+			if (off) return off;
+		}
 
 		const live = await liveWrite<SubmissionReviewed>(
 			"reviewSubmission",
@@ -4556,7 +4600,8 @@ export class ProjectBackendService {
 	 * this; the function refuses anyone else 403 before any money moves.
 	 *
 	 * The stub moves no money, so it reports zero released rather than inventing a payout figure. A
-	 * ledger line with no transaction behind it is worse than an honest zero.
+	 * ledger line with no transaction behind it is worse than an honest zero. With the money switch off
+	 * the live step answers the money gate's 503 and sends nothing (PRD-B7).
 	 */
 	static async approveStage(
 		input: ApproveStage,
@@ -4564,6 +4609,8 @@ export class ProjectBackendService {
 	): Promise<ServiceResult<StageApproved>> {
 		const denied = settlementDenied<StageApproved>(actor, "approve a stage");
 		if (denied) return denied;
+		const off = moneyStepRefused<StageApproved>();
+		if (off) return off;
 
 		const live = await liveWrite<StageApproved>(
 			"approveStage",
@@ -4601,7 +4648,8 @@ export class ProjectBackendService {
 	 * Open a stage that waits for its predecessor, now (PM-D7b, Decision #608 (b)): how a client opens a
 	 * stage early, or one whose predecessor will never complete. Live, `projects.open_stage` decides who
 	 * may (review authority plus `hire`) and funds its waiting tickets under the Chain Reaction; the stub
-	 * answers as if it opened, holding nothing.
+	 * answers as if it opened, holding nothing. Opening can hold the client's money, so with the money
+	 * switch off the live step answers the money gate's 503 and sends nothing (PRD-B7).
 	 */
 	static async openStage(
 		input: OpenStage,
@@ -4609,6 +4657,8 @@ export class ProjectBackendService {
 	): Promise<ServiceResult<StageOpened>> {
 		const denied = settlementDenied<StageOpened>(actor, "open a stage");
 		if (denied) return denied;
+		const off = moneyStepRefused<StageOpened>();
+		if (off) return off;
 
 		const live = await liveWrite<StageOpened>(
 			"openStage",
@@ -4660,7 +4710,8 @@ export class ProjectBackendService {
 	 * Cancel a stage under the Fair Exit split (`projects.cancel_stage_fair_exit`): the freelancer is
 	 * paid `tier`% of each held escrow, net of the fee, the remainder is refunded to the payer, the
 	 * tickets left on the stage close as `cancelled`, and both sides are notified (Decision #198).
-	 * Client/owner only, refused 403 by the function for anyone else.
+	 * Client/owner only, refused 403 by the function for anyone else. With the money switch off the
+	 * live step answers the money gate's 503 and sends nothing (PRD-B7).
 	 */
 	static async cancelStageFairExit(
 		input: CancelStageFairExit,
@@ -4668,6 +4719,8 @@ export class ProjectBackendService {
 	): Promise<ServiceResult<StageExited>> {
 		const denied = settlementDenied<StageExited>(actor, "cancel a stage");
 		if (denied) return denied;
+		const off = moneyStepRefused<StageExited>();
+		if (off) return off;
 
 		const live = await liveWrite<StageExited>(
 			"cancelStageFairExit",
@@ -4725,7 +4778,8 @@ export class ProjectBackendService {
 	/**
 	 * End one ticket under Fair Exit (`projects.cancel_ticket_fair_exit`): its work stops, its escrow
 	 * waits out the contest window at the higher of the tier and its floor (Decision #594), and its
-	 * stage stays open. Client/owner holding `hire`, refused by the function for anyone else.
+	 * stage stays open. Client/owner holding `hire`, refused by the function for anyone else. With the
+	 * money switch off the live step answers the money gate's 503 and sends nothing (PRD-B7).
 	 */
 	static async cancelTicketFairExit(
 		input: CancelTicketFairExit,
@@ -4733,6 +4787,8 @@ export class ProjectBackendService {
 	): Promise<ServiceResult<TicketExited>> {
 		const denied = settlementDenied<TicketExited>(actor, "end a ticket");
 		if (denied) return denied;
+		const off = moneyStepRefused<TicketExited>();
+		if (off) return off;
 
 		const live = await liveWrite<TicketExited>(
 			"cancelTicketFairExit",
@@ -4789,14 +4845,17 @@ export class ProjectBackendService {
 	 * Contest a Fair Exit inside its window (`projects.contest_fair_exit`, Decision #594): the payee
 	 * side's account opens a ticket dispute on the window's money, which then only its ruling or an
 	 * accepted offer settles. Live only: a contest the stub store could not hold would be a save that
-	 * never happened.
+	 * never happened. The contest holds the window's money behind a dispute, so with the money switch
+	 * off it answers the money gate's 503 and sends nothing (PRD-B7), after the signed-in check.
 	 */
 	static async contestFairExit(
 		input: ContestFairExit,
 		actor: ReadActor,
 	): Promise<ServiceResult<FairExitContested>> {
-		const denied = requireIdentity<FairExitContested>(actor, "contest a Fair Exit");
+		const denied = settlementDenied<FairExitContested>(actor, "contest a Fair Exit");
 		if (denied) return denied;
+		const off = moneyStepRefused<FairExitContested>();
+		if (off) return off;
 		const live = await liveWrite<FairExitContested>(
 			"contestFairExit",
 			actor,
@@ -4842,7 +4901,8 @@ export class ProjectBackendService {
 	 * Cancel an engagement of any kind (`projects.cancel_project`, Decision #467): every unclaimed
 	 * ticket's escrow back to the client whole, each stage holding claimed work settled under Fair Exit
 	 * at the tier chosen for it, the open tickets and stages closed, then Cancelled. Review authority
-	 * only; an open dispute refuses it (409 `dispute_open`).
+	 * only; an open dispute refuses it (409 `dispute_open`). With the money switch off the live step
+	 * answers the money gate's 503 and sends nothing (PRD-B7).
 	 */
 	static async cancelProject(
 		input: CancelProject,
@@ -4850,6 +4910,8 @@ export class ProjectBackendService {
 	): Promise<ServiceResult<ProjectCancelled>> {
 		const denied = settlementDenied<ProjectCancelled>(actor, "cancel a project");
 		if (denied) return denied;
+		const off = moneyStepRefused<ProjectCancelled>();
+		if (off) return off;
 
 		const live = await liveWrite<ProjectCancelled>(
 			"cancelProject",

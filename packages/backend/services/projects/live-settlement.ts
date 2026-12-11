@@ -69,6 +69,12 @@ import { screenSurface, surfacePorts } from "../messaging/surface-screen.ts";
  * the functions take uuids, and a submission id in a URL must actually belong to the stage that URL
  * names. Those are resolved here through ordinary RLS-scoped reads, so an address the caller cannot
  * see resolves to `null` (a 404) exactly as a non-existent one does.
+ *
+ * The money switch is NOT checked here either: a helper whose door moves money (`review_submission`'s
+ * accept, `approve_stage`, `open_stage`, both Fair Exit cancels, `contest_fair_exit`, `cancel_project`)
+ * is reached only from a `ProjectBackendService` step that asked `moneyStepRefused` first (PRD-B7,
+ * Decision #734); `settlement-money-gate.gate.test.ts` holds every caller to that. The verdict on
+ * each door sits on the service's Stage settlement region.
  */
 
 // #region Error mapping

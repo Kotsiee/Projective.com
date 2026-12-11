@@ -48,8 +48,9 @@ PRD-B1–B4, G1–G5, H1 and H3 are ✅. The open rows:
 | :------ | :--- | :------- | :-------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------- |
 | PRD-B5  | PROD | Normal   | **LD4**                                                                           | In production, every gated-off surface refuses instead of serving fixtures, and boot reports each domain's road                   |
 | PRD-B6  | UAT  | Normal   | ✅ PM-WP4b (PM, #605) — a worked ticket and a touched stage archive after they settle         | A worked ticket archives (`tickets.archived_at`), and the old refusal is gone; USER_FLOWS PJ-34 moved to ✅ |
-| PRD-B7  | PROD | Normal   | — (🧑 #497 (a))                                                                   | The owner rules whether the money switch also stops the money a project's lifecycle moves, and that ruling is built               |
+| PRD-B7  | PROD | Normal   | ✅ #734 — ruled #497 (a), "Yes, refuse them": the settlement steps that move money answer the money gate's 503 | The owner rules whether the money switch also stops the money a project's lifecycle moves, and that ruling is built               |
 | PRD-B8  | UAT  | Normal   | — (found by LD1, #495; no work order)                                             | A project page whose read fails says so, instead of 303ing as "Project does not exist"                                            |
+| PRD-B9  | PROD | Normal   | — (🧑 #734 (b))                                                                   | The owner rules whether the money switch also stops the board's escrow side effects, and how, and that ruling is built            |
 | PRD-G6  | UAT  | Critical | OPS1 → 🟡 · **OPS7** → ✅                                                         | `cron:vault --check` is green against the hosted project                                                                          |
 | PRD-G7  | PROD | High     | MR4 + OPS5 → 🟡 · **OPS7** → ✅                                                   | A hosted test alert reaches every chosen channel, and the heartbeat drill trips the monitor                                       |
 | PRD-G8  | PROD | Critical | **OPS6** → 🟡 · **OPS7** → ✅                                                     | The runbook has been executed once on staging, rollback and restore drills included                                               |
@@ -93,7 +94,8 @@ flips with OPS7. PRD-F9 stays MR4's; #507 (E)(3) holds it 🟡 until a hosted se
    recommendation is hosted staging. OPS6 then adds **PRD-G9** "A hosted staging environment testers
    can reach" (Critical, UAT) at the end of §G. That lowers the UAT score until OPS7 lands, which is
    the honest number.
-4. **PRD-B7** (🧑 #497 (a)) has no prompt here until the owner rules it.
+4. **PRD-B7** was ruled 2026-12-11 (#497 (a): yes, refuse them) and built (#734). **PRD-B9**
+   (🧑 #734 (b)), the board's own escrow side effects, has no prompt here until the owner rules it.
 
 CFG1, CFG2 and LD4 have no stop. Their architect defaults are written in the prompts, for you to
 confirm or override:
