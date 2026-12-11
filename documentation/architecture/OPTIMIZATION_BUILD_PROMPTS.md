@@ -52,6 +52,9 @@ these with their `O·` prefix (Decision #412).
 
 Fixed outside any prompt: U-09's shared scope picker (`ScopeSelect`, `21309eeb`), U-30's native
 `title` (`7ffe91b6`) and U-11's `TagSelect`, deleted with `/join`'s rework (#663, `4b89b155`).
+#588 flag (a), routed to WP11 but not in its ledger-only steps, landed on its own: FA C20's
+`finance.v_fx_rates_current` view, so `FxService.ts` reads the newest rate per quote in one
+read (`271a2c06`).
 
 ### Run order
 
@@ -66,7 +69,7 @@ Fixed outside any prompt: U-09's shared scope picker (`ScopeSelect`, `21309eeb`)
 
 | Prompt                 | Waits for                                                                     | Status on 2026-11-23                                                                  |
 | :--------------------- | :---------------------------------------------------------------------------- | :------------------------------------------------------------------------------------ |
-| WP2                    | F·SV5 (`live-wallet.ts` / `wallet-scope.ts`)                                  | Met: F·SV5 merged (#588). Its flag (a), a newest-rate-per-quote view, has no prompt (§0.3). |
+| WP2                    | F·SV5 (`live-wallet.ts` / `wallet-scope.ts`)                                  | Met: F·SV5 merged (#588). Its flag (a), the newest-rate-per-quote view, landed outside a prompt (`271a2c06`). |
 | WP7                    | F·UI5, S·S5 (and F·UI3, which edits `WalletDialogs.tsx`)                      | Open: on 2026-12-11 F·UI3 and F·UI5 had not started; S5 is done (`44fdc428`), and WP7 leaves `PlanBlock.tsx`. Its 🧑 is ruled (#727). |
 | Q15                    | WP2; F·UI3, F·UI4 (`wallet-home.ts`, `AnalyticsView.tsx`)                     | Open: WP2's `home()` landed (`e43fab18`); F·UI3 and F·UI4 are open.                     |
 | WP9, WP16              | PM-WP8 and PM-WP9, while they are open on the modal files                     | Met: PM-WP8 (#601) and PM-WP9 (#604) have landed.                                     |
@@ -137,10 +140,6 @@ These cannot run in parallel because they edit the same files:
   plan half; #252 D11).
 - **No work package, recorded Open by Z1:** U-12, U-17 (field and tooltip hygiene); G-2, G-3, G-5
   (package proposals); G-4 and G-6, which block U-15's `ContactList` and `RoleToggle` rows.
-- **No work package: #588 flag (a)**, a `finance.v_fx_rates_current` view (`DISTINCT ON (base,
-  quote)`, `security_invoker`) so `FxService.ts` reads the newest rate per quote in one read instead
-  of eleven (FA C20). It was routed to WP11, whose steps cover the ledger only, and WP11
-  (`e52b1a0e`) did not build it. `FxService.ts` is track F's file.
 
 ---
 

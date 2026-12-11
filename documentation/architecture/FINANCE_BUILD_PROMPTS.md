@@ -158,8 +158,8 @@ Why this order:
 - **DB13** (done) changed the project setup copy (`apps/web/features/projects/components/setup/*`):
   the deadline bonus toggle now shows on One-Offs and Pipelines (#578).
 - **RED WP2** (the wallet read path) no longer waits: SV5 landed (#588). **RED WP11** (SQL
-  aggregates) landed (`e52b1a0e`) without SV5 flag (a)'s `DISTINCT ON` view of the newest rate per
-  quote, which has no prompt (OPTIMIZATION §0.3). **RED WP4** (keyboard on
+  aggregates) landed (`e52b1a0e`); SV5 flag (a)'s `DISTINCT ON` view of the newest rate per
+  quote landed outside a prompt (`271a2c06`). **RED WP4** (keyboard on
   money paths) landed first, by the owner's choice (`a93dc688`): UI3 and UI5 build on its
   `ActionMenu`, `SelectButton` and `CurrencySelect`. **RED WP7** (the money sweep and its lint
   ban) waits for UI5 (SBP S5 is done, `44fdc428`).
