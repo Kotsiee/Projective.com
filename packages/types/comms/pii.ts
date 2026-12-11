@@ -20,7 +20,9 @@
  *    beside an 8-digit account, or a number or SWIFT/BIC code right after a bank word), card numbers
  *    (Luhn on 13–19 digits) and phone numbers (9–15 digits once separators are stripped, so an ISO
  *    date, a dotted IP, a budget range or an amount is not one). Each pass rewrites its matches to its
- *    placeholder ({@link PII_PLACEHOLDERS}), so a later pass never re-reads an earlier one's digits.
+ *    placeholder ({@link PII_PLACEHOLDERS}), so a later pass never re-reads an earlier one's digits,
+ *    and a bank word inside a placeholder is no bank word, so a placeholder never hides the number
+ *    after it (PRD-D25).
  *    A bare service or bank word never matches on its own (#147 (e)): it only turns the number or
  *    handle beside it into one.
  * 3. **Answer**: text with no match comes back exactly as written; text with one comes back as the
@@ -627,6 +629,17 @@ const BARE_PAYMENT_HANDLE =
 	"[A-Za-z][A-Za-z0-9_-]{1,29}([_0-9-]|\\.[A-Za-z0-9_])[A-Za-z0-9_.-]{0,29}";
 /** An account, routing or sort-code number: 6 to 17 digits, single spaces or hyphens between. */
 const BANK_NUMBER = "[0-9]([ -]?[0-9]){5,16}(?![0-9])";
+/**
+ * Where a bank word may start: anywhere but inside a placeholder that carries one (PRD-D25).
+ * `[bank details hidden]` carries `bank details` and `[iban hidden]` carries `iban`, so without this an
+ * earlier pass's placeholder, or one stored by an earlier edit, read as a bank word and hid the next
+ * number up to 24 characters on ("sort code [bank details hidden], or ring +44 7700 900123" lost the
+ * phone number to a second bank detail). Only the placeholder itself is skipped: its opening `[` and
+ * its closing ` hidden]` together; a bank word the writer wrote still reads the number after it.
+ */
+const NOT_IN_A_PLACEHOLDER = `(?:(?<!\\[)|(?!(${
+	[PII_PLACEHOLDERS.bank_account, PII_PLACEHOLDERS.iban].map((p) => p.slice(1, -1)).join("|")
+})\\]))`;
 
 /** Every pass, in order. Copied character for character into `comms.fn_pii_scan` (00001300). */
 export const PII_PASSES: readonly PiiPass[] = [
@@ -719,9 +732,12 @@ export const PII_PASSES: readonly PiiPass[] = [
 		check: null,
 	},
 	{
-		// A number right after a bank word, up to 24 other characters on ("Sort code is 01-04-35").
+		// A number right after a bank word, up to 24 other characters on ("Sort code is 01-04-35"); never
+		// a bank word inside a placeholder (PRD-D25).
 		category: "bank_account",
-		pattern: `(?<![A-Za-z])(${BANK_WORDS.join("|")})(?![A-Za-z])[^0-9]{0,24}${BANK_NUMBER}`,
+		pattern: `(?<![A-Za-z])${NOT_IN_A_PLACEHOLDER}(${
+			BANK_WORDS.join("|")
+		})(?![A-Za-z])[^0-9]{0,24}${BANK_NUMBER}`,
 		insensitive: true,
 		check: "bank",
 	},

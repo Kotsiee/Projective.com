@@ -2560,6 +2560,15 @@ export async function applyProjectUpdate(
 	// same save as Publish is the one the publish guard below sees.
 	const termsPatch = termsColumnPatch(input.rules);
 	if (Object.keys(termsPatch).length > 0) {
+		// Tier 1 (T&S P2c; PRD-D21): a contact or payment detail in the additional terms the other side
+		// agrees to is refused before anything is written; Tier 2 masks whatever reaches the row another
+		// way.
+		const addendum = termsPatch.contract_addendum as string | null | undefined;
+		const leaked = await screenSurface(
+			[{ field: "contractAddendum", text: addendum }],
+			surfacePorts(actor, "project_terms", "project", row.id),
+		);
+		if (leaked) return { refusal: leaked };
 		batch.rpc("save_project_terms", { p_project_id: row.id, p_patch: termsPatch }, "contract");
 	}
 
@@ -2776,6 +2785,14 @@ export async function archiveProjectRow(
 		// double-press cannot rewrite when the decision was taken.
 		return { data: { slug: row.slug, archivedAt: row.archived_at } };
 	}
+
+	// Tier 1 (T&S P2c; PRD-D21): a contact or payment detail in the reason is refused before anything
+	// is written; Tier 2 masks whatever reaches the row another way.
+	const leaked = await screenSurface(
+		[{ field: "reason", text: input.reason }],
+		surfacePorts(actor, "status_change", "project", row.id),
+	);
+	if (leaked) return { refusal: leaked };
 
 	const db = projectsDb(actor);
 	// ONE call, not a status write followed by a timestamp write. `ck_projects_archived_at` is

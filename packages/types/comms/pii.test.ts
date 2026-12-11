@@ -64,6 +64,27 @@ Deno.test("a card is told from a long reference by Luhn, and a card beside an ex
 	assertEquals(maskPii("4111 1111 1111 1111 12/28").masked, "[card hidden] 12/28");
 });
 
+Deno.test("a placeholder is never read as a bank word (PRD-D25)", () => {
+	assertEquals(
+		maskPii("sort code 01-04-35 32644353, or ring +44 7700 900123"),
+		{
+			masked: "sort code [bank details hidden], or ring [phone hidden]",
+			categories: ["bank_account", "phone"],
+		},
+	);
+	assertEquals(
+		maskPii("GB82WEST12345698765432, or ring 07700 900123").masked,
+		"[iban hidden], or ring [phone hidden]",
+	);
+	// A placeholder already stored (an edited ticket) leaves the reference after it alone.
+	assertEquals(maskPii("sort code [bank details hidden]; order 123456").categories, []);
+	// A bank word the writer wrote still reads the number after it.
+	assertEquals(
+		maskPii("[bank details hidden] or account no 12345678").masked,
+		"[bank details hidden] or account no [bank details hidden]",
+	);
+});
+
 Deno.test("the bare words paypal and zelle are not links; their link shapes are", () => {
 	assertEquals(maskPii("I prefer paypal; zelle is slow").categories, []);
 	assertEquals(maskPii("paypal.me/hannah and zelle.com").masked, "[link hidden] and [link hidden]");

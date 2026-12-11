@@ -344,8 +344,14 @@ BEGIN
             CASE WHEN p_bp.delivery_model = 'direct_deliverable' THEN p_bp.description_text END,
             ''
         ), 600);
+        -- A stage is the brief's public copy, refused when it carries a contact or payment detail (P2a's
+        -- floor, 00001895). A template already met it; what a priced quote carries in
+        -- (marketplace.fn_quote_offer_terms) is masked here instead, so the floor never stops a paid
+        -- order (PRD-D21).
+        v_name := pg_catalog.left((SELECT m.masked FROM comms.mask_pii(v_name) m), 80);
+        v_text := pg_catalog.left((SELECT m.masked FROM comms.mask_pii(v_text) m), 600);
         v_deliverables := ARRAY(
-            SELECT pg_catalog.left(pg_catalog.btrim(d), 160)
+            SELECT pg_catalog.left((SELECT m.masked FROM comms.mask_pii(pg_catalog.btrim(d)) m), 160)
             FROM jsonb_array_elements_text(
                 CASE WHEN jsonb_typeof(v_t.stage->'deliverables') = 'array' THEN v_t.stage->'deliverables' ELSE '[]'::jsonb END
             ) WITH ORDINALITY AS x (d, n)

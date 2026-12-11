@@ -4,6 +4,7 @@ import { draftArchivesAt } from "@projective/types/services";
 import { engagementHomeHref } from "@projective/types/projects";
 import { getServiceClient, getUserClient } from "../../core/supabase.ts";
 import { clearPublicCopyWrite } from "../moderation/public-text-screen.ts";
+import { intakeAnswerFields, screenSurface, surfacePorts } from "../messaging/surface-screen.ts";
 import type { ReadActor } from "../read-actor.ts";
 import { clampOr } from "./live-support.ts";
 import { refusalFrom, type WriteOutcome, type WriteRefusal } from "./live-writes.ts";
@@ -214,6 +215,13 @@ export async function instantiateBlueprintRow(
 			},
 		};
 	}
+	// Tier 1 (T&S P2c; PRD-D21): a contact or payment detail in the brief or an answer the seller reads
+	// is refused before anything is written; Tier 2 masks whatever reaches the row another way.
+	const leaked = await screenSurface(
+		[{ field: "brief", text: args.brief }, ...intakeAnswerFields(args.answers)],
+		surfacePorts(actor, "service_intake", "blueprint", args.blueprintId),
+	);
+	if (leaked) return { refusal: leaked };
 	const { data, error } = await getServiceClient().schema("marketplace").rpc(
 		"instantiate_service_blueprint",
 		{

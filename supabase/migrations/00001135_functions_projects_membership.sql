@@ -1079,27 +1079,32 @@ COMMENT ON FUNCTION projects.redeem_invite_link(text, text) IS
 
 
 -- #region Invitation note mask (SEC L6)
--- An invitation's `message` is the client's intro — the first thing a stranger reads from them.
--- projects.invite_to_project masks it in the protected phase, but "Owner manages invitations"
--- (00002011) is a FOR ALL policy, so the owner can also INSERT or UPDATE the row directly and skip that
--- door. This BEFORE trigger is the floor every path meets: the same mask, in the same phase, on every
--- write that sets the note. Masking an already-masked note changes nothing, so the door's own pass and
--- this one compose. SECURITY DEFINER so the mask does not depend on the writer's EXECUTE grants.
+-- An invitation's `message` is the client's intro — the first thing a stranger reads from them — and its
+-- `answers` are their replies to the freelancer's hire questions. projects.invite_to_project masks the
+-- note in the protected phase, but "Owner manages invitations" (00002011) is a FOR ALL policy, so the
+-- owner can also INSERT or UPDATE the row directly and skip that door. This BEFORE trigger is the floor
+-- every path meets, with the protected surfaces' scope (comms.fn_surface_mask_scope, PRD-D21): every
+-- contact and financial detail inside the phase, the financial ones in every other phase (Decision #742
+-- (a)), never on a personal project. Masking an already-masked note changes nothing, so the door's own
+-- pass and this one compose. SECURITY DEFINER so the mask does not depend on the writer's EXECUTE grants.
 CREATE OR REPLACE FUNCTION projects.tg_mask_invitation_message()
 RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = ''
 AS $$
+DECLARE
+    v_scope text := comms.fn_surface_mask_scope(NEW.project_id, NULL, NEW.inviter_user_id);
 BEGIN
-    IF NEW.message IS NULL OR NEW.message = '' OR NOT projects.is_protected_phase(NEW.project_id) THEN
+    IF v_scope NOT IN ('all', 'financial') THEN
         RETURN NEW;
     END IF;
-    SELECT m.masked INTO NEW.message FROM comms.mask_pii(NEW.message) m;
+    NEW.message := comms.fn_masked(NEW.message, v_scope);
+    NEW.answers := comms.fn_mask_jsonb(NEW.answers, NULL, v_scope);
     RETURN NEW;
 END;
 $$;
 
 COMMENT ON FUNCTION projects.tg_mask_invitation_message() IS
-'BEFORE INSERT OR UPDATE OF message on projects.project_invitations: masks contact details in the note while the project is in its protected phase, whichever path wrote it.';
+'BEFORE INSERT OR UPDATE OF message, answers on projects.project_invitations: masks the note and the answers as the protected surfaces do (comms.fn_surface_mask_scope: every contact and financial detail inside the protected phase, the financial ones after it; PRD-D21), whichever path wrote them.';
 -- #endregion

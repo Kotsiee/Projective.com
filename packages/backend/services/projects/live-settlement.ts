@@ -237,6 +237,24 @@ function cents(value: unknown): number {
 }
 // #endregion
 
+// #region Status-change reasons
+/**
+ * Tier 1 (T&S P2c; PRD-D21): a contact or payment detail in the reason a status change records, which
+ * the project's other side reads in its history, is refused before anything is written; Tier 2 masks
+ * whatever reaches the row another way. `null` lets the change go on to its door.
+ */
+function screenStatusReason(
+	actor: ReadActor & { accessToken: string },
+	projectId: string,
+	reason: string | undefined,
+): Promise<WriteRefusal | null> {
+	return screenSurface(
+		[{ field: "reason", text: reason }],
+		surfacePorts(actor, "status_change", "project", projectId),
+	);
+}
+// #endregion
+
 // #region Submission review
 /**
  * Record a reviewer's verdict on one submission through `projects.review_submission`.
@@ -1013,6 +1031,8 @@ export async function cancelProjectRow(
 	const projectId = await resolveProject(db, input.projectId);
 	if (!projectId) return null;
 
+	const leaked = await screenStatusReason(actor, projectId, input.reason);
+	if (leaked) return { refusal: leaked };
 	const { data, error } = await db.rpc("cancel_project", {
 		p_project_id: projectId,
 		p_tiers: input.tiers,
@@ -1106,6 +1126,8 @@ export async function completeProjectRow(
 	const projectId = await resolveProject(db, input.projectId);
 	if (!projectId) return null;
 
+	const leaked = await screenStatusReason(actor, projectId, input.reason);
+	if (leaked) return { refusal: leaked };
 	const { data, error } = await db.rpc("complete_project", {
 		p_project_id: projectId,
 		p_reason: input.reason ?? null,
@@ -1123,6 +1145,8 @@ export async function reopenProjectRow(
 	const projectId = await resolveProject(db, input.projectId);
 	if (!projectId) return null;
 
+	const leaked = await screenStatusReason(actor, projectId, input.reason);
+	if (leaked) return { refusal: leaked };
 	const { data, error } = await db.rpc("reopen_project", {
 		p_project_id: projectId,
 		p_reason: input.reason ?? null,

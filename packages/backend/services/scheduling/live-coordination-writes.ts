@@ -9,6 +9,7 @@ import type {
 import { RESCHEDULE_REFUSAL_COPY } from "@projective/types/scheduling";
 import { getServiceClient } from "../../core/supabase.ts";
 import type { ReadActor } from "../read-actor.ts";
+import { screenSurface, surfacePorts } from "../messaging/surface-screen.ts";
 import type { LoadedEvent } from "./live-calendar.ts";
 import { slotLabel } from "./live-calendar.ts";
 import type { PlanRefusal, ReschedulePlan } from "./coordination-plan.ts";
@@ -121,6 +122,25 @@ async function tellSeats(
 	});
 	if (error) console.error("scheduling: notice not sent", eventId, error.message);
 }
+
+/**
+ * Tier 1 (T&S P2c; PRD-D21): a note carrying a contact or payment detail Tier 2 would mask for the
+ * people on the entry is refused before anything is written, a `422` on the note. The question is
+ * asked under the CALLER's JWT, never the service role these writes run as, so the database answers
+ * for the writer as the note's own trigger would; Tier 2 masks whatever reaches the row another way.
+ */
+async function noteRefusal(
+	actor: ReadActor & { accessToken: string },
+	eventId: string,
+	note: string | null | undefined,
+): Promise<PlanRefusal | null> {
+	const leaked = await screenSurface(
+		[{ field: "note", text: note }],
+		surfacePorts(actor, "event", "event", eventId),
+	);
+	if (!leaked) return null;
+	return { ok: false, status: leaked.status, message: leaked.message, errors: leaked.errors };
+}
 // #endregion
 
 // #region RSVP
@@ -133,15 +153,18 @@ async function tellSeats(
  *
  * Returning to `pending` clears the answer instant (`ck_attendee_pending_unanswered`) and writes no
  * log line: nobody "marked" anything, they withdrew an answer, and a line claiming otherwise would be
- * false. Restating the answer already given writes no line either.
+ * false. Restating the answer already given writes no line either. A new note is screened first
+ * ({@link noteRefusal}); a kept one was masked on its way in.
  */
 export async function writeRsvp(
-	actor: ReadActor,
+	actor: ReadActor & { accessToken: string },
 	loaded: LoadedEvent,
 	seat: EventAttendee,
 	input: RsvpInput,
 	now: number,
 ): Promise<PlanRefusal | null> {
+	const leaked = await noteRefusal(actor, loaded.event.id, input.note);
+	if (leaked) return leaked;
 	const note = input.note === undefined ? seat.note : (input.note.trim() || null);
 	const { data, error } = await sched().from("event_attendees")
 		.update({
@@ -284,10 +307,10 @@ async function closeRound(
  * (`fn_guard_reschedule_write` re-stamps it under the round lock), so no step can commit its row and
  * then answer 409 because a second, separate deadline write lost a race. The only two-statement step
  * is a proposal that opens a new round, and everything that could fail it is checked before the
- * round is inserted.
+ * round is inserted, a proposal's note among them ({@link noteRefusal}).
  */
 export async function writeReschedule(
-	actor: ReadActor,
+	actor: ReadActor & { accessToken: string },
 	loaded: LoadedEvent,
 	plan: ReschedulePlan,
 	now: number,
@@ -327,6 +350,8 @@ export async function writeReschedule(
 					errors: { start: "That time is out of range." },
 				};
 			}
+			const leaked = await noteRefusal(actor, eventId, step.note);
+			if (leaked) return leaked;
 
 			let roundId = loaded.roundId;
 			if (step.newRound || !roundId) {

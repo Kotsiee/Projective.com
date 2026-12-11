@@ -378,7 +378,8 @@ $$;
 --   2. comms.fn_pii_scan: twelve passes in order (emails, payment links, messaging and social links,
 --      a handle beside its platform, `$cashtags`, crypto addresses, IBANs by mod-97, cards by Luhn on
 --      13-19 digits, phones of 9-15 digits once separators are stripped), each rewriting its matches
---      to its `[x hidden]` placeholder.
+--      to its `[x hidden]` placeholder. A bank word inside a placeholder (`[bank details hidden]`,
+--      `[iban hidden]`) is no bank word, so a placeholder never hides the number after it (PRD-D25).
 --   3. Text with no match comes back exactly as written; text with one, normalised and masked.
 -- Every pattern is ASCII and spelled out, never a POSIX class, `\s` or `\w`, whose meaning moves with
 -- the locale (SEC L9); the functions are STABLE, not IMMUTABLE. `pii.ts` holds the same patterns
@@ -665,7 +666,7 @@ BEGIN
         (13, 'crypto', '(?<![A-Za-z0-9])[13LMT][1-9A-HJ-NP-Za-km-z]{25,34}(?![A-Za-z0-9])', '', 'base58', '[wallet hidden]'),
         (14, 'iban', '(?<![A-Za-z0-9])[A-Z]{2}[0-9]{2}( ?[A-Z0-9]){11,30}(?![A-Za-z0-9])', '', 'iban', '[iban hidden]'),
         (15, 'bank_account', '(?<![0-9])[0-9]{2}[ -]?[0-9]{2}[ -]?[0-9]{2}[^0-9A-Za-z]{1,4}[0-9]{8}(?![0-9])', '', NULL, '[bank details hidden]'),
-        (16, 'bank_account', '(?<![A-Za-z])(bank[ \t]+(details|account|acc|info|number|no)|banking[ \t]+details|sort[ \t-]?codes?|account[ \t]*(number|num|no)|acct?[ \t]*(number|num|no)|routing([ \t]*(number|num|no))?|a/c|iban|aba|bsb)(?![A-Za-z])[^0-9]{0,24}[0-9]([ -]?[0-9]){5,16}(?![0-9])', 'i', 'bank', '[bank details hidden]'),
+        (16, 'bank_account', '(?<![A-Za-z])(?:(?<!\[)|(?!(bank details hidden|iban hidden)\]))(bank[ \t]+(details|account|acc|info|number|no)|banking[ \t]+details|sort[ \t-]?codes?|account[ \t]*(number|num|no)|acct?[ \t]*(number|num|no)|routing([ \t]*(number|num|no))?|a/c|iban|aba|bsb)(?![A-Za-z])[^0-9]{0,24}[0-9]([ -]?[0-9]){5,16}(?![0-9])', 'i', 'bank', '[bank details hidden]'),
         (17, 'bank_account', '(?<![A-Za-z])(account|acct|acc)[ \t]*[:#=.]?[ \t]*[0-9]([ -]?[0-9]){5,16}(?![0-9])', 'i', 'bank', '[bank details hidden]'),
         (18, 'bank_account', '(?<![A-Za-z])([Ss][Ww][Ii][Ff][Tt]|[Bb][Ii][Cc])([ \t]*([Cc][Oo][Dd][Ee]|/[ \t]*[Bb][Ii][Cc]))?[ \t]*([:=-]|[Ii][Ss])?[ \t]*[A-Z]{6}[A-Z0-9]{2}([A-Z0-9]{3})?(?![A-Za-z0-9])', '', 'bic', '[bank details hidden]'),
         (19, 'card', '(?<![0-9])[0-9]([ -]?[0-9]){12,18}(?![0-9])', '', 'card', '[card hidden]'),
@@ -1482,9 +1483,16 @@ COMMENT ON FUNCTION comms.tg_enqueue_tier3() IS
 -- are (PRODUCT_SPEC §Messaging 1.A: Tier 2 is the floor): a group conversation's name; a ticket's title,
 -- description, checklist and due-date note; a submission's title, notes, description and review
 -- feedback; a revision request's reason; an engagement's calendar entry's title and agenda, and the
--- sitting it mirrors; and the name of a file shared into a protected conversation, ticket or
--- submission, as anyone but its owner's side reads it. One BEFORE trigger per table (00001820, 00001840,
--- 00001850, 00001860) runs comms.tg_mask_protected_surface, which asks what Tier 2 masks there
+-- sitting it mirrors; an entry on someone's own schedule, as the people seated on it read it (PRD-D19);
+-- what the engagement around them carries (PRD-D21): a workload report's reason, a status change's
+-- reason, the terms' addendum, a service's brief and intake answers, an application's cover note, an
+-- invitation's note and answers (projects.tg_mask_invitation_message, 00001135), a sale request, a
+-- quote and its offers, a discovery call's agenda and why it was cancelled, an entry's location, a
+-- seat's note, a proposed time's note and the history line that repeats one; and the name of a file
+-- shared into a protected conversation, ticket or submission, as anyone but its owner's side reads it.
+-- A brief's stages, staffing roles, open seats and budget notes, and a cohort's name and curriculum,
+-- are public copy, refused instead (P2a's floor, 00001895). One BEFORE trigger per table (00001820,
+-- 00001840, 00001850, 00001860) runs comms.tg_mask_protected_surface, which asks what Tier 2 masks there
 -- (comms.fn_surface_mask_scope): every contact and financial detail inside the phase (the one predicate,
 -- comms.fn_surface_is_protected), and the financial ones in every other phase, the Unlock included
 -- (Decision #742 (a), extending #683's "Financial always, contact unlocks" beyond chat). A file's name is
@@ -1495,12 +1503,94 @@ COMMENT ON FUNCTION comms.tg_enqueue_tier3() IS
 -- one, ck_dm_threads_entity_channel), reactions (one emoji set, COMMS MS5, #595), public copy (refused,
 -- never masked: P2a, 00001001) and a personal project (one person, closed to anyone else, Decision #192).
 
+-- Are two people inside the protected phase with each other, as a conversation between the two of them
+-- alone would be (P2b's three arms, read for the pair; PRD-D19)? A protected engagement both are party
+-- to (projects.fn_dm_engagement_protected over projects.fn_engaged_projects, never a personal project);
+-- a cooling-off one of them owes the other's project (projects.fn_cooling_off_projects); or, when they
+-- were not connected (comms.fn_dm_pair_connected), a conversation both are in that is inside its
+-- marketplace window (comms.fn_dm_window_open). Internal.
+CREATE OR REPLACE FUNCTION comms.fn_pair_is_protected(p_a uuid, p_b uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT p_a IS NOT NULL AND p_b IS NOT NULL AND p_a <> p_b AND (
+        EXISTS (
+            SELECT 1
+              FROM projects.fn_engaged_projects(p_a) a
+              JOIN projects.fn_engaged_projects(p_b) b ON b.project_id = a.project_id
+              JOIN projects.projects p ON p.id = a.project_id
+             WHERE p.is_personal IS FALSE AND projects.fn_dm_engagement_protected(p.id)
+        )
+        OR EXISTS (SELECT 1 FROM projects.fn_cooling_off_projects(p_a) c
+                     JOIN projects.fn_engaged_projects(p_b) e ON e.project_id = c.project_id)
+        OR EXISTS (SELECT 1 FROM projects.fn_engaged_projects(p_a) e
+                     JOIN projects.fn_cooling_off_projects(p_b) c ON c.project_id = e.project_id)
+        OR (NOT comms.fn_dm_pair_connected(p_a, p_b)
+            AND EXISTS (
+                SELECT 1
+                  FROM comms.dm_participants x
+                  JOIN comms.dm_participants y ON y.thread_id = x.thread_id AND y.user_id = p_b
+                  JOIN comms.dm_threads t ON t.id = x.thread_id
+                 WHERE x.user_id = p_a
+                   AND t.kind <> 'entity_channel'::comms.conversation_kind
+                   AND comms.fn_dm_window_open(t.id, p_a)
+            ))
+    );
+$$;
+
+-- What Tier 2 masks in text p_actor writes for one reader, p_reader, outside any one engagement's
+-- surfaces (PRD-D19, PRD-D21): 'all' while the pair is inside the protected phase
+-- (comms.fn_pair_is_protected), and, for a marketplace act (p_marketplace: a quote and its offers, a
+-- discovery call), whenever the two were never connected (comms.fn_dm_pair_connected), since such an
+-- act is what opens their marketplace window (T&S P2b, #622 (C)); 'financial' while they are
+-- counterparties anywhere, in a project that is not personal or in a conversation that is not an
+-- entity channel, whose messages #683 masks so in every phase; 'none' otherwise, and for one person.
+-- Internal.
+CREATE OR REPLACE FUNCTION comms.fn_pair_mask_scope(p_actor uuid, p_reader uuid, p_marketplace boolean DEFAULT false)
+RETURNS text
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT CASE
+        WHEN p_actor IS NULL OR p_reader IS NULL OR p_actor = p_reader THEN 'none'
+        WHEN comms.fn_pair_is_protected(p_actor, p_reader) THEN 'all'
+        WHEN COALESCE(p_marketplace, false) AND NOT comms.fn_dm_pair_connected(p_actor, p_reader) THEN 'all'
+        WHEN EXISTS (
+                 SELECT 1
+                   FROM projects.fn_engaged_projects(p_actor) a
+                   JOIN projects.fn_engaged_projects(p_reader) b ON b.project_id = a.project_id
+                   JOIN projects.projects p ON p.id = a.project_id
+                  WHERE p.is_personal IS FALSE)
+          OR EXISTS (
+                 SELECT 1
+                   FROM comms.dm_participants x
+                   JOIN comms.dm_participants y ON y.thread_id = x.thread_id AND y.user_id = p_reader
+                   JOIN comms.dm_threads t ON t.id = x.thread_id
+                  WHERE x.user_id = p_actor
+                    AND t.kind <> 'entity_channel'::comms.conversation_kind)
+            THEN 'financial'
+        ELSE 'none'
+    END;
+$$;
+
 -- THE predicate for a surface (T&S P2c step 2): is text written about p_project, or into conversation
 -- p_thread by p_actor, read by a counterparty inside the protected phase? A conversation answers as its
 -- messages do (comms.fn_dm_is_protected, P2b's one predicate), never an entity channel; a project as its
 -- stage rooms do (projects.is_protected_phase: only the Unlock ends it), save a personal project, which
--- nobody else can join. Naming neither, false. Internal.
-CREATE OR REPLACE FUNCTION comms.fn_surface_is_protected(p_project uuid, p_thread uuid, p_actor uuid)
+-- nobody else can join. Naming neither, text p_actor writes for one reader, p_reader (an entry on their
+-- own schedule, read by someone seated on it: PRD-D19), answers as that pair does
+-- (comms.fn_pair_is_protected). Naming none of them, false. Internal.
+CREATE OR REPLACE FUNCTION comms.fn_surface_is_protected(
+    p_project uuid,
+    p_thread uuid,
+    p_actor uuid,
+    p_reader uuid DEFAULT NULL
+)
 RETURNS boolean
 LANGUAGE sql
 STABLE
@@ -1515,6 +1605,7 @@ AS $$
         WHEN p_project IS NOT NULL THEN
             projects.is_protected_phase(p_project)
             AND NOT COALESCE((SELECT p.is_personal FROM projects.projects p WHERE p.id = p_project), false)
+        WHEN p_reader IS NOT NULL THEN comms.fn_pair_is_protected(p_actor, p_reader)
         ELSE false
     END;
 $$;
@@ -1527,8 +1618,15 @@ $$;
 --                or to redirect someone else's payment;
 --   'none'       where no counterparty reads it: a personal project (Decision #192), an entity channel,
 --                naming neither. A conversation not yet stored (a group's name as it is created) is no
---                entity channel. Internal.
-CREATE OR REPLACE FUNCTION comms.fn_surface_mask_scope(p_project uuid, p_thread uuid, p_actor uuid)
+--                entity channel.
+-- Naming neither, text p_actor writes for p_reader (an entry on their own schedule; PRD-D19) answers as
+-- that pair does (comms.fn_pair_mask_scope). Internal.
+CREATE OR REPLACE FUNCTION comms.fn_surface_mask_scope(
+    p_project uuid,
+    p_thread uuid,
+    p_actor uuid,
+    p_reader uuid DEFAULT NULL
+)
 RETURNS text
 LANGUAGE sql
 STABLE
@@ -1536,7 +1634,7 @@ SECURITY DEFINER
 SET search_path = ''
 AS $$
     SELECT CASE
-        WHEN comms.fn_surface_is_protected(p_project, p_thread, p_actor) THEN 'all'
+        WHEN comms.fn_surface_is_protected(p_project, p_thread, p_actor, p_reader) THEN 'all'
         WHEN p_thread IS NOT NULL THEN
             CASE WHEN (SELECT t.kind FROM comms.dm_threads t WHERE t.id = p_thread)
                       IS DISTINCT FROM 'entity_channel'::comms.conversation_kind
@@ -1544,6 +1642,7 @@ AS $$
         WHEN p_project IS NOT NULL THEN
             CASE WHEN (SELECT p.is_personal FROM projects.projects p WHERE p.id = p_project) IS FALSE
                  THEN 'financial' ELSE 'none' END
+        WHEN p_reader IS NOT NULL THEN comms.fn_pair_mask_scope(p_actor, p_reader)
         ELSE 'none'
     END;
 $$;
@@ -1583,6 +1682,65 @@ BEGIN
     END IF;
     RETURN (SELECT m.masked
               FROM comms.fn_mask_scoped(p_text, comms.fn_surface_mask_scope(p_project, p_thread, p_actor)) m);
+END;
+$$;
+
+-- p_text masked as p_scope says (comms.fn_mask_scoped), the text alone, cut to p_max characters where
+-- its column holds no more (a placeholder can be longer than what it hides). A text already over p_max
+-- is left whole, for its column's CHECK to refuse. Internal.
+CREATE OR REPLACE FUNCTION comms.fn_masked(p_text text, p_scope text, p_max integer DEFAULT NULL)
+RETURNS text
+LANGUAGE sql
+STABLE
+SET search_path = ''
+AS $$
+    SELECT CASE WHEN p_text IS NULL OR p_text = '' OR p_scope IS NULL OR p_scope NOT IN ('all', 'financial')
+                THEN p_text
+                WHEN p_max IS NULL OR pg_catalog.char_length(p_text) > p_max THEN m.masked
+                ELSE pg_catalog.left(m.masked, p_max) END
+      FROM comms.fn_mask_scoped(p_text, p_scope) m;
+$$;
+
+-- What Tier 2 masks in text p_writer writes on calendar entry p_event (T&S P2c; PRD-D19, PRD-D21): an
+-- engagement's entry (its project's, or its room's) as that project's surfaces are
+-- (comms.fn_surface_mask_scope); an entry on someone's own schedule as the widest
+-- comms.fn_pair_mask_scope between p_writer and everyone else on it, its host (who wrote it, else its
+-- schedule's person) and each person seated. Its title, agenda and location, a seat's note, a proposed
+-- time's note and the history line that repeats one. Internal.
+CREATE OR REPLACE FUNCTION comms.fn_event_mask_scope(p_event scheduling.events, p_writer uuid)
+RETURNS text
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_project uuid;
+    v_host uuid;
+    v_scopes text[];
+BEGIN
+    IF p_event.id IS NULL THEN
+        RETURN 'none';
+    END IF;
+    v_project := COALESCE(p_event.project_id,
+                          (SELECT c.project_id FROM comms.project_channels c WHERE c.id = p_event.channel_id));
+    IF v_project IS NOT NULL THEN
+        RETURN comms.fn_surface_mask_scope(v_project, NULL, p_writer);
+    END IF;
+    v_host := COALESCE(p_event.created_by,
+                       (SELECT s.owner_id FROM scheduling.schedules s
+                         WHERE s.id = p_event.schedule_id AND s.owner_type = 'user'::scheduling.owner_type));
+    v_scopes := ARRAY(
+        SELECT comms.fn_pair_mask_scope(p_writer, r.user_id)
+          FROM (SELECT v_host AS user_id
+                UNION
+                SELECT a.user_id
+                  FROM scheduling.event_attendees a
+                 WHERE a.event_id = p_event.id AND a.archived_at IS NULL AND a.user_id IS NOT NULL) r
+         WHERE r.user_id IS NOT NULL AND r.user_id IS DISTINCT FROM p_writer);
+    RETURN CASE WHEN 'all' = ANY (v_scopes) THEN 'all'
+                WHEN 'financial' = ANY (v_scopes) THEN 'financial'
+                ELSE 'none' END;
 END;
 $$;
 
@@ -1769,10 +1927,34 @@ $$;
 --   projects.stage_revision_requests  reason;
 --   scheduling.events              an engagement's entry (its project, or its room's): title and its
 --                                  agenda (`description`, markup). An entry on someone's own schedule
---                                  names no engagement and is stored as written, as is anything of a
---                                  personal project or an entity channel;
+--                                  names no engagement, so it is asked about through the people seated
+--                                  on it (PRD-D19): the widest comms.fn_surface_mask_scope of its host
+--                                  (who wrote it, else its schedule's person) and each of them, so it is
+--                                  masked once its host invites the other side of a protected
+--                                  engagement; it is asked again whenever a seat is taken
+--                                  (comms.tg_event_seat_mask_entry) and queued each time it is. With
+--                                  nobody seated it is stored as written, as is anything of a personal
+--                                  project or an entity channel;
 --   projects.session_events        a cohort sitting's title (its cohort's project), which its calendar
 --                                  entry mirrors; the entry is what Tier 3 queues.
+-- What the engagement around them carries (PRD-D21) is masked by the same scope, and is not queued for
+-- Tier 3, whose drain reads only the surfaces above (ops.fn_tier3_surface):
+--   projects.ticket_workload_reports  reason (its ticket's project);
+--   projects.project_status_history   reason;
+--   projects.project_terms            contract_addendum;
+--   projects.service_instantiations   brief and intake_answers, the buyer's, which the seller reads;
+--   projects.project_applications     message, the applicant's cover note, on every path (the doors that
+--                                     mask it themselves compose with this);
+--   catalogue.sale_requests           title, note, scope_note and decision_note;
+--   marketplace.quote_requests        scope, timeline, answers and decline_reason, and
+--   marketplace.quote_offers          scope and deliverables: a marketplace pair's words
+--                                     (comms.fn_pair_mask_scope), masked before trg_quote_offers_stamp
+--                                     hashes the terms;
+--   scheduling.discovery_calls        agenda and cancellation_reason, the same pair's;
+--   scheduling.events                 location, beside the title and agenda;
+--   scheduling.event_attendees        a seat's note, scheduling.reschedule_proposals a proposed time's
+--                                     note and scheduling.event_history the line that repeats it, each
+--                                     as its writer's words on that entry (comms.fn_event_mask_scope).
 -- An edit queues the row again only when what the reader will see changed; a group's name is queued
 -- whenever it is asked about again, since only that pass sets it to itself.
 CREATE OR REPLACE FUNCTION comms.tg_mask_protected_surface()
@@ -1795,6 +1977,7 @@ DECLARE
     v_masked_b boolean := false;
     v_fresh boolean;
     v_fresh_b boolean := false;
+    v_event scheduling.events;
 BEGIN
     IF TG_TABLE_NAME = 'dm_threads' THEN
         IF NEW.kind = 'entity_channel'::comms.conversation_kind OR COALESCE(NEW.title, '') = '' THEN
@@ -1812,13 +1995,41 @@ BEGIN
         v_project := COALESCE(NEW.project_id,
                               (SELECT c.project_id FROM comms.project_channels c WHERE c.id = NEW.channel_id));
         IF v_project IS NULL THEN
-            RETURN NEW;
+            -- An entry on someone's own schedule: as its host and each person seated on it read it.
+            v_actor := COALESCE(NEW.created_by,
+                                (SELECT s.owner_id FROM scheduling.schedules s
+                                  WHERE s.id = NEW.schedule_id AND s.owner_type = 'user'::scheduling.owner_type),
+                                v_actor);
+            v_scope := comms.fn_event_mask_scope(NEW, v_actor);
         END IF;
+    ELSIF TG_TABLE_NAME = 'ticket_workload_reports' THEN
+        SELECT k.project_id INTO v_project FROM projects.tickets k WHERE k.id = NEW.ticket_id;
+    ELSIF TG_TABLE_NAME IN ('project_status_history', 'project_terms', 'service_instantiations',
+                            'project_applications', 'sale_requests') THEN
+        v_project := NEW.project_id;
+    ELSIF TG_TABLE_NAME = 'quote_requests' THEN
+        v_scope := comms.fn_pair_mask_scope(NEW.requester_user_id, NEW.host_user_id, true);
+    ELSIF TG_TABLE_NAME = 'quote_offers' THEN
+        SELECT comms.fn_pair_mask_scope(q.requester_user_id, q.host_user_id, true) INTO v_scope
+          FROM marketplace.quote_requests q WHERE q.id = NEW.quote_request_id;
+    ELSIF TG_TABLE_NAME = 'discovery_calls' THEN
+        v_scope := comms.fn_pair_mask_scope(NEW.requester_user_id, NEW.host_user_id, true);
+    ELSIF TG_TABLE_NAME = 'event_attendees' THEN
+        SELECT * INTO v_event FROM scheduling.events x WHERE x.id = NEW.event_id;
+        v_scope := comms.fn_event_mask_scope(v_event, COALESCE(NEW.user_id, v_actor));
+    ELSIF TG_TABLE_NAME = 'reschedule_proposals' THEN
+        SELECT x.* INTO v_event
+          FROM scheduling.event_reschedules r JOIN scheduling.events x ON x.id = r.event_id
+         WHERE r.id = NEW.reschedule_id;
+        v_scope := comms.fn_event_mask_scope(v_event, COALESCE(NEW.proposed_by_user_id, v_actor));
+    ELSIF TG_TABLE_NAME = 'event_history' THEN
+        SELECT * INTO v_event FROM scheduling.events x WHERE x.id = NEW.event_id;
+        v_scope := comms.fn_event_mask_scope(v_event, COALESCE(NEW.actor_user_id, v_actor));
     ELSE
         RETURN NEW;
     END IF;
 
-    v_scope := comms.fn_surface_mask_scope(v_project, v_thread, v_actor);
+    v_scope := COALESCE(v_scope, comms.fn_surface_mask_scope(v_project, v_thread, v_actor));
     IF v_scope = 'none' THEN
         RETURN NEW;
     END IF;
@@ -1888,10 +2099,13 @@ BEGIN
     ELSIF TG_TABLE_NAME = 'events' THEN
         SELECT m.masked INTO v_title FROM comms.fn_mask_scoped(NEW.title, v_scope) m;
         v_text := comms.fn_mask_markup(NEW.description, v_scope);
-        v_masked := v_title IS DISTINCT FROM NEW.title OR v_text IS DISTINCT FROM NEW.description;
+        v_note := comms.fn_masked(NEW.location, v_scope);
+        v_masked := v_title IS DISTINCT FROM NEW.title OR v_text IS DISTINCT FROM NEW.description
+            OR v_note IS DISTINCT FROM NEW.location;
         NEW.title := v_title;
         NEW.description := v_text;
-        IF v_scope = 'all' AND (TG_OP = 'INSERT' OR NEW.title IS DISTINCT FROM OLD.title
+        NEW.location := v_note;
+        IF v_scope = 'all' AND (TG_OP = 'INSERT' OR v_project IS NULL OR NEW.title IS DISTINCT FROM OLD.title
            OR NEW.description IS DISTINCT FROM OLD.description) THEN
             PERFORM comms.fn_enqueue_tier3_surface('scheduling_event', NEW.id, v_masked);
         END IF;
@@ -1899,6 +2113,48 @@ BEGIN
     ELSIF TG_TABLE_NAME = 'session_events' THEN
         SELECT m.masked INTO v_title FROM comms.fn_mask_scoped(NEW.title, v_scope) m;
         NEW.title := v_title;
+
+    ELSIF TG_TABLE_NAME IN ('ticket_workload_reports', 'project_status_history') THEN
+        NEW.reason := comms.fn_masked(NEW.reason, v_scope);
+
+    ELSIF TG_TABLE_NAME = 'project_terms' THEN
+        NEW.contract_addendum := comms.fn_masked(NEW.contract_addendum, v_scope, 4000);
+
+    ELSIF TG_TABLE_NAME = 'service_instantiations' THEN
+        NEW.brief := comms.fn_masked(NEW.brief, v_scope, 8000);
+        NEW.intake_answers := comms.fn_mask_jsonb(NEW.intake_answers, NULL, v_scope);
+
+    ELSIF TG_TABLE_NAME = 'project_applications' THEN
+        NEW.message := comms.fn_masked(NEW.message, v_scope);
+
+    ELSIF TG_TABLE_NAME = 'sale_requests' THEN
+        NEW.title := comms.fn_masked(NEW.title, v_scope, 200);
+        NEW.note := comms.fn_masked(NEW.note, v_scope, 2000);
+        NEW.scope_note := comms.fn_masked(NEW.scope_note, v_scope);
+        NEW.decision_note := comms.fn_masked(NEW.decision_note, v_scope, 2000);
+
+    ELSIF TG_TABLE_NAME = 'quote_requests' THEN
+        NEW.scope := comms.fn_masked(NEW.scope, v_scope);
+        NEW.timeline := comms.fn_masked(NEW.timeline, v_scope);
+        NEW.answers := comms.fn_mask_jsonb(NEW.answers, NULL, v_scope);
+        NEW.decline_reason := comms.fn_masked(NEW.decline_reason, v_scope, 280);
+
+    ELSIF TG_TABLE_NAME = 'quote_offers' THEN
+        NEW.scope := comms.fn_masked(NEW.scope, v_scope);
+        NEW.deliverables := ARRAY(
+            SELECT comms.fn_masked(u.d, v_scope)
+              FROM pg_catalog.unnest(NEW.deliverables) WITH ORDINALITY AS u (d, n)
+             ORDER BY u.n);
+
+    ELSIF TG_TABLE_NAME = 'discovery_calls' THEN
+        NEW.agenda := comms.fn_masked(NEW.agenda, v_scope);
+        NEW.cancellation_reason := comms.fn_masked(NEW.cancellation_reason, v_scope);
+
+    ELSIF TG_TABLE_NAME IN ('event_attendees', 'reschedule_proposals') THEN
+        NEW.note := comms.fn_masked(NEW.note, v_scope, 280);
+
+    ELSIF TG_TABLE_NAME = 'event_history' THEN
+        NEW.detail := comms.fn_masked(NEW.detail, v_scope, 400);
     END IF;
 
     RETURN NEW;
@@ -1906,7 +2162,7 @@ END;
 $$;
 
 COMMENT ON FUNCTION comms.tg_mask_protected_surface() IS
-'BEFORE INSERT OR UPDATE OF the text columns of comms.dm_threads (a group name), projects.tickets, projects.stage_submissions, projects.stage_revision_requests, scheduling.events (an engagement''s entry) and projects.session_events (a cohort sitting): masks what a counterparty reads as comms.fn_surface_mask_scope says (every contact and financial detail inside the protected phase, the financial ones in every other phase), and inside the phase queues the row for Tier 3 (T&S P2c, SEC L7, T3-3; Decision #742 (a)). Internal.';
+'BEFORE INSERT OR UPDATE OF the text columns of comms.dm_threads (a group name), projects.tickets, projects.stage_submissions, projects.stage_revision_requests, scheduling.events (an engagement''s entry, or one on someone''s own schedule as the people seated on it read it, PRD-D19) and projects.session_events (a cohort sitting): masks what a counterparty reads as comms.fn_surface_mask_scope says (every contact and financial detail inside the protected phase, the financial ones in every other phase), and inside the phase queues the row for Tier 3 (T&S P2c, SEC L7, T3-3; Decision #742 (a)). Also, masked by the same scope and not queued (PRD-D21): a workload report''s and a status change''s reason, the terms'' addendum, a service''s brief and intake answers, an application''s cover note, a sale request, a quote and its offers and a discovery call (a marketplace pair''s words, comms.fn_pair_mask_scope), an entry''s location, a seat''s note, a proposed time''s note and the history line that repeats one (comms.fn_event_mask_scope). Internal.';
 
 -- AFTER INSERT on comms.dm_participants, once per statement: a group's name is written before anyone
 -- is seated (comms.create_group_thread), so it is asked about again once they are, and whenever
@@ -1925,6 +2181,41 @@ BEGIN
      WHERE t.id IN (SELECT DISTINCT a.thread_id FROM added a)
        AND t.kind <> 'entity_channel'::comms.conversation_kind
        AND COALESCE(t.title, '') <> '';
+    RETURN NULL;
+END;
+$$;
+
+-- AFTER INSERT OR UPDATE OF user_id, archived_at on scheduling.event_attendees (00001860; PRD-D19): an
+-- entry on someone's own schedule is written before anyone is seated on it, so it is asked about again
+-- whenever a seat is taken (an invitation, a guest claiming theirs with an account, a withdrawn
+-- invitation restored). When its host and the seat's person are counterparties
+-- (comms.fn_pair_mask_scope wider than 'none'), it sets the entry's title to itself, so
+-- comms.tg_mask_protected_surface masks it as everyone seated reads it and queues it; the touch also
+-- carries the masked title to every calendar copy (trg_event_mirrors). An engagement's entry was asked
+-- about when it was written. Internal.
+CREATE OR REPLACE FUNCTION comms.tg_event_seat_mask_entry()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    e scheduling.events;
+    v_host uuid;
+BEGIN
+    SELECT * INTO e FROM scheduling.events x WHERE x.id = NEW.event_id;
+    IF NOT FOUND OR e.project_id IS NOT NULL OR e.channel_id IS NOT NULL
+       OR (COALESCE(e.title, '') = '' AND COALESCE(e.description, '') = '' AND COALESCE(e.location, '') = '') THEN
+        RETURN NULL;
+    END IF;
+    v_host := COALESCE(e.created_by,
+                       (SELECT s.owner_id FROM scheduling.schedules s
+                         WHERE s.id = e.schedule_id AND s.owner_type = 'user'::scheduling.owner_type));
+    IF v_host IS NULL OR v_host = NEW.user_id
+       OR comms.fn_pair_mask_scope(v_host, NEW.user_id) = 'none' THEN
+        RETURN NULL;
+    END IF;
+    UPDATE scheduling.events x SET title = x.title WHERE x.id = e.id;
     RETURN NULL;
 END;
 $$;
@@ -2114,7 +2405,13 @@ $$;
 --   'ticket'   one of its tickets (a due-date            revision request);
 --              note);                         'cohort'   one of its cohorts (a new sitting);
 --   'sitting'  one of its cohorts' sittings (a new title);
---   'thread'   a conversation the caller is in.
+--   'thread'   a conversation the caller is in;
+--   'person'   a person the caller writes to as a marketplace pair (a quote, its offer or its answer; a
+--              discovery call): comms.fn_pair_mask_scope (PRD-D21);
+--   'blueprint' a service the caller is buying (its brief and intake answers): a new engagement starts
+--              inside its protected phase, so 'all';
+--   'event'    a calendar entry the caller is on, hosts or reaches through its project (its title, agenda
+--              and location, a seat's note, a proposed time's note): comms.fn_event_mask_scope.
 -- A new group is asked inside comms.create_group_thread, once its people are seated. Refusals: 42501
 -- (signed out, or a project or conversation the caller cannot reach), 22023 (an unknown kind).
 CREATE OR REPLACE FUNCTION comms.fn_write_mask_scope(p_kind text, p_container uuid)
@@ -2127,6 +2424,7 @@ AS $$
 DECLARE
     v_uid uuid := auth.uid();
     v_project uuid;
+    v_event scheduling.events;
 BEGIN
     IF v_uid IS NULL THEN
         RAISE EXCEPTION 'Sign in to write here.' USING ERRCODE = '42501';
@@ -2155,6 +2453,34 @@ BEGIN
             RAISE EXCEPTION 'No such conversation.' USING ERRCODE = '42501';
         END IF;
         RETURN comms.fn_surface_mask_scope(NULL, p_container, v_uid);
+    END IF;
+
+    IF p_kind = 'person' THEN
+        IF p_container IS NULL OR NOT EXISTS (SELECT 1 FROM org.users_public u WHERE u.user_id = p_container) THEN
+            RAISE EXCEPTION 'No such person.' USING ERRCODE = '42501';
+        END IF;
+        RETURN comms.fn_pair_mask_scope(v_uid, p_container, true);
+    END IF;
+
+    IF p_kind = 'blueprint' THEN
+        IF p_container IS NULL
+           OR NOT EXISTS (SELECT 1 FROM marketplace.service_blueprints b WHERE b.id = p_container) THEN
+            RAISE EXCEPTION 'No such service.' USING ERRCODE = '42501';
+        END IF;
+        RETURN 'all';
+    END IF;
+
+    IF p_kind = 'event' THEN
+        SELECT * INTO v_event FROM scheduling.events e WHERE e.id = p_container;
+        v_project := COALESCE(v_event.project_id,
+                              (SELECT c.project_id FROM comms.project_channels c WHERE c.id = v_event.channel_id));
+        IF v_event.id IS NULL OR NOT (
+            scheduling.fn_can_see_event_coordination(v_event.id)
+            OR (v_project IS NOT NULL AND projects.has_project_access(v_project))
+        ) THEN
+            RAISE EXCEPTION 'No such entry.' USING ERRCODE = '42501';
+        END IF;
+        RETURN comms.fn_event_mask_scope(v_event, v_uid);
     END IF;
 
     RAISE EXCEPTION 'Unknown surface kind.' USING ERRCODE = '22023';

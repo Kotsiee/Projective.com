@@ -2233,6 +2233,10 @@ BEGIN
         RETURN 0;
     END IF;
 
+    -- A seat can mask the entry's title (comms.tg_event_seat_mask_entry, PRD-D19): the notice names the
+    -- entry as its invitees will read it, never as it stood before they were seated.
+    SELECT x.title INTO e.title FROM scheduling.events x WHERE x.id = e.id;
+
     FOREACH v_user IN ARRAY COALESCE(v_asked, '{}') LOOP
         PERFORM comms.fn_notify(
             v_user, 'schedule.event_invite',

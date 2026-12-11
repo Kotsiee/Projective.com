@@ -5,7 +5,10 @@
  * Beside messages, every text one side of a protected engagement writes for the other is masked while
  * the phase holds, and its financial details in every phase (`comms.tg_mask_protected_surface`,
  * 00001300; Decision #742 (a)): a group's name, a ticket, a submission and its review, a revision
- * request, a calendar entry and the sitting it mirrors. Two doors serve the services:
+ * request, a calendar entry and the sitting it mirrors, and what the engagement around them carries
+ * (PRD-D21): a workload report's and a status change's reason, the terms' addendum, a service's brief
+ * and intake answers, a sale request, a quote and its offers, a discovery call, an entry's location and
+ * a note on it. Two doors serve the services:
  *  - `comms.fn_write_mask_scope(p_kind, p_container)`: Tier 1's question at a surface's write service,
  *    what Tier 2 masks there ({@link SurfaceMaskScope}), asked about the project the text is written
  *    about (or what leads to it) or a conversation;
@@ -18,7 +21,10 @@ import { z } from "zod";
 // #region Tier 1's door
 /**
  * What `comms.fn_write_mask_scope` is asked about: a project, or one of its stages, tickets, cohorts
- * or cohort sittings (each leads to its project), or a conversation the caller is in.
+ * or cohort sittings (each leads to its project), or a conversation the caller is in; and (PRD-D21) a
+ * person the caller writes to as a marketplace pair (a quote, a discovery call), a service the caller
+ * is buying (its brief and intake answers), or a calendar entry the caller is on (its words and the
+ * notes on it).
  */
 export const SURFACE_PHASE_KINDS = [
 	"project",
@@ -27,6 +33,9 @@ export const SURFACE_PHASE_KINDS = [
 	"cohort",
 	"sitting",
 	"thread",
+	"person",
+	"blueprint",
+	"event",
 ] as const;
 export const SurfacePhaseKindSchema = z.enum(SURFACE_PHASE_KINDS);
 export type SurfacePhaseKind = z.infer<typeof SurfacePhaseKindSchema>;

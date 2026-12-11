@@ -7,6 +7,7 @@ import type {
 } from "@projective/types/projects";
 import { getUserClient, isCatalogueBackendLive } from "../../core/supabase.ts";
 import { refuseFixtures } from "../../core/fixture-road.ts";
+import { type PublicCopyError, publicCopyRefusal } from "../../core/public-copy.ts";
 import { fail, ok, type ServiceResult } from "../ServiceResult.ts";
 import { canReadLive, type ReadActor } from "../read-actor.ts";
 import { fixtureScopedListings } from "./analytics-fixtures.ts";
@@ -61,7 +62,16 @@ function check(listing: ScopedListing | undefined): Resolved {
 }
 
 /** A definer's refusal (SQLSTATE + message) onto a ServiceResult; the message is the database's. */
-function refusal<T>(error: { code?: string; message?: string }): ServiceResult<T> {
+function refusal<T>(error: PublicCopyError): ServiceResult<T> {
+	// A cohort's name is public copy (PRD-D21): one carrying a contact or payment detail is a 422 on the
+	// field the seller fixes, in the floor's sentence without its column prefix.
+	const publicCopy = publicCopyRefusal(error);
+	if (publicCopy) {
+		return fail(422, {
+			message: publicCopy.message,
+			errors: { [publicCopy.field]: publicCopy.message },
+		});
+	}
 	const message = error.message ?? UNREACHABLE;
 	switch (error.code) {
 		case "42501":

@@ -182,7 +182,9 @@ Refusal codes: `not_signed_in`, `quote_not_found` (a stranger and a missing id a
 `send_quote_offer` and `issue_quote`). `fn_quote_terms(offer)` is the offer's canonical terms
 (offer, request, listing, seller, buyer, scope, deliverables, price, currency, turnaround, expiry and
 issue instants in UTC); `fn_quote_hash(terms)` its hex SHA-256. `trg_quote_offers_stamp` writes
-`terms_hash` from the row on insert. Every door then calls `fn_quote_event(request, offer, kind,
+`terms_hash` from the row on insert, after `trg_quote_offers_mask_protected` has masked its scope and
+deliverables (a quote is a marketplace pair's words, `comms.fn_pair_mask_scope`; PRD-D21, Decision
+#750), so the hash is of the terms as stored. Every door then calls `fn_quote_event(request, offer, kind,
 detail)`, which appends one `quote_events` row with the offer's terms and hash and posts a quote card
 (`comms.dm_messages` with `quote_event_id`, sent as the mover) into the pair's `dm` /
 `service_inquiry` thread, opened if they have none (`fn_quote_thread`; a buyer's first ask opens it as

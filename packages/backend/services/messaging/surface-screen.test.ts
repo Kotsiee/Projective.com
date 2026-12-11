@@ -6,7 +6,12 @@ import {
 	type SurfaceMaskScope,
 } from "@projective/types/comms";
 import { neutralName } from "./attachment-names.ts";
-import { protectedCopyRefusal, screenSurface, type SurfaceScreenPorts } from "./surface-screen.ts";
+import {
+	intakeAnswerFields,
+	protectedCopyRefusal,
+	screenSurface,
+	type SurfaceScreenPorts,
+} from "./surface-screen.ts";
 
 // #region Fixtures
 /** Ports that answer `scope` and record every scope question and count. */
@@ -162,6 +167,27 @@ Deno.test("protectedCopyRefusal: any other error is not its to answer", async ()
 		null,
 	);
 	assertEquals(calls.counts, []);
+});
+// #endregion
+
+// #region intakeAnswerFields
+Deno.test("intakeAnswerFields: each written answer is a field named for its question, nothing else", async () => {
+	const fields = intakeAnswerFields({
+		brief: "Ring 07700 900123",
+		formats: ["PNG", "mail jo@x.com"],
+		pages: 3,
+		rush: true,
+		files: [{ fileId: "f1", name: "jo@x.com.pdf" }],
+	});
+	assertEquals(fields, [
+		{ field: "answers.brief", text: "Ring 07700 900123" },
+		{ field: "answers.formats", text: "PNG" },
+		{ field: "answers.formats", text: "mail jo@x.com" },
+	]);
+	assertEquals(intakeAnswerFields(undefined), []);
+	const { p } = ports("all");
+	const refused = await screenSurface(fields, p);
+	assertEquals(refused?.errors, { "answers.brief": "contact_details" });
 });
 // #endregion
 

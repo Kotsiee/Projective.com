@@ -238,6 +238,21 @@ CREATE TRIGGER trg_dm_threads_mask_protected
     FOR EACH ROW
     EXECUTE FUNCTION comms.tg_mask_protected_surface();
 
+-- A quote rides its pair's conversation (marketplace.fn_quote_event posts each move there), so its
+-- words are masked as the pair reads them (PRD-D21): every contact and financial detail while the pair
+-- is protected or was never connected, the quote itself opening their window (comms.fn_pair_mask_scope),
+-- the financial ones otherwise. An offer is masked before trg_quote_offers_stamp hashes its terms, so
+-- the hash is of what the buyer reads and accepts.
+CREATE TRIGGER trg_quote_requests_mask_protected
+    BEFORE INSERT OR UPDATE OF scope, timeline, answers, decline_reason ON marketplace.quote_requests
+    FOR EACH ROW
+    EXECUTE FUNCTION comms.tg_mask_protected_surface();
+
+CREATE TRIGGER trg_quote_offers_mask_protected
+    BEFORE INSERT ON marketplace.quote_offers
+    FOR EACH ROW
+    EXECUTE FUNCTION comms.tg_mask_protected_surface();
+
 -- A name is written before anyone is seated, so it is asked about again once a statement seats people
 -- (comms.tg_dm_participants_mask_title). A statement trigger, so it runs after trg_dm_participants_arm_window
 -- has armed the window for every row.

@@ -812,7 +812,7 @@ with the locale:
 | 5  | `handle`        | the same three forms beside a payment service's name ("venmo @hannah", `Venmo: hannah-cole`, `Revolut tag is anna_01`; Decision #683), or a `$cashtag` (`$` + letter + 1+ word characters)                                 | `[handle hidden]` |
 | 6  | `crypto`        | an Ethereum `0x` address; a `bc1` / `ltc1` bech32 address; a base58 address (`1` `3` `L` `M` `T` + 25–34) holding a digit and a letter (three patterns)                                                                    | `[wallet hidden]` |
 | 7  | `iban`          | two capitals, two digits and 11–30 more, single spaces allowed; the longest leading run of groups that passes ISO 13616 mod-97 (`comms.fn_pii_iban_valid`)                                                                 | `[iban hidden]`   |
-| 8  | `bank_account`  | Decision #683, four patterns: a UK sort code beside an 8-digit account number (`01-04-35 32644353`); 6–17 digits after a bank word (bank details, sort code, account number, acc no, routing, `a/c`, IBAN, ABA, BSB), unless they read as a full date; 6–17 digits after "account" / "acct" / "acc"; a SWIFT/BIC code (8 or 11, upper case) after SWIFT or BIC. A bank word alone is never a match | `[bank details hidden]` |
+| 8  | `bank_account`  | Decision #683, four patterns: a UK sort code beside an 8-digit account number (`01-04-35 32644353`); 6–17 digits after a bank word (bank details, sort code, account number, acc no, routing, `a/c`, IBAN, ABA, BSB), unless they read as a full date; 6–17 digits after "account" / "acct" / "acc"; a SWIFT/BIC code (8 or 11, upper case) after SWIFT or BIC. A bank word alone is never a match, nor a placeholder that names one: the digits right after `[bank details hidden]` or `[iban hidden]` are read afresh (PRD-D25, Decision #750 (E)) | `[bank details hidden]` |
 | 9  | `card`          | 13–19 digits with single spaces or hyphens; the longest leading run of groups that passes Luhn (`comms.fn_pii_luhn_valid`), so "4111 1111 1111 1111 12/28" still finds the card                                            | `[card hidden]`   |
 | 10 | `phone`         | a run of digits and `space ( ) . / _ -`, optional leading `+` or `(`: without a date written at either end, not a dotted IP, a decimal amount or a range like `15000-20000`, and 9–15 digits once separators are stripped | `[phone hidden]`  |
 
@@ -986,8 +986,11 @@ while the phase holds (PRODUCT_SPEC §Messaging 1.A: Tier 2 is the floor; SEC L7
 T2), and its financial details in every phase, the Unlock included, as a message's are (Decision #742
 (a), the owner's ruling of 2026-12-11 extending #683's "Financial always, contact unlocks" beyond chat).
 Outside the phase a contact detail is stored as written. A text masked inside it stays masked after the
-Unlock, as a message's does: the stored text is what was masked. One `BEFORE` trigger per table runs
-`comms.tg_mask_protected_surface()`:
+Unlock, as a message's does: the stored text is what was masked. Since PRD-D19 and PRD-D21 (Decision
+#750) the text around the engagement is a surface too: an entry on someone's own schedule once a
+counterparty is seated on it, the terms, a service's brief, an application, an invitation, a sale
+request, a status change, a workload report, an entry's notes, and a quote or a discovery call between
+a buyer and a seller. One `BEFORE` trigger per table runs `comms.tg_mask_protected_surface()`:
 
 | Surface | Columns masked | Trigger (`BEFORE INSERT OR UPDATE OF` them) | Asked about | Tier 3 kind |
 | :------ | :------------- | :------------------------------------------ | :---------- | :---------- |
@@ -996,20 +999,33 @@ Unlock, as a message's does: the stored text is what was masked. One `BEFORE` tr
 | A submission and its review | `title`, `notes`, `description`; `feedback` | `trg_submission_mask_protected` (`00001820`) | its stage's project | `stage_submission`; `submission_feedback` (two writers, queued apart) |
 | A revision request | `reason` | `trg_revision_request_mask_protected` (`00001820`) | its stage's project | `revision_request` |
 | A cohort sitting | `projects.session_events.title` | `trg_session_event_mask_protected` (`00001820`) | its cohort's project | none: its calendar entry is queued |
-| An engagement's calendar entry | `scheduling.events.title`, `description` (markup) | `trg_event_mask_protected` (`00001860`, also on `project_id`, `channel_id`) | `project_id`, else its room's project | `scheduling_event` |
+| A calendar entry | `scheduling.events.title`, `description` (markup), `location` | `trg_event_mask_protected` (`00001860`, also on `project_id`, `channel_id`), asked again by `trg_event_seat_mask_entry` when a seat is taken | `comms.fn_event_mask_scope`: an engagement's entry (`project_id`, else its room's) as its project; one on someone's own schedule as its writer and everyone on it are (PRD-D19) | `scheduling_event` |
+| A seat's note, a proposed time's note, the history line that repeats one | `scheduling.event_attendees.note`, `reschedule_proposals.note`, `event_history.detail` | `trg_event_attendee_note_mask`, `trg_reschedule_proposal_note_mask`, `trg_event_history_detail_mask` (`00001860`, when set) | its entry, for its writer (`comms.fn_event_mask_scope`) | none |
+| A workload report | `projects.ticket_workload_reports.reason` | `trg_workload_report_mask_protected` (`00001850`) | its ticket's project | none |
+| A status change | `projects.project_status_history.reason` | `trg_status_history_mask_protected` (`00001820`) | its project | none |
+| The terms | `projects.project_terms.contract_addendum` | `trg_project_terms_mask_protected` (`00001820`) | its project | none |
+| A service's brief | `projects.service_instantiations.brief`, every string of `intake_answers` | `trg_service_instantiation_mask_protected` (`00001820`) | its project | none |
+| An application | `projects.project_applications.message` | `trg_application_mask_protected` (`00001820`; every door, `apply_to_seat` included) | its project | none |
+| An invitation | `projects.project_invitations.message`, every string of `answers` | `trg_project_invitations_mask_message` (`projects.tg_mask_invitation_message`, `00001135`) | its project | none |
+| A sale request | `catalogue.sale_requests.title`, `note`, `scope_note`, `decision_note` | `trg_sale_request_mask_protected` (`00001820`) | its project | none |
+| A quote and its offer | `marketplace.quote_requests.scope`, `timeline`, `decline_reason`, every string of `answers`; `quote_offers.scope` and each `deliverables` line (an offer is written once) | `trg_quote_requests_mask_protected`, `trg_quote_offers_mask_protected` (`00001840`; an offer's runs before `trg_quote_offers_stamp`, so its terms are hashed as masked) | its buyer and seller as a marketplace pair (`comms.fn_pair_mask_scope(…, true)`) | none |
+| A discovery call | `scheduling.discovery_calls.agenda`, `cancellation_reason` | `trg_discovery_call_mask_protected` (`00001860`) | its requester and host as a marketplace pair | none |
 
 Not here: an entity channel (a team's own room is no engagement; a topic and an emoji exist only on
-one), reactions (COMMS MS5, #595), public copy (refused, never masked: T&S P2a, Decision #634) and a
-personal project (Decision #192): nobody else reads them, so not even a financial detail is masked
-there. An entry on someone's own schedule names no engagement and is
-stored as written, even when its host invites a counterparty to it (`PRODUCTION_READINESS` PRD-D19).
+one), reactions (COMMS MS5, #595), public copy (refused, never masked: T&S P2a, Decision #634; since
+PRD-D21 a brief's stages, staffing roles, open seats and budget notes, a cohort's name and its
+curriculum too, Decision #750 (C)) and a personal project (Decision #192): nobody else reads them, so
+not even a financial detail is masked there. The engagement text left as written on purpose (a
+dispute's statements, a buyer's own order, closed-list reasons, provider data, server-written fields)
+is argued column by column in Decision #750 (D).
 
-### `comms.fn_surface_is_protected(p_project uuid, p_thread uuid, p_actor uuid) → boolean` · `comms.fn_surface_mask_scope(p_project, p_thread, p_actor) → text` · `comms.fn_mask_scoped(p_text, p_scope) → TABLE (masked text, categories text[])` · `comms.fn_mask_protected(p_project, p_thread, p_actor, p_text) → text`
+### `comms.fn_surface_is_protected(p_project uuid, p_thread uuid, p_actor uuid, p_reader uuid DEFAULT NULL) → boolean` · `comms.fn_surface_mask_scope(p_project, p_thread, p_actor, p_reader) → text` · `comms.fn_mask_scoped(p_text, p_scope) → TABLE (masked text, categories text[])` · `comms.fn_mask_protected(p_project, p_thread, p_actor, p_text) → text`
 
 The one predicate. A conversation answers as its messages do (`comms.fn_dm_is_protected(thread,
 actor, project)`, T&S P2b), and an entity channel never; a project as its stage rooms do
-(`projects.is_protected_phase`: only the Unlock ends it), except a personal project. Naming neither:
-`false`.
+(`projects.is_protected_phase`: only the Unlock ends it), except a personal project. Naming neither,
+text `p_actor` writes for one reader, `p_reader`, answers as that pair does (PRD-D19, below); naming
+none of them, `false`.
 
 `comms.fn_surface_mask_scope` is what Tier 2 masks there (Decision #742 (a)): `all` while the predicate
 holds; `financial` on any other surface a counterparty reads, in every phase (a conversation that is
@@ -1019,6 +1035,34 @@ otherwise. `comms.fn_mask_scoped` masks a text as a scope says: `comms.mask_pii`
 categories that fired. `comms.fn_mask_protected` is the masker the work order names: `p_text` masked
 as its surface's scope says. Each is `search_path = ''` and internal; the predicate and the scope are
 `SECURITY DEFINER`.
+
+### The pair: `comms.fn_pair_is_protected(p_a uuid, p_b uuid) → boolean` · `comms.fn_pair_mask_scope(p_actor uuid, p_reader uuid, p_marketplace boolean DEFAULT false) → text`
+
+Text one person writes for another outside any one engagement's surfaces (an entry on their own
+schedule, a quote, a discovery call; PRD-D19, PRD-D21, Decision #750) asks about the two of them.
+`comms.fn_pair_is_protected` reads P2b's three arms for the pair, as a conversation between the two
+alone would: a protected engagement both are party to (`projects.fn_dm_engagement_protected` over
+`projects.fn_engaged_projects`, never a personal project); a cooling-off one of them owes the other's
+project (`projects.fn_cooling_off_projects`); or, when they were never connected
+(`comms.fn_dm_pair_connected`), a conversation both are in that is inside its marketplace window
+(`comms.fn_dm_window_open`). `comms.fn_pair_mask_scope` answers `all` while that holds, and for a
+marketplace act (`p_marketplace`: a quote, its offer, a discovery call) whenever the two were never
+connected, since such an act is what opens their window (T&S P2b, #622 (C)); `financial` while they
+are counterparties anywhere (a project that is not personal, a conversation that is not an entity
+channel), as #683 masks their messages; `none` otherwise, and for one person. Both are
+`STABLE SECURITY DEFINER`, `search_path = ''` and internal.
+
+### `comms.fn_event_mask_scope(p_event scheduling.events, p_writer uuid) → text` · `comms.fn_masked(p_text text, p_scope text, p_max integer DEFAULT NULL) → text`
+
+`comms.fn_event_mask_scope` is what a calendar entry's text is masked as, for its writer: an
+engagement's entry (its `project_id`, else its room's project) as that project's surfaces are; an
+entry on someone's own schedule as the widest `comms.fn_pair_mask_scope` between `p_writer` and
+everyone else on it, its host (who wrote it, else its schedule's person) and each person seated (an
+archived seat is not). With nobody else on it, `none`: the entry is asked again once a seat is taken
+(`comms.tg_event_seat_mask_entry`, below). It covers the entry's title, agenda and location, a seat's
+note, a proposed time's note and the history line that repeats one. `comms.fn_masked` is
+`comms.fn_mask_scoped`'s text alone, cut to `p_max` characters where its column holds no more (a
+placeholder can be longer than what it hides). Both internal.
 
 ### `comms.tg_mask_protected_surface()` — trigger
 
@@ -1046,7 +1090,8 @@ Inside the phase (`all`) it then queues the row for Tier 3 with
 `comms.tg_enqueue_tier3` queues a message: `near_miss` when the mask changed it, `unmasked`
 otherwise, and back to the start on an edit. Only an insert, or an edit that changes what a reader
 sees, queues it. A sitting's title is masked but not queued, because the calendar entry that mirrors
-it is.
+it is. The surfaces PRD-D21 added (the rows above with no Tier 3 kind) are masked and not queued
+(Decision #750 (G)).
 
 ### `comms.tg_dm_participants_mask_title()` — trigger
 
@@ -1056,6 +1101,18 @@ it is.
 `comms.add_dm_thread_members`, it sets each such group's name to itself, so
 `trg_dm_threads_mask_protected` asks again. Row triggers run before statement triggers, so
 `comms.tg_arm_dm_window` has armed the window by then.
+
+### `comms.tg_event_seat_mask_entry()` — trigger
+
+`trg_event_seat_mask_entry` (`00001860`), `AFTER INSERT OR UPDATE OF user_id, archived_at` on
+`scheduling.event_attendees`, for a seat that is not the host's (PRD-D19). An entry on someone's own
+schedule is written before anyone is seated on it, so it is asked about again whenever a seat is
+taken: an invitation, a guest claiming theirs with an account, a withdrawn invitation restored. When
+the host and the seat's person are counterparties (`comms.fn_pair_mask_scope` wider than `none`), it
+sets the entry's title to itself, so `comms.tg_mask_protected_surface` masks its title, agenda and
+location as everyone seated reads them (and queues it inside the phase); the touch carries the masked
+title to every calendar copy (`trg_event_mirrors`), and `scheduling.invite_to_event` reads it back for
+its notice. An engagement's entry was asked about when it was written.
 
 ### Tier 1: `comms.fn_write_mask_scope(p_kind text, p_container uuid) → text`
 
@@ -1067,6 +1124,9 @@ it is.
 | :-------- | :------------ | :------ |
 | `project` · `stage` · `ticket` · `cohort` · `sitting` | the project, or one of its stages, tickets, cohorts or sittings (`projects.session_events`) | `comms.fn_surface_mask_scope(project, NULL, caller)`, for a caller with `projects.has_project_access` or an engagement on it (`projects.fn_engaged_projects`) |
 | `thread` | a conversation the caller is in (`comms.is_dm_participant`) | `comms.fn_surface_mask_scope(NULL, thread, caller)` |
+| `person` | a person the caller writes to as a marketplace pair: a quote, its offer or its answer, a discovery call (PRD-D21) | `comms.fn_pair_mask_scope(caller, person, true)` |
+| `blueprint` | a service the caller is buying: its brief and intake answers | `all`: a new engagement starts inside its protected phase |
+| `event` | a calendar entry the caller can see (`scheduling.fn_can_see_event_coordination`) or reaches through its project: its title, agenda and location, a seat's note, a proposed time's note | `comms.fn_event_mask_scope(entry, caller)` |
 
 A container the caller is not party to, or no session, is `42501`; an unknown kind is `22023`. Its
 caller is `services/messaging/surface-screen.ts` (`screenSurface`), which asks only when the
@@ -1074,8 +1134,14 @@ pre-filter finds a detail and refuses what the scope masks (a financial detail i
 contact detail only for `all`), at the ticket writer (title, description, each checklist item), the
 due-date note, a submission (title, description), a review's notes, a paid revision request and a
 sitting's title. A refusal is a `422` naming the field, counted once per surface in
-`ops.fn_count_refusal` (`ticket` · `submission` · `revision` · `event`). When the door does not
-answer, the write goes through and Tier 2 still masks it.
+`ops.fn_count_refusal` (`ticket` · `submission` · `revision` · `event`). Since PRD-D21 (Decision #750
+(F)) it also runs at a workload report (`workload_report`), a status change's reason on archive,
+cancel, complete and reopen (`status_change`), the terms' addendum (`project_terms`), a service's brief
+and intake answers (`service_intake`), a sale request and its decision (`sale_request`), a quote
+request, an offer and a decline (`quote`), a discovery call's agenda and a decline's or cancellation's
+reason (`discovery_call`), an entry's edit and a seat's or a proposed time's note (`event`), and a
+hire's intake answers beside its intro (`request`). When the door does not answer, the write goes
+through and Tier 2 still masks it.
 
 A group's name has no container before the group exists. `comms.create_group_thread` therefore
 refuses a name the mask would change, inside the door, after seating its members: `22023` with HINT

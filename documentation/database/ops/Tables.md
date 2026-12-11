@@ -57,7 +57,7 @@ ladder's evidence that a person keeps trying (#147 (b)); no penalty reads them a
 | :--------- | :------ | :-------------------------------------------------------------------------------------------------------------------------------------------- |
 | `user_id`  | uuid    | FK `auth.users`, `ON DELETE CASCADE`. Personal data: an account erasure deletes the person's rows (ERASE; `org` Functions.md § Account lifecycle) |
 | `day`      | date    | the UTC day                                                                                                                                   |
-| `surface`  | text    | CHECK `message` (the one send door) · `request` (a hiring request's intro or cover note) · `ticket` · `submission` · `revision` · `event` · `conversation` (a protected surface's write, T&S P2c) |
+| `surface`  | text    | CHECK `message` (the one send door) · `request` (a hiring request's intro or cover note) · `ticket` · `submission` · `revision` · `event` · `conversation` (a protected surface's write, T&S P2c) · `workload_report` · `status_change` · `project_terms` · `service_intake` · `sale_request` · `quote` · `discovery_call` (the text around an engagement, PRD-D21, Decision #750) |
 | `category` | text    | CHECK the PII category enum: `email` · `payment_link` · `contact_link` · `social_handle` · `handle` · `crypto` · `iban` · `bank_account` · `card` · `phone` |
 | `refusals` | integer | default 1, CHECK `> 0`                                                                                                                        |
 

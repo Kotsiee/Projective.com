@@ -144,12 +144,50 @@ CREATE OR REPLACE TRIGGER trg_event_creator
 
 -- A new time reaches a guest however it was made: a host's own move, or a round closing.
 -- An engagement's calendar entry (its project's, or its room's) is masked while the project is
--- protected, title and agenda, and queued for Tier 3 (T&S P2c; Decision #742;
+-- protected, title and agenda, and queued for Tier 3, and an entry on someone's own schedule as the
+-- people seated on it read it (PRD-D19), and its location with them (PRD-D21) (T&S P2c; Decision #742;
 -- comms.tg_mask_protected_surface, 00001300). Masked BEFORE the row is stored, so every mirror and
 -- every outbound calendar copy (trg_event_mirrors) carries the masked text. Named to fire after
 -- trg_event_creator.
 CREATE OR REPLACE TRIGGER trg_event_mask_protected
-    BEFORE INSERT OR UPDATE OF title, description, project_id, channel_id ON scheduling.events
+    BEFORE INSERT OR UPDATE OF title, description, location, project_id, channel_id ON scheduling.events
+    FOR EACH ROW
+    EXECUTE FUNCTION comms.tg_mask_protected_surface();
+
+-- An entry on someone's own schedule is asked about through the people seated on it (PRD-D19), and it is
+-- written before anyone is: a seat taken asks again (comms.tg_event_seat_mask_entry, 00001300). The host's
+-- own seat asks nothing.
+CREATE OR REPLACE TRIGGER trg_event_seat_mask_entry
+    AFTER INSERT OR UPDATE OF user_id, archived_at ON scheduling.event_attendees
+    FOR EACH ROW
+    WHEN (NEW.user_id IS NOT NULL AND NEW.archived_at IS NULL AND NEW.role <> 'host'::scheduling.attendee_role)
+    EXECUTE FUNCTION comms.tg_event_seat_mask_entry();
+
+-- A seat's note, a proposed time's note and the history line that repeats one are their writer's words
+-- on the entry, masked as the entry is for the people on it (PRD-D21; comms.fn_event_mask_scope). The
+-- coordination writes copy a note into its history line, so both are masked where they are stored.
+CREATE OR REPLACE TRIGGER trg_event_attendee_note_mask
+    BEFORE INSERT OR UPDATE OF note ON scheduling.event_attendees
+    FOR EACH ROW
+    WHEN (NEW.note IS NOT NULL AND NEW.note <> '')
+    EXECUTE FUNCTION comms.tg_mask_protected_surface();
+
+CREATE OR REPLACE TRIGGER trg_reschedule_proposal_note_mask
+    BEFORE INSERT OR UPDATE OF note ON scheduling.reschedule_proposals
+    FOR EACH ROW
+    WHEN (NEW.note IS NOT NULL AND NEW.note <> '')
+    EXECUTE FUNCTION comms.tg_mask_protected_surface();
+
+CREATE OR REPLACE TRIGGER trg_event_history_detail_mask
+    BEFORE INSERT OR UPDATE OF detail ON scheduling.event_history
+    FOR EACH ROW
+    WHEN (NEW.detail IS NOT NULL AND NEW.detail <> '')
+    EXECUTE FUNCTION comms.tg_mask_protected_surface();
+
+-- A discovery call's agenda and why it was cancelled, which its host and requester write each other: a
+-- marketplace pair's words (comms.fn_pair_mask_scope), masked before the call's own triggers read them.
+CREATE OR REPLACE TRIGGER trg_discovery_call_mask_protected
+    BEFORE INSERT OR UPDATE OF agenda, cancellation_reason ON scheduling.discovery_calls
     FOR EACH ROW
     EXECUTE FUNCTION comms.tg_mask_protected_surface();
 

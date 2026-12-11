@@ -18,6 +18,13 @@ import type { SupabaseClient } from "supabaseClient";
 import { getUserClient, useMocks } from "../../core/supabase.ts";
 import { fail, ok, type ServiceResult } from "../ServiceResult.ts";
 import { answerFileIds, intakeFileHrefs } from "../files/intake-answers.ts";
+import {
+	intakeAnswerFields,
+	screenSurface,
+	type SurfaceField,
+	surfacePorts,
+} from "../messaging/surface-screen.ts";
+import type { ReadActor } from "../read-actor.ts";
 
 /**
  * QuoteBackendService — custom quote requests and the host's priced offers (Decision #458).
@@ -254,6 +261,38 @@ const CONFIRMATIONS: Record<QuoteActInput["action"], string> = {
 };
 // #endregion
 
+// #region Tier 1
+/**
+ * The caller as Tier 1 (T&S P2c; PRD-D21) asks and counts under their own token. A request, an offer
+ * and a decline are a marketplace pair's words, so a contact or payment detail in them is refused
+ * before the door is called, asked about the other party (`person`) and counted as a `quote`
+ * refusal; Tier 2 masks whatever reaches the row another way (`comms.fn_pair_mask_scope`).
+ */
+function screenerOf(userId: string, token: string): ReadActor & { accessToken: string } {
+	return { userId, contextId: userId, contextType: "personal", accessToken: token };
+}
+
+/** An offer's words as its form names them: the scope, and each deliverable. */
+function offerFields(offer: { scope: string; deliverables: readonly string[] }): SurfaceField[] {
+	return [
+		{ field: "scope", text: offer.scope },
+		...offer.deliverables.map((text) => ({ field: "deliverables", text })),
+	];
+}
+
+/** The words an act writes for the other party: an offer's, or a decline's reason; none for the rest. */
+function actFields(input: QuoteActInput): SurfaceField[] {
+	switch (input.action) {
+		case "send_offer":
+			return offerFields(input);
+		case "decline_request":
+			return [{ field: "reason", text: input.reason }];
+		default:
+			return [];
+	}
+}
+// #endregion
+
 export const QuoteBackendService = {
 	/** Every quote request between the caller and the person behind `handle`, in either role. */
 	async listWith(handle: string, actor: QuoteActor): Promise<ServiceResult<QuoteList>> {
@@ -271,7 +310,8 @@ export const QuoteBackendService = {
 
 	/**
 	 * One act on one request, through its door, answered with the request as it now stands. An accept
-	 * also names the basket holding the offer's line, so the surface can go on to checkout.
+	 * also names the basket holding the offer's line, so the surface can go on to checkout. An offer's
+	 * scope and deliverables, and a decline's reason, are screened first, asked about the other party.
 	 */
 	async act(
 		requestId: string,
@@ -283,13 +323,18 @@ export const QuoteBackendService = {
 		const token = actor.accessToken;
 		const parties = await partiesOf(token, requestId);
 		if (!parties) return refuse(REFUSALS.quote_not_found);
+		const counterpart = parties.host === actor.userId ? parties.requester : parties.host;
+		const leaked = await screenSurface(
+			actFields(input),
+			surfacePorts(screenerOf(actor.userId, token), "quote", "person", counterpart),
+		);
+		if (leaked) return fail(leaked.status, leaked);
 
 		const { fn, args } = doorOf(requestId, input);
 		const { data, error } = await marketplace(token).rpc(fn, args);
 		if (error) return failure(error, fn);
 		const answer = (data ?? {}) as { basket_id?: string | null };
 
-		const counterpart = parties.host === actor.userId ? parties.requester : parties.host;
 		const quote = (await quotesWith(token, counterpart))?.find((q) => q.id === requestId);
 		if (!quote) {
 			return fail(503, {
@@ -306,11 +351,14 @@ export const QuoteBackendService = {
 	/**
 	 * Raise a request against a published service (`marketplace.request_quote`), which addresses it to
 	 * the listing's seller and tells them. The answers are already held to the listing's questions by
-	 * the caller. Answers the new request's id.
+	 * the caller. Its scope, timeline and answers are screened first, asked about that seller. Answers
+	 * the new request's id.
 	 */
 	async request(
 		input: {
 			blueprintId: string;
+			/** The listing's seller, whom the door addresses it to (`freelancer_profile_id`). */
+			sellerUserId: string;
 			scope: string;
 			budgetMinor?: number;
 			currency?: string;
@@ -321,6 +369,20 @@ export const QuoteBackendService = {
 	): Promise<ServiceResult<{ id: string }>> {
 		if (!actor.userId || !actor.accessToken) return refuse(REFUSALS.not_signed_in);
 		if (useMocks()) return fail(503, { message: OFFLINE });
+		const leaked = await screenSurface(
+			[
+				{ field: "scope", text: input.scope },
+				{ field: "timeline", text: input.timeline },
+				...intakeAnswerFields(input.answers),
+			],
+			surfacePorts(
+				screenerOf(actor.userId, actor.accessToken),
+				"quote",
+				"person",
+				input.sellerUserId,
+			),
+		);
+		if (leaked) return fail(leaked.status, leaked);
 		const { data, error } = await marketplace(actor.accessToken).rpc("request_quote", {
 			p_blueprint: input.blueprintId,
 			p_scope: input.scope,
@@ -335,8 +397,9 @@ export const QuoteBackendService = {
 
 	/**
 	 * A seller's own quote from a conversation (`marketplace.issue_quote`, Decision #522): one of their
-	 * published services, priced for a buyer who has written to them. Answers the request it now
-	 * stands on, as the seller sees it.
+	 * published services, priced for a buyer who has written to them. Its scope and deliverables are
+	 * screened first, asked about that buyer. Answers the request it now stands on, as the seller sees
+	 * it.
 	 */
 	async issue(input: IssueQuoteInput, actor: QuoteActor): Promise<ServiceResult<QuoteActResult>> {
 		if (!actor.userId || !actor.accessToken) return refuse(REFUSALS.not_signed_in);
@@ -348,6 +411,11 @@ export const QuoteBackendService = {
 		const blueprintId = await blueprintOf(token, input.listing);
 		if (blueprintId === undefined) return fail(503, { message: "That didn't go through. Please try again." });
 		if (!blueprintId) return refuse(REFUSALS.not_your_listing);
+		const leaked = await screenSurface(
+			offerFields(input),
+			surfacePorts(screenerOf(actor.userId, token), "quote", "person", buyer),
+		);
+		if (leaked) return fail(leaked.status, leaked);
 
 		const { data, error } = await marketplace(token).rpc("issue_quote", {
 			p_counterpart: buyer,

@@ -134,6 +134,8 @@ BEGIN
     PERFORM pg_temp.expect('us-routing-account',E'routing 021000021 account 123456789', E'routing [bank details hidden] account [bank details hidden]', ARRAY['bank_account']::text[], ARRAY['bank_account']::text[]);
     PERFORM pg_temp.expect('swift-code',E'SWIFT code: BARCGB22', E'SWIFT code: [bank details hidden]', ARRAY['bank_account']::text[], ARRAY['bank_account']::text[]);
     PERFORM pg_temp.expect('bic-eleven',E'BIC NWBKGB2LXXX for the transfer', E'BIC [bank details hidden] for the transfer', ARRAY['bank_account']::text[], ARRAY['bank_account']::text[]);
+    PERFORM pg_temp.expect('bank-details-then-phone',E'sort code 01-04-35 32644353, or ring +44 7700 900123', E'sort code [bank details hidden], or ring [phone hidden]', ARRAY['bank_account', 'phone']::text[], ARRAY['bank_account', 'phone']::text[]);
+    PERFORM pg_temp.expect('iban-then-phone',E'GB82WEST12345698765432, or ring 07700 900123', E'[iban hidden], or ring [phone hidden]', ARRAY['iban', 'phone']::text[], ARRAY['iban', 'phone']::text[]);
     PERFORM pg_temp.expect('phone-uk',E'Call +44 (0)7700 900-123 today', E'Call [phone hidden] today', ARRAY['phone']::text[], ARRAY['phone']::text[]);
     PERFORM pg_temp.expect('phone-arabic-indic',E'\u0631\u0642\u0645\u064A \u0660\u0667\u0667\u0660\u0660 \u0669\u0660\u0660\u0661\u0662\u0663', E'\u0631\u0642\u0645\u064A [phone hidden]', ARRAY['phone']::text[], ARRAY['phone']::text[]);
     PERFORM pg_temp.expect('phone-underscores',E'07700_900_123', E'[phone hidden]', ARRAY['phone']::text[], ARRAY['phone']::text[]);
@@ -287,6 +289,8 @@ BEGIN
     PERFORM pg_temp.expect_financial('us-routing-account',E'routing 021000021 account 123456789', E'routing [bank details hidden] account [bank details hidden]', ARRAY['bank_account']::text[]);
     PERFORM pg_temp.expect_financial('swift-code',E'SWIFT code: BARCGB22', E'SWIFT code: [bank details hidden]', ARRAY['bank_account']::text[]);
     PERFORM pg_temp.expect_financial('bic-eleven',E'BIC NWBKGB2LXXX for the transfer', E'BIC [bank details hidden] for the transfer', ARRAY['bank_account']::text[]);
+    PERFORM pg_temp.expect_financial('bank-details-then-phone',E'sort code 01-04-35 32644353, or ring +44 7700 900123', E'sort code [bank details hidden], or ring +44 7700 900123', ARRAY['bank_account']::text[]);
+    PERFORM pg_temp.expect_financial('iban-then-phone',E'GB82WEST12345698765432, or ring 07700 900123', E'[iban hidden], or ring 07700 900123', ARRAY['iban']::text[]);
     PERFORM pg_temp.expect_financial('phone-uk',E'Call +44 (0)7700 900-123 today', E'Call +44 (0)7700 900-123 today', '{}'::text[]);
     PERFORM pg_temp.expect_financial('phone-arabic-indic',E'\u0631\u0642\u0645\u064A \u0660\u0667\u0667\u0660\u0660 \u0669\u0660\u0660\u0661\u0662\u0663', E'\u0631\u0642\u0645\u064A \u0660\u0667\u0667\u0660\u0660 \u0669\u0660\u0660\u0661\u0662\u0663', '{}'::text[]);
     PERFORM pg_temp.expect_financial('phone-underscores',E'07700_900_123', E'07700_900_123', '{}'::text[]);

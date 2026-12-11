@@ -32,6 +32,7 @@ import {
 import { hasRichTextProse, sanitizeRichText } from "@projective/types/richtext";
 import { fail, ok, type ServiceResult } from "../ServiceResult.ts";
 import type { ReadActor } from "../read-actor.ts";
+import { screenSurface, surfacePorts } from "../messaging/surface-screen.ts";
 import type { LiveStreamVerdict } from "./live-stream-check.ts";
 
 /**
@@ -624,7 +625,9 @@ export function ownerRefusal(input: CreateEntriesInput): ServiceResult<never> | 
 /**
  * Create entries on the caller's own schedule, or with an `owner` on that team's or business's
  * (Decision #725) — one, or every day of a daily series in ONE insert, so a series is written whole or
- * not at all — and answer with them as the agenda draws them.
+ * not at all — and answer with them as the agenda draws them. A new entry belongs to no engagement and
+ * nobody is seated on it yet, so no counterparty reads its words and there is nothing for Tier 1 to
+ * refuse; Tier 2 masks them once someone is seated (`comms.tg_event_seat_mask_entry`).
  */
 export async function createEntries(
 	input: CreateEntriesInput,
@@ -687,7 +690,9 @@ export async function createEntries(
  * takes its first cadence, refused while anybody is invited), and `occurrence` takes the entry out of
  * its series with the edit, leaving a gap on its date. The routine and behaviour move first, with the
  * series, so a refusal there writes nothing; on a detached entry they move after, with it alone. The
- * room and the caller's own alerts then reach every row the edit did.
+ * room and the caller's own alerts then reach every row the edit did. A title, agenda or location
+ * carrying a detail Tier 2 would mask for the people on the entry is a `422` on that field, with
+ * nothing written.
  */
 export async function updateEntry(
 	input: UpdateEntryInput,
@@ -706,6 +711,18 @@ export async function updateEntry(
 	} = input;
 	const refused = fieldsRefusal(fields) ?? await judge(deps.db, actor, eventId);
 	if (refused) return refused;
+	// Tier 1 (T&S P2c; PRD-D19, PRD-D21): a contact or payment detail in the title, agenda or location
+	// the people seated on the entry read is refused before anything is written; Tier 2 masks whatever
+	// reaches the row another way.
+	const leaked = await screenSurface(
+		[
+			{ field: "title", text: fields.title },
+			{ field: "description", text: fields.description, markup: true },
+			{ field: "location", text: fields.location },
+		],
+		surfacePorts(actor, "event", "event", eventId),
+	);
+	if (leaked) return fail(leaked.status, leaked);
 	const target = scope ? await readTarget(deps.db, eventId) : null;
 	if (scope && !target) return fail(404, { message: GONE });
 	const plan = target && scope ? planEdit(target, eventId, fields, scope, recurrenceRule) : null;

@@ -138,6 +138,18 @@ const POSITIVE: readonly PiiFixture[] = [
 	},
 	{ id: "swift-code", text: "SWIFT code: BARCGB22", categories: ["bank_account"] },
 	{ id: "bic-eleven", text: "BIC NWBKGB2LXXX for the transfer", categories: ["bank_account"] },
+	// PRD-D25: a placeholder carries bank words, and is never read as one, so the number after it stays
+	// its own (here, a phone).
+	{
+		id: "bank-details-then-phone",
+		text: "sort code 01-04-35 32644353, or ring +44 7700 900123",
+		categories: ["bank_account", "phone"],
+	},
+	{
+		id: "iban-then-phone",
+		text: "GB82WEST12345698765432, or ring 07700 900123",
+		categories: ["iban", "phone"],
+	},
 	// Phones.
 	{ id: "phone-uk", text: "Call +44 (0)7700 900-123 today", categories: ["phone"] },
 	{ id: "phone-arabic-indic", text: "رقمي ٠٧٧٠٠ ٩٠٠١٢٣", categories: ["phone"] },

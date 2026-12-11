@@ -21,6 +21,7 @@ import {
 } from "./freshness.ts";
 import { projectsDb, resolveProjectRef } from "./live-support.ts";
 import { countRefusal, screenSend, sendIsProtected } from "../messaging/send-screen.ts";
+import { intakeAnswerFields, screenSurface, writeMaskScope } from "../messaging/surface-screen.ts";
 import { fetchProjectBySlug, fetchProjectRows, scopesFromRows } from "./live-queries.ts";
 import { fetchBoardPage, fetchTicketLocation } from "./live-board.ts";
 import { fetchLinkSources, fetchProvenance } from "./live-links.ts";
@@ -283,6 +284,7 @@ import { BlueprintStageSchema } from "@projective/types/explore";
 import type {
 	ArchiveDraftInput,
 	InstantiateServiceInput,
+	IntakeAnswers,
 	PipelineDraft,
 } from "@projective/types/services";
 import {
@@ -1225,6 +1227,29 @@ async function screenIntro<T>(
 	});
 	if (!refusal) return null;
 	return refused<T>({ ...refusal, errors: { message: refusal.errors?.text ?? "contact_details" } });
+}
+
+/**
+ * Tier 1 on a hire's answers to the freelancer's own intake (T&S P2c; PRD-D21): the client's words,
+ * which the invitation row stores for the freelancer and Tier 2 masks as the project's surfaces are
+ * (`projects.tg_mask_invitation_message`). A detail Tier 2 would mask is refused before anything is
+ * recorded, a `422` on `answers.<fieldId>`, counted on the `request` surface. Live only.
+ */
+async function screenHireAnswers<T>(
+	actor: ReadActor,
+	projectSlug: string,
+	answers: IntakeAnswers,
+): Promise<ServiceResult<T> | null> {
+	if (!isProjectsBackendLive() || !canReadLive(actor)) return null;
+	const refusal = await screenSurface(intakeAnswerFields(answers), {
+		async scope() {
+			const project = await resolveProjectRef<{ id: string }>(projectsDb(actor), "id", projectSlug);
+			if (!project) throw new Error("projects.projects: no such project for the caller");
+			return await writeMaskScope(actor, "project", project.id);
+		},
+		count: (categories) => countRefusal(actor, "request", categories),
+	});
+	return refusal ? refused<T>(refusal) : null;
 }
 
 /** Map a {@link WriteRefusal} onto the service envelope, preserving the database's own wording. */
@@ -2448,7 +2473,8 @@ export class ProjectBackendService {
 		}
 		answers = filed.answers;
 
-		const screened = await screenIntro<HireSent>(actor, input.projectId, input.message);
+		const screened = await screenIntro<HireSent>(actor, input.projectId, input.message) ??
+			await screenHireAnswers<HireSent>(actor, input.projectId, answers);
 		if (screened) return screened;
 
 		// Everything about the offer is acceptable: NOW the send counts against the ceiling. Two

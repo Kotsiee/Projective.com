@@ -434,8 +434,8 @@ BEGIN
     IF v_bad IS NOT NULL THEN RAISE EXCEPTION 'FAIL a public-copy helper is a client RPC: %', v_bad; END IF;
     IF (SELECT count(*) FROM pg_trigger t WHERE NOT t.tgisinternal
           AND t.tgfoid IN ('security.tg_refuse_public_pii()'::regprocedure, 'security.tg_refuse_public_link()'::regprocedure,
-                           'security.tg_refuse_public_name()'::regprocedure)) <> 23 THEN
-        RAISE EXCEPTION 'FAIL expected 23 public-copy triggers (PRD-D17, PRD-D18, PRD-D24)';
+                           'security.tg_refuse_public_name()'::regprocedure)) <> 30 THEN
+        RAISE EXCEPTION 'FAIL expected 30 public-copy triggers (PRD-D17, PRD-D18, PRD-D21, PRD-D24)';
     END IF;
     RAISE NOTICE 'PASS 7 the ten helpers are internal; twenty-three triggers carry the floor';
 END $$;

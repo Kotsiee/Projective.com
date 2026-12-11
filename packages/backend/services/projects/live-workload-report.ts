@@ -10,6 +10,7 @@ import {
 import type { ReadActor } from "../read-actor.ts";
 import { projectsDb, UUID_RE } from "./live-support.ts";
 import { refusalFrom, type WriteOutcome, type WriteRefusal } from "./live-writes.ts";
+import { screenSurface, surfacePorts } from "../messaging/surface-screen.ts";
 
 /**
  * live-workload-report — the workload report on the live path (PM-WP5a; PRODUCT_SPEC §Dispute
@@ -189,6 +190,13 @@ export async function fileWorkloadReportRow(
 	input: FileWorkloadReport,
 ): Promise<WriteOutcome<string>> {
 	if (!UUID_RE.test(input.ticketId)) return null;
+	// Tier 1 (T&S P2c; PRD-D21): a contact or payment detail in the reason the client reads is refused
+	// before anything is written; Tier 2 masks whatever reaches the row another way.
+	const leaked = await screenSurface(
+		[{ field: "reason", text: input.reason }],
+		surfacePorts(actor, "workload_report", "ticket", input.ticketId),
+	);
+	if (leaked) return { refusal: leaked };
 	const { data, error } = await projectsDb(actor).rpc("file_workload_report", {
 		p_ticket_id: input.ticketId,
 		p_reason: input.reason,

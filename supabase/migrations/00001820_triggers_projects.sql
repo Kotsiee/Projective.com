@@ -134,10 +134,10 @@ CREATE TRIGGER trg_project_joiner_adult BEFORE INSERT ON projects.stage_assignme
     FOR EACH ROW EXECUTE FUNCTION projects.trg_project_joiner_adult('freelancer_profile_id');
 -- #endregion
 
--- An invitation note is masked in the protected phase on every write path, not only through
--- invite_to_project (00001135, SEC L6).
+-- An invitation's note and answers are masked as the protected surfaces are on every write path, not
+-- only through invite_to_project (00001135, SEC L6; PRD-D21).
 CREATE TRIGGER trg_project_invitations_mask_message
-    BEFORE INSERT OR UPDATE OF message ON projects.project_invitations
+    BEFORE INSERT OR UPDATE OF message, answers ON projects.project_invitations
     FOR EACH ROW
     EXECUTE FUNCTION projects.tg_mask_invitation_message();
 
@@ -199,6 +199,35 @@ CREATE TRIGGER trg_submission_files_enqueue_tier3
 -- masked and queued by trg_event_mask_protected, 00001860).
 CREATE TRIGGER trg_session_event_mask_protected
     BEFORE INSERT OR UPDATE OF title ON projects.session_events
+    FOR EACH ROW
+    EXECUTE FUNCTION comms.tg_mask_protected_surface();
+
+-- What the engagement around the board carries (PRD-D21), masked by the same scope and not queued: a
+-- status change's reason, the terms' addendum, a service's brief and intake answers (the buyer's,
+-- which the seller reads), an applicant's cover note on every path (projects.apply_to_seat stores it
+-- as written), and a sale request's words, which the project's two sides write each other.
+CREATE TRIGGER trg_status_history_mask_protected
+    BEFORE INSERT OR UPDATE OF reason ON projects.project_status_history
+    FOR EACH ROW
+    EXECUTE FUNCTION comms.tg_mask_protected_surface();
+
+CREATE TRIGGER trg_project_terms_mask_protected
+    BEFORE INSERT OR UPDATE OF contract_addendum ON projects.project_terms
+    FOR EACH ROW
+    EXECUTE FUNCTION comms.tg_mask_protected_surface();
+
+CREATE TRIGGER trg_service_instantiation_mask_protected
+    BEFORE INSERT OR UPDATE OF brief, intake_answers ON projects.service_instantiations
+    FOR EACH ROW
+    EXECUTE FUNCTION comms.tg_mask_protected_surface();
+
+CREATE TRIGGER trg_application_mask_protected
+    BEFORE INSERT OR UPDATE OF message ON projects.project_applications
+    FOR EACH ROW
+    EXECUTE FUNCTION comms.tg_mask_protected_surface();
+
+CREATE TRIGGER trg_sale_request_mask_protected
+    BEFORE INSERT OR UPDATE OF title, note, scope_note, decision_note ON catalogue.sale_requests
     FOR EACH ROW
     EXECUTE FUNCTION comms.tg_mask_protected_surface();
 -- #endregion

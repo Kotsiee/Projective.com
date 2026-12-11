@@ -8,6 +8,7 @@ import {
 	type SurfacePhaseKind,
 } from "@projective/types/comms";
 import { detectPii } from "@projective/types/comms/pii-detect";
+import type { IntakeAnswers } from "@projective/types/services";
 import type { RefusalSurface } from "@projective/types/ops";
 import { flattenRichText } from "@projective/types/richtext";
 import { getUserClient } from "../../core/supabase.ts";
@@ -74,6 +75,21 @@ export interface SurfaceField {
 	field: string;
 	text: string | null | undefined;
 	markup?: boolean;
+}
+
+/**
+ * The text of each intake answer as its form names it (`answers.<fieldId>`): a text or choice answer,
+ * and each value of a list answer. Numbers, toggles and file answers carry no text the writer wrote.
+ */
+export function intakeAnswerFields(answers: IntakeAnswers | null | undefined): SurfaceField[] {
+	return Object.entries(answers ?? {}).flatMap(([id, answer]) => {
+		const texts = typeof answer === "string"
+			? [answer]
+			: Array.isArray(answer)
+			? answer.filter((value): value is string => typeof value === "string")
+			: [];
+		return texts.map((text) => ({ field: `answers.${id}`, text }));
+	});
 }
 
 /** How {@link screenSurface} learns what Tier 2 masks and records a refusal; a test passes its own. */

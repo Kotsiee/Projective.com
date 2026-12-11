@@ -312,6 +312,55 @@ CREATE TRIGGER trg_projects_public_copy
     FOR EACH ROW
     EXECUTE FUNCTION security.tg_refuse_public_pii('title', 'description', 'description_text', 'screening_questions');
 
+-- A brief's stages (PRD-D21): their names, briefs, milestone lines, default checklists and skills, a
+-- staffing role's title and instructions, an open seat's description of need and a budget rule's notes
+-- are read where the brief is (an invitee before any engagement; anyone, on a public project: the
+-- stage, role, seat and rule read policies, 00002011), so they are the brief's copy and refused like
+-- it. A service's stages come from its floored template; what a priced quote adds is masked on its way
+-- in (marketplace.fn_write_blueprint_stages), so the floor never stops a paid order.
+CREATE TRIGGER trg_project_stages_public_copy
+    BEFORE INSERT OR UPDATE OF name, description, description_text, milestone, default_tasks, skills
+    ON projects.project_stages
+    FOR EACH ROW
+    EXECUTE FUNCTION security.tg_refuse_public_pii('name', 'description', 'description_text', 'milestone', 'default_tasks', 'skills');
+
+CREATE TRIGGER trg_stage_staffing_roles_public_copy
+    BEFORE INSERT OR UPDATE OF role_title, additional_instructions, skills
+    ON projects.stage_staffing_roles
+    FOR EACH ROW
+    EXECUTE FUNCTION security.tg_refuse_public_pii('role_title', 'additional_instructions', 'skills');
+
+CREATE TRIGGER trg_stage_open_seats_public_copy
+    BEFORE INSERT OR UPDATE OF description_of_need
+    ON projects.stage_open_seats
+    FOR EACH ROW
+    EXECUTE FUNCTION security.tg_refuse_public_pii('description_of_need');
+
+CREATE TRIGGER trg_stage_budget_rules_public_copy
+    BEFORE INSERT OR UPDATE OF notes
+    ON projects.stage_budget_rules
+    FOR EACH ROW
+    EXECUTE FUNCTION security.tg_refuse_public_pii('notes');
+
+-- A cohort's name and its curriculum, which its public offer shows (projects.get_cohort_offer).
+CREATE TRIGGER trg_cohorts_public_copy
+    BEFORE INSERT OR UPDATE OF name
+    ON projects.cohorts
+    FOR EACH ROW
+    EXECUTE FUNCTION security.tg_refuse_public_pii('name');
+
+CREATE TRIGGER trg_curriculum_modules_public_copy
+    BEFORE INSERT OR UPDATE OF title, summary
+    ON projects.curriculum_modules
+    FOR EACH ROW
+    EXECUTE FUNCTION security.tg_refuse_public_pii('title', 'summary');
+
+CREATE TRIGGER trg_curriculum_lessons_public_copy
+    BEFORE INSERT OR UPDATE OF title, summary
+    ON projects.curriculum_lessons
+    FOR EACH ROW
+    EXECUTE FUNCTION security.tg_refuse_public_pii('title', 'summary');
+
 -- A review and the reply to it are read by anyone once revealed (MARKETPLACE RV1's doors, #487).
 CREATE TRIGGER trg_entity_reviews_public_copy
     BEFORE INSERT OR UPDATE OF title, comment, reply_comment

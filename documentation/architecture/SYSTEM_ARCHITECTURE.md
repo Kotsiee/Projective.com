@@ -1307,8 +1307,14 @@ and financial detail while the phase holds (`comms.fn_surface_is_protected`, the
 the financial ones in every other phase, the Unlock included (Decision #742 (a), extending #683;
 PRD-D20). The surfaces are a group's name, a ticket's title, descriptions, checklist and due-date note,
 a submission's words and its review feedback, a revision request's reason, a cohort sitting's title and
-an engagement's calendar entry; a personal project's text and an entity channel's name are never
-masked. Markup is read as shown and a checklist keeps its ids. A shared file's name is masked in what
+a calendar entry (an engagement's, or one on someone's own schedule once a counterparty is seated on
+it, asked about the pair: `comms.fn_pair_mask_scope`; PRD-D19). Since PRD-D21 (Decision #750) they
+include the text around the work: an entry's location and notes, a workload report's and a status
+change's reason, the terms' addendum, a service's brief and answers, an application's and an
+invitation's words, a sale request, and a quote or a discovery call between a buyer and a seller never
+connected. The rest of a brief (its stages, staffing roles, open seats, budget notes, a cohort's name,
+a curriculum) is public copy, refused at the floor. A personal project's text and an entity channel's
+name are never masked. Markup is read as shown and a checklist keeps its ids. A shared file's name is masked in what
 its reader sees (`comms.attachment_names`), never in its owner's library row. Each surface's write
 service runs Tier 1 first (`services/messaging/surface-screen.ts` over `comms.fn_write_mask_scope`: a
 financial detail refused in every phase, a contact detail inside the phase), and

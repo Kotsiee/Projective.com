@@ -1,6 +1,13 @@
 import { fail, ok, type ServiceResult } from "../ServiceResult.ts";
 import { getServiceClient, getUserClient, isCatalogueBackendLive } from "../../core/supabase.ts";
 import { clearPublicCopyWrite } from "../moderation/public-text-screen.ts";
+import { countRefusal } from "../messaging/send-screen.ts";
+import {
+	screenSurface,
+	surfacePorts,
+	type SurfaceScreenPorts,
+	writeMaskScope,
+} from "../messaging/surface-screen.ts";
 import { canReadLive, type ReadActor } from "../read-actor.ts";
 import {
 	type DecideSaleRequestInput,
@@ -49,18 +56,49 @@ function refusal<T>(error: { code?: string; message?: string }): ServiceResult<T
 async function live<T>(
 	label: string,
 	actor: ReadActor,
-	run: (db: ReturnType<typeof getUserClient>) => Promise<ServiceResult<T>>,
+	run: (
+		db: ReturnType<typeof getUserClient>,
+		caller: ReadActor & { accessToken: string },
+	) => Promise<ServiceResult<T>>,
 ): Promise<ServiceResult<T>> {
 	if (!isCatalogueBackendLive()) {
 		return fail(503, { message: "Requests to sell need the live database." });
 	}
 	if (!canReadLive(actor)) return fail(401, { message: SIGNED_OUT });
 	try {
-		return await run(getUserClient(actor.accessToken));
+		return await run(getUserClient(actor.accessToken), actor);
 	} catch (error) {
 		console.error(`[sale-requests:${label}]`, error instanceof Error ? error.message : error);
 		return fail(503, { message: UNREACHABLE });
 	}
+}
+// #endregion
+
+// #region Tier 1
+/**
+ * The Tier 1 ports for a decision on `requestId` (T&S P2c; PRD-D21): what Tier 2 masks in the
+ * request's project, counted under `sale_request`. The project is read under the caller's JWT only
+ * when the pre-filter finds something, so a clean note costs no round trip; a request the caller
+ * cannot read throws, the screen fails open, and the door refuses the decision itself.
+ */
+function decisionPorts(
+	db: ReturnType<typeof getUserClient>,
+	caller: ReadActor & { accessToken: string },
+	requestId: string,
+): SurfaceScreenPorts {
+	return {
+		scope: async () => {
+			const { data, error } = await db.schema("catalogue").from("sale_requests")
+				.select("project_id").eq("id", requestId).maybeSingle();
+			if (error) {
+				throw new Error(`catalogue.sale_requests read failed: ${error.code ?? error.message}`);
+			}
+			const projectId = (data as { project_id?: string } | null)?.project_id;
+			if (!projectId) throw new Error("catalogue.sale_requests: no such request for this caller");
+			return writeMaskScope(caller, "project", projectId);
+		},
+		count: (categories) => countRefusal(caller, "sale_request", categories),
+	};
 }
 // #endregion
 
@@ -205,9 +243,17 @@ export class SaleRequestBackendService {
 		input: RequestSaleInput,
 		actor: ReadActor,
 	): Promise<ServiceResult<SaleRequestOutcome>> {
-		return live("request", actor, async () => {
+		return live("request", actor, async (_db, caller) => {
 			const cleared = await clearPublicCopyWrite(actor, "product", { title: input.title });
 			if (!cleared.ok) return cleared.refusal;
+			// Tier 1 (T&S P2c; PRD-D21): a contact or payment detail in what the client reads is refused
+			// before anything is written; Tier 2 masks whatever reaches the row another way. The stage
+			// names the project the database asks about.
+			const leaked = await screenSurface(
+				[{ field: "title", text: input.title }, { field: "note", text: input.note }],
+				surfacePorts(caller, "sale_request", "stage", input.stageId),
+			);
+			if (leaked) return fail(leaked.status, leaked);
 			const { data, error } = await getServiceClient().schema("catalogue").rpc("request_sale", {
 				p_actor: cleared.actorId,
 				p_stage: input.stageId,
@@ -232,7 +278,15 @@ export class SaleRequestBackendService {
 		input: DecideSaleRequestInput,
 		actor: ReadActor,
 	): Promise<ServiceResult<SaleRequestOutcome>> {
-		return live("decide", actor, async (db) => {
+		return live("decide", actor, async (db, caller) => {
+			// Tier 1 (T&S P2c; PRD-D21): a contact or payment detail in the grant's scope or the decline's
+			// reason, which the maker reads, is refused before anything is written; Tier 2 masks whatever
+			// reaches the row another way.
+			const leaked = await screenSurface(
+				[{ field: "note", text: input.note }],
+				decisionPorts(db, caller, requestId),
+			);
+			if (leaked) return fail(leaked.status, leaked);
 			const { data, error } = await db.schema("catalogue").rpc("decide_sale_request", {
 				p_request: requestId,
 				p_approve: input.approve,

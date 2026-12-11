@@ -157,6 +157,13 @@ CREATE OR REPLACE TRIGGER trg_open_workload_report
     FOR EACH ROW
     EXECUTE FUNCTION projects.fn_open_workload_report();
 
+-- A workload report's reason, which the ticket's other side reads, masked by its project's scope
+-- (PRD-D21; comms.tg_mask_protected_surface, 00001300).
+CREATE OR REPLACE TRIGGER trg_workload_report_mask_protected
+    BEFORE INSERT OR UPDATE OF reason ON projects.ticket_workload_reports
+    FOR EACH ROW
+    EXECUTE FUNCTION comms.tg_mask_protected_surface();
+
 -- The client raising a suspended ticket's W_i answers its workload report and resumes the work.
 CREATE OR REPLACE TRIGGER trg_adjust_workload_report
     AFTER UPDATE OF workload_intensity ON projects.tickets

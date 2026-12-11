@@ -213,17 +213,25 @@ are the definer trigger `fn_enforce_call_request` and the definer `propose_call_
 | `trg_guard_rostered_event`    | BEFORE UPDATE OR DELETE on `events`              | `fn_guard_rostered_event()` (§9) |
 | `trg_guard_event_recurrence`  | BEFORE INSERT OR UPDATE OF `recurrence_rule`, `recurrence_parent_id`, `schedule_id`, `project_id` on `events` | `fn_guard_event_recurrence()` (§9) |
 | `trg_check_schedule_timezone` | BEFORE INSERT OR UPDATE OF `timezone` on `schedules` | `fn_check_schedule_timezone()` |
-| `trg_event_mask_protected`    | BEFORE INSERT OR UPDATE OF `title`, `description`, `project_id`, `channel_id` on `events` | `comms.tg_mask_protected_surface()` (T&S P2c) |
+| `trg_event_mask_protected`    | BEFORE INSERT OR UPDATE OF `title`, `description`, `location`, `project_id`, `channel_id` on `events` | `comms.tg_mask_protected_surface()` (T&S P2c; PRD-D19, PRD-D21) |
+| `trg_event_seat_mask_entry`   | AFTER INSERT OR UPDATE OF `user_id`, `archived_at` on `event_attendees`, a seat that is not the host's | `comms.tg_event_seat_mask_entry()` (PRD-D19) |
+| `trg_event_attendee_note_mask` · `trg_reschedule_proposal_note_mask` · `trg_event_history_detail_mask` | BEFORE INSERT OR UPDATE OF `note` (`detail`) on `event_attendees`, `reschedule_proposals`, `event_history`, when set | `comms.tg_mask_protected_surface()` (PRD-D21) |
+| `trg_discovery_call_mask_protected` | BEFORE INSERT OR UPDATE OF `agenda`, `cancellation_reason` on `discovery_calls` | `comms.tg_mask_protected_surface()` (PRD-D21) |
 
 (All in `00001860_triggers_scheduling.sql`, after every functions file; the reschedule-round
 triggers are listed in §9.)
 
 **`trg_event_mask_protected`** (T&S P2c, Decision #742) masks an engagement's entry while its project
 is protected: one with a `project_id`, or in a project room (`channel_id` → `comms.project_channels`).
-Its `title` is masked as plain text and its `description` (the agenda, markup) as markup, then it is
-queued for Tier 3 as `scheduling_event`. In every other phase its financial details are still masked and
-it is not queued (Decision #742 (a)). An entry on someone's own schedule names no engagement and is
-stored as written ([comms/Functions.md](../comms/Functions.md), §Protected surfaces). Today the
+Its `title` and `location` are masked as plain text and its `description` (the agenda, markup) as
+markup, then it is queued for Tier 3 as `scheduling_event`. In every other phase its financial details
+are still masked and it is not queued (Decision #742 (a)). An entry on someone's own schedule is masked
+as its writer and everyone on it are (`comms.fn_event_mask_scope`), and asked again whenever a seat is
+taken (`trg_event_seat_mask_entry`), so one its host shares with a counterparty is masked as their
+engagement's entries are (PRD-D19). A seat's note, a proposed time's note and the history line that
+repeats one are masked as their entry is, and a discovery call's agenda and cancellation reason as its
+two people are, a marketplace pair (PRD-D21, Decision #750;
+[comms/Functions.md](../comms/Functions.md), §Protected surfaces). Today the
 engagement entries are the cohort sittings' mirrors (`projects.schedule_sitting`,
 `projects.retitle_sitting`), whose service refuses a detail first, and a booked session's entry
 (`projects.fn_book_session_slot`), titled from its listing's public copy.

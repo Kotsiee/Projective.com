@@ -55,6 +55,13 @@ import { findDraft } from "../projects/draft-store.ts";
 import { BasketBackendService } from "../finance/BasketBackendService.ts";
 import type { BasketQuery } from "../finance/basket-query.ts";
 import { MessagingBackendService } from "../messaging/MessagingBackendService.ts";
+import {
+	screenSurface,
+	type SurfaceScreenPorts,
+	surfacePorts,
+	writeMaskScope,
+} from "../messaging/surface-screen.ts";
+import { countRefusal } from "../messaging/send-screen.ts";
 import type { ReadActor } from "../read-actor.ts";
 import { SessionBackendService } from "../sessions/SessionBackendService.ts";
 import { QuoteBackendService } from "../quotes/QuoteBackendService.ts";
@@ -1158,7 +1165,8 @@ export class BookingBackendService {
 	/**
 	 * Make one move on a discovery call through its door, as the caller (Decision #343, ruling C3). The
 	 * door is the authority and this only maps its refusal to a sentence. Answers with the call as the
-	 * calendar now draws it, or `null` once it has left the calendar.
+	 * calendar now draws it, or `null` once it has left the calendar. A decline's or a cancellation's
+	 * reason is screened first, asked about the call's other party.
 	 */
 	static async callAction(
 		input: CallActionInput,
@@ -1170,6 +1178,16 @@ export class BookingBackendService {
 		if (useMocks()) {
 			return fail(503, { message: "Discovery calls aren't available in this environment." });
 		}
+		const reader = { ...readerOf(actor), accessToken: actor.accessToken };
+		if (input.action === "decline" || input.action === "cancel") {
+			// Tier 1 (T&S P2c; PRD-D21): a contact or payment detail in the reason the other party reads
+			// is refused before anything is written; Tier 2 masks whatever reaches the call another way.
+			const leaked = await screenSurface(
+				[{ field: "reason", text: input.reason }],
+				callReasonPorts(reader, input.callId),
+			);
+			if (leaked) return fail(leaked.status, leaked);
+		}
 		const { error } = await callDoor(input, actor.accessToken);
 		if (error) {
 			const code = refusalCode(error.message);
@@ -1178,7 +1196,6 @@ export class BookingBackendService {
 			return fail(503, { message: "That couldn't be done just now. Try again in a moment." });
 		}
 		try {
-			const reader = { ...readerOf(actor), accessToken: actor.accessToken };
 			return ok({ event: await readCallEvent(reader, input.callId, Date.now()) });
 		} catch (failure) {
 			// The move landed. A failed re-read must not tell the person it did not.
@@ -1223,6 +1240,38 @@ function callDoor(input: CallActionInput, accessToken: string) {
 		case "no_show":
 			return doors.rpc("mark_call_no_show", { p_call: input.callId, p_party: input.party });
 	}
+}
+
+/**
+ * Tier 1's ports for a reason given on a call: what Tier 2 masks between the caller and the call's
+ * other party (`person`), counted as a `discovery_call` refusal. The other party is read from the call
+ * row only once the pre-filter has found something, so a clean reason costs no round trip; a row the
+ * caller cannot read throws there, and the screen fails open.
+ */
+function callReasonPorts(
+	actor: ReadActor & { accessToken: string },
+	callId: string,
+): SurfaceScreenPorts {
+	return {
+		scope: async () => writeMaskScope(actor, "person", await callCounterparty(actor, callId)),
+		count: (categories) => countRefusal(actor, "discovery_call", categories),
+	};
+}
+
+/** The other party to a call the caller is on, under their own token (`View own discovery calls`). */
+async function callCounterparty(
+	actor: ReadActor & { accessToken: string },
+	callId: string,
+): Promise<string> {
+	const { data, error } = await getUserClient(actor.accessToken).schema("scheduling")
+		.from("discovery_calls").select("host_user_id, requester_user_id").eq("id", callId)
+		.maybeSingle();
+	if (error) {
+		throw new Error(`scheduling.discovery_calls read failed: ${error.code ?? error.message}`);
+	}
+	const call = data as { host_user_id: string; requester_user_id: string } | null;
+	if (!call) throw new Error("scheduling.discovery_calls: no such call for the caller");
+	return call.host_user_id === actor.userId ? call.requester_user_id : call.host_user_id;
 }
 
 function moveRefused<T>(code: string): ServiceResult<T> {
@@ -1318,6 +1367,22 @@ async function bookDiscoveryCall(
 	if (input.callType === "courtesy" && !call.courtesyEnabled) return refused("courtesy_not_offered");
 	if (input.callType === "paid" && !call.paidEnabled) return refused("paid_not_offered");
 	if (call.agendaRequired && !input.agenda?.trim()) return refused("agenda_required");
+	// Tier 1 (T&S P2c; PRD-D21): a contact or payment detail in the agenda the host reads is refused
+	// before the call is requested or staged for checkout; Tier 2 masks whatever reaches the call
+	// another way. A person's own schedule is hosted by that person. A team's or business's answers to
+	// its owner, whom only the request door resolves, so its agenda is left to Tier 2.
+	if (owner.type === "user") {
+		const leaked = await screenSurface(
+			[{ field: "agenda", text: input.agenda }],
+			surfacePorts(
+				{ ...readerOf(actor), accessToken: actor.accessToken! },
+				"discovery_call",
+				"person",
+				owner.id,
+			),
+		);
+		if (leaked) return fail(leaked.status, leaked);
+	}
 
 	// A provider with platforms takes only one of THEIRS. A buyer who did not choose (the listing's
 	// modal asks only for a time) gets the host's own first choice — their stated order is a
@@ -1599,6 +1664,7 @@ async function requestQuote(
 
 	const sent = await QuoteBackendService.request({
 		blueprintId: owner.blueprintId,
+		sellerUserId: owner.accountUserId,
 		scope: input.scope,
 		budgetMinor: input.budgetMinor,
 		currency: input.currency,

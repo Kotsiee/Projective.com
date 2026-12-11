@@ -3279,8 +3279,11 @@ role and no `service_role`.
 ### `projects.tg_mask_invitation_message()` — trigger
 
 `00001135`, SEC L6. `trg_project_invitations_mask_message` (`00001820`), `BEFORE INSERT OR UPDATE OF
-message ON projects.project_invitations`, `SECURITY DEFINER`, `search_path = ''`. Masks the note with
-`comms.mask_pii` while `projects.is_protected_phase(project_id)`. `invite_to_project` already masked
+message, answers ON projects.project_invitations`, `SECURITY DEFINER`, `search_path = ''`. Masks the
+note, and every string of the answers the inviter wrote to the invitee's intake, as the project's
+surfaces are (`comms.fn_surface_mask_scope`: every category while
+`projects.is_protected_phase(project_id)`, the financial ones in every other phase; PRD-D21, Decision
+#750). `invite_to_project` already masked
 the intro, but the "Owner manages invitations" `FOR ALL` policy let the owner write the row directly
 and skip that door; this is the floor every path meets. Masking a masked note changes nothing, so
 the door's pass and this one compose.
@@ -3600,7 +3603,13 @@ refunded sittings' files).
 
 `trg_projects_public_copy` (`security.tg_refuse_public_pii`) holds a brief's `title`, `description`,
 `description_text` and `screening_questions` on every write, drafts and private briefs included: an
-invitee reads a brief before any engagement, and a draft is one click from public. The setup writer
+invitee reads a brief before any engagement, and a draft is one click from public. Since PRD-D21
+(Decision #750 (C)) the rest of a brief is held the same way: a stage's `name`, `description`,
+`description_text`, `milestone`, `default_tasks` and `skills` (`trg_project_stages_public_copy`), a
+staffing role's `role_title`, `additional_instructions` and `skills`, an open seat's
+`description_of_need`, a budget rule's `notes`, a cohort's `name`, and a curriculum module's and
+lesson's `title` and `summary`. `marketplace.fn_write_blueprint_stages` masks the stage text it copies
+from a priced quote or a service first, so the floor never stops a paid order. The setup writer
 answers it through `refusalFrom` (`services/projects/live-writes.ts`), even when
 `projects.apply_write_batch` re-raises it under its own HINT. A refusal is `22023` naming the column
 (DETAIL) with HINT `public_copy`, which the write service answers as a `422` on that field; the
@@ -3625,6 +3634,14 @@ phase its financial details are still masked, as the rooms' are (Decision #742 (
   `stage_revision_requests`.
 - `trg_session_event_mask_protected` (`00001820`), `BEFORE INSERT OR UPDATE OF title` on
   `session_events`: a cohort sitting's title, which its calendar entry mirrors.
+- Since PRD-D21 (Decision #750), the text around the work, masked and not queued:
+  `trg_workload_report_mask_protected` (`00001850`, `reason` on `ticket_workload_reports`),
+  `trg_status_history_mask_protected` (`reason` on `project_status_history`),
+  `trg_project_terms_mask_protected` (`contract_addendum` on `project_terms`),
+  `trg_service_instantiation_mask_protected` (`brief` and every string of `intake_answers` on
+  `service_instantiations`), `trg_application_mask_protected` (`message` on `project_applications`,
+  under every door, `apply_to_seat` included) and the invitation's note and answers (above), each in
+  `00001820` unless named.
 - `trg_ticket_attachments_enqueue_tier3` (`00001850`) and `trg_submission_files_enqueue_tier3`
   (`00001820`), `AFTER INSERT`: a file put on a ticket or a submission of a protected project is
   queued for its name (`comms.tg_enqueue_tier3_file`). The other side reads that name masked
