@@ -77,7 +77,7 @@ import {
 	spendPositionFor,
 } from "./live-buyer.ts";
 import { fileSpendRequest } from "./wallet-actions.ts";
-import { checkoutFxQuoteOf, lockQuote, readQuote } from "./fx-quotes.ts";
+import { checkoutFxQuoteOf, lockQuote, previewQuote } from "./fx-quotes.ts";
 import { acceptDeliveryTerms } from "../catalogue/delivery-terms.ts";
 
 /**
@@ -615,11 +615,13 @@ interface PricedCharge {
 
 /**
  * What the buyer is charged for an order whose total in its own currency is `origin` (Decision #435):
- * in their billing currency through a locked conversion quote when that differs from the order's and
- * they have not declined it with `?pay_in=`, else `origin` itself. The quote is the one a card payment
- * already paid on while `wallets` still holds that money, else one reused while it has time left, else a
- * new one. Paying in the billing currency is offered only when the quote door prices it — switched off,
- * unsettled currencies or a stale rate leave the order's own currency with the reason.
+ * in their billing currency through a conversion quote when that differs from the order's and they have
+ * not declined it with `?pay_in=`, else `origin` itself. A read locks nothing (Decision #730): the
+ * figure is the quote a card payment already paid on while `wallets` still holds that money, else one
+ * this checkout's commit locked that still has time left, else the preview door's, `indicative` until
+ * {@link CheckoutBackendService.create} locks it. Paying in the billing currency is offered only when
+ * the door prices it — switched off, unsettled currencies or a stale rate leave the order's own currency
+ * with the reason.
  */
 async function buyerChargeFor(
 	owner: ResolvedOwner,
@@ -636,7 +638,7 @@ async function buyerChargeFor(
 		payIn: { selected: order, billing, order, conversion, reason },
 	});
 	if (billing === order || origin.minor <= 0) return inOrderCurrency(false, null);
-	const lock = await io.lockQuote(actor, {
+	const lock = await io.previewQuote(actor, {
 		ownerType: owner.ownerType,
 		ownerId: owner.ownerId,
 		fromCurrency: billing,
@@ -657,7 +659,7 @@ async function buyerChargeFor(
 	};
 }
 
-/** Why a quote the page sent can no longer be paid on: the page re-quotes and the buyer confirms. */
+/** Why a converted charge can no longer be paid as shown: the page re-reads and the buyer confirms. */
 const QUOTE_EXPIRED =
 	"The exchange rate for this payment has been refreshed. Review the new total, then pay.";
 
@@ -810,8 +812,8 @@ export interface CheckoutIo {
 	chargeCard: typeof PaymentBackendService.createCheckoutCardPayment;
 	placeOrder: typeof placeOrder;
 	processorConnected: () => boolean;
+	previewQuote: typeof previewQuote;
 	lockQuote: typeof lockQuote;
-	readQuote: typeof readQuote;
 	checkoutTax: (input: CheckoutTaxInput, actor: ReadActor) => Promise<CheckoutTax>;
 	syncTax: () => Promise<unknown>;
 }
@@ -843,8 +845,8 @@ const LIVE_IO: CheckoutIo = {
 	chargeCard: (input, actor) => PaymentBackendService.createCheckoutCardPayment(input, actor),
 	placeOrder,
 	processorConnected,
+	previewQuote,
 	lockQuote,
-	readQuote,
 	checkoutTax: liveCheckoutTax,
 	syncTax: () => syncTaxRecords(10),
 };
@@ -1210,38 +1212,21 @@ export class CheckoutBackendService {
 			);
 			const priced: Resolved = { ...resolved, items: eligible };
 			// The order's total in the lines' own currency — what the order is written in — and what every
-			// route charges: that total, or with the quote the page was shown (Decision #435) its price in
-			// the buyer's currency. The wallet route is offered against the charge, the on-account standing
-			// is read in it, and a card, an express wallet or an on-account credit is made for exactly it.
+			// route charges: that total, or the price in the buyer's currency they confirmed (Decision #435),
+			// which this commit locks a quote at below once every other check has passed (Decision #730).
+			// The wallet route is offered against the charge, the on-account standing is read in it, and a
+			// card, an express wallet or an on-account credit is made for exactly it.
 			const origin = basket ? originTotalOf(basket, owner, tax) : null;
-			let charge: BuyerCharge | null = origin ? { ...origin, quote: null } : null;
+			const expected = input.expectedCharge;
+			const converts = !!origin && !!expected &&
+				expected.currency.toUpperCase() !== origin.currency;
+			let charge: BuyerCharge | null = origin
+				? converts && expected
+					? { ...moneyIn(expected.minor, expected.currency.toUpperCase()), quote: null }
+					: { ...origin, quote: null }
+				: null;
 			let quoteId: string | null = null;
 			let quotePaid = false;
-			if (origin && input.fxQuoteId) {
-				const held = await io.readQuote(actor, input.fxQuoteId);
-				const quote = held?.quote ?? null;
-				// A quote a card payment has already paid on is honoured past its window, as the database
-				// honours it: the money arrived at that rate.
-				if (
-					!held || !quote || quote.consumedAt !== null ||
-					(!held.paid && Date.parse(quote.expiresAt) <= Date.now()) ||
-					quote.purpose !== "checkout" || quote.refId !== resolved.basketId ||
-					quote.ownerId !== owner.ownerId
-				) {
-					return refusal(QUOTE_EXPIRED, [blocker("quote_expired", QUOTE_EXPIRED)]);
-				}
-				quotePaid = held.paid;
-				if (quote.toCurrency !== origin.currency || quote.toMinor !== origin.minor) {
-					const message =
-						`The price changed while you were paying — it's now ${origin.display}. Review the total and try again.`;
-					return refusal(message, [blocker("price_changed", message)]);
-				}
-				charge = {
-					...moneyIn(quote.fromMinor, quote.fromCurrency),
-					quote: checkoutFxQuoteOf(quote),
-				};
-				quoteId = quote.id;
-			}
 			const [standing, spendLimit] = await Promise.all([
 				standingFor(owner, charge, actor),
 				io.spendLimit(owner, totals.total.minor, money, actor, {
@@ -1295,7 +1280,6 @@ export class CheckoutBackendService {
 			// re-verified against the fresh one; never the display total, which a moved rate changes while
 			// the charge stands (C8). A page that sent no charge predates the check and is told to reload;
 			// it is never charged.
-			const expected = input.expectedCharge;
 			if (!expected) {
 				const message = "This checkout page is out of date. Reload it to see the total, then pay.";
 				return refusal(message, [blocker("price_changed", message)]);
@@ -1310,6 +1294,45 @@ export class CheckoutBackendService {
 			if (normaliseCode(input.promoCode) !== normaliseCode(appliedCode)) {
 				const message = "Your promo code changed while you were paying. Review the total and try again.";
 				return refusal(message, [blocker("price_changed", message)]);
+			}
+
+			// Paid in the buyer's currency: the quote is locked now, by this commit, at the figure they
+			// confirmed; the session only previewed it (Decision #730). A quote a card payment already paid
+			// on is honoured past its window while the paying wallet holds that money, as the database
+			// honours it. A figure that moved refuses `price_changed` naming the new one, and nothing is
+			// written, so the page restates it for a second press; so does a conversion no longer offered
+			// at all, naming the order's own total. A door that says why refuses `quote_expired` with it.
+			if (converts && origin) {
+				const lock = await io.lockQuote(actor, {
+					ownerType: owner.ownerType,
+					ownerId: owner.ownerId,
+					fromCurrency: charge.currency,
+					toCurrency: origin.currency,
+					toMinor: origin.minor,
+					purpose: "checkout",
+					refTable: "baskets",
+					refId: resolved.basketId,
+				}, {
+					availableMinor: resolved.wallets.get(charge.currency) ?? 0,
+					expectedFromMinor: charge.minor,
+				});
+				if (!lock.ok) {
+					if (lock.changed) {
+						const now = moneyIn(lock.changed.minor, lock.changed.currency.toUpperCase());
+						const message =
+							`The exchange rate moved while you were paying — it's now ${now.display}. Review the total and try again.`;
+						return refusal(message, [blocker("price_changed", message)]);
+					}
+					if (lock.reason === null) {
+						const message =
+							`The price changed while you were paying — it's now ${origin.display}. Review the total and try again.`;
+						return refusal(message, [blocker("price_changed", message)]);
+					}
+					return refusal(lock.reason, [blocker("quote_expired", lock.reason)]);
+				}
+				charge = { ...charge, quote: checkoutFxQuoteOf(lock.quote) };
+				quoteId = lock.quote.id;
+				quotePaid = lock.paid;
 			}
 
 			// The buyer's A8 tick (Decision #488), written onto their product lines before any money moves,

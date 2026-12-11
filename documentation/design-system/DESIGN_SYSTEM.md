@@ -5720,9 +5720,10 @@ routes are a workspace, not an entity view (§D.7.10). Styles `payments/styles/s
 (`.sfd*`), token-only, no box around static text. **Paying in one's own currency (Decision #436):**
 the quote read also answers `funding` (`FundingCharge`). When it converts, the figure is the exact
 charge in the payer's billing currency (`funding.charge.display`), with `FundingConversion` directly
-under it. The method rule is judged in the charge's currency (`stageFundingPlan(quote, funding)`),
-and the card is offered only on its own card quote. The wallet route sends `fxQuoteId` and the card
-route charges the quote's figure.
+under it. The method rule is judged in the charge's currency (`stageFundingPlan(quote, funding)`);
+the card is always offered. The figure is a preview: both routes send it (`expectedCharge`) and the
+press locks its quote at exactly it. A rate that moved in between is refused, re-read and restated in
+a warning `Alert` above the new figure for a second press (`rateMoved`, Decision #730).
 
 **`FundingConversion` (`features/payments/components/`, Decision #436).** The lines under a funding's
 charge when its payer pays in their own currency, shared by `FundStageDialog` and

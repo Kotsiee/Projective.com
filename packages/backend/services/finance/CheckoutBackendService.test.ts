@@ -25,7 +25,8 @@ import {
 import type { BasketQuery } from "./basket-query.ts";
 import { type MoneyProjector, projectorFor } from "./commerce-money.ts";
 import { payingWallets, type ResolvedOwner } from "./commerce-owner.ts";
-import type { QuoteLock, QuoteRequest } from "./fx-quotes.ts";
+import type { LockOptions, QuoteLock, QuotePreview, QuoteRequest } from "./fx-quotes.ts";
+import { locksQuote, quoteRow, withStandInPostgrest } from "./fx-quotes.testing.ts";
 import { type BasketView, PROMO_NOT_APPLICABLE, promoExcludedLine } from "./live-basket.ts";
 import { PROCESSOR_ANSWERS } from "./PaymentBackendService.ts";
 import { type CheckoutTax, type CheckoutTaxInput, NO_TAX } from "./checkout-tax.ts";
@@ -155,12 +156,12 @@ interface World {
 	chargeCard?: CheckoutIo["chargeCard"];
 	/** The buyer's billing currency (default GBP). */
 	billing?: string;
-	/** What the conversion door answers; absent, paying in the billing currency is not offered. */
-	lock?: (request: QuoteRequest) => QuoteLock;
-	/** The quotes a `create` can read back by id. */
-	quotes?: FxConversionQuote[];
-	/** The ids of those a card payment has already paid on. */
-	paidQuotes?: string[];
+	/** What the preview door answers a read; absent, paying in the billing currency is not offered. */
+	preview?: (request: QuoteRequest) => QuotePreview;
+	/** What the lock answers a commit (Decision #730); absent, it refuses with no reason. */
+	lock?: (request: QuoteRequest, options?: LockOptions) => QuoteLock;
+	/** Leave the real quote doors in place, for a test that answers PostgREST itself (PRD-C31). */
+	liveQuotes?: boolean;
 	/** The account the basket is paid from (default the person's own). */
 	ownerType?: ResolvedOwner["ownerType"];
 	/** What checkout tax answers (Decision #490); absent, the switch is off. */
@@ -173,9 +174,12 @@ interface Spy {
 	standings: string[];
 	charges: Parameters<CheckoutIo["chargeCard"]>[0][];
 	orders: { door: string; args: Record<string, unknown> }[];
-	locks: QuoteRequest[];
-	/** The paying wallet's Available each lock was offered a paid quote against. */
+	/** Each read's preview: what it priced. A read never locks (Decision #730). */
+	previews: QuoteRequest[];
+	/** The paying wallet's Available each preview was offered a paid quote against. */
 	available: (number | undefined)[];
+	/** Each commit's lock, and what it was told the buyer confirmed. */
+	locks: { request: QuoteRequest; options?: LockOptions }[];
 	/** What each tax read was asked, and how many tax syncs ran after a commit. */
 	taxInputs: CheckoutTaxInput[];
 	taxSyncs: number;
@@ -387,8 +391,9 @@ async function withCheckout(world: World, run: (spy: Spy) => Promise<void>): Pro
 		standings: [],
 		charges: [],
 		orders: [],
-		locks: [],
+		previews: [],
 		available: [],
+		locks: [],
 		taxInputs: [],
 		taxSyncs: 0,
 	};
@@ -420,17 +425,17 @@ async function withCheckout(world: World, run: (spy: Spy) => Promise<void>): Pro
 			return Promise.resolve(null);
 		},
 		details: () => Promise.resolve({ buyer, billingContexts: [], invoicing: buyer.invoicing }),
-		lockQuote: (_actor, request, options) => {
-			spy.locks.push(request);
-			spy.available.push(options?.availableMinor);
-			return Promise.resolve(world.lock?.(request) ?? { ok: false, reason: null });
-		},
-		readQuote: (_actor, id) => {
-			const quote = world.quotes?.find((q) => q.id === id);
-			return Promise.resolve(
-				quote ? { quote, paid: world.paidQuotes?.includes(id) ?? false } : null,
-			);
-		},
+		...(world.liveQuotes ? {} : {
+			previewQuote: (_actor: ReadActor, request: QuoteRequest, options?: LockOptions) => {
+				spy.previews.push(request);
+				spy.available.push(options?.availableMinor);
+				return Promise.resolve(world.preview?.(request) ?? { ok: false, reason: null });
+			},
+			lockQuote: (_actor: ReadActor, request: QuoteRequest, options?: LockOptions) => {
+				spy.locks.push({ request, options });
+				return Promise.resolve(world.lock?.(request, options) ?? { ok: false, reason: null });
+			},
+		}),
 		spendLimit: () => Promise.resolve(ALLOWED),
 		spendPosition: () => Promise.resolve({ spendLimit: ALLOWED, businessAccount: null }),
 		placedOrder: () => Promise.resolve(world.prior ?? null),
@@ -828,14 +833,23 @@ function usdQuote(over: Partial<FxConversionQuote> = {}): FxConversionQuote {
 	};
 }
 
+/**
+ * A US$50.00 order: the preview prices it at £40.60 and writes nothing; the commit's lock locks it at
+ * £40.60 only when that is the figure the buyer confirmed, as `finance.quote_fx_conversion` does.
+ */
 const usdOrder = (over: Partial<World> = {}): World => ({
 	lines: [product("line-usd", 5_000, "USD")],
-	lock: () => ({ ok: true, quote: usdQuote() }),
-	quotes: [usdQuote()],
+	preview: () => ({ ok: true, quote: { ...usdQuote(), id: null, createdAt: null } }),
+	lock: (_request, options) =>
+		options?.expectedFromMinor !== undefined && options.expectedFromMinor !== 4_060
+			? { ok: false, reason: null, changed: { minor: 4_060, currency: "GBP" } }
+			: { ok: true, quote: usdQuote(), paid: false },
 	...over,
 });
 
-Deno.test("#435: a GBP buyer is charged the quote in GBP, with the order listed in USD beside it", async () => {
+const IN_GBP = { expectedCharge: { minor: 4_060, currency: "GBP" } };
+
+Deno.test("#435/#730: a GBP buyer reads the previewed charge in GBP beside the USD listing, and the read locks nothing", async () => {
 	await withCheckout(usdOrder(), async (spy) => {
 		const session = await sessionOf();
 		assertEquals(
@@ -843,8 +857,9 @@ Deno.test("#435: a GBP buyer is charged the quote in GBP, with the order listed 
 				session.buyerCharge?.minor,
 				session.buyerCharge?.currency,
 				session.buyerCharge?.quote?.quoteId,
+				session.buyerCharge?.quote?.indicative,
 			],
-			[4_060, "GBP", QUOTE_ID],
+			[4_060, "GBP", null, true],
 		);
 		assertEquals([session.originTotals?.currency, session.originTotals?.total.minor], [
 			"USD",
@@ -861,14 +876,43 @@ Deno.test("#435: a GBP buyer is charged the quote in GBP, with the order listed 
 		assertEquals(session.buyerCharge?.quote?.marginLabel, "1.5% conversion margin");
 		assertEquals(session.buyerCharge?.quote?.margin.minor, 60);
 		assertEquals(
-			spy.locks.map((
+			spy.previews.map((
 				r,
 			) => [r.fromCurrency, r.toCurrency, r.toMinor, r.purpose, r.refTable, r.refId]),
 			[
 				["GBP", "USD", 5_000, "checkout", "baskets", BASKET],
 			],
 		);
+		assertEquals(spy.locks.length, 0, "a read never locks a quote (Decision #730)");
 		assertEquals(spy.standings, ["GBP"], "the on-account standing is read in the currency charged");
+	});
+});
+
+Deno.test("GET gate (PRD-C31): reading a checkout in the buyer's own currency locks no quote", async () => {
+	await withCheckout(usdOrder({ liveQuotes: true }), async () => {
+		const { value: session, calls } = await withStandInPostgrest(
+			() => sessionOf(),
+			quoteRow({
+				owner_id: OWNER,
+				purpose: "checkout",
+				ref_table: "baskets",
+				ref_id: BASKET,
+				to_currency: "USD",
+				to_minor: 5_000,
+				principal_minor: 4_000,
+				spread_minor: 60,
+				from_minor: 4_060,
+				to_rate: 1.25,
+				mid_rate: 1.25,
+				created_by: OWNER,
+			}),
+		);
+		assertEquals(
+			[session.buyerCharge?.minor, session.buyerCharge?.currency],
+			[4_060, "GBP"],
+			"the read priced the conversion",
+		);
+		assertEquals(calls.filter(locksQuote), [], "the read wrote no fx_quotes row");
 	});
 });
 
@@ -890,36 +934,49 @@ Deno.test("#435: ?pay_in= the order's currency charges the listing price, with t
 	});
 });
 
-Deno.test("#435: a refused quote leaves the order's currency, with the door's reason or none", async () => {
+Deno.test("#435: a refused preview leaves the order's currency, with the door's reason or none", async () => {
 	const stale = "Today's exchange rate isn't in yet.";
-	await withCheckout(usdOrder({ lock: () => ({ ok: false, reason: stale }) }), async () => {
+	await withCheckout(usdOrder({ preview: () => ({ ok: false, reason: stale }) }), async () => {
 		const session = await sessionOf();
 		assertEquals([session.buyerCharge?.currency, session.buyerCharge?.quote], ["USD", null]);
 		assertEquals([session.payIn?.conversion, session.payIn?.reason], [false, stale]);
 	});
-	await withCheckout(usdOrder({ lock: undefined }), async () => {
+	await withCheckout(usdOrder({ preview: undefined }), async () => {
 		const session = await sessionOf();
 		assertEquals([session.payIn?.conversion, session.payIn?.reason], [false, null]);
 	});
 });
 
-Deno.test("#435: a same-currency order asks for no quote", async () => {
-	await withCheckout(usdOrder({ lines: [product("line-gbp", 4_000)] }), async (spy) => {
+Deno.test("#435: a same-currency order prices and locks nothing", async () => {
+	const world = usdOrder({ lines: [product("line-gbp", 4_000)] });
+	await withCheckout(world, async (spy) => {
 		const session = await sessionOf();
 		assertEquals([session.buyerCharge?.currency, session.buyerCharge?.quote], ["GBP", null]);
 		assertEquals(session.payIn?.conversion, false);
-		assertEquals(spy.locks.length, 0);
+		const result = await create(
+			payFor(world, { expectedCharge: { minor: 4_000, currency: "GBP" } }),
+		);
+		assertEquals(result.status, "succeeded");
+		assertEquals([spy.previews.length, spy.locks.length], [0, 0]);
 	});
 });
 
-Deno.test("#435: a wallet payment on the quote names it, and the order is held to its USD total", async () => {
+Deno.test("#730: the wallet commit locks the quote at the confirmed figure, and the order is held to its USD total", async () => {
 	const world = usdOrder();
 	await withCheckout(world, async (spy) => {
-		const result = await create(payFor(world, {
-			expectedCharge: { minor: 4_060, currency: "GBP" },
-			fxQuoteId: QUOTE_ID,
-		}));
+		const result = await create(payFor(world, IN_GBP));
 		assertEquals(result.status, "succeeded");
+		assertEquals(
+			spy.locks.map(({ request, options }) => [
+				request.fromCurrency,
+				request.toCurrency,
+				request.toMinor,
+				request.purpose,
+				request.refId,
+				options?.expectedFromMinor,
+			]),
+			[["GBP", "USD", 5_000, "checkout", BASKET, 4_060]],
+		);
 		assertEquals(
 			spy.orders.map((
 				{ door, args },
@@ -929,16 +986,12 @@ Deno.test("#435: a wallet payment on the quote names it, and the order is held t
 	});
 });
 
-Deno.test("#435: a card payment on the quote charges the GBP figure and binds the quote to the order", async () => {
+Deno.test("#730: the card commit locks the quote, charges the GBP figure and binds the quote to the order", async () => {
 	const world = usdOrder({ cards: [card("card-a")] });
 	await withCheckout(world, async (spy) => {
-		const result = await create(payFor(world, {
-			provider: "card",
-			cardId: "card-a",
-			expectedCharge: { minor: 4_060, currency: "GBP" },
-			fxQuoteId: QUOTE_ID,
-		}));
+		const result = await create(payFor(world, { provider: "card", cardId: "card-a", ...IN_GBP }));
 		assertEquals(result.status, "requires_action");
+		assertEquals(spy.locks.length, 1);
 		assertEquals(
 			spy.charges.map((
 				c,
@@ -948,25 +1001,34 @@ Deno.test("#435: a card payment on the quote charges the GBP figure and binds th
 	});
 });
 
-Deno.test("#435: an expired, used or foreign quote is quote_expired, and nothing is charged", async () => {
-	const past = new Date(Date.now() - 1_000).toISOString();
-	for (
-		const quote of [
-			usdQuote({ expiresAt: past }),
-			usdQuote({ consumedAt: "2026-11-16T10:05:00.000Z" }),
-			usdQuote({ refId: "0f0e0d0c-0b0a-4908-8706-050403020100" }),
-			usdQuote({ purpose: "funding" }),
-		]
-	) {
-		const world = usdOrder({ quotes: [quote] });
-		await withCheckout(world, async (spy) => {
-			const result = await create(payFor(world, {
-				expectedCharge: { minor: 4_060, currency: "GBP" },
-				fxQuoteId: QUOTE_ID,
-			}));
+Deno.test("#730: a rate that moved since the page is price_changed naming the new figure, and nothing is charged", async () => {
+	const world = usdOrder({
+		cards: [card("card-a")],
+		lock: () => ({ ok: false, reason: null, changed: { minor: 4_100, currency: "GBP" } }),
+	});
+	await withCheckout(world, async (spy) => {
+		for (const pay of [IN_GBP, { provider: "card" as const, cardId: "card-a", ...IN_GBP }]) {
+			const result = await create(payFor(world, pay));
 			assertEquals([result.status, result.blockers.map((b) => b.code)], ["failed", [
-				"quote_expired",
+				"price_changed",
 			]]);
+			assertStringIncludes(result.message, "41.00");
+		}
+		assertEquals([spy.orders.length, spy.charges.length], [0, 0]);
+	});
+});
+
+Deno.test("#730: a lock the door refuses says why; a conversion no longer offered names the order's own total", async () => {
+	const cases = [
+		["Today's rate isn't in yet.", "quote_expired", "isn't in yet"],
+		[null, "price_changed", formatMoney(5_000, "USD")],
+	] as const;
+	for (const [reason, code, said] of cases) {
+		const world = usdOrder({ lock: () => ({ ok: false, reason }) });
+		await withCheckout(world, async (spy) => {
+			const result = await create(payFor(world, IN_GBP));
+			assertEquals([result.status, result.blockers.map((b) => b.code)], ["failed", [code]]);
+			assertStringIncludes(result.message, said);
 			assertEquals([spy.orders.length, spy.charges.length], [0, 0]);
 		});
 	}
@@ -974,12 +1036,11 @@ Deno.test("#435: an expired, used or foreign quote is quote_expired, and nothing
 
 Deno.test("#436: a quote a card payment already paid on is honoured past its window from the wallet", async () => {
 	const past = new Date(Date.now() - 60 * 60 * 1000).toISOString();
-	const world = usdOrder({ quotes: [usdQuote({ expiresAt: past })], paidQuotes: [QUOTE_ID] });
+	const world = usdOrder({
+		lock: () => ({ ok: true, quote: usdQuote({ expiresAt: past }), paid: true }),
+	});
 	await withCheckout(world, async (spy) => {
-		const result = await create(payFor(world, {
-			expectedCharge: { minor: 4_060, currency: "GBP" },
-			fxQuoteId: QUOTE_ID,
-		}));
+		const result = await create(payFor(world, IN_GBP));
 		assertEquals(result.status, "succeeded");
 		assertEquals(
 			spy.orders.map(({ door, args }) => [door, args.p_expected_minor, args.p_fx_quote_id]),
@@ -988,27 +1049,23 @@ Deno.test("#436: a quote a card payment already paid on is honoured past its win
 	});
 });
 
-Deno.test("#436: the session offers a paid quote only against the paying wallet's Available", async () => {
+Deno.test("#436: the read and the commit offer a paid quote only against the paying wallet's Available", async () => {
 	const world = usdOrder({ wallets: new Map([["GBP", 4_100], ["USD", 0]]) });
 	await withCheckout(world, async (spy) => {
 		await sessionOf();
 		assertEquals(spy.available, [4_100]);
+		await create(payFor(world, IN_GBP));
+		assertEquals(spy.locks.map((l) => l.options?.availableMinor), [4_100]);
 	});
 });
 
 Deno.test("#436: a paid quote never starts a second card payment", async () => {
 	const past = new Date(Date.now() - 60 * 60 * 1000).toISOString();
 	const paid = {
-		quotes: [usdQuote({ expiresAt: past })],
-		paidQuotes: [QUOTE_ID],
+		lock: (): QuoteLock => ({ ok: true, quote: usdQuote({ expiresAt: past }), paid: true }),
 		cards: [card("card-a")],
 	};
-	const pay = {
-		provider: "card" as const,
-		cardId: "card-a",
-		expectedCharge: { minor: 4_060, currency: "GBP" },
-		fxQuoteId: QUOTE_ID,
-	};
+	const pay = { provider: "card" as const, cardId: "card-a", ...IN_GBP };
 	const held = usdOrder(paid);
 	await withCheckout(held, async (spy) => {
 		const result = await create(payFor(held, pay));
@@ -1024,24 +1081,18 @@ Deno.test("#436: a paid quote never starts a second card payment", async () => {
 	});
 });
 
-Deno.test("#435: a quote for a total that has since moved is price_changed; the listing figure is not the charge", async () => {
-	const moved = usdOrder({ quotes: [usdQuote({ toMinor: 4_800 })] });
-	await withCheckout(moved, async (spy) => {
-		const result = await create(payFor(moved, {
-			expectedCharge: { minor: 4_060, currency: "GBP" },
-			fxQuoteId: QUOTE_ID,
-		}));
-		assertEquals(result.blockers[0]?.code, "price_changed");
-		assertEquals(spy.orders.length, 0);
-	});
+Deno.test("#435: a confirmed figure in the order's own currency pays the listing, and no quote is locked", async () => {
 	const world = usdOrder();
 	await withCheckout(world, async (spy) => {
-		const result = await create(payFor(world, {
-			expectedCharge: { minor: 5_000, currency: "USD" },
-			fxQuoteId: QUOTE_ID,
-		}));
-		assertEquals(result.blockers[0]?.code, "price_changed");
-		assertEquals(spy.orders.length, 0);
+		const result = await create(
+			payFor(world, { expectedCharge: { minor: 5_000, currency: "USD" } }),
+		);
+		assertEquals(result.status, "succeeded");
+		assertEquals(spy.locks.length, 0);
+		assertEquals(
+			spy.orders.map(({ door, args }) => [door, args.p_currency, args.p_fx_quote_id ?? null]),
+			[["place_wallet_order", "USD", null]],
+		);
 	});
 });
 // #endregion

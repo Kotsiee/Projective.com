@@ -390,7 +390,6 @@ export default function BuyNowModal({ host = "lane" }: BuyNowModalProps): JSX.El
 			promoCode: view.promo?.valid ? view.promo.code : null,
 			currency: view.currency,
 			expectedCharge: witness.expectedCharge,
-			fxQuoteId: witness.fxQuoteId,
 			processingContributionMinor: 0,
 			idempotencyKey: newAttemptKey(),
 		}, scopeOf(currentCheckoutContext(), target));

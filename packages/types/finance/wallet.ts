@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
 	basisPoints,
+	ConfirmedChargeSchema,
 	currency,
 	FundState,
 	minorUnits,
@@ -1486,11 +1487,13 @@ export const FundEscrowInputSchema = z.object({
 	amountMinor: minorUnitsPositive,
 	currency,
 	/**
-	 * The payer's `funding` conversion quote (Decision #436): the stage is then funded from their wallet
-	 * in the quote's currency through `finance.fund_with_conversion`, and `amountMinor` + `currency`
+	 * Paying in one's own currency (Decision #436): the converted charge the payer confirmed (the funding
+	 * read's `charge`). The commit locks the stage's `funding` quote at it (Decision #730) and funds
+	 * from their wallet in that currency through `finance.fund_with_conversion`; a quote that no longer
+	 * costs exactly this refuses 409 `price_changed` with the new figure. `amountMinor` + `currency`
 	 * stay the stage's own requirement.
 	 */
-	fxQuoteId: uuid.nullable().optional(),
+	expectedCharge: ConfirmedChargeSchema.nullable().optional(),
 	/** The Escrow Terms version the acceptance dialog showed (LG3). */
 	legalAcceptance: LegalCommitStampSchema.optional(),
 });

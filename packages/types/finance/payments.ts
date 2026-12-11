@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+	ConfirmedChargeSchema,
 	currency,
 	FinanceOwnerType,
 	minorUnitsNonNeg,
@@ -361,13 +362,17 @@ export const CreateEscrowLockIntentSchema = z.object({
 	stageId: uuid,
 	ticketId: uuid.nullable().optional(),
 	stageIds: z.array(uuid).min(1).max(20).optional(),
+	/** What the escrow holds, in the project's currency: the amount the payer was shown. */
 	expectedAmountMinor: minorUnitsPositive,
 	currency,
 	/**
-	 * The payer's `escrow_lock` conversion quote (Decision #435): the card is then charged the quote's
-	 * amount in its currency ({@link expectedAmountMinor}, {@link currency}) and settlement converts it.
+	 * Paying in one's own currency (Decision #435): the converted charge the payer confirmed (the funding
+	 * read's `charge`). The commit locks an `escrow_lock` quote at it (Decision #730), the card is
+	 * charged that figure and settlement converts it; a quote that no longer costs exactly this refuses
+	 * 409 `price_changed` with the new figure. Absent or `null`: the card is charged
+	 * {@link expectedAmountMinor} in {@link currency}.
 	 */
-	fxQuoteId: uuid.nullable().optional(),
+	expectedCharge: ConfirmedChargeSchema.nullable().optional(),
 	idempotencyKey: attemptKey,
 	/** The Escrow Terms version the acceptance dialog showed (LG3). */
 	legalAcceptance: LegalCommitStampSchema.optional(),
@@ -474,11 +479,13 @@ export const FundPaidRevisionSchema = z.object({
 	expectedAmountMinor: minorUnitsPositive,
 	currency,
 	/**
-	 * Paying in one's own currency (Decision #436): the round's `funding` quote for `wallet`, its
-	 * `escrow_lock` quote for `card` (`FundingCharge`). `expectedAmountMinor` and `currency` stay the
-	 * round's own price; the card is charged the quote's figure, which the database holds it to.
+	 * Paying in one's own currency (Decision #436): the converted charge the payer confirmed (the round's
+	 * `FundingCharge.charge`). The commit locks the round's `funding` quote for `wallet`, its
+	 * `escrow_lock` quote for `card`, at it (Decision #730), and refuses 409 `price_changed` with the new
+	 * figure when the quote no longer costs exactly this. `expectedAmountMinor` and `currency` stay the
+	 * round's own price.
 	 */
-	fxQuoteId: uuid.nullable().optional(),
+	expectedCharge: ConfirmedChargeSchema.nullable().optional(),
 	idempotencyKey: attemptKey,
 	/** The Escrow Terms version the acceptance dialog showed (LG3). */
 	legalAcceptance: LegalCommitStampSchema.optional(),

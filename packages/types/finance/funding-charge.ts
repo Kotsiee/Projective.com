@@ -13,10 +13,11 @@ import { MoneyViewSchema } from "./wallet.ts";
 /**
  * The charge a funding dialog states before the payer confirms. `charge` is the exact figure: the
  * escrow's own amount (`listed`), or with a quote its price in the payer's billing currency; `payIn`
- * says which and why, exactly as the checkout's does. The quote on `charge` is the wallet route's
- * (`funding`, executed by `finance.fund_with_conversion`); a card is charged on {@link cardQuoteId}
- * (`escrow_lock`, executed when `finance.settle_card_payment` settles it), locked in the same read at
- * the same figures, because each door executes only its own purpose.
+ * says which and why, exactly as the checkout's does. The quote on `charge` is a read's preview,
+ * `indicative` and backed by no row (Decision #730): the commit locks it at the figure the payer
+ * confirmed, the wallet route's `funding` quote (executed by `finance.fund_with_conversion`) or the
+ * card route's `escrow_lock` quote (executed when `finance.settle_card_payment` settles it), which
+ * price identically.
  */
 export const FundingChargeSchema = z.object({
 	charge: BuyerChargeSchema,
@@ -25,8 +26,6 @@ export const FundingChargeSchema = z.object({
 	payIn: CheckoutPayInSchema,
 	/** The paying wallet's Available in the charge's currency: the wallet route is offered against it. */
 	walletAvailableMinor: z.number().int(),
-	/** The card route's quote at the same figures; `null` when nothing converts. */
-	cardQuoteId: uuid.nullable(),
 });
 export type FundingCharge = z.infer<typeof FundingChargeSchema>;
 

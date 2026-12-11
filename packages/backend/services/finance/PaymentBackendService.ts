@@ -48,10 +48,10 @@ import {
 	stripeSettings,
 	verifyStripeEventWithAny,
 } from "../../core/stripe.ts";
-import { isFinanceBackendLive } from "../../core/supabase.ts";
+import { getUserClient, isFinanceBackendLive } from "../../core/supabase.ts";
 // Re-exported for the app's boot (apps/web/main.ts), which reaches the backend only through @server/services.
 export { assertStripeKeyAllowed } from "../../core/stripe.ts";
-import { fail, ok, type ServiceResult } from "../ServiceResult.ts";
+import { fail, type FailureDetails, ok, type ServiceResult } from "../ServiceResult.ts";
 import { canReadLive, type ReadActor } from "../read-actor.ts";
 import { moneyWritesLive, moneyWritesOff } from "./money-gate.ts";
 import { recordWebhookFailure } from "../ops/OpsHealthService.ts";
@@ -125,6 +125,7 @@ import {
 import { chargeScheduledDeposit } from "./scheduled-deposits.ts";
 import { paymentFundingState } from "./funding-state.ts";
 import { syncTaxRecords, type TaxSync } from "./checkout-tax.ts";
+import { fundingQuoteRefusal, lockFundingQuote } from "./funding-charge.ts";
 
 /**
  * PaymentBackendService — the FAT half of the Stripe fiat rails, Phase 1 (root CLAUDE.md §8
@@ -661,6 +662,60 @@ function onboardingUrls(owner: PayoutAccountScope, back?: OnboardingReturn | nul
 }
 // #endregion
 
+/**
+ * The `escrow_lock` quote a converted card funding is charged on, locked by the payer's commit in the
+ * same request as the card payment's begin (Decision #730): at exactly the charge they confirmed
+ * (`expectedCharge`), or the quote the payment begun under this attempt key is bound to, so a retried
+ * press replays it. `quote: null` when the card is charged in the project's own currency. A figure that
+ * moved refuses 409 `price_changed` naming the new charge, and nothing is written.
+ */
+async function escrowLockQuote(
+	input: CreateEscrowLockIntent,
+	actor: ReadActor,
+): Promise<
+	| { ok: true; quote: { id: string; fromMinor: number; fromCurrency: string } | null }
+	| { ok: false; status: number; message: string; details?: FailureDetails }
+> {
+	const confirmed = input.expectedCharge ?? null;
+	if (!confirmed || confirmed.currency.toUpperCase() === input.currency.toUpperCase()) {
+		return { ok: true, quote: null };
+	}
+	if (!canReadLive(actor)) return { ok: false, status: 401, message: "Sign in to pay." };
+	const { data, error } = await getUserClient(actor.accessToken).schema("projects").from("projects")
+		.select("client_business_id, client_user_id, owner_user_id").eq("id", input.projectId)
+		.maybeSingle();
+	if (error) {
+		console.error("[payments:escrow-quote]", error.code, error.message);
+		return {
+			ok: false,
+			status: 503,
+			message: "We couldn't reach this project just now. Try again.",
+		};
+	}
+	const project = data as
+		| { client_business_id: string | null; client_user_id: string | null; owner_user_id: string }
+		| null;
+	if (!project) return { ok: false, status: 404, message: "That project wasn't found." };
+	const lock = await lockFundingQuote({
+		payer: project.client_business_id
+			? { scope: "business", id: project.client_business_id }
+			: { scope: "personal", id: project.client_user_id ?? project.owner_user_id },
+		listed: { minor: input.expectedAmountMinor, currency: input.currency },
+		refTable: input.ticketId ? "tickets" : "project_stages",
+		refId: input.ticketId ?? input.stageId,
+		confirmed,
+		purpose: "escrow_lock",
+		attemptKey: input.idempotencyKey,
+	}, actor);
+	const refused = fundingQuoteRefusal(lock);
+	if (refused || !lock.ok) {
+		return refused
+			? { ok: false, ...refused }
+			: { ok: false, status: 409, message: "Review the figure, then try again." };
+	}
+	return { ok: true, quote: lock.quote };
+}
+
 export class PaymentBackendService {
 	// #region Money in
 	/**
@@ -670,26 +725,33 @@ export class PaymentBackendService {
 	 * business's wallet and the stage is funded from it, as the payer, re-authorised at that moment.
 	 * With `ticketId` (Decision #166) only that ticket is funded, at its own price. A confirmed
 	 * `stageIds` selection (Decision #428) must be that one stage: a later stage is held on arrival, so
-	 * naming one is refused (409) before any intent exists.
+	 * naming one is refused (409) before any intent exists. With `expectedCharge` in the payer's own
+	 * currency (Decision #435) the card is charged that figure on an `escrow_lock` quote this commit locks
+	 * (Decision #730), and a figure that moved refuses 409 `price_changed` before any intent exists.
 	 */
-	static createEscrowLockIntent(
+	static async createEscrowLockIntent(
 		input: CreateEscrowLockIntent,
 		actor: ReadActor,
 	): Promise<Result<CardPaymentHandoff>> {
 		const refusal = stageSelectionRefusal([input.stageId], input.stageIds);
-		if (refusal) {
-			return Promise.resolve(fail(409, { message: refusal, errors: { stageIds: "not_fundable" } }));
+		if (refusal) return fail(409, { message: refusal, errors: { stageIds: "not_fundable" } });
+		if (!canReadLive(actor)) return signedOut("Sign in to pay.");
+		if (!liveSettings()) return notConnected();
+		const converted = await escrowLockQuote(input, actor);
+		if (!converted.ok) {
+			return fail(converted.status, { message: converted.message, details: converted.details });
 		}
+		const quote = converted.quote;
 		return cardPayment(actor, {
 			purpose: "escrow_lock",
 			walletId: null,
 			projectId: input.projectId,
 			stageId: input.stageId,
 			ticketId: input.ticketId ?? null,
-			fxQuoteId: input.fxQuoteId ?? null,
+			fxQuoteId: quote?.id ?? null,
 			legalAcceptance: input.legalAcceptance ?? null,
-			expectedAmountMinor: input.expectedAmountMinor,
-			currency: input.currency,
+			expectedAmountMinor: quote ? quote.fromMinor : input.expectedAmountMinor,
+			currency: quote ? quote.fromCurrency : input.currency,
 			idempotencyKey: input.idempotencyKey,
 		});
 	}
@@ -708,7 +770,10 @@ export class PaymentBackendService {
 			expectedAmountMinor: number;
 			currency: string;
 			idempotencyKey: string;
-			/** The payer's `escrow_lock` conversion quote for this round (Decision #435). */
+			/**
+			 * The payer's `escrow_lock` conversion quote for this round (Decision #435), locked by the same
+			 * commit that calls this (Decision #730); `expectedAmountMinor` and `currency` are then its charge.
+			 */
 			fxQuoteId?: string | null;
 			/** The Escrow Terms version the acceptance dialog showed (LG3). */
 			legalAcceptance?: LegalCommitStamp | null;

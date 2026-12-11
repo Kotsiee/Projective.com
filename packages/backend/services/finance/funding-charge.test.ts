@@ -1,8 +1,21 @@
 import { assertEquals } from "@std/assert";
 import type { BuyerDetails, FxConversionQuote } from "@projective/types/finance";
 import type { ResolvedOwner } from "./commerce-owner.ts";
-import type { LockOptions, QuoteLock, QuoteRequest } from "./fx-quotes.ts";
-import { fundingChargeFor, type FundingRequest, setFundingIoForTesting } from "./funding-charge.ts";
+import type {
+	LockOptions,
+	PricedQuote,
+	QuoteLock,
+	QuotePreview,
+	QuoteRequest,
+} from "./fx-quotes.ts";
+import {
+	fundingChargeFor,
+	type FundingLockRequest,
+	fundingQuoteRefusal,
+	type FundingRequest,
+	lockFundingQuote,
+	setFundingIoForTesting,
+} from "./funding-charge.ts";
 
 const PAYER = "6ce1906f-caab-4708-a19e-df3d8960666e";
 const STAGE = "0f0e0d0c-0b0a-4908-8706-050403020100";
@@ -41,18 +54,29 @@ function quote(id: string, over: Partial<FxConversionQuote> = {}): FxConversionQ
 	};
 }
 
-const WALLET_QUOTE = "7b4e2f10-9c3d-4a5b-8e6f-1a2b3c4d5e6f";
-const CARD_QUOTE = "8c91e936-65a5-4066-93cf-a2789f660c29";
+const LOCKED = "7b4e2f10-9c3d-4a5b-8e6f-1a2b3c4d5e6f";
+
+/** A preview's figures: a quote no row backs. */
+function priced(over: Partial<FxConversionQuote> = {}): PricedQuote {
+	return { ...quote(LOCKED, over), id: null, createdAt: null };
+}
 
 interface World {
 	owner?: Partial<ResolvedOwner> | null;
 	billing?: string;
 	wallets?: Map<string, number>;
-	lock?: (request: QuoteRequest) => QuoteLock;
+	preview?: (request: QuoteRequest) => QuotePreview;
+	lock?: (request: QuoteRequest, options?: LockOptions) => QuoteLock;
 }
 
-async function chargeIn(world: World, request: Partial<FundingRequest> = {}) {
-	const locks: { request: QuoteRequest; options?: LockOptions }[] = [];
+interface Calls {
+	previews: { request: QuoteRequest; options?: LockOptions }[];
+	locks: { request: QuoteRequest; options?: LockOptions }[];
+}
+
+/** Run `body` against fake reads and doors, recording every preview and every lock. */
+async function inWorld<T>(world: World, body: () => Promise<T>): Promise<T & Calls> {
+	const calls: Calls = { previews: [], locks: [] };
 	setFundingIoForTesting({
 		resolveOwner: () =>
 			Promise.resolve(
@@ -69,41 +93,58 @@ async function chargeIn(world: World, request: Partial<FundingRequest> = {}) {
 			Promise.resolve({ billingCurrency: world.billing ?? "GBP" } as BuyerDetails),
 		walletBalances: () =>
 			Promise.resolve(world.wallets ?? new Map([["GBP", 10_000], ["EUR", 2_000]])),
-		lockQuote: (_actor, lockRequest, options) => {
-			locks.push({ request: lockRequest, options });
+		previewQuote: (_actor, request, options) => {
+			calls.previews.push({ request, options });
 			return Promise.resolve(
-				world.lock?.(lockRequest) ??
-					{
-						ok: true,
-						quote: quote(lockRequest.purpose === "funding" ? WALLET_QUOTE : CARD_QUOTE, {
-							purpose: lockRequest.purpose,
-						}),
-					},
+				world.preview?.(request) ?? { ok: true, quote: priced({ purpose: request.purpose }) },
+			);
+		},
+		lockQuote: (_actor, request, options) => {
+			calls.locks.push({ request, options });
+			return Promise.resolve(
+				world.lock?.(request, options) ??
+					{ ok: true, quote: quote(LOCKED, { purpose: request.purpose }), paid: false },
 			);
 		},
 	});
 	try {
-		const funding = await fundingChargeFor({
+		return { ...(await body()), ...calls };
+	} finally {
+		setFundingIoForTesting(undefined);
+	}
+}
+
+function chargeIn(world: World, request: Partial<FundingRequest> = {}) {
+	return inWorld(world, async () => ({
+		funding: await fundingChargeFor({
 			payer: { scope: "personal", id: PAYER },
 			listed: { minor: 9_000, currency: "EUR" },
 			refTable: "project_stages",
 			refId: STAGE,
 			listedAvailableMinor: 2_000,
 			...request,
-		}, ACTOR);
-		return { funding, locks };
-	} finally {
-		setFundingIoForTesting(undefined);
-	}
+		}, ACTOR),
+	}));
 }
 
-Deno.test("#436: a GBP payer funding a EUR stage is charged the wallet quote in GBP, with a card quote beside it", async () => {
-	const { funding, locks } = await chargeIn({});
-	assertEquals([funding.charge.minor, funding.charge.currency, funding.charge.quote?.quoteId], [
-		7_807,
-		"GBP",
-		WALLET_QUOTE,
-	]);
+function lockIn(world: World, request: Partial<FundingLockRequest> = {}) {
+	return inWorld(world, async () => ({
+		lock: await lockFundingQuote({
+			payer: { scope: "personal", id: PAYER },
+			listed: { minor: 9_000, currency: "EUR" },
+			refTable: "project_stages",
+			refId: STAGE,
+			confirmed: { minor: 7_807, currency: "gbp" },
+			purpose: "funding",
+			...request,
+		}, ACTOR),
+	}));
+}
+
+Deno.test("#436/#730: a GBP payer funding a EUR stage reads its charge in GBP through the preview, locking nothing", async () => {
+	const { funding, previews, locks } = await chargeIn({});
+	assertEquals([funding.charge.minor, funding.charge.currency], [7_807, "GBP"]);
+	assertEquals([funding.charge.quote?.quoteId, funding.charge.quote?.indicative], [null, true]);
 	assertEquals([funding.listed.minor, funding.listed.currency], [9_000, "EUR"]);
 	assertEquals(funding.payIn, {
 		selected: "GBP",
@@ -112,34 +153,27 @@ Deno.test("#436: a GBP payer funding a EUR stage is charged the wallet quote in 
 		conversion: true,
 		reason: null,
 	});
-	assertEquals([funding.walletAvailableMinor, funding.cardQuoteId], [10_000, CARD_QUOTE]);
-	assertEquals(locks.map((l) => [l.request.purpose, l.request.refTable, l.options?.reuse]), [
-		["funding", "project_stages", undefined],
-		["escrow_lock", "project_stages", false],
+	assertEquals(funding.walletAvailableMinor, 10_000);
+	assertEquals(previews.map((p) => [p.request.purpose, p.request.refTable, p.options?.reuse]), [
+		["funding", "project_stages", false],
 	]);
+	assertEquals(locks.length, 0);
 });
 
-Deno.test("#436: a payer in the stage's own currency is charged its amount and nothing is quoted", async () => {
-	const { funding, locks } = await chargeIn({ billing: "EUR" });
+Deno.test("#436: a payer in the stage's own currency is charged its amount and nothing is priced", async () => {
+	const { funding, previews, locks } = await chargeIn({ billing: "EUR" });
 	assertEquals([funding.charge.minor, funding.charge.currency, funding.charge.quote], [
 		9_000,
 		"EUR",
 		null,
 	]);
-	assertEquals([funding.payIn.conversion, funding.walletAvailableMinor, locks.length], [
-		false,
-		2_000,
-		0,
-	]);
+	assertEquals([funding.payIn.conversion, funding.walletAvailableMinor], [false, 2_000]);
+	assertEquals([previews.length, locks.length], [0, 0]);
 });
 
-Deno.test("#436: paying in the stage's currency instead keeps the conversion on offer and locks no card quote", async () => {
-	const { funding, locks } = await chargeIn({}, { payIn: "eur" });
-	assertEquals([funding.charge.currency, funding.charge.quote, funding.cardQuoteId], [
-		"EUR",
-		null,
-		null,
-	]);
+Deno.test("#436: paying in the stage's currency instead keeps the conversion on offer", async () => {
+	const { funding, previews, locks } = await chargeIn({}, { payIn: "eur" });
+	assertEquals([funding.charge.currency, funding.charge.quote], ["EUR", null]);
 	assertEquals(funding.payIn, {
 		selected: "EUR",
 		billing: "GBP",
@@ -147,12 +181,12 @@ Deno.test("#436: paying in the stage's currency instead keeps the conversion on 
 		conversion: true,
 		reason: null,
 	});
-	assertEquals(locks.map((l) => l.request.purpose), ["funding"]);
+	assertEquals([previews.map((p) => p.request.purpose), locks.length], [["funding"], 0]);
 });
 
-Deno.test("#436: a refused quote leaves the stage's currency with the door's reason", async () => {
+Deno.test("#436: a refused preview leaves the stage's currency with the door's reason", async () => {
 	const { funding } = await chargeIn({
-		lock: () => ({ ok: false, reason: "Today's rate isn't in yet." }),
+		preview: () => ({ ok: false, reason: "Today's rate isn't in yet." }),
 	});
 	assertEquals([funding.charge.currency, funding.payIn.conversion, funding.payIn.reason], [
 		"EUR",
@@ -161,26 +195,14 @@ Deno.test("#436: a refused quote leaves the stage's currency with the door's rea
 	]);
 });
 
-Deno.test("#436: a card quote at another figure is not offered", async () => {
-	const { funding } = await chargeIn({
-		lock: (request) => ({
-			ok: true,
-			quote: request.purpose === "funding"
-				? quote(WALLET_QUOTE)
-				: quote(CARD_QUOTE, { purpose: "escrow_lock", fromMinor: 7_808 }),
-		}),
-	});
-	assertEquals([funding.charge.quote?.quoteId, funding.cardQuoteId], [WALLET_QUOTE, null]);
-});
-
-Deno.test("#436: only the payer is quoted — anyone else, or a failed read, sees the stage's amount", async () => {
+Deno.test("#436: only the payer is priced — anyone else, or a failed read, sees the stage's amount", async () => {
 	for (
 		const owner of [null, { ownerId: "2bdebf14-f7dc-40af-acd8-fe22cb9916fd" }, {
 			actingIsMember: false,
 		}]
 	) {
-		const { funding, locks } = await chargeIn({ owner });
-		assertEquals([funding.charge.currency, funding.payIn.conversion, locks.length], [
+		const { funding, previews } = await chargeIn({ owner });
+		assertEquals([funding.charge.currency, funding.payIn.conversion, previews.length], [
 			"EUR",
 			false,
 			0,
@@ -198,4 +220,52 @@ Deno.test("#436: only the payer is quoted — anyone else, or a failed read, see
 	} finally {
 		setFundingIoForTesting(undefined);
 	}
+});
+
+Deno.test("#730: the payer's commit locks a fresh quote at exactly the figure they confirmed", async () => {
+	const { lock, locks, previews } = await lockIn({});
+	assertEquals([lock.ok, lock.ok && lock.quote.id], [true, LOCKED]);
+	assertEquals(locks.map((l) => [l.request, l.options]), [[
+		{
+			ownerType: "user",
+			ownerId: PAYER,
+			fromCurrency: "GBP",
+			toCurrency: "EUR",
+			toMinor: 9_000,
+			purpose: "funding",
+			refTable: "project_stages",
+			refId: STAGE,
+		},
+		{ reuse: false, expectedFromMinor: 7_807 },
+	]]);
+	assertEquals(previews.length, 0);
+	assertEquals(fundingQuoteRefusal(lock), null);
+});
+
+Deno.test("#730: a card commit carries its attempt key, so a retried press finds its bound quote", async () => {
+	const { locks } = await lockIn({}, { purpose: "escrow_lock", attemptKey: "attempt-1" });
+	assertEquals(locks.map((l) => [l.request.purpose, l.options]), [[
+		"escrow_lock",
+		{ reuse: false, expectedFromMinor: 7_807, attemptKey: "attempt-1" },
+	]]);
+});
+
+Deno.test("#730: a figure that moved refuses price_changed naming the new charge", async () => {
+	const { lock } = await lockIn({
+		lock: () => ({ ok: false, reason: null, changed: { minor: 7_900, currency: "GBP" } }),
+	});
+	const refusal = fundingQuoteRefusal(lock);
+	assertEquals(refusal?.status, 409);
+	assertEquals(refusal?.details, {
+		reason: "price_changed",
+		chargeMinor: 7_900,
+		chargeCurrency: "GBP",
+	});
+	assertEquals(refusal?.message.includes("79.00"), true);
+});
+
+Deno.test("#730: anyone but the payer locks nothing and is refused quote_unavailable", async () => {
+	const { lock, locks } = await lockIn({ owner: { actingIsMember: false } });
+	assertEquals([lock.ok, locks.length], [false, 0]);
+	assertEquals(fundingQuoteRefusal(lock)?.details, { reason: "quote_unavailable" });
 });

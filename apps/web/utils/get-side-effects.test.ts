@@ -1,4 +1,11 @@
 import { assert, assertEquals } from "@std/assert";
+import type { BuyerDetails } from "@projective/types/finance";
+import type { ResolvedOwner } from "@server/services/finance/commerce-owner.ts";
+import {
+	fundingChargeFor,
+	setFundingIoForTesting,
+} from "@server/services/finance/funding-charge.ts";
+import { locksQuote, withStandInPostgrest } from "@server/services/finance/fx-quotes.testing.ts";
 
 /**
  * get-side-effects_test — PRD-C11's regression gate: rendering a page writes nothing.
@@ -15,6 +22,10 @@ import { assert, assertEquals } from "@std/assert";
  * `features/*\/core/*-slot(s).tsx`). It fails when one of them names a write helper that has been
  * moved behind a POST. View counts and other GET telemetry are listed in ROUTING.md §A GET writes
  * nothing; they are not on this list.
+ *
+ * A conversion quote is a write a name scan cannot see, since the page reaches it through a service:
+ * the FX gate below drives the pricing a GET runs through the real quote doors over a stand-in
+ * PostgREST, and fails when it locks a quote (PRD-C31, Decision #730).
  */
 
 // #region The list
@@ -141,5 +152,45 @@ Deno.test("GET gate: an import or a call is caught; a comment or a longer name i
 	assertEquals(namedWrites("await MessagingBackendService.markRead(id, actor);"), ["markRead"]);
 	assertEquals(namedWrites("/** Never calls markRead. */\nconst a = 1; // nor markLiveRead"), []);
 	assertEquals(namedWrites("const url = 'https://x.test/a'; markReadAll();"), []);
+});
+// #endregion
+
+// #region The FX gate (PRD-C31, Decision #730)
+const PAYER = "6ce1906f-caab-4708-a19e-df3d8960666e";
+const FUNDED = "0f0e0d0c-0b0a-4908-8706-050403020100";
+
+Deno.test("GET gate: pricing a stage or a revision in the payer's own currency locks no quote", async () => {
+	for (const refTable of ["project_stages", "revisions"] as const) {
+		setFundingIoForTesting({
+			resolveOwner: () =>
+				Promise.resolve({
+					key: "personal",
+					ownerType: "user",
+					ownerId: PAYER,
+					actingIsMember: true,
+					isEntity: false,
+				} as ResolvedOwner),
+			buyerDetailsFor: () => Promise.resolve({ billingCurrency: "GBP" } as BuyerDetails),
+			walletBalances: () => Promise.resolve(new Map([["GBP", 10_000], ["EUR", 0]])),
+		});
+		try {
+			const { value: funding, calls } = await withStandInPostgrest(() =>
+				fundingChargeFor({
+					payer: { scope: "personal", id: PAYER },
+					listed: { minor: 9_000, currency: "EUR" },
+					refTable,
+					refId: FUNDED,
+				}, { userId: PAYER, contextId: PAYER, contextType: "personal", accessToken: "token" })
+			);
+			assertEquals(
+				[funding.charge.minor, funding.charge.currency],
+				[7_807, "GBP"],
+				`the ${refTable} read priced the conversion`,
+			);
+			assertEquals(calls.filter(locksQuote), [], `the ${refTable} read wrote no fx_quotes row`);
+		} finally {
+			setFundingIoForTesting(undefined);
+		}
+	}
 });
 // #endregion

@@ -1742,6 +1742,7 @@ screens and the loaders they reach on every render are pinned by `apps/web/utils
 | `GET /api/user/emails/verify` → `org.confirm_user_email` | The `GET` forwards the token to `/settings/account?email-token=…`; the person's Confirm sends `POST /api/user/emails/verify` (SAC3)                   |
 | `GET /api/auth/confirm` → GoTrue `verifyOtp`           | `POST /api/auth/confirm` from `/verify/confirm` (#445)                                                                                               |
 | `/meet/[roomSlug]` rendering → `scheduling.room_join` (#383, kept by #478 (a)) | The lobby's Join sends `POST /api/scheduling/rooms/[slug]/join`; the page and its poll read `scheduling.room_lobby`, which records nothing (#703, PRD-C30) |
+| The checkout pages, `GET /api/checkout/session`, `GET /api/finance/escrow/quote` and the paid-revision quote → `finance.quote_fx_conversion` (PRD-C31) | They price through `finance.preview_fx_conversion`, which writes nothing, and show the figure as indicative. The person's commit `POST` (the checkout order, wallet funding, the card payment's begin, the paid revision) sends the figure it showed and locks the quote at exactly it in the same request as the charge, or refuses `price_changed` naming the new one (#730). Driven through the real quote doors by the FX gate in `get-side-effects.test.ts` and `CheckoutBackendService.test.ts` |
 
 **Accepted GET telemetry.** These record that a request happened. Nothing the person acts on reads them back as state:
 
@@ -1771,12 +1772,6 @@ screens and the loaders they reach on every render are pinned by `apps/web/utils
   `org.get_workspace_detail` on every `/teams/*` and `/catalogue*` render, and through
   `GET /api/user/allowance`. The default notification-preferences row is written by
   `/settings/notifications`, `GET /api/user/notifications` and `GET /api/settings/notifications`.
-
-**Open exceptions, tracked.**
-
-- **FX quotes locked on `GET`.** The checkout pages and `GET /api/checkout/session` reuse a live
-  quote. `GET /api/finance/escrow/quote` and the paid-revision quote lock a fresh `escrow_lock` row
-  on every request (PRD-C31).
 
 ## Thin controllers / fat services
 

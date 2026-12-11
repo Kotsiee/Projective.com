@@ -1,6 +1,6 @@
 import { assertEquals } from "@std/assert";
 import type { CheckoutFxQuote, FundingCharge, MoneyView } from "@projective/types/finance";
-import { fundingConversionOf } from "./funding-charge.ts";
+import { fundingConversionOf, rateMoved } from "./funding-charge.ts";
 import { stageFundingPlan } from "./stage-funding.ts";
 
 const money = (minor: number, currency: string, display: string): MoneyView => ({
@@ -11,7 +11,8 @@ const money = (minor: number, currency: string, display: string): MoneyView => (
 });
 
 const QUOTE: CheckoutFxQuote = {
-	quoteId: "7b4e2f10-9c3d-4a5b-8e6f-1a2b3c4d5e6f",
+	quoteId: null,
+	indicative: true,
 	fromCurrency: "GBP",
 	toCurrency: "EUR",
 	principal: money(7_692, "GBP", "£76.92"),
@@ -31,7 +32,6 @@ function converted(over: Partial<FundingCharge> = {}): FundingCharge {
 		listed: money(9_000, "EUR", "€90.00"),
 		payIn: { selected: "GBP", billing: "GBP", order: "EUR", conversion: true, reason: null },
 		walletAvailableMinor: 10_000,
-		cardQuoteId: "8c91e936-65a5-4066-93cf-a2789f660c29",
 		...over,
 	};
 }
@@ -49,7 +49,6 @@ function listed(over: Partial<FundingCharge["payIn"]> = {}): FundingCharge {
 			...over,
 		},
 		walletAvailableMinor: 2_000,
-		cardQuoteId: null,
 	};
 }
 
@@ -86,7 +85,7 @@ Deno.test("#436: paying in the project's currency offers the payer's own back; o
 	);
 });
 
-Deno.test("#436: a converted stage is judged in the charge's currency, and its card needs its own quote", () => {
+Deno.test("#436/#730: a converted stage is judged in the charge's currency, and its card is always offered", () => {
 	const stage = {
 		projectId: "00000000-0000-4000-8000-000000000001",
 		stageId: "00000000-0000-4000-8000-000000000002",
@@ -106,6 +105,15 @@ Deno.test("#436: a converted stage is judged in the charge's currency, and its c
 	assertEquals(stageFundingPlan(stage, converted({ walletAvailableMinor: 7_806 })).methods, [
 		"card",
 	]);
-	assertEquals(stageFundingPlan(stage, converted({ cardQuoteId: null })).methods, ["wallet"]);
 	assertEquals(stageFundingPlan(stage, listed()).methods, ["card"]);
+});
+
+Deno.test("#730: only a price_changed refusal restates the figure", () => {
+	assertEquals(
+		rateMoved({ reason: "price_changed", chargeMinor: 7_900, chargeCurrency: "GBP" }),
+		true,
+	);
+	assertEquals(rateMoved({ reason: "quote_unavailable" }), false);
+	assertEquals(rateMoved(null), false);
+	assertEquals(rateMoved("price_changed"), false);
 });

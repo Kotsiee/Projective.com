@@ -2157,8 +2157,9 @@ returns `text/calendar; charset=utf-8` with a `content-disposition: attachment` 
 `MoneyView`s the client only renders. No `toFixed`, no `Intl.NumberFormat` and no `reduce`-over-prices
 in any island. `create()` is idempotent on its `idempotencyKey` and **re-verifies `expectedCharge`** —
 the session's `buyerCharge`, amount and currency: the order total in the listings' own currency, or
-its price in the buyer's billing currency through the locked quote the request names (`fxQuoteId`,
-Decision #435; a quote that ran out, was used or is not this basket's is refused `quote_expired`) —
+its price in the buyer's billing currency, at which `create()` itself locks the conversion quote in the
+same request as the charge (Decisions #435, #730: a figure the rate has moved off is refused
+`price_changed` naming the new one, and a door that says why it cannot convert `quote_expired`) —
 against a freshly computed charge, so a client-supplied figure is never accepted on trust; the display total is
 never part of that check, because a rate that moved changes what the buyer reads, not what they pay
 (FINANCE_AUDIT C8), and a page that sends no `expectedCharge` is refused `price_changed` and told to
@@ -4839,11 +4840,16 @@ The same two-door order as §1.1; the new database doors are `00001240_functions
   superseding #153 (H); switched off by `fx_checkout_enabled`). The order total in the listings'
   currency (`originTotals`) is computed by re-reading the same basket in that currency through the same
   `toTotals` (`originTotalFor`), so the order's figure is one computation. When the billing currency
-  (`billingCurrencyOf`, the Details step's country) differs, the session locks a conversion quote for
-  exactly that total (`fx-quotes.ts` → `finance.quote_fx_conversion`, reused while 5 minutes remain)
-  and `buyerCharge` is the quote's `from_minor` in the billing currency, with the quote's labels
-  (`CheckoutFxQuote`); `?pay_in=` the order's currency, or a refused quote, leaves `buyerCharge` at
-  the order total (`payIn` says which, and why). The processor is charged `buyerCharge` into the
+  (`billingCurrencyOf`, the Details step's country) differs, the session prices a conversion for
+  exactly that total through the read-only door (`fx-quotes.ts` `previewQuote` →
+  `finance.preview_fx_conversion`, which writes nothing) and `buyerCharge` is its `from_minor` in the
+  billing currency, with the quote's labels (`CheckoutFxQuote`, `indicative` until locked); `?pay_in=`
+  the order's currency, or a refused quote, leaves `buyerCharge` at the order total (`payIn` says
+  which, and why). `create` locks the quote (`lockQuote` → `finance.quote_fx_conversion` with
+  `p_expected_from_minor`) in the same request as the charge, at exactly the figure the buyer
+  confirmed, or refuses `price_changed` naming the new one, which the page restates (Decision #730).
+  The preview and the lock price through one helper (`finance.fn_price_fx_conversion`), so they agree
+  while the rate stands. The processor is charged `buyerCharge` into the
   paying wallet in its currency, and the quote travels with the attached order (`fx_quote_id`), so
   `settle_card_payment` and the browser's order both convert exactly it. A live, unpaid PaymentIntent
   for another figure (a new quote or currency) is cancelled at Stripe before the new one opens
@@ -4852,31 +4858,36 @@ The same two-door order as §1.1; the new database doors are `00001240_functions
   `settlement.rateLabel` and `asOfLabel` verbatim in the breakdown, so the client composes no FX
   (Decision #433). **A quote a card payment has already paid on is honoured past its window**
   (Decision #436): while the paying wallet still holds that money, the session offers it again
-  (`lockQuote`'s first read, against `walletBalances`), `create` accepts it once expired, and it never
+  (the first read of `previewQuote` and `lockQuote`, against `walletBalances`), `create` accepts it once expired, and it never
   starts a second card payment (a quote binds one). So a retry of an order that failed after the money
   arrived pays at the rate that was charged, as `place_wallet_order` and `settle_card_payment` already
   honour it.
 - **The FX switch has a development override** (Decision #436). The Dev Context Switcher's
   `fxCheckout` axis travels as the `pj.dev.fx-checkout` cookie, which `readActor` honours only under
-  `DENO_ENV=development` (`actor.fxCheckoutOverride`). `lockQuote` forwards it to PostgREST as
+  `DENO_ENV=development` (`actor.fxCheckoutOverride`). `previewQuote` and `lockQuote` forward it to PostgREST as
   `x-pj-dev-fx-checkout`, read by `finance.fn_fx_checkout_enabled()`. `off` refuses from any caller,
   since it refuses only its sender, and the service answers it before any read. `on` loosens the gate,
   so it counts only where `security.platform_params.dev_overrides_honoured` is true, which only the
   local seed world sets: the server's environment and the database must both agree, because
-  `quote_fx_conversion` is a user door PostgREST serves to any signed-in caller. Where it counts, it
+  `preview_fx_conversion` and `quote_fx_conversion` are user doors PostgREST serves to any signed-in caller. Where it counts, it
   also quotes on the newest recorded rate whatever its age (a local database has no feed).
 - **Funding a stage or a paid revision is charged in the payer's own currency too** (Decision #436).
   `GET /api/finance/escrow/quote` answers `funding` (`FundingCharge`) beside the stage quote, and
   `GET …/paid-revision/quote` answers it for one round. `fundingChargeFor` (`funding-charge.ts`)
   resolves the payer with the checkout's own reads (`resolveOwner`, `buyerDetailsFor`,
-  `walletBalances`). When their billing currency differs it locks a `funding` quote (reused while 5
-  minutes remain) for the wallet route and a new `escrow_lock` quote for a card, offered only at the
-  same figure, because each door executes only its own purpose and a quote binds one card payment.
-  The wallet route converts through `finance.fund_with_conversion` (`wallet-actions.fundEscrow`,
-  `fundFromWallet`), and a card is charged the quote's `from_minor` (`createEscrowLockIntent` /
-  `createPaidRevisionIntent` with `fxQuoteId`), which `settle_card_payment` converts. `?pay_in=` the
-  project's currency charges its own amount. Only a stage that can be funded now, or a round that can
-  be paid now, is quoted.
+  `walletBalances`). When their billing currency differs it prices the conversion through the
+  preview door, writing nothing; the figure is the same for the wallet and the card route, since the
+  `funding` and `escrow_lock` quotes price identically. The payer's press sends the figure it showed
+  (`expectedCharge`) and locks a fresh quote at exactly it in the same request as the charge
+  (`lockFundingQuote`, Decision #730), else refuses 409 `price_changed` naming the new figure
+  (`details.chargeMinor`, `chargeCurrency`), which the dialog restates for a second press: a
+  `funding` quote the wallet route converts through `finance.fund_with_conversion`
+  (`wallet-actions.fundEscrow`, `fundFromWallet`), or an `escrow_lock` quote whose `from_minor` the
+  card is charged (`createEscrowLockIntent` / `createPaidRevisionIntent`), which
+  `settle_card_payment` converts. Each door executes only its own purpose and a quote binds one card
+  payment, so a retried card press finds the quote its payment is bound to by its attempt key.
+  `?pay_in=` the project's currency charges its own amount. Only a stage that can be funded now, or a
+  round that can be paid now, is priced.
 - **Express wallets are Stripe's Express Checkout Element** (`provider: "express"`): mounted in
   deferred-intent mode for the `buyerCharge`, it shows whichever of Apple Pay, Google Pay and PayPal the
   device, browser and account allow (HTTPS required). Every wallet appears only on a registered payment

@@ -51,6 +51,7 @@ const money = (minor: number, currency: string, display: string): MoneyView => (
 
 const CONVERSION: CheckoutFxQuote = {
 	quoteId: "7b4e2f10-9c3d-4a5b-8e6f-1a2b3c4d5e6f",
+	indicative: false,
 	fromCurrency: "GBP",
 	toCurrency: "EUR",
 	principal: money(7_692, "GBP", "£76.92"),
@@ -85,21 +86,22 @@ Deno.test("#435: a charge converted into the buyer's currency states the listing
 	);
 });
 
-Deno.test("#435: the listed reference and the write's witness come from the session, never recomputed", () => {
+Deno.test("#730: a previewed rate says it is fixed when the buyer pays, never that it is locked", () => {
+	assertEquals(
+		conversionBreakdownLines(CHARGE, LISTED, { ...CONVERSION, indicative: true }).at(2),
+		"Rate: 1 GBP = 1.17 EUR (as of 1 Aug 2026 00:00 UTC, fixed when you pay)",
+	);
+});
+
+Deno.test("#435/#730: the listed reference and the write's witness come from the session; no quote id travels", () => {
 	const session = { buyerCharge: CHARGE, originTotals: { currency: "EUR", total: LISTED } };
 	assertEquals(listedReference(session), { value: LISTED, rateLabel: "1 GBP = 1.17 EUR" });
-	assertEquals(chargeWitness(session), {
-		expectedCharge: { minor: 7_807, currency: "GBP" },
-		fxQuoteId: CONVERSION.quoteId,
-	});
+	assertEquals(chargeWitness(session), { expectedCharge: { minor: 7_807, currency: "GBP" } });
 	const plain = {
 		buyerCharge: { ...LISTED, quote: null },
 		originTotals: { currency: "EUR", total: LISTED },
 	};
 	assertEquals(listedReference(plain), null);
-	assertEquals(chargeWitness(plain), {
-		expectedCharge: { minor: 9_000, currency: "EUR" },
-		fxQuoteId: null,
-	});
-	assertEquals(chargeWitness({ buyerCharge: null }), { expectedCharge: null, fxQuoteId: null });
+	assertEquals(chargeWitness(plain), { expectedCharge: { minor: 9_000, currency: "EUR" } });
+	assertEquals(chargeWitness({ buyerCharge: null }), { expectedCharge: null });
 });

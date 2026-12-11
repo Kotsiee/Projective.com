@@ -826,12 +826,17 @@ export const CheckoutBusinessAccountSchema = z.object({
 export type CheckoutBusinessAccount = z.infer<typeof CheckoutBusinessAccountSchema>;
 
 /**
- * The locked conversion quote a buyer charge is priced on (Decision #435): what the order's total in
- * the listings' currency costs in the buyer's, at the mid-market rate plus the disclosed margin, held
- * for one payment until {@link expiresAt}. Every label is the server's, so the client formats nothing.
+ * The conversion quote a buyer charge is priced on (Decision #435): what the order's total in the
+ * listings' currency costs in the buyer's, at the mid-market rate plus the disclosed margin. A read
+ * prices it without locking anything (Decision #730): the figure is {@link indicative} until the
+ * buyer's commit locks a quote at it, held for one payment until {@link expiresAt}. Every label is the
+ * server's, so the client formats nothing.
  */
 export const CheckoutFxQuoteSchema = z.object({
-	quoteId: reference,
+	/** The locked quote; `null` while the figure is a read's preview, which no quote row backs yet. */
+	quoteId: reference.nullable(),
+	/** The figure is a preview: the commit locks it, or refuses `price_changed` if the rate moved. */
+	indicative: z.boolean(),
 	/** The currency the buyer pays in. */
 	fromCurrency: currency,
 	/** The order's currency: what the sellers priced in, and what escrow is held and paid in. */
@@ -1085,9 +1090,10 @@ export const CreateCheckoutSchema = z.object({
 	currency,
 	/**
 	 * The charge the buyer was shown — the session's `buyerCharge` — as a witness statement, not a
-	 * computation. The server recomputes the order's total and, with {@link fxQuoteId}, holds the quote
-	 * to it; it refuses any difference in amount or currency (`price_changed`), so a price that moved
-	 * between render and submit is caught rather than silently charged. The display total is never part
+	 * computation. The server recomputes the order's total and, when this is in another currency than the
+	 * order's, locks the conversion quote now, at this figure (Decision #730); it refuses any difference
+	 * in amount or currency (`price_changed`), so a price or a rate that moved between render and submit
+	 * is caught rather than silently charged. The display total is never part
 	 * of this check: a rate that moved changes what the buyer reads, not what they are charged
 	 * (FINANCE_AUDIT C8).
 	 *
@@ -1096,12 +1102,6 @@ export const CreateCheckoutSchema = z.object({
 	 * when the session had no single charge (lines in more than one currency), which is refused too.
 	 */
 	expectedCharge: z.object({ minor: minorUnitsNonNeg, currency }).nullable().optional(),
-	/**
-	 * The locked conversion quote the charge was priced on (`buyerCharge.quote.quoteId`, Decision #435);
-	 * absent or `null` when the buyer pays in the order's own currency. An expired or used quote is
-	 * refused `quote_expired`, and the page re-quotes.
-	 */
-	fxQuoteId: reference.nullable().optional(),
 	/**
 	 * The buyer's voluntary gateway contribution, echoed from the offer they accepted. No route
 	 * accepts one yet: the server refuses any amount above zero rather than charge a figure that is

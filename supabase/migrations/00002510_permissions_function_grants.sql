@@ -1447,12 +1447,16 @@ REVOKE ALL ON FUNCTION finance.fn_apply_pot_allocations (uuid, bigint, text, tex
 REVOKE ALL ON FUNCTION finance.fn_can_manage_pots (uuid) FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION finance.fn_pot_movements_append_only () FROM PUBLIC, anon, authenticated, service_role;
 
--- Paying in one's own currency (Decision #435): quoting is the payer's own door and funding with a
--- conversion the funder's; both check their caller inside. Executing a quote, stamping and refunding
--- escrow, carrying a spend cover, the FX-stamping ledger primitives and the arithmetic are reached only
--- from inside the money doors; the two guards are trigger functions.
-REVOKE ALL ON FUNCTION finance.quote_fx_conversion (text, uuid, text, text, bigint, text, text, uuid) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION finance.quote_fx_conversion (text, uuid, text, text, bigint, text, text, uuid) TO authenticated;
+-- Paying in one's own currency (Decision #435): previewing and quoting are the payer's own doors and
+-- funding with a conversion the funder's; all check their caller inside. The pricing they share
+-- (Decision #730), executing a quote, stamping and refunding escrow, carrying a spend cover, the
+-- FX-stamping ledger primitives and the arithmetic are reached only from inside the money doors; the two
+-- guards are trigger functions.
+REVOKE ALL ON FUNCTION finance.preview_fx_conversion (text, uuid, text, text, bigint, text, text, uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION finance.preview_fx_conversion (text, uuid, text, text, bigint, text, text, uuid) TO authenticated;
+REVOKE ALL ON FUNCTION finance.quote_fx_conversion (text, uuid, text, text, bigint, text, text, uuid, bigint) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION finance.quote_fx_conversion (text, uuid, text, text, bigint, text, text, uuid, bigint) TO authenticated;
+REVOKE ALL ON FUNCTION finance.fn_price_fx_conversion (text, uuid, text, text, bigint, text, text, uuid) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION finance.fund_with_conversion (uuid, uuid, uuid, uuid, uuid, jsonb) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION finance.fund_with_conversion (uuid, uuid, uuid, uuid, uuid, jsonb) TO authenticated;
 REVOKE ALL ON FUNCTION finance.fn_execute_fx_quote (uuid, uuid, text, uuid, boolean) FROM PUBLIC, anon, authenticated;

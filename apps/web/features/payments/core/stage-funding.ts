@@ -48,10 +48,9 @@ export function stageFundingPlan(
 	const charge = funding?.charge ?? { minor: quote.amountMinor, currency: quote.currency };
 	const available = funding ? funding.walletAvailableMinor : quote.walletBalanceMinor;
 	const covers = available >= charge.minor;
-	const card = !funding?.charge.quote || funding.cardQuoteId !== null;
 	const methods: StageFundMethod[] = blocked
 		? []
-		: [...(covers ? ["wallet" as const] : []), ...(card ? ["card" as const] : [])];
+		: [...(covers ? ["wallet" as const] : []), "card"];
 	return {
 		blocked,
 		methods,

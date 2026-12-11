@@ -16,8 +16,7 @@ import { moneyWritesLive, moneyWritesOff } from "./money-gate.ts";
 import { projectsDb } from "../projects/live-support.ts";
 import { touchProjects } from "../projects/freshness.ts";
 import type { ResolvedOwner } from "./commerce-owner.ts";
-import { fundingChargeFor } from "./funding-charge.ts";
-import { readQuote } from "./fx-quotes.ts";
+import { fundingChargeFor, fundingQuoteRefusal, lockFundingQuote } from "./funding-charge.ts";
 import { PaymentBackendService } from "./PaymentBackendService.ts";
 
 /**
@@ -226,22 +225,66 @@ function isQuoteRefusal(error: { code?: string; message: string }): boolean {
 		(error.code === "22023" && error.message.startsWith("fxQuoteId:"));
 }
 
+/**
+ * The quote a round paid in the payer's own currency (Decision #436) is paid on, locked by this commit
+ * at the charge they confirmed (`expectedCharge`; Decision #730): `funding` for the wallet route,
+ * `escrow_lock` for the card's (with its attempt key, so a retried press replays its bound quote).
+ * `quote: null` when the round is paid in the project's own currency.
+ */
+async function roundQuote(
+	input: FundPaidRevision,
+	facts: RevisionFundingFacts,
+	purpose: "funding" | "escrow_lock",
+	actor: ReadActor,
+): Promise<
+	| { ok: true; quote: { id: string; fromMinor: number; fromCurrency: string } | null }
+	| { ok: false; refused: ServiceResult<PaidRevisionFunding> }
+> {
+	const confirmed = input.expectedCharge ?? null;
+	const { project, revision } = facts;
+	if (!confirmed || confirmed.currency.toUpperCase() === project.currency.toUpperCase()) {
+		return { ok: true, quote: null };
+	}
+	const lock = await lockFundingQuote({
+		payer: project.client_business_id
+			? { scope: "business", id: project.client_business_id }
+			: { scope: "personal", id: project.client_user_id || project.owner_user_id },
+		listed: { minor: Number(revision.price_cents) || 0, currency: project.currency },
+		refTable: "revisions",
+		refId: revision.id,
+		confirmed,
+		purpose,
+		...(purpose === "escrow_lock" ? { attemptKey: input.idempotencyKey } : {}),
+	}, actor);
+	const refusal = fundingQuoteRefusal(lock);
+	if (refusal || !lock.ok) {
+		return {
+			ok: false,
+			refused: refusal
+				? fail(refusal.status, { message: refusal.message, details: refusal.details })
+				: fail(409, { message: QUOTE_REFRESHED }),
+		};
+	}
+	return { ok: true, quote: lock.quote };
+}
+
 async function fundByCard(
 	input: FundPaidRevision,
 	facts: RevisionFundingFacts,
 	actor: ReadActor,
 ): Promise<ServiceResult<PaidRevisionFunding>> {
-	// Paid in the payer's own currency (Decision #436): the card is charged the quote's figure, which
-	// `begin_card_payment` holds it to, and settlement converts it before the round's escrow is held.
-	const held = input.fxQuoteId ? await readQuote(actor, input.fxQuoteId) : null;
-	if (input.fxQuoteId && !held) return fail(409, { message: QUOTE_REFRESHED });
+	// Paid in the payer's own currency (Decision #436): the card is charged the quote this press locks,
+	// which `begin_card_payment` holds it to, and settlement converts it before the round's escrow is held.
+	const converted = await roundQuote(input, facts, "escrow_lock", actor);
+	if (!converted.ok) return converted.refused;
+	const held = converted.quote;
 	const begun = await PaymentBackendService.createPaidRevisionIntent({
 		projectId: facts.project.id,
 		stageId: facts.stage.id,
 		revisionId: facts.revision.id,
-		expectedAmountMinor: held ? held.quote.fromMinor : input.expectedAmountMinor,
-		currency: held ? held.quote.fromCurrency : input.currency,
-		fxQuoteId: held ? held.quote.id : null,
+		expectedAmountMinor: held ? held.fromMinor : input.expectedAmountMinor,
+		currency: held ? held.fromCurrency : input.currency,
+		fxQuoteId: held ? held.id : null,
 		legalAcceptance: input.legalAcceptance ?? null,
 		idempotencyKey: input.idempotencyKey,
 	}, actor);
@@ -259,11 +302,14 @@ async function fundFromWallet(
 	actor: ReadActor & { accessToken: string },
 ): Promise<ServiceResult<PaidRevisionFunding>> {
 	if (!moneyWritesLive()) return moneyWritesOff();
-	// Paid in the payer's own currency (Decision #436): the quote converts their money and the round is
-	// held from the result in one transaction.
-	const { data, error } = input.fxQuoteId
+	// Paid in the payer's own currency (Decision #436): the quote this press locks converts their money
+	// and the round is held from the result in one transaction.
+	const converted = await roundQuote(input, facts, "funding", actor);
+	if (!converted.ok) return converted.refused;
+	const fxQuoteId = converted.quote?.id ?? null;
+	const { data, error } = fxQuoteId
 		? await getUserClient(actor.accessToken).schema("finance").rpc("fund_with_conversion", {
-			p_fx_quote_id: input.fxQuoteId,
+			p_fx_quote_id: fxQuoteId,
 			p_project_id: facts.project.id,
 			p_stage_id: facts.stage.id,
 			p_ticket_id: null,
@@ -275,7 +321,7 @@ async function fundFromWallet(
 			p_legal: input.legalAcceptance ?? null,
 		});
 	if (error) {
-		if (input.fxQuoteId && isQuoteRefusal(error)) return fail(409, { message: QUOTE_REFRESHED });
+		if (fxQuoteId && isQuoteRefusal(error)) return fail(409, { message: QUOTE_REFRESHED });
 		const legal = legalAcceptanceRefusal(error);
 		if (legal) return fail(legal.status, { message: legal.message, details: legal.details });
 		const authority = businessAuthorityRefusal(error);
@@ -327,9 +373,9 @@ export class RevisionPurchaseBackendService {
 
 	/**
 	 * What paying for one round straight from the review charges its payer (Decision #436): the round's
-	 * own price, or through locked quotes its price in their billing currency unless `payIn` names the
-	 * project's. Every gate the payment applies is checked first, so a round that cannot be paid for now
-	 * locks no quote.
+	 * own price, or its price in their billing currency through the preview door unless `payIn` names the
+	 * project's. A read: it writes nothing, and the figure is indicative until the payer's press locks it
+	 * (Decision #730). Every gate the payment applies is checked first.
 	 */
 	static async quote(
 		query: PaidRevisionQuoteQuery,

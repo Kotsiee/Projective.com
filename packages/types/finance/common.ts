@@ -31,6 +31,13 @@ export const minorUnits = z.number().int();
 export const minorUnitsNonNeg = z.number().int().min(0);
 /** A strictly positive amount in minor units. */
 export const minorUnitsPositive = z.number().int().positive();
+/**
+ * The converted charge a person confirmed before a commit (Decision #730): the figure a read showed, in
+ * the currency they pay in. The commit locks the conversion quote itself and refuses `price_changed`,
+ * naming the new figure, when the quote no longer costs exactly this.
+ */
+export const ConfirmedChargeSchema = z.object({ minor: minorUnitsPositive, currency });
+export type ConfirmedCharge = z.infer<typeof ConfirmedChargeSchema>;
 /** Basis points, 0–10000 (0–100%). */
 export const basisPoints = z.number().int().min(0).max(10000);
 

@@ -17,6 +17,7 @@ import {
 } from "@projective/types/legal";
 import { CommitAcceptanceDialog } from "@features/legal/components/CommitAcceptanceDialog.tsx";
 import { FundingConversion } from "@features/payments/components/FundingConversion.tsx";
+import { rateMoved } from "@features/payments/core/funding-charge.ts";
 import { StripeElementPanel } from "@features/payments/components/StripeElementPanel.tsx";
 import { PaymentsService } from "@features/payments/core/PaymentsService.ts";
 import type { PaidRevisionRaised } from "../types/projects-types.ts";
@@ -28,8 +29,9 @@ import { SettlementService } from "../core/SettlementService.ts";
  * mounts the Payment Element and waits for the signed webhook to hold it, and **Add to basket** hands
  * the round to Buy Now as a `paid_revision` line (Decision #167). The work goes back to the freelancer
  * only once the escrow is held, so the dialog reports success only after that. When the payer's billing
- * currency differs (Decision #436), it reads the round's charge in it on open and pays on the quote for
- * the route chosen, with what the round is listed at, the rate and the margin beneath.
+ * currency differs (Decision #436), it reads the round's charge in it on open, with what the round is
+ * listed at, the rate and the margin beneath; the press locks its quote at exactly that figure (Decision
+ * #730), and a rate that moved in between is refused, re-read and restated for a second press.
  */
 export interface PaidRevisionPayDialogProps {
 	/** Visibility, owned by the caller (the shared overlay contract is signal-first). */
@@ -94,8 +96,6 @@ export function PaidRevisionPayDialog(props: PaidRevisionPayDialogProps): JSX.El
 		charge?.display ?? (round ? formatMoney(round.priceMinor, round.currency) : ""),
 	);
 	const held = mask(funding.value?.listed.display ?? price);
-	const cardQuote = charge?.quote ? funding.value?.cardQuoteId ?? null : null;
-	const cardBlocked = !!charge?.quote && !cardQuote;
 	const busy = step.value === "starting" || step.value === "settling" || reading.value;
 
 	/** A payer's first funding is asked for the Escrow Terms (LG3); Accept pays again carrying them. */
@@ -109,7 +109,7 @@ export function PaidRevisionPayDialog(props: PaidRevisionPayDialogProps): JSX.El
 			method: chosen,
 			expectedAmountMinor: round.priceMinor,
 			currency: round.currency,
-			fxQuoteId: chosen === "wallet" ? charge?.quote?.quoteId ?? null : cardQuote,
+			expectedCharge: charge?.quote ? { minor: charge.minor, currency: charge.currency } : null,
 			idempotencyKey: key.value,
 			legalAcceptance,
 		});
@@ -117,6 +117,14 @@ export function PaidRevisionPayDialog(props: PaidRevisionPayDialogProps): JSX.El
 		if (ask) {
 			step.value = "choose";
 			escrowAsk.value = ask;
+			return;
+		}
+		if (!res.ok && rateMoved(res.details)) {
+			// A new figure is a new purchase: a fresh attempt key, and the dialog states it before the next press.
+			step.value = "choose";
+			key.value = attemptKey();
+			await readCharge(funding.value?.payIn.selected ?? null);
+			error.value = res.message ?? "The exchange rate moved. Review the new figure, then pay.";
 			return;
 		}
 		if (!res.ok || !res.data) {
@@ -172,7 +180,7 @@ export function PaidRevisionPayDialog(props: PaidRevisionPayDialogProps): JSX.El
 				<Button
 					label="Pay by card"
 					variant="outlined"
-					disabled={busy || cardBlocked}
+					disabled={busy}
 					loading={step.value === "starting" && method.value === "card"}
 					onClick={() => void pay("card")}
 				/>

@@ -64,9 +64,9 @@ SELECT pg_temp.ok(NOT pg_catalog.has_function_privilege('authenticated',
     'finance.fn_fx_market_hours(timestamptz, timestamptz)', 'EXECUTE'), 'authenticated cannot execute it');
 SELECT pg_temp.ok(NOT pg_catalog.has_function_privilege('anon',
     'finance.fn_fx_market_hours(timestamptz, timestamptz)', 'EXECUTE'), 'anon cannot execute it');
-SELECT pg_temp.ok(pg_catalog.pg_get_functiondef('finance.quote_fx_conversion(text, uuid, text, text, bigint, text, text, uuid)'::regprocedure)
+SELECT pg_temp.ok(pg_catalog.pg_get_functiondef('finance.fn_price_fx_conversion(text, uuid, text, text, bigint, text, text, uuid)'::regprocedure)
     LIKE '%finance.fn_fx_market_hours(v_as_of, pg_catalog.now()) > v_max_age%',
-    'quote_fx_conversion ages its rate in market hours');
+    'the quote doors'' shared pricing (fn_price_fx_conversion, Decision #730) ages its rate in market hours');
 
 DO $$ BEGIN RAISE NOTICE 'PASS fn_fx_market_hours: UTC closure, no client grant, used by the quote door'; END $$;
 

@@ -466,16 +466,18 @@ export function fxBreakdownLines(
 	return lines;
 }
 
-/** The locked quote facts a converted charge's breakdown states, all server-composed. */
+/** The quote facts a converted charge's breakdown states, all server-composed. */
 export type ConversionQuote = Pick<
 	CheckoutFxQuote,
-	"rateLabel" | "asOfLabel" | "marginLabel" | "marginBp" | "margin"
+	"rateLabel" | "asOfLabel" | "marginLabel" | "marginBp" | "margin" | "indicative"
 >;
 
 /**
  * The sentences of a charge converted into the buyer's own currency (Decision #435): the exact charge,
- * what the order is listed at, the locked rate and the disclosed margin. No bank caveat: the card is
- * charged in the currency the buyer pays in, so there is nothing left for their bank to convert.
+ * what the order is listed at, the rate and the disclosed margin. An indicative rate (a preview,
+ * Decision #730) says it is fixed when they pay; a locked one says when it was locked. No bank caveat:
+ * the card is charged in the currency the buyer pays in, so there is nothing left for their bank to
+ * convert.
  */
 export function conversionBreakdownLines(
 	charge: { currency: string; display: string },
@@ -485,7 +487,9 @@ export function conversionBreakdownLines(
 	return [
 		`Charged in ${charge.currency}: ${charge.display}`,
 		`Listed at ${listed.display} ${listed.currency}`,
-		`Rate: ${quote.rateLabel} (locked ${quote.asOfLabel})`,
+		quote.indicative
+			? `Rate: ${quote.rateLabel} (as of ${quote.asOfLabel}, fixed when you pay)`
+			: `Rate: ${quote.rateLabel} (locked ${quote.asOfLabel})`,
 		quote.marginBp > 0 ? `${quote.marginLabel}: ${quote.margin.display}` : quote.marginLabel,
 	];
 }
@@ -502,22 +506,19 @@ export function listedReference(
 	return quote && listed ? { value: listed, rateLabel: quote.rateLabel } : null;
 }
 
-/** What a payment write states it was shown: the session's charge, and the quote it was priced on. */
+/** What a payment write states it was shown: the session's charge. */
 export interface ChargeWitness {
 	expectedCharge: { minor: number; currency: string } | null;
-	fxQuoteId: string | null;
 }
 
 /**
- * The charge a write echoes back for the server to re-verify — never recomputed here. With a quote,
- * its id travels too, so the server holds the payment to the exact price the buyer confirmed.
+ * The charge a write echoes back for the server to re-verify — never recomputed here. A converted
+ * charge's quote is locked by that write at exactly this figure, or refused `price_changed` naming the
+ * new one (Decision #730), so the buyer is never charged a figure they were not shown.
  */
 export function chargeWitness(session: Pick<CheckoutSessionContext, "buyerCharge">): ChargeWitness {
 	const charge = session.buyerCharge;
-	return {
-		expectedCharge: charge ? { minor: charge.minor, currency: charge.currency } : null,
-		fxQuoteId: charge?.quote?.quoteId ?? null,
-	};
+	return { expectedCharge: charge ? { minor: charge.minor, currency: charge.currency } : null };
 }
 // #endregion
 

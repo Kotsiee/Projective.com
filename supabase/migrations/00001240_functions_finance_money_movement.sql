@@ -2776,16 +2776,20 @@ AS $$
     END;
 $$;
 
--- Quote what `p_to_minor` of `p_to_currency` costs the account in `p_from_currency` (user door). The
--- caller pays for the account (themselves; a member who can spend for an entity's basket; a funder of
--- the project), and what is quoted is named: a checkout's basket, or the stage, ticket or revision a
--- card lock or a wallet funding pays for, whose payer is the account. Refused, before anything is
--- written, while paying in another currency is switched off (PX503 `fx_unavailable`), with no margin set
--- (PX500 `fx_spread_not_configured`), for a currency outside `settlement_currencies` (PX422
--- `currency_not_settled`, Decision #423), or on a rate older than `fx_rate_max_age_hours` market hours
--- (`fn_fx_market_hours`: the weekend closure does not count, Decision #577; PX503 `fx_rate_stale`). The margin is the higher of the two currencies' `fx_spread_bp`. Returns the quote,
--- usable for `fx_quote_ttl_minutes`.
-CREATE OR REPLACE FUNCTION finance.quote_fx_conversion(
+-- What converting into exactly `p_to_minor` of `p_to_currency` costs the account in `p_from_currency`
+-- right now: every check and the pricing a quote is locked on, shared by finance.preview_fx_conversion
+-- (a read's indicative figure) and finance.quote_fx_conversion (the commit's lock), so the figure a
+-- person is shown and the figure their commit locks cannot drift (Decision #730). The caller pays for
+-- the account (themselves; a member who can spend for an entity's basket; a funder of the project), and
+-- what is priced is named: a checkout's basket, or the stage, ticket or revision a card lock or a wallet
+-- funding pays for, whose payer is the account. Refused while paying in another currency is switched off
+-- (PX503 `fx_unavailable`), with no margin set (PX500 `fx_spread_not_configured`), for a currency outside
+-- `settlement_currencies` (PX422 `currency_not_settled`, Decision #423), or on a rate older than
+-- `fx_rate_max_age_hours` market hours (`fn_fx_market_hours`: the weekend closure does not count,
+-- Decision #577; PX503 `fx_rate_stale`). The margin is the higher of the two currencies' `fx_spread_bp`.
+-- Returns the finance.fx_quotes row a lock would write, less its id and creation stamp, `expires_at`
+-- `fx_quote_ttl_minutes` from now. Writes nothing. Internal.
+CREATE OR REPLACE FUNCTION finance.fn_price_fx_conversion(
     p_owner_type text,
     p_owner_id uuid,
     p_from_currency text,
@@ -2797,7 +2801,7 @@ CREATE OR REPLACE FUNCTION finance.quote_fx_conversion(
 )
 RETURNS jsonb
 LANGUAGE plpgsql
-VOLATILE
+STABLE
 SECURITY DEFINER
 SET search_path = ''
 AS $$
@@ -2822,7 +2826,6 @@ DECLARE
     v_max_age integer;
     v_ttl integer;
     m record;
-    q finance.fx_quotes;
 BEGIN
     IF v_uid IS NULL THEN
         RAISE EXCEPTION 'auth: sign in to pay' USING ERRCODE = '42501';
@@ -2936,17 +2939,105 @@ BEGIN
     v_ttl := COALESCE((SELECT (pp.value #>> '{}')::integer FROM security.platform_params pp
                         WHERE pp.key = 'fx_quote_ttl_minutes'), 30);
 
+    RETURN pg_catalog.jsonb_build_object(
+        'owner_type', p_owner_type,
+        'owner_id', p_owner_id,
+        'purpose', p_purpose,
+        'ref_table', p_ref_table,
+        'ref_id', p_ref_id,
+        'from_currency', v_from,
+        'to_currency', v_to,
+        'to_minor', p_to_minor,
+        'principal_minor', m.principal_minor,
+        'spread_bp', v_spread::integer,
+        'spread_minor', m.spread_minor,
+        'from_minor', m.from_minor,
+        'from_rate', v_from_rate,
+        'to_rate', v_to_rate,
+        'mid_rate', pg_catalog.round(v_to_rate / v_from_rate, 10),
+        'rate_as_of', v_as_of,
+        'rate_provider', COALESCE(pg_catalog.concat_ws('/', v_from_provider, NULLIF(v_to_provider, v_from_provider)), 'base'),
+        'created_by', v_uid,
+        'expires_at', pg_catalog.now() + pg_catalog.make_interval(mins => GREATEST(v_ttl, 1))
+    );
+END;
+$$;
+
+-- What converting into `p_to_minor` of `p_to_currency` costs the account in `p_from_currency` right now
+-- (user door, Decision #730): finance.fn_price_fx_conversion's figure, refused as it refuses, which a read
+-- shows as indicative until the person's commit locks it through finance.quote_fx_conversion. Writes
+-- nothing, however often a page, a prefetch or a retry reads it.
+CREATE OR REPLACE FUNCTION finance.preview_fx_conversion(
+    p_owner_type text,
+    p_owner_id uuid,
+    p_from_currency text,
+    p_to_currency text,
+    p_to_minor bigint,
+    p_purpose text,
+    p_ref_table text,
+    p_ref_id uuid
+)
+RETURNS jsonb
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT finance.fn_price_fx_conversion(p_owner_type, p_owner_id, p_from_currency, p_to_currency, p_to_minor,
+        p_purpose, p_ref_table, p_ref_id);
+$$;
+
+-- Lock a quote (user door): finance.fn_price_fx_conversion's figure, written to finance.fx_quotes and
+-- usable for `fx_quote_ttl_minutes`, refused as that function refuses. Only a person's commit calls it,
+-- in the same request as the charge it prices (the wallet funding, the card payment's begin, the checkout
+-- order, the paid revision; Decision #730); a read prices through finance.preview_fx_conversion. With
+-- `p_expected_from_minor`, the charge the person confirmed in `p_from_currency`'s minor units, a figure
+-- that has moved since refuses PC409 `price_changed` (DETAIL `{reason, amount_minor, expected_minor,
+-- currency, to_minor, to_currency}`, the new charge in `amount_minor`) before anything is written, as
+-- projects.fund_stage's `p_expected_minor` refuses (Decision #574), so the dialog restates the new figure
+-- for a second press. Returns the quote.
+CREATE OR REPLACE FUNCTION finance.quote_fx_conversion(
+    p_owner_type text,
+    p_owner_id uuid,
+    p_from_currency text,
+    p_to_currency text,
+    p_to_minor bigint,
+    p_purpose text,
+    p_ref_table text,
+    p_ref_id uuid,
+    p_expected_from_minor bigint DEFAULT NULL
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v jsonb;
+    q finance.fx_quotes;
+BEGIN
+    v := finance.fn_price_fx_conversion(p_owner_type, p_owner_id, p_from_currency, p_to_currency, p_to_minor,
+        p_purpose, p_ref_table, p_ref_id);
+    IF p_expected_from_minor IS NOT NULL AND (v ->> 'from_minor')::bigint IS DISTINCT FROM p_expected_from_minor THEN
+        RAISE EXCEPTION USING
+            ERRCODE = 'PC409',
+            MESSAGE = pg_catalog.format('price_changed: the charge for this conversion changed — it is now %s minor units of %s',
+                v ->> 'from_minor', v ->> 'from_currency'),
+            DETAIL = pg_catalog.jsonb_build_object('reason', 'price_changed',
+                'amount_minor', (v ->> 'from_minor')::bigint, 'expected_minor', p_expected_from_minor,
+                'currency', v ->> 'from_currency', 'to_minor', p_to_minor, 'to_currency', v ->> 'to_currency')::text;
+    END IF;
+
     INSERT INTO finance.fx_quotes (
         owner_type, owner_id, purpose, ref_table, ref_id, from_currency, to_currency, to_minor,
         principal_minor, spread_bp, spread_minor, from_minor, from_rate, to_rate, mid_rate, rate_as_of,
         rate_provider, created_by, expires_at
-    ) VALUES (
-        p_owner_type, p_owner_id, p_purpose, p_ref_table, p_ref_id, v_from, v_to, p_to_minor,
-        m.principal_minor, v_spread::integer, m.spread_minor, m.from_minor, v_from_rate, v_to_rate,
-        pg_catalog.round(v_to_rate / v_from_rate, 10), v_as_of,
-        COALESCE(pg_catalog.concat_ws('/', v_from_provider, NULLIF(v_to_provider, v_from_provider)), 'base'),
-        v_uid, pg_catalog.now() + pg_catalog.make_interval(mins => GREATEST(v_ttl, 1))
     )
+    SELECT r.owner_type, r.owner_id, r.purpose, r.ref_table, r.ref_id, r.from_currency, r.to_currency, r.to_minor,
+           r.principal_minor, r.spread_bp, r.spread_minor, r.from_minor, r.from_rate, r.to_rate, r.mid_rate,
+           r.rate_as_of, r.rate_provider, r.created_by, r.expires_at
+      FROM pg_catalog.jsonb_populate_record(NULL::finance.fx_quotes, v) r
     RETURNING * INTO q;
     RETURN pg_catalog.to_jsonb(q);
 END;

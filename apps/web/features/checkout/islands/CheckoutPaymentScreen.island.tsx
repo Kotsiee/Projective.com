@@ -452,7 +452,7 @@ export default function CheckoutPaymentScreen(props: CheckoutPaymentScreenProps)
 		approvalNote.value = null;
 		returnNotice.value = null;
 		const key = override?.key ?? newAttemptKey();
-		// The charge the buyer was SHOWN — in their own currency with its quote, or the listings' — never
+		// The charge the buyer was SHOWN — in their own currency, or the listings' — never
 		// recomputed here: the server re-verifies it and refuses on mismatch, which is what makes a moved
 		// price a refusal instead of an overcharge. The order completing a card charge states that charge's.
 		const witness = override?.witness ?? chargeWitness(current);
@@ -466,7 +466,6 @@ export default function CheckoutPaymentScreen(props: CheckoutPaymentScreenProps)
 			promoCode: current.promo?.valid ? current.promo.code : null,
 			currency: current.currency,
 			expectedCharge: witness.expectedCharge,
-			fxQuoteId: witness.fxQuoteId,
 			// The SERVER's own contribution figure, echoed back rather than re-derived. It is part of
 			// the total above, so a write that omitted it would make the server's recompute lower by
 			// exactly the contribution and refuse every attempt as `price_changed`.
@@ -587,7 +586,6 @@ export default function CheckoutPaymentScreen(props: CheckoutPaymentScreenProps)
 			promoCode: current.promo?.valid ? current.promo.code : null,
 			currency: current.currency,
 			expectedCharge: witness.expectedCharge,
-			fxQuoteId: witness.fxQuoteId,
 			processingContributionMinor: current.totals.processingContribution.minor,
 			billingContextId: current.buyer.contextId,
 			idempotencyKey: key,

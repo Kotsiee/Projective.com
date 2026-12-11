@@ -42,6 +42,7 @@ import { touchProjectsOf } from "../projects/freshness.ts";
 import { projectsDb } from "../projects/live-support.ts";
 import { createDepositRule, refusalOf, setIncomeSmoother } from "./live-payments.ts";
 import { fxCheckoutHeaders } from "./fx-quotes.ts";
+import { fundingQuoteRefusal, lockFundingQuote } from "./funding-charge.ts";
 import { moneyWritesLive, moneyWritesOff, refuseUnlessMoneyLive } from "./money-gate.ts";
 import { PaymentBackendService } from "./PaymentBackendService.ts";
 import { resolveWalletContext, type WalletAccount, type WalletContext, type WalletRow } from "./wallet-scope.ts";
@@ -473,8 +474,10 @@ export async function distribute(input: DistributeInput, query: WalletQuery, act
  * (`p_expected_minor`, FCA N8), so a re-price that lands between this read and the commit refuses
  * there too (PC409 `price_changed`) and nothing is held. Tickets nobody has claimed are held prepaid
  * and bound to whoever claims them.
- * With `fxQuoteId` (Decision #436) the payer pays from their wallet in the quote's currency: the quote
- * converts it and the stage is held from the result (`finance.fund_with_conversion`).
+ * With `expectedCharge` in another currency (Decision #436) the payer pays from their wallet in it: this
+ * commit locks the stage's `funding` quote at that figure (Decision #730; the read only previewed it,
+ * and a figure that moved refuses 409 `price_changed` naming the new one), the quote converts it and the
+ * stage is held from the result (`finance.fund_with_conversion`).
  */
 export async function fundEscrow(input: FundEscrowInput, query: WalletQuery, actor: ReadActor): Promise<Result> {
 	const resolved = await contextFor(query, actor, keyOf(input.scope, input.contextId));
@@ -513,11 +516,32 @@ export async function fundEscrow(input: FundEscrowInput, query: WalletQuery, act
 		);
 	}
 
-	// Paid in the payer's own currency (Decision #436): the quote converts their money and the stage is
-	// held from the result in one transaction, so a refused hold takes the conversion back with it.
-	const { data, error } = input.fxQuoteId
+	// Paid in the payer's own currency (Decision #436): the quote is locked now, at the charge the payer
+	// confirmed (Decision #730), then converts their money and the stage is held from the result in one
+	// transaction, so a refused hold takes the conversion back with it.
+	const confirmed = input.expectedCharge ?? null;
+	let fxQuoteId: string | null = null;
+	if (confirmed && confirmed.currency.toUpperCase() !== quote.currency) {
+		const lock = await lockFundingQuote({
+			payer: quote.payer,
+			listed: { minor: quote.amountMinor, currency: quote.currency },
+			refTable: "project_stages",
+			refId: quote.stageId,
+			confirmed,
+			purpose: "funding",
+		}, ctx.actor);
+		const unlocked = fundingQuoteRefusal(lock);
+		if (unlocked || !lock.ok) {
+			return fail(409, {
+				message: unlocked?.message ?? FUNDING_QUOTE_REFRESHED,
+				details: unlocked?.details,
+			}) as Result;
+		}
+		fxQuoteId = lock.quote.id;
+	}
+	const { data, error } = fxQuoteId
 		? await getUserClient(ctx.actor.accessToken).schema("finance").rpc("fund_with_conversion", {
-			p_fx_quote_id: input.fxQuoteId,
+			p_fx_quote_id: fxQuoteId,
 			p_project_id: projectId,
 			p_stage_id: input.stageId,
 			p_ticket_id: null,
@@ -531,7 +555,7 @@ export async function fundEscrow(input: FundEscrowInput, query: WalletQuery, act
 			p_legal: input.legalAcceptance ?? null,
 		});
 	if (error) {
-		if (input.fxQuoteId && isQuoteRefusal(error)) return refuse(409, FUNDING_QUOTE_REFRESHED);
+		if (fxQuoteId && isQuoteRefusal(error)) return refuse(409, FUNDING_QUOTE_REFRESHED);
 		const repriced = priceChangedRefusal(error, quote.currency);
 		if (repriced) return repriced;
 		// Only a holder of vault `spend` on the paying business's wallet funds its escrow (BB2).

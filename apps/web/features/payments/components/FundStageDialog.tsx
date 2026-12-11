@@ -22,6 +22,7 @@ import {
 	type StageFundMethod,
 	stageLockSentence,
 } from "../core/stage-funding.ts";
+import { rateMoved } from "../core/funding-charge.ts";
 import { FundingConversion } from "./FundingConversion.tsx";
 import { StripeElementPanel } from "./StripeElementPanel.tsx";
 import "../styles/stage-fund.css";
@@ -35,8 +36,9 @@ import "../styles/stage-fund.css";
  * (`POST /api/finance/escrow/intent`) confirmed in Stripe's Payment Element, and the stage is funded
  * only when the signed webhook settles it — the dialog waits for that and says what happened. When the
  * payer's billing currency differs (Decision #436), the figure is the quote's charge in it, with what
- * the stage is listed at, the rate and the margin beneath; the wallet route converts through the quote
- * and a card is charged on its own card quote.
+ * the stage is listed at, the rate and the margin beneath. That figure is a preview until the press
+ * locks its quote at exactly it (Decision #730); a rate that moved in between is refused, re-read and
+ * restated for a second press.
  */
 export interface FundStageDialogProps {
 	visible: Signal<boolean>;
@@ -62,12 +64,15 @@ export function FundStageDialog(props: FundStageDialogProps): JSX.Element {
 	const method = useSignal<StageFundMethod>("wallet");
 	const handoff = useSignal<CardPaymentHandoff | null>(null);
 	const message = useSignal<string | null>(null);
+	/** A moved rate, restated above the new figure until the next press. */
+	const notice = useSignal<string | null>(null);
 	const escrowAsk = useSignal<LegalAcceptanceRequired | null>(null);
 	const attempt = useRef("");
 
 	const load = async (payIn: string | null = null) => {
 		step.value = "loading";
 		message.value = null;
+		notice.value = null;
 		const res = await PaymentsService.stageFundingQuote(props.project, props.stage, payIn);
 		if (!res.ok || !res.data) {
 			quote.value = null;
@@ -105,10 +110,22 @@ export function FundStageDialog(props: FundStageDialogProps): JSX.Element {
 		return true;
 	};
 
+	/** The figure moved: read it again in the same currency and method, and say so above it. */
+	const restate = async (text: string | undefined) => {
+		const keep = method.value;
+		await load(funding.value?.payIn.selected ?? null);
+		if (step.value !== "choose" || !quote.value) return;
+		if (stageFundingPlan(quote.value, funding.value).methods.includes(keep)) method.value = keep;
+		notice.value = text ?? "The exchange rate moved. Review the new figure, then press again.";
+	};
+
 	const commit = async (q: StageFundingQuote, legalAcceptance?: LegalCommitStamp) => {
 		step.value = "sending";
 		message.value = null;
+		notice.value = null;
 		const charge = funding.value?.charge ?? null;
+		// The converted figure the payer was shown: the press locks its quote at exactly this.
+		const confirmed = charge?.quote ? { minor: charge.minor, currency: charge.currency } : null;
 		if (method.value === "wallet") {
 			const res = await WalletService.fundEscrow({
 				scope: q.payer.scope,
@@ -116,10 +133,11 @@ export function FundStageDialog(props: FundStageDialogProps): JSX.Element {
 				stageId: q.stageId,
 				amountMinor: q.amountMinor,
 				currency: q.currency,
-				fxQuoteId: charge?.quote?.quoteId ?? null,
+				expectedCharge: confirmed,
 				legalAcceptance,
 			});
 			if (!res.ok && asked(res.details)) return;
+			if (!res.ok && rateMoved(res.details)) return await restate(res.message);
 			if (!res.ok) {
 				message.value = res.message ?? "The stage couldn't be funded.";
 				step.value = "error";
@@ -130,17 +148,17 @@ export function FundStageDialog(props: FundStageDialogProps): JSX.Element {
 			props.onFunded();
 			return;
 		}
-		const converted = charge?.quote ? funding.value?.cardQuoteId ?? null : null;
 		const res = await PaymentsService.escrowLockIntent({
 			projectId: q.projectId,
 			stageId: q.stageId,
-			expectedAmountMinor: converted && charge ? charge.minor : q.amountMinor,
-			currency: converted && charge ? charge.currency : q.currency,
-			fxQuoteId: converted,
+			expectedAmountMinor: q.amountMinor,
+			currency: q.currency,
+			expectedCharge: confirmed,
 			idempotencyKey: attempt.current,
 			legalAcceptance,
 		});
 		if (!res.ok && asked(res.details)) return;
+		if (!res.ok && rateMoved(res.details)) return await restate(res.message);
 		if (!res.ok || !res.data) {
 			message.value = res.message ?? "The card payment couldn't be started.";
 			step.value = "error";
@@ -210,6 +228,7 @@ export function FundStageDialog(props: FundStageDialogProps): JSX.Element {
 					<>
 						<p class="sfd__name">{q.stageName}</p>
 						<p class="sfd__amount">{plan.amountLabel}</p>
+						{notice.value && <Alert severity="warning">{notice.value}</Alert>}
 						{funding.value && (
 							<FundingConversion
 								funding={funding.value}

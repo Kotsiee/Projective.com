@@ -2899,10 +2899,11 @@ door, job and vendor adapter are built, FBP DB17, below; Open Exchange Rates, #5
   when `p_fx_rate` is set. `fn_wallet_credit` / `fn_wallet_debit` (signatures unchanged) delegate with
   no snapshot. The voluntary debit list gains `fx_conversion` and `fx_spread`. Internal.
 
-### The quote door (`00001240`)
+### The quote doors (`00001240`, Decision #730)
 
-**`finance.quote_fx_conversion(p_owner_type, p_owner_id, p_from_currency, p_to_currency, p_to_minor,
-p_purpose, p_ref_table, p_ref_id)` → jsonb** (user door, `authenticated`). The caller pays for the
+**`finance.fn_price_fx_conversion(p_owner_type, p_owner_id, p_from_currency, p_to_currency, p_to_minor,
+p_purpose, p_ref_table, p_ref_id)` → jsonb** (STABLE, internal): the one pricing both doors below use,
+so a preview and the lock it precedes cannot drift. Writes nothing. The caller pays for the
 account: themselves; a member who can spend for an entity's basket (`fn_can_manage_basket`); or a
 funder of the project (`projects.fn_can_fund_project`) whose payer is the account. A checkout names its
 basket, a card lock or a wallet funding its stage, ticket or revision. Refusals, before anything is
@@ -2913,10 +2914,25 @@ written: `PX503 fx_unavailable` (switched off), `PX422 currency_not_settled` (ei
 internal, `00001240`, Decision #577, counts the elapsed time less every weekly closure, Friday 22:00 to
 Sunday 22:00 UTC; probe `fx_market_age`, mirrored by `fxMarketAgeMs`), `22023` (same currency, nothing to convert, too small to convert), `42501`
 (not the caller's account), `PK403 not_funder`. The margin is the higher of the two currencies'
-`fx_spread_bp`. Writes one `finance.fx_quotes` row, usable for `fx_quote_ttl_minutes`; the service
-picks `p_from_currency` (the billing country's currency, or the listing's when the buyer declines the
-conversion), so the database holds no country map. "Switched off" is
-`finance.fn_fx_checkout_enabled()` below.
+`fx_spread_bp`. Answers the quote row's fields without `id` / `created_at` (`owner_type`, `owner_id`,
+`purpose`, `ref_table`, `ref_id`, `from_currency`, `to_currency`, `to_minor`, `principal_minor`,
+`spread_bp`, `spread_minor`, `from_minor`, `from_rate`, `to_rate`, `mid_rate`, `rate_as_of`,
+`rate_provider`, `created_by`, `expires_at`). The service picks `p_from_currency` (the billing
+country's currency, or the listing's when the buyer declines the conversion), so the database holds no
+country map. "Switched off" is `finance.fn_fx_checkout_enabled()` below.
+
+- **`finance.preview_fx_conversion(…the same eight…)` → jsonb** (user door, `authenticated`, STABLE):
+  that answer, writing nothing. Every `GET` that shows a converted charge prices through it (the
+  checkout session, a stage's and a paid revision's funding); the figure is indicative
+  (`CheckoutFxQuote.indicative`) until the person's commit locks it.
+- **`finance.quote_fx_conversion(…the same eight…, p_expected_from_minor bigint DEFAULT NULL)` →
+  jsonb** (user door, `authenticated`): prices through it and writes one `finance.fx_quotes` row,
+  usable for `fx_quote_ttl_minutes`. Called only by the person's commit `POST`, in the same request as
+  the charge (the checkout order, wallet funding, the card payment's begin, the paid revision). With
+  `p_expected_from_minor` (the charge they confirmed), a figure that moved refuses `PC409
+  price_changed` (DETAIL `{reason, amount_minor, expected_minor, currency, to_minor, to_currency}`) and
+  writes nothing, so the dialog restates it for a second press (Decision #574's pattern). Probe
+  `fx_quote_preview`.
 
 **`finance.fn_dev_fx_checkout()` → text** and **`finance.fn_fx_checkout_enabled()` → boolean**
 (`00001240`, internal, Decision #436): the switch as one request sees it. The first reads the Dev

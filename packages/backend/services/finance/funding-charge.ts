@@ -5,16 +5,18 @@ import {
 	type MoneyView,
 } from "@projective/types/finance";
 import type { ReadActor } from "../read-actor.ts";
+import type { FailureDetails } from "../ServiceResult.ts";
 import { resolveOwner, walletBalances } from "./commerce-owner.ts";
-import { checkoutFxQuoteOf, lockQuote } from "./fx-quotes.ts";
+import { checkoutFxQuoteOf, lockQuote, previewQuote, type QuoteLock } from "./fx-quotes.ts";
 import { buyerDetailsFor } from "./live-buyer.ts";
 
 /**
  * funding-charge — what funding a stage or a paid revision round charges its payer (Decision #436):
- * in their billing currency through locked quotes when that differs from the project's, else the
- * escrow's own amount. The payer, their billing currency and their wallets are the checkout's own reads
- * (`resolveOwner`, `buyerDetailsFor`, `walletBalances`), so a funding and a checkout cannot disagree
- * about who pays in what.
+ * in their billing currency through a conversion quote when that differs from the project's, else the
+ * escrow's own amount. A read prices it through the preview door and writes nothing; the payer's commit
+ * locks the quote at the figure they confirmed (Decision #730). The payer, their billing currency and
+ * their wallets are the checkout's own reads (`resolveOwner`, `buyerDetailsFor`, `walletBalances`), so
+ * a funding and a checkout cannot disagree about who pays in what.
  */
 
 // #region Shapes
@@ -24,7 +26,7 @@ export interface FundingRequest {
 	payer: { scope: "business" | "personal"; id: string };
 	/** The escrow's own amount, in the project's currency. */
 	listed: { minor: number; currency: string };
-	refTable: "project_stages" | "revisions";
+	refTable: "project_stages" | "tickets" | "revisions";
 	refId: string;
 	/** The currency the payer chose to pay in; absent, their billing currency. */
 	payIn?: string | null;
@@ -32,16 +34,38 @@ export interface FundingRequest {
 	listedAvailableMinor?: number;
 }
 
-/** Every read {@link fundingChargeFor} makes; a test swaps fakes in ({@link setFundingIoForTesting}). */
+/**
+ * What a funding commit locks (Decision #730): the funding it pays for, the converted charge the payer
+ * confirmed, and which door executes the quote — `funding` (`finance.fund_with_conversion`, the wallet
+ * route) or `escrow_lock` (settled by `finance.settle_card_payment`, the card route).
+ */
+export interface FundingLockRequest extends Omit<FundingRequest, "payIn" | "listedAvailableMinor"> {
+	confirmed: { minor: number; currency: string };
+	purpose: "funding" | "escrow_lock";
+	/** The card payment's attempt key, so a retried press finds the quote its payment is bound to. */
+	attemptKey?: string;
+}
+
+/**
+ * Every read {@link fundingChargeFor} makes and the lock {@link lockFundingQuote} takes; a test swaps
+ * fakes in ({@link setFundingIoForTesting}).
+ */
 export interface FundingIo {
 	resolveOwner: typeof resolveOwner;
 	buyerDetailsFor: typeof buyerDetailsFor;
 	walletBalances: typeof walletBalances;
+	previewQuote: typeof previewQuote;
 	lockQuote: typeof lockQuote;
 }
 // #endregion
 
-const LIVE_IO: FundingIo = { resolveOwner, buyerDetailsFor, walletBalances, lockQuote };
+const LIVE_IO: FundingIo = {
+	resolveOwner,
+	buyerDetailsFor,
+	walletBalances,
+	previewQuote,
+	lockQuote,
+};
 let io: FundingIo = LIVE_IO;
 
 /** Swap {@link fundingChargeFor}'s reads for a test; `undefined` restores the live ones. */
@@ -72,17 +96,29 @@ export function listedCharge(
 		listed: amount,
 		payIn: { selected: order, billing: billing.toUpperCase(), order, conversion, reason },
 		walletAvailableMinor: availableMinor,
-		cardQuoteId: null,
 	};
 }
 
+/** The payer's account, as the checkout resolves it, or `null` when the actor may not pay for it. */
+async function payerOwner(
+	payer: FundingRequest["payer"],
+	order: string,
+	actor: ReadActor,
+) {
+	const owner = await io.resolveOwner({
+		owner: payer.scope === "business" ? `business:${payer.id}` : "personal",
+		display: order,
+	}, actor);
+	return owner && owner.ownerId === payer.id && owner.actingIsMember ? owner : null;
+}
+
 /**
- * The charge for one funding. Paying in one's own currency is offered only to the payer (a member who
- * may spend from the client business, or the person who pays for the project) when their billing
- * currency differs from the project's and the quote door prices it. The wallet route's `funding` quote
- * is reused while it has time left; the card route's `escrow_lock` quote is new on every read, because
- * a quote binds one card payment, and it is offered only at the wallet quote's figure. Never throws: a
- * failed read answers the escrow's own amount.
+ * The charge for one funding, for a read: it writes nothing (Decision #730). Paying in one's own
+ * currency is offered only to the payer (a member who may spend from the client business, or the person
+ * who pays for the project) when their billing currency differs from the project's and the preview door
+ * prices it. The figure is `indicative` and the same for the wallet and the card route, since the
+ * `funding` and `escrow_lock` quotes the commit locks price identically. Never throws: a failed read
+ * answers the escrow's own amount.
  */
 export async function fundingChargeFor(
 	request: FundingRequest,
@@ -99,13 +135,8 @@ export async function fundingChargeFor(
 	const fallback = request.listedAvailableMinor ?? 0;
 
 	try {
-		const owner = await io.resolveOwner({
-			owner: request.payer.scope === "business" ? `business:${request.payer.id}` : "personal",
-			display: order,
-		}, actor);
-		if (!owner || owner.ownerId !== request.payer.id || !owner.actingIsMember) {
-			return inListed(order, false, null, fallback);
-		}
+		const owner = await payerOwner(request.payer, order, actor);
+		if (!owner) return inListed(order, false, null, fallback);
 		const [details, wallets] = await Promise.all([
 			io.buyerDetailsFor(owner, actor, order),
 			io.walletBalances(owner, actor),
@@ -125,28 +156,91 @@ export async function fundingChargeFor(
 			refTable: request.refTable,
 			refId: request.refId,
 		};
-		const funding = await io.lockQuote(actor, { ...quoteRequest, purpose: "funding" });
-		if (!funding.ok) return inListed(billing, false, funding.reason, inOrder);
+		const preview = await io.previewQuote(actor, { ...quoteRequest, purpose: "funding" }, {
+			reuse: false,
+		});
+		if (!preview.ok) return inListed(billing, false, preview.reason, inOrder);
 		if ((request.payIn ?? billing).trim().toUpperCase() === order) {
 			return inListed(billing, true, null, inOrder);
 		}
-		const card = await io.lockQuote(actor, { ...quoteRequest, purpose: "escrow_lock" }, {
-			reuse: false,
-		});
-		const sameFigure = card.ok && card.quote.fromMinor === funding.quote.fromMinor &&
-			card.quote.fromCurrency === funding.quote.fromCurrency;
 		return {
 			charge: {
-				...exact(funding.quote.fromMinor, billing),
-				quote: checkoutFxQuoteOf(funding.quote),
+				...exact(preview.quote.fromMinor, billing),
+				quote: checkoutFxQuoteOf(preview.quote),
 			},
 			listed,
 			payIn: { selected: billing, billing, order, conversion: true, reason: null },
 			walletAvailableMinor: wallets.get(billing) ?? 0,
-			cardQuoteId: sameFigure && card.ok ? card.quote.id : null,
 		};
 	} catch (error) {
 		console.error("[funding-charge]", error instanceof Error ? error.message : error);
 		return inListed(order, false, null, fallback);
 	}
+}
+
+/** Why a funding commit could not pay in the payer's own currency, when the door says nothing. */
+const CONVERSION_UNAVAILABLE =
+	"Paying in your own currency isn't available for this right now. Review the figure, then try again.";
+
+/**
+ * Lock the quote a funding commit pays on, in the same request as the charge (Decision #730): the
+ * payer's own (as {@link fundingChargeFor} resolves them), a new quote at exactly the figure they
+ * confirmed, or with `attemptKey` the one the card payment begun under it is bound to. A figure that has
+ * moved answers `changed` and writes nothing. Never throws.
+ */
+export async function lockFundingQuote(
+	request: FundingLockRequest,
+	actor: ReadActor,
+): Promise<QuoteLock> {
+	const order = request.listed.currency.toUpperCase();
+	try {
+		const owner = await payerOwner(request.payer, order, actor);
+		if (!owner) return { ok: false, reason: CONVERSION_UNAVAILABLE };
+		return await io.lockQuote(actor, {
+			ownerType: owner.ownerType,
+			ownerId: owner.ownerId,
+			fromCurrency: request.confirmed.currency.toUpperCase(),
+			toCurrency: order,
+			toMinor: request.listed.minor,
+			purpose: request.purpose,
+			refTable: request.refTable,
+			refId: request.refId,
+		}, {
+			reuse: false,
+			expectedFromMinor: request.confirmed.minor,
+			...(request.attemptKey ? { attemptKey: request.attemptKey } : {}),
+		});
+	} catch (error) {
+		console.error("[funding-charge:lock]", error instanceof Error ? error.message : error);
+		return { ok: false, reason: null };
+	}
+}
+
+/**
+ * A funding commit's refusal for a quote it could not lock: 409 `price_changed` naming the new charge
+ * (`details.chargeMinor` / `chargeCurrency`), so the dialog restates it for a second press, or 409
+ * `quote_unavailable` with the door's reason. `null` for a locked quote.
+ */
+export function fundingQuoteRefusal(
+	lock: QuoteLock,
+): { status: 409; message: string; details: FailureDetails } | null {
+	if (lock.ok) return null;
+	if (lock.changed) {
+		const charge = exact(lock.changed.minor, lock.changed.currency.toUpperCase());
+		return {
+			status: 409,
+			message:
+				`The exchange rate moved: this now costs ${charge.display}. Review it, then press again.`,
+			details: {
+				reason: "price_changed",
+				chargeMinor: charge.minor,
+				chargeCurrency: charge.currency,
+			},
+		};
+	}
+	return {
+		status: 409,
+		message: lock.reason ?? CONVERSION_UNAVAILABLE,
+		details: { reason: "quote_unavailable" },
+	};
 }

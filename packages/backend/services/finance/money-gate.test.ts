@@ -140,7 +140,7 @@ const WALLET_ACTIONS: WalletActionRequest[] = [
 		stageId: ID,
 		amountMinor: 5_000,
 		currency: "USD",
-		fxQuoteId: null,
+		expectedCharge: null,
 	},
 	{
 		action: "new_recurring",

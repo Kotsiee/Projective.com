@@ -756,7 +756,10 @@ The abstract intent ("price and be paid in your own currency; see prices in your
     display preference (ruling M5 (b)).
   - **Quote** (`finance.quote_fx_conversion`): the newest GBP-pivot rates, refused when older than
     `fx_rate_max_age_hours` (24); usable for `fx_quote_ttl_minutes` (30) and only once, for the one
-    purchase it names (`checkout` · `escrow_lock` · `funding`).
+    purchase it names (`checkout` · `escrow_lock` · `funding`). A page shows the figure as a preview
+    (`finance.preview_fx_conversion`, which records nothing); the payer's press locks the quote at
+    exactly the figure shown, in the same request as the charge, or refuses `price_changed` with the
+    new figure for a second press (Decision #730). Money moves exactly as before.
   - **Margin** = `fx_spread_bp`, a per-currency map (`{"default": 150}`, 1.5%); a quote takes the
     higher of its two currencies' values, and the margin is disclosed before the payer confirms.
   - **Rounding** (Decision #187): principal = ⌊delivered × r_from × 10^e_from ÷ (r_to × 10^e_to)⌋ on
