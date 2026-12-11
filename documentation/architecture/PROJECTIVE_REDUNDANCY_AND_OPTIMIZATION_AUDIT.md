@@ -152,7 +152,7 @@ say.
   claim and read the account chrome's identity, preferences and personal handle from the verified
   token: no GoTrue `getUser` and no preferences select per hydration (D-07, D-10, D-11, QW-6). Its
   inventory of claim reads that decide more than presentation is under §2.3 Q9.
-- **2026-12-11:** the fix closed Q9 step 6's convert item: `finance.convert_between_own_wallets` and
+- **2026-12-11:** `34eab5b7` closed Q9 step 6's convert item: `finance.convert_between_own_wallets` and
   `preview_own_wallet_conversion` assert an adult at the door (`org.fn_assert_adult`), not only
   through the route's `restricted` claim.
 - **2026-12-11:** WP16 (`f1500f46`) deleted `Overlay` and extracted `useAppModal()`; eight of the
@@ -509,7 +509,7 @@ worst-case Google sign-in, at about 2.5 KB of the 4 KB cookie, and by
 Q9 added none. An inventory of the server-side reads of the role and capability claims found these
 resting on the claim alone:
 
-- **Fixed 2026-12-11: `restricted` was the only age gate on the wallet's `convert`**
+- **Fixed 2026-12-11 (`34eab5b7`): `restricted` was the only age gate on the wallet's `convert`**
   (`apps/web/routes/api/wallet/action.ts`). `finance.convert_between_own_wallets` (00001240)
   asserted no adult, so a 13–17 account calling the RPC directly was priced before any refusal, and
   `finance.preview_own_wallet_conversion` priced it outright. PRD-C37's wallet trigger (`85668015`,
