@@ -17,6 +17,7 @@ import {
 	type DiscoveryEntityKind,
 	displayPrice,
 	type DualRating,
+	ExploreEntity,
 	type ExploreItem,
 	type ExploreOwner,
 	listingCardItem,
@@ -115,7 +116,9 @@ export { displayPrice } from "@projective/types/explore";
  * Load-then-filter is right for a marketplace of this size and wrong for a large one: past a few
  * thousand listings the filtering belongs in SQL (the `search.*_index` tables and their `fts`
  * vectors exist for exactly that). The seam is {@link loadCatalog} — the query layer consumes a list
- * and does not care where it came from.
+ * and does not care where it came from. Every load that lands is measured ({@link measureCatalog}:
+ * its items per type, its JSON size and its read time) and logged at debug, so the switch to
+ * per-query search is taken on a measured budget (Decision #341, ruling E1 Q12).
  */
 
 // #region Row shapes (the columns this module selects)
@@ -585,7 +588,9 @@ function reload(): Promise<Catalog> {
 	const gen = generation;
 	// Version first, corpus second: a write that commits mid-read bumps past this entry's version.
 	const read: Promise<Catalog> = versionWithin().then(async (version) => {
+		const started = performance.now();
 		const catalog = await reader();
+		recordMeasure(catalog, performance.now() - started);
 		if (gen === generation) {
 			latest = catalog;
 			cached = { at: Date.now(), version, value: Promise.resolve(catalog) };
@@ -709,6 +714,131 @@ export async function readArticleBody(articleId: string): Promise<unknown> {
 		.eq("id", articleId).eq("status", "published").maybeSingle();
 	if (error) fail("catalogue.articles", error.message);
 	return data?.body ?? null;
+}
+
+// #endregion
+
+// #region Load measure
+
+/**
+ * What one catalogue load holds, measured after it lands (Decision #341, ruling E1 Q12): the inputs
+ * of the in-isolate memory budget and of the switch to per-query search past it.
+ */
+export interface CatalogMeasure {
+	/** Discoverable items per type. */
+	items: Record<ExploreEntity, number>;
+	/** The rows held beside the items: the profile directory (listed or not), placements and skills. */
+	rows: { profiles: number; placements: number; skills: number };
+	/**
+	 * The load as JSON, in UTF-8 bytes ({@link catalogBytes}): a stable proxy for its heap, which
+	 * grows with it.
+	 */
+	bytes: number;
+	/** The corpus read's wall time in ms, from the first query to the assembled catalogue. */
+	loadMs: number;
+	/** When the load completed (`Catalog.loadedAt`). */
+	at: number;
+}
+
+/** The newest successful load's measure; `null` before the first. */
+let lastMeasure: CatalogMeasure | null = null;
+
+/**
+ * The load as JSON, in pieces: each field, and each element of a list or map, one string at a time,
+ * so no piece is larger than one item. A `Map` is written as its entry array and a `Set` as its
+ * values. A field or element already written is written as `0`, because a shared object is held
+ * once: the lookup maps (`byId`, `profileById`) share their values with `items` and
+ * `profileByHandle`, and would otherwise count most of the load twice. Below that level each piece is
+ * plain `JSON.stringify`, which keeps the measure to about half the cost of a full dedupe.
+ */
+function* catalogPieces(catalog: Catalog): Generator<string> {
+	const seen = new WeakSet<object>();
+	const once = (value: unknown): string => {
+		if (value !== null && typeof value === "object") {
+			if (seen.has(value)) return "0";
+			seen.add(value);
+		}
+		return JSON.stringify(value) ?? "null";
+	};
+	let fields = 0;
+	yield "{";
+	for (const [key, value] of Object.entries(catalog)) {
+		if (value === undefined) continue;
+		yield `${fields++ > 0 ? "," : ""}${JSON.stringify(key)}:`;
+		if (!(Array.isArray(value) || value instanceof Map || value instanceof Set)) {
+			yield once(value);
+			continue;
+		}
+		let elements = 0;
+		yield "[";
+		for (const element of value) {
+			const comma = elements++ > 0 ? "," : "";
+			yield value instanceof Map
+				? `${comma}[${JSON.stringify(element[0])},${once(element[1])}]`
+				: comma + once(element);
+		}
+		yield "]";
+	}
+	yield "}";
+}
+
+/**
+ * The load as one JSON string, exactly as {@link catalogBytes} counts it. For tests and diagnosis:
+ * the measure itself never builds it, because at scale it is as large as the load.
+ */
+export function catalogJson(catalog: Catalog): string {
+	return [...catalogPieces(catalog)].join("");
+}
+
+/** The UTF-8 byte length of {@link catalogJson}, counted one piece at a time. */
+export function catalogBytes(catalog: Catalog): number {
+	const encoder = new TextEncoder();
+	let bytes = 0;
+	for (const piece of catalogPieces(catalog)) bytes += encoder.encode(piece).length;
+	return bytes;
+}
+
+/** A load's measure: its items per type, the rows beside them, its JSON size and its read time. */
+export function measureCatalog(catalog: Catalog, loadMs: number): CatalogMeasure {
+	const items = Object.fromEntries(ExploreEntity.options.map((type) => [type, 0])) as Record<
+		ExploreEntity,
+		number
+	>;
+	for (const item of catalog.items) items[item.type]++;
+	return {
+		items,
+		rows: {
+			profiles: catalog.profileById.size,
+			placements: catalog.placements.length,
+			skills: catalog.skillLabels.length,
+		},
+		bytes: catalogBytes(catalog),
+		loadMs,
+		at: catalog.loadedAt,
+	};
+}
+
+/** One debug line: `[explore] catalogue load: 312 ms, 1234567 bytes; items services=… ; rows …`. */
+function describeMeasure(m: CatalogMeasure): string {
+	const items = Object.entries(m.items).map(([type, n]) => `${type}=${n}`).join(" ");
+	const rows = Object.entries(m.rows).map(([kind, n]) => `${kind}=${n}`).join(" ");
+	const ms = Math.round(m.loadMs);
+	return `[explore] catalogue load: ${ms} ms, ${m.bytes} bytes; items ${items}; rows ${rows}`;
+}
+
+/** Measure a load that landed and log it at debug. A measure that throws never fails the load. */
+function recordMeasure(catalog: Catalog, loadMs: number): void {
+	try {
+		lastMeasure = measureCatalog(catalog, loadMs);
+		console.debug(describeMeasure(lastMeasure));
+	} catch (error) {
+		console.warn(`[explore] catalogue measure failed: ${error}`);
+	}
+}
+
+/** The newest successful load's measure ({@link measureCatalog}); `null` before the first load lands. */
+export function lastCatalogMeasure(): CatalogMeasure | null {
+	return lastMeasure;
 }
 
 // #endregion

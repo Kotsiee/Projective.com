@@ -6,8 +6,8 @@
 > its §4 remediation map, and §2's questions Q1–Q17, formerly ADC) under the owner's rulings on
 > Decision #341 (E1–E3).
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 16 open, 0 partly done, 6 done (§0 ledger).
-> Runnable now: Q9, WP10b (steps 2–6), Q12 (it stops at step 3), WP5a.
+> **Verified against code 2026-11-23 at `f2e25929`.** 15 open, 1 partly done, 6 done (§0 ledger).
+> Runnable now: Q9, WP10b (steps 2–6), WP5a. Q12's 🧑 step 3 is with the owner (§0.2).
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -116,8 +116,9 @@ These cannot run in parallel because they edit the same files:
 
 ### 0.2 Open decisions in this file
 
-- **🧑 Q12:** the in-isolate catalogue budget's value. The prompt measures first, then stops.
-  Recommendation: a serialised-size budget plus a reload-latency budget, whichever trips first.
+- **🧑 Q12:** the in-isolate catalogue budget's value, put to the owner on 2026-12-11 with step 2's
+  measurements (the commit message of `Q12SHA`). Recommendation: 32 MiB serialised per isolate or a
+  1 s p95 reload, whichever trips first.
 - **🧑 Roadmap, no prompt: E3 Q3, the keyboard focus ring.** Accepted in principle; the owner is
   still choosing the design (Decision #341, ruling E3 Q3). Until then #245 (a)'s no-ring rule and
   the FA D20 allocation-ring exception stand, and no prompt here adds a ring. When the owner rules,
@@ -439,6 +440,11 @@ ACCEPTANCE:
 
 ### Q12 — Measure the in-memory catalogue and name the switch
 
+> **Status 2026-12-11:** steps 1–2 landed in `Q12SHA`. Every load is measured and logged at debug
+> (`measureCatalog`, `lastCatalogMeasure()`: items per type, rows, JSON bytes, read time), tested
+> on the paged fake source, and the scale table is in that commit's message. Step 3 is with the
+> owner (§0.2); step 4 waits on its ruling.
+
 ```text
 PROMPT Q12: Measure the in-memory catalogue and name the switch to per-query search
 
@@ -449,20 +455,16 @@ linearly with the marketplace (ADC Q11, Q12). Ruled: in memory now, loaded corre
 in Wave 0), with a measured switch to per-query search later (Decision #341, ruling E1 Q12), and a
 memory budget for the in-isolate catalogue (ADC Q11).
 
-WAITS: none.
+WAITS: step 3's ruling (🧑, §0.2).
 
 FILES:
-  - packages/backend/services/explore/live-catalog.ts (a size measure after each load)
+  - packages/backend/services/explore/live-catalog.ts (the warning past the budget, from
+    lastCatalogMeasure())
   - packages/backend/services/logging/LogBackendService.ts (the ops.log_entries writer)
-  - packages/backend/services/explore/live-catalog-budget.test.ts (new)
+  - packages/backend/services/explore/live-catalog-budget.test.ts (the warning's test)
   - documentation/architecture/SYSTEM_ARCHITECTURE.md §Caching Strategy (the budget row WP17 left)
 
 STEPS:
-  1. Measure: after each successful load, the entity count per type and the projection's
-     serialised size (JSON byte length, a stable proxy for heap). Log both at debug and expose them
-     to the test.
-  2. Measure at seed scale and at a synthetic 10× and 100× (the paging test's fake source). Record
-     load time and size per scale in the commit message.
   3. 🧑 DECISION — STOP and put the threshold to me. Options: (a) an entity-count budget per type;
      (b) a serialised-size budget per isolate; (c) a reload-latency budget (p95 of the keyset
      reload). Recommendation: (b) plus (c), whichever trips first, sized from step 2 against the
@@ -473,8 +475,8 @@ STEPS:
      pages, first pages cached under the anonymous tenant), marked "**Planned** (Decision #341,
      ruling E1 Q12)". The switch itself is not built here.
 
-ACCEPTANCE: the size and count measures are tested on the fake source; the warning fires once past
-the budget and not again that day; SA names the budget and the trigger.
+ACCEPTANCE: the warning fires once past the budget and not again that day; SA names the budget and
+the trigger.
 ```
 
 ### Q9 — Chrome reads come from the token's presentation claims
