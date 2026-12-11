@@ -211,7 +211,7 @@ open. A prompt's session updates the rows named against it here (§1, READINESS)
   C18 (SSO1, #613), C19 (ERA1–ERA4, #616, #620, #623, #631), C34
   (MARKETPLACE SC6, #655), C17 (MFA1–MFA3, #612, #729), C20 (MIN1, MIN2 and LOW1 item 3, #336 I4),
   C31 (#478 (d), #730, `b1139724`), C32 (#478 (e), `462650a8`), C41 (#741, `5546a7f7`) and C43
-  (#743, MFA2's follow-up).
+  (#743, `cddbd47c`).
 - **No work order yet** (no prompt in their Track cells at `f2e25929`): C33 (#482 (b)), C35 and
   C36. C30 is ⏸ (#478 (a)). C42, a payout schedule saved without a code (found by MFA3), waits for
   an owner ruling.
