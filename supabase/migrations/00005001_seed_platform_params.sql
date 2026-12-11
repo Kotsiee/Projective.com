@@ -621,3 +621,14 @@ INSERT INTO security.platform_params (key, value, description) VALUES
         'The Discovery Score (0-100) a freelancer or team needs, with the marketplace eligibility gate, to appear on Explore''s curated people rails: 50 is the Emerging floor, Phase 1''s 40 and ten growth points. It never moves ranking (Decisions #670, #675).')
 ON CONFLICT (key) DO NOTHING;
 -- #endregion
+
+-- #region [security] How fresh a two-step code must be for a sensitive action (IDENTITY MFA2, Decision #729)
+-- The six actions of ruling I3 and #451 (a withdrawal, a payout-account change, an ownership
+-- transfer, a co-owner grant, an erasure, a change of sign-in address) need a code from an
+-- authenticator given within this many minutes: the route reads the token's amr against it, and
+-- security.fn_assert_step_up (00001001) does the same inside the door.
+INSERT INTO security.platform_params (key, value, description) VALUES
+    ('step_up_window_minutes', '10'::jsonb,
+        'How many minutes (a whole number, 1–60) a two-step code stays fresh for the six sensitive actions: a withdrawal, a payout-account change, an ownership transfer, a co-owner grant, an erasure and a change of sign-in address. The route guard and security.fn_assert_step_up both read it against the token''s amr totp time. Missing or malformed: 10 (Decision #729).')
+ON CONFLICT (key) DO NOTHING;
+-- #endregion

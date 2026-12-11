@@ -46,8 +46,33 @@ CREATE FUNCTION pg_temp.seat(p_username text) RETURNS uuid LANGUAGE sql STABLE A
     SELECT m.id FROM org.team_members m
      WHERE m.team_id = current_setting('probe.t')::uuid AND m.user_id = pg_temp.uid(p_username) AND m.status = 'active';
 $$;
+-- The claims a signed-in person's token carries once they are stepped up (IDENTITY MFA2, Decision
+-- #729): a live auth.sessions row, a verified authenticator and a code entered just now, so the doors'
+-- security.fn_assert_step_up admits them and this probe tests what it is about.
+CREATE FUNCTION pg_temp.step_up_claims(p_user uuid) RETURNS jsonb LANGUAGE plpgsql AS $$
+DECLARE
+    v_sid uuid;
+BEGIN
+    IF p_user IS NULL THEN
+        RETURN jsonb_build_object('sub', NULL, 'role', 'authenticated');
+    END IF;
+    SELECT s.id INTO v_sid FROM auth.sessions s WHERE s.user_id = p_user AND s.tag = 'probe-step-up' LIMIT 1;
+    IF v_sid IS NULL THEN
+        v_sid := gen_random_uuid();
+        INSERT INTO auth.sessions (id, user_id, created_at, updated_at, aal, tag)
+        VALUES (v_sid, p_user, now(), now(), 'aal2', 'probe-step-up');
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM auth.mfa_factors f WHERE f.user_id = p_user AND f.status = 'verified') THEN
+        INSERT INTO auth.mfa_factors (id, user_id, friendly_name, factor_type, status, created_at, updated_at, secret)
+        VALUES (gen_random_uuid(), p_user, 'probe step-up', 'totp', 'verified', now(), now(), 'probe');
+    END IF;
+    RETURN jsonb_build_object('sub', p_user, 'role', 'authenticated', 'session_id', v_sid, 'aal', 'aal2',
+        'amr', jsonb_build_array(jsonb_build_object('method', 'totp', 'timestamp', floor(extract(epoch FROM now()))::bigint)));
+END $$;
+
 CREATE FUNCTION pg_temp.act(p_username text) RETURNS void LANGUAGE sql AS $$
-    SELECT set_config('request.jwt.claim.sub', pg_temp.uid(p_username)::text, true);
+    SELECT set_config('request.jwt.claim.sub', pg_temp.uid(p_username)::text, true),
+           set_config('request.jwt.claims', pg_temp.step_up_claims(pg_temp.uid(p_username))::text, true);
 $$;
 CREATE FUNCTION pg_temp.caps(p_username text) RETURNS org.workspace_capability[] LANGUAGE sql STABLE AS $$
     SELECT org.fn_member_capabilities('team', current_setting('probe.t')::uuid, pg_temp.uid(p_username));

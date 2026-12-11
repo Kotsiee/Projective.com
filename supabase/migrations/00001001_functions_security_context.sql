@@ -767,6 +767,133 @@ COMMENT ON FUNCTION security.record_mfa_reset(uuid, text) IS
 'Operators only (Decision #612 (A)): records the two-step reset of a person with an open request, by the re-verification their account needs (method_mismatch otherwise), BEFORE the service removes the factors; a repeat within the hour records nothing; writes one user.mfa_reset audit row (read by the mfa_reset_hold_hours withdrawal hold, MFA3) and the required account.mfa_reset notice.';
 -- #endregion
 
+-- #region 5b. Sensitive actions — a live session and a recent code (IDENTITY MFA2, Decision #729)
+-- Six actions need more than a signed-in session (ruling I3 (a), (b); #451): a withdrawal, a
+-- payout-account change, an ownership transfer, a co-owner grant, an erasure and a change of sign-in
+-- address. An access token lives an hour and is verified without the database, so a token whose
+-- session was signed out, or whose person was banned, still acts until it expires; and an enrolled
+-- person's session stays aal2 for up to 30 days, which proves a code was entered once, not now. The
+-- doors ask two things of the caller's own token:
+--
+--   security.fn_session_is_live   its session_id is still a row of auth.sessions, not past
+--                                 not_after, and its person is neither banned nor deleted. The route
+--                                 guard asks it too (session-guard.ts, cached briefly), so a revoked
+--                                 token keeps the cache's window, not the token's hour.
+--   security.fn_assert_step_up    a live session, then a code from an authenticator given within
+--                                 step_up_window_minutes (00005001; 10): the newest `amr` entry
+--                                 whose method is `totp`, on an aal2 token. A person with no verified
+--                                 factor is refused two_step_required, unless the door admits them on
+--                                 the password re-check its route makes (erasure and the sign-in
+--                                 address change pass p_factorless_ok).
+--
+-- Each raises SQLSTATE PT401 (PostgREST answers HTTP 401) with its MESSAGE led by the reason
+-- (session_revoked · two_step_required · step_up_required) and its DETAIL the bare reason, which
+-- packages/backend/core/step-up.ts maps to the route's { stepUp } answer. The service role passes
+-- (a NULL auth.uid(), or a service-role token acting for a person through security.fn_assume_actor,
+-- whose route made the checks): the fn_assert_adult convention, since no person's session is at stake.
+
+-- The step-up window in minutes: step_up_window_minutes, a whole number from 1 to 60; missing or
+-- malformed, 10. Internal.
+CREATE OR REPLACE FUNCTION security.fn_step_up_window_minutes()
+RETURNS integer
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT COALESCE((
+        SELECT CASE
+                   WHEN jsonb_typeof(p.value) = 'number' AND (p.value #>> '{}') ~ '^([1-9]|[1-5][0-9]|60)$'
+                   THEN (p.value #>> '{}')::integer
+               END
+          FROM security.platform_params p
+         WHERE p.key = 'step_up_window_minutes'
+    ), 10);
+$$;
+
+COMMENT ON FUNCTION security.fn_step_up_window_minutes() IS
+'How many minutes a two-step code stays fresh for the six sensitive actions (Decision #729): the step_up_window_minutes dial, a whole number 1–60; 10 when missing or malformed. Internal.';
+
+-- Whether the caller's session still stands. Granted to authenticated: it answers only about the
+-- caller's own token, and session-guard.ts asks it under the person's JWT.
+CREATE OR REPLACE FUNCTION security.fn_session_is_live()
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT auth.uid() IS NULL
+        OR COALESCE(auth.jwt() ->> 'role', '') = 'service_role'
+        OR EXISTS (
+            SELECT 1
+              FROM auth.sessions s
+              JOIN auth.users u ON u.id = s.user_id
+             WHERE s.id = CASE
+                              WHEN (auth.jwt() ->> 'session_id')
+                                   ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+                              THEN (auth.jwt() ->> 'session_id')::uuid
+                          END
+               AND s.user_id = auth.uid()
+               AND (s.not_after IS NULL OR s.not_after > now())
+               AND (u.banned_until IS NULL OR u.banned_until <= now())
+               AND u.deleted_at IS NULL
+        );
+$$;
+
+COMMENT ON FUNCTION security.fn_session_is_live() IS
+'The caller''s session still stands (IDENTITY MFA2, Decision #729): the token''s session_id is a row of auth.sessions for auth.uid(), not past not_after, and the person is neither banned nor deleted. True for the service role. A token with no session_id is not live. Granted to authenticated (session-guard.ts asks it under the person''s JWT, cached briefly); the doors ask it through security.fn_assert_step_up.';
+
+-- The gate a sensitive door asks before it writes. p_factorless_ok admits a person with no verified
+-- authenticator (their route re-checked the password); everyone else needs a fresh code. Internal.
+CREATE OR REPLACE FUNCTION security.fn_assert_step_up(p_factorless_ok boolean DEFAULT false)
+RETURNS void
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_uid uuid := auth.uid();
+    v_claims jsonb := COALESCE(auth.jwt(), '{}'::jsonb);
+    v_proved double precision;
+BEGIN
+    IF v_uid IS NULL OR COALESCE(v_claims ->> 'role', '') = 'service_role' THEN
+        RETURN;
+    END IF;
+    IF NOT security.fn_session_is_live() THEN
+        RAISE EXCEPTION USING ERRCODE = 'PT401',
+            MESSAGE = 'session_revoked: this session was signed out — sign in again',
+            DETAIL = 'session_revoked';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM auth.mfa_factors f WHERE f.user_id = v_uid AND f.status = 'verified') THEN
+        IF COALESCE(p_factorless_ok, false) THEN
+            RETURN;
+        END IF;
+        RAISE EXCEPTION USING ERRCODE = 'PT401',
+            MESSAGE = 'two_step_required: turn on two-step verification first',
+            DETAIL = 'two_step_required';
+    END IF;
+    SELECT max((e ->> 'timestamp')::double precision) INTO v_proved
+      FROM jsonb_array_elements(
+               CASE WHEN jsonb_typeof(v_claims -> 'amr') = 'array' THEN v_claims -> 'amr' ELSE '[]'::jsonb END
+           ) e
+     WHERE e ->> 'method' = 'totp'
+       AND jsonb_typeof(e -> 'timestamp') = 'number';
+    IF COALESCE(v_claims ->> 'aal', '') <> 'aal2'
+       OR v_proved IS NULL
+       OR v_proved < extract(epoch FROM now()) - security.fn_step_up_window_minutes() * 60 THEN
+        RAISE EXCEPTION USING ERRCODE = 'PT401',
+            MESSAGE = 'step_up_required: enter a code from your authenticator first',
+            DETAIL = 'step_up_required';
+    END IF;
+END;
+$$;
+
+COMMENT ON FUNCTION security.fn_assert_step_up(boolean) IS
+'The six sensitive actions'' gate (IDENTITY MFA2, Decision #729): PT401 session_revoked when the caller''s session no longer stands (security.fn_session_is_live); PT401 two_step_required when they have no verified authenticator, unless p_factorless_ok (erasure and the sign-in address change, whose routes re-check the password); PT401 step_up_required unless the token is aal2 with an amr totp entry from the last step_up_window_minutes. DETAIL is the bare reason. The service role passes. Internal: org.transfer_workspace_ownership, org.fn_assert_reserved_change (a reserved right added), org.schedule_account_deletion, org.schedule_freelancer_removal (explicit), org.prepare_sign_in_change; MFA3 adds the payout doors.';
+-- #endregion
+
 -- #region 6. Content-report penalties (T&S R4)
 -- An actioned report (ops.reports, T&S R1) costs its author Standing (Decisions #148 (d), #340 T4,
 -- #625). The size and the lapse are the reviewer's, inside moderation_penalty_max (00005001); left

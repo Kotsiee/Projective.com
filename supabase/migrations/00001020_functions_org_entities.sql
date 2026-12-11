@@ -906,7 +906,7 @@ $$;
 
 -- The one check every reserved-right move answers: when a member's EFFECTIVE hold on the reserved
 -- set differs between p_before and p_after, the caller must be the owner, and a newly held right needs
--- the typed confirmation.
+-- the typed confirmation and, last, the owner's step-up (security.fn_assert_step_up, Decision #729).
 CREATE OR REPLACE FUNCTION org.fn_assert_reserved_change(
     p_kind text, p_entity uuid, p_before org.workspace_capability[], p_after org.workspace_capability[], p_confirm text
 )
@@ -940,6 +940,12 @@ BEGIN
        AND COALESCE(p_confirm, '') <> 'CONFIRM' THEN
         RAISE EXCEPTION USING ERRCODE = '22023',
             MESSAGE = 'confirm: type CONFIRM to grant billing, withdrawal or archiving';
+    END IF;
+    -- A reserved right added is a co-owner grant, one of the six sensitive actions (Decision #729):
+    -- the owner's live session and a code from the last step_up_window_minutes. Giving a right up,
+    -- or taking one away, asks for neither.
+    IF EXISTS (SELECT 1 FROM unnest(v_after) c WHERE NOT (c = ANY (v_before))) THEN
+        PERFORM security.fn_assert_step_up();
     END IF;
 END;
 $$;
@@ -3487,6 +3493,11 @@ BEGIN
         PERFORM org.fn_assert_team_persona(v_successor_user);
         PERFORM finance.fn_assert_payout_ready('freelancer', v_successor_user);
     END IF;
+
+    -- An ownership transfer is one of the six sensitive actions (Decision #729): asked last, once the
+    -- request is otherwise good, for the owner's live session and a code from the last
+    -- step_up_window_minutes (two_step_required when they have no authenticator).
+    PERFORM security.fn_assert_step_up();
 
     -- Order matters: the one-active-owner index is not deferrable, so the outgoing owner is demoted
     -- (or leaves, as an admin) BEFORE the successor takes the owner seat.

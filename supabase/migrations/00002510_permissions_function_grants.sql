@@ -2951,6 +2951,12 @@ GRANT EXECUTE ON FUNCTION security.is_admin () TO anon, authenticated, service_r
 -- directly could prove neither of. The two fn_ helpers are internal.
 GRANT EXECUTE ON FUNCTION security.list_mfa_reset_requests () TO authenticated;
 GRANT EXECUTE ON FUNCTION security.record_mfa_reset (uuid, text) TO authenticated;
+
+-- The sensitive-action helpers (00001001, IDENTITY MFA2, Decision #729). fn_session_is_live answers
+-- only about the caller's own token, and the route guard asks it under the person's JWT
+-- (session-guard.ts). fn_assert_step_up and fn_step_up_window_minutes stay internal: the doors call
+-- them.
+GRANT EXECUTE ON FUNCTION security.fn_session_is_live () TO authenticated;
 -- #endregion
 
 -- #region Scheduling privacy doors (2026-09-28)

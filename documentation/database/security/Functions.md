@@ -641,6 +641,28 @@ Each function is a `SECURITY DEFINER` with `search_path = ''`. The two operator 
 person on `pg_advisory_xact_lock(hashtext('mfa-reset:' || user))`. Probe:
 `supabase/probes/mfa_reset.sql`.
 
+## Sensitive actions — a live session and a recent code (IDENTITY MFA2, Decision #729; `00001001`)
+
+Six actions need more than a signed-in session (ruling I3 (a), (b); #451): a withdrawal, a
+payout-account change, an ownership transfer, a co-owner grant, an erasure and a change of sign-in
+address. An access token lives an hour and is verified without the database, so a token whose session
+was signed out, or whose person was banned, still acts until it expires; and an enrolled person's
+session stays `aal2` for up to 30 days, which proves a code was entered once, not now. The doors ask
+two things of the caller's own token.
+
+| Function | Grants | What it does |
+| :-- | :-- | :-- |
+| `security.fn_session_is_live() → boolean` | `authenticated` | The token's `session_id` is a row of `auth.sessions` for `auth.uid()`, not past `not_after`, and the person is neither banned (`banned_until` still ahead) nor deleted. A token with no `session_id` is not live. True for the service role: a NULL `auth.uid()`, or a `service_role` token acting for a person through `security.fn_assume_actor`. The route guard asks it under the person's JWT (`session-guard.ts`, cached briefly), so a revoked token keeps the cache's window, not the token's hour. |
+| `security.fn_assert_step_up(p_factorless_ok boolean = false) → void` | internal | `PT401 session_revoked` when the session no longer stands; then `PT401 two_step_required` when the person has no VERIFIED factor (`auth.mfa_factors`; an unverified one does not count), unless `p_factorless_ok`; then `PT401 step_up_required` unless the token is `aal2` with an `amr` `totp` entry inside `step_up_window_minutes`. DETAIL is the bare reason. PostgREST answers `PT401` with HTTP 401, which `packages/backend/core/step-up.ts` maps to the route's `{ stepUp }` answer. The service role passes, as in `org.fn_assert_adult`. |
+| `security.fn_step_up_window_minutes() → integer` | internal | The `step_up_window_minutes` dial (`Tables.md` §platform_params), a whole number 1–60; 10 when missing or malformed. |
+
+The doors ask it last, after their own refusals: `org.transfer_workspace_ownership` and
+`org.fn_assert_reserved_change` (a reserved right added) need an authenticator;
+`org.schedule_account_deletion`, `org.schedule_freelancer_removal` (the explicit erasure) and
+`org.prepare_sign_in_change` admit a person without one, whose route re-checks the password
+(`../org/Functions.md`). IDENTITY MFA3 adds `finance.begin_payout` and
+`finance.record_payout_account`. Probe: `supabase/probes/step_up_guard.sql`.
+
 ## Public copy refuses contact and payment details (`00001001`, T&S P2a, Decision #634)
 
 Public copy is refused, never masked: a stranger reads it, it never unlocks (`PRODUCT_SPEC.md`

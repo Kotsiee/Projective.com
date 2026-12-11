@@ -484,6 +484,13 @@ BEGIN
         RAISE EXCEPTION 'blocked' USING ERRCODE = 'P0001', DETAIL = array_to_string(v_blockers, ',');
     END IF;
 
+    -- An explicit erasure is one of the six sensitive actions (Decision #729): a live session and, for
+    -- a person with an authenticator, a code from the last step_up_window_minutes; one without passes
+    -- on the password re-check their route made. Switching to client is restorable and asks neither.
+    IF v_explicit THEN
+        PERFORM security.fn_assert_step_up(true);
+    END IF;
+
     v_window := org.fn_erasure_window(
         v_uid, CASE WHEN v_explicit THEN 'erasure_account' ELSE 'erasure_freelancer_profile' END);
     -- Team seats are left now, a team seat needing the persona this drops (Decision #610 (A)); business
@@ -552,6 +559,11 @@ BEGIN
     IF cardinality(v_blockers) > 0 THEN
         RAISE EXCEPTION 'blocked' USING ERRCODE = 'P0001', DETAIL = array_to_string(v_blockers, ',');
     END IF;
+
+    -- One of the six sensitive actions (Decision #729): a live session and, for a person with an
+    -- authenticator, a code from the last step_up_window_minutes; one without passes on the password
+    -- re-check their route made (erasure is a legal right, never behind turning two-step on).
+    PERFORM security.fn_assert_step_up(true);
 
     v_window := org.fn_erasure_window(v_uid, 'erasure_account');
     -- Every team, business and enterprise seat is left now (Decision #336, ruling I1 (c)); the owner

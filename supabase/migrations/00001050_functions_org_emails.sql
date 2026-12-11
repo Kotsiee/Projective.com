@@ -351,7 +351,8 @@ COMMENT ON FUNCTION org.confirm_user_email(text) IS
 -- (`account_closing`); it has a password to re-authenticate with (`password_required`: an account
 -- that only signs in with Google sets one first); and fewer than two moves landed in the last three
 -- days (`sign_in_limit`, DETAIL = when the next is allowed, ISO 8601 UTC; SIGN_IN_CHANGE_LIMIT in
--- packages/types/org/user-emails.ts). Writes nothing. Returns the address to move to and the current
+-- packages/types/org/user-emails.ts); then the session stands and, for a person with an
+-- authenticator, a code is fresh (PT401, security.fn_assert_step_up, Decision #729). Writes nothing. Returns the address to move to and the current
 -- sign-in address, which the service re-authenticates against.
 CREATE OR REPLACE FUNCTION org.prepare_sign_in_change(p_email_id uuid)
 RETURNS TABLE (target_email text, current_email text)
@@ -419,6 +420,11 @@ BEGIN
         RAISE EXCEPTION 'sign_in_limit' USING ERRCODE = 'P0001',
             DETAIL = to_char(v_next AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"');
     END IF;
+
+    -- Last, a live session and, for a person with an authenticator, a code from the last
+    -- step_up_window_minutes (Decision #729); one without passes here and the service re-checks
+    -- their password.
+    PERFORM security.fn_assert_step_up(true);
 
     RETURN QUERY SELECT v_row.email, v_current;
 END;
