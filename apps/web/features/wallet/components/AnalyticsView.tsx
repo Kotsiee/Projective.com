@@ -3,13 +3,14 @@ import { useSignal } from "@preact/signals";
 import { Dialog, InlineNotice, Skeleton, SkeletonRegion } from "@projective/ui/feedback";
 import { Select, SelectButton } from "@projective/ui/fields";
 import { useIsMobile } from "@projective/ui/hooks";
-import { MoneyView } from "@projective/ui/display/money";
+import { MoneyNote, MoneyView } from "@projective/ui/display/money";
 import { styleVars } from "@ui/core/style.ts";
 import { displayLocale, timeAxis } from "@projective/ui/display";
 import type { WalletFlowFilter } from "@projective/types/finance";
 import type {
 	ActivityView,
 	KindSlice,
+	MoneyAggregate,
 	MoneyView as Money,
 	ProjectAllocation,
 	ReleaseItem,
@@ -118,10 +119,13 @@ function Tile(
 }
 
 // #region KPI strip
+/** A total as the server sends it: an aggregate carries its estimate marks, a plain figure none. */
+type Total = Money & Partial<Pick<MoneyAggregate, "estimated" | "asOf" | "stale" | "excluded">>;
+
 interface Kpi {
 	key: string;
 	label: string;
-	value: Money;
+	value: Total;
 	sign?: "+" | "−";
 	hint: string;
 }
@@ -164,71 +168,107 @@ function kpisOf(a: ActivityView, standing: AnalyticsViewProps["standing"]): Kpi[
 	];
 }
 
-/** A signed figure: a negative prints its true minus beside a positive figure, never a hyphen. */
-function Signed({ value, size }: { value: Money; size: "key" | "body" }): JSX.Element {
+/**
+ * A signed figure: a negative prints its true minus beside a positive figure, never a hyphen, and keeps
+ * the total's estimate marks, so a negative net is marked `≈` exactly as a positive one.
+ */
+function Signed({ value, size }: { value: Total; size: "key" | "body" }): JSX.Element {
 	return value.minor < 0
-		? <MoneyView minor={-value.minor} currency={value.currency} size={size} sign="−" />
-		: <MoneyView value={value} size={size} hideOrigin />;
+		? (
+			<MoneyView
+				minor={-value.minor}
+				currency={value.currency}
+				marks={value}
+				size={size}
+				sign="−"
+				hideNote
+			/>
+		)
+		: <MoneyView value={value} size={size} hideOrigin hideNote />;
 }
 
-function KpiStrip({ kpis }: { kpis: readonly Kpi[] }): JSX.Element {
+/**
+ * The strip, its estimate stated once beneath it (`MoneyNote`; each figure keeps its own `≈`).
+ * `noted={false}` where a note further down the same panel already speaks for these figures.
+ */
+function KpiStrip({ kpis, noted = true }: { kpis: readonly Kpi[]; noted?: boolean }): JSX.Element {
 	return (
-		<dl class="wlt-kpis">
-			{kpis.map((kpi) => (
-				<div key={kpi.key} class="wlt-kpi" data-kpi={kpi.key}>
-					<dt class="wlt-kpi__label">
-						{kpi.label}
-						<span class="ui-visually-hidden">. {kpi.hint}</span>
-					</dt>
-					<dd class="wlt-kpi__value">
-						{kpi.key === "net" ? <Signed value={kpi.value} size="key" /> : (
-							<MoneyView
-								value={kpi.value}
-								size="key"
-								sign={kpi.sign}
-								tone={kpi.key === "in" && kpi.sign ? "credit" : "default"}
-								hideOrigin
-							/>
-						)}
-					</dd>
-				</div>
-			))}
-		</dl>
+		<>
+			<dl class="wlt-kpis">
+				{kpis.map((kpi) => (
+					<div key={kpi.key} class="wlt-kpi" data-kpi={kpi.key}>
+						<dt class="wlt-kpi__label">
+							{kpi.label}
+							<span class="ui-visually-hidden">. {kpi.hint}</span>
+						</dt>
+						<dd class="wlt-kpi__value">
+							{kpi.key === "net" ? <Signed value={kpi.value} size="key" /> : (
+								<MoneyView
+									value={kpi.value}
+									size="key"
+									sign={kpi.sign}
+									tone={kpi.key === "in" && kpi.sign ? "credit" : "default"}
+									hideOrigin
+									hideNote
+								/>
+							)}
+						</dd>
+					</div>
+				))}
+			</dl>
+			{noted && <MoneyNote values={kpis.map((kpi) => kpi.value)} size="xs" />}
+		</>
 	);
 }
 // #endregion
 
 // #region Category volume
+/** The category bars, their estimate stated once beneath them unless `noted={false}`. */
 function KindBreakdown(
-	{ slices, phrase }: { slices: readonly KindSlice[]; phrase: string },
+	{ slices, phrase, noted = true }: {
+		slices: readonly KindSlice[];
+		phrase: string;
+		noted?: boolean;
+	},
 ): JSX.Element {
 	if (slices.length === 0) return <p class="wlt-empty">Nothing moved over {phrase}.</p>;
 	return (
-		<ul class="wlt-bars">
-			{slices.map((slice) => (
-				<li key={slice.kind} class="wlt-bars__row">
-					<span class="wlt-bars__label">{ledgerKindLabel(slice.kind)}</span>
-					<MoneyView value={slice.volume} size="body" hideOrigin class="wlt-bars__value" />
-					<span class="wlt-bars__track" aria-hidden="true">
-						<span
-							class="wlt-bars__fill"
-							style={styleVars({ "--wlt-share": Math.min(1, slice.shareBp / 10000) })}
+		<>
+			<ul class="wlt-bars">
+				{slices.map((slice) => (
+					<li key={slice.kind} class="wlt-bars__row">
+						<span class="wlt-bars__label">{ledgerKindLabel(slice.kind)}</span>
+						<MoneyView
+							value={slice.volume}
+							size="body"
+							hideOrigin
+							hideNote
+							class="wlt-bars__value"
 						/>
-					</span>
-					<span class="wlt-bars__meta">
-						{percentOf(slice.shareBp)}
-						<span class="wlt-dot" aria-hidden="true">·</span>
-						{slice.lines} {slice.lines === 1 ? "line" : "lines"}
-						{slice.amountIn.minor > 0 && slice.amountOut.minor > 0 && (
-							<>
-								<span class="wlt-dot" aria-hidden="true">·</span>
-								<MoneyView value={slice.amountIn} size="micro" hideOrigin /> in
-							</>
-						)}
-					</span>
-				</li>
-			))}
-		</ul>
+						<span class="wlt-bars__track" aria-hidden="true">
+							<span
+								class="wlt-bars__fill"
+								style={styleVars({ "--wlt-share": Math.min(1, slice.shareBp / 10000) })}
+							/>
+						</span>
+						<span class="wlt-bars__meta">
+							{percentOf(slice.shareBp)}
+							<span class="wlt-dot" aria-hidden="true">·</span>
+							{slice.lines} {slice.lines === 1 ? "line" : "lines"}
+							{slice.amountIn.minor > 0 && slice.amountOut.minor > 0 && (
+								<>
+									<span class="wlt-dot" aria-hidden="true">·</span>
+									<MoneyView value={slice.amountIn} size="micro" hideOrigin hideNote /> in
+								</>
+							)}
+						</span>
+					</li>
+				))}
+			</ul>
+			{noted && (
+				<MoneyNote values={slices.flatMap((slice) => [slice.volume, slice.amountIn])} size="xs" />
+			)}
+		</>
 	);
 }
 // #endregion
@@ -325,65 +365,78 @@ function ReleaseTimeline(
 							<span class="wlt-rel__meta">{BASIS_NOTE[item.basis]}</span>
 						</span>
 						<span class="wlt-rel__trail">
-							<MoneyView value={item.amount} size="body" hideOrigin />
+							<MoneyView value={item.amount} size="body" hideOrigin hideNote />
 							<span class="wlt-rel__when">{whenOf(item, now, timeZone)}</span>
 						</span>
 					</li>
 				))}
 			</ol>
+			<MoneyNote values={items.map((item) => item.amount)} size="xs" />
 		</div>
 	);
 }
 // #endregion
 
 // #region Top projects
-function TopProjects({ projects }: { projects: readonly ProjectAllocation[] }): JSX.Element {
+/** Each project's figures, its own capital first. */
+function projectFigures(p: ProjectAllocation): Money[] {
+	return [p.allocated, p.moved, p.held, p.clearing];
+}
+
+/** The project bars, their estimate stated once beneath them unless `noted={false}`. */
+function TopProjects(
+	{ projects, noted = true }: { projects: readonly ProjectAllocation[]; noted?: boolean },
+): JSX.Element {
 	if (projects.length === 0) {
 		return <p class="wlt-empty">No capital is allocated to a project right now.</p>;
 	}
 	return (
-		<ul class="wlt-bars">
-			{projects.map((p) => (
-				<li key={p.id} class="wlt-bars__row">
-					{isElsewhere(p.href)
-						? <a class="wlt-bars__label wlt-bars__label--link" href={p.href}>{p.name}</a>
-						: <span class="wlt-bars__label">{p.name}</span>}
-					<MoneyView
-						value={p.allocated.minor > 0 ? p.allocated : p.moved}
-						size="body"
-						hideOrigin
-						class="wlt-bars__value"
-					/>
-					<span class="wlt-bars__track" aria-hidden="true">
-						<span
-							class="wlt-bars__fill"
-							style={styleVars({ "--wlt-share": Math.min(1, p.shareBp / 10000) })}
+		<>
+			<ul class="wlt-bars">
+				{projects.map((p) => (
+					<li key={p.id} class="wlt-bars__row">
+						{isElsewhere(p.href)
+							? <a class="wlt-bars__label wlt-bars__label--link" href={p.href}>{p.name}</a>
+							: <span class="wlt-bars__label">{p.name}</span>}
+						<MoneyView
+							value={p.allocated.minor > 0 ? p.allocated : p.moved}
+							size="body"
+							hideOrigin
+							hideNote
+							class="wlt-bars__value"
 						/>
-					</span>
-					<span class="wlt-bars__meta">
-						{p.allocated.minor > 0
-							? (
-								<>
-									{percentOf(p.shareBp)}
-									{p.held.minor > 0 && (
-										<>
-											<span class="wlt-dot" aria-hidden="true">·</span>
-											<MoneyView value={p.held} size="micro" hideOrigin /> held
-										</>
-									)}
-									{p.clearing.minor > 0 && (
-										<>
-											<span class="wlt-dot" aria-hidden="true">·</span>
-											<MoneyView value={p.clearing} size="micro" hideOrigin /> clearing
-										</>
-									)}
-								</>
-							)
-							: <>Moved in this window, nothing held</>}
-					</span>
-				</li>
-			))}
-		</ul>
+						<span class="wlt-bars__track" aria-hidden="true">
+							<span
+								class="wlt-bars__fill"
+								style={styleVars({ "--wlt-share": Math.min(1, p.shareBp / 10000) })}
+							/>
+						</span>
+						<span class="wlt-bars__meta">
+							{p.allocated.minor > 0
+								? (
+									<>
+										{percentOf(p.shareBp)}
+										{p.held.minor > 0 && (
+											<>
+												<span class="wlt-dot" aria-hidden="true">·</span>
+												<MoneyView value={p.held} size="micro" hideOrigin hideNote /> held
+											</>
+										)}
+										{p.clearing.minor > 0 && (
+											<>
+												<span class="wlt-dot" aria-hidden="true">·</span>
+												<MoneyView value={p.clearing} size="micro" hideOrigin hideNote /> clearing
+											</>
+										)}
+									</>
+								)
+								: <>Moved in this window, nothing held</>}
+						</span>
+					</li>
+				))}
+			</ul>
+			{noted && <MoneyNote values={projects.flatMap(projectFigures)} size="xs" />}
+		</>
 	);
 }
 // #endregion
@@ -554,42 +607,60 @@ const STATE_OPTIONS = [
 	{ label: "In escrow", value: "locked" },
 ];
 
-/** One table of the inspector's side panel — every figure the server's own. */
+/**
+ * One table of the inspector's side panel — every figure the server's own — and, given `notes`, the
+ * estimate of the figures the whole inspector shows, stated once beneath it.
+ */
 function FactTable(
-	{ caption, head, rows }: {
+	{ caption, head, rows, notes }: {
 		caption: string;
 		head: readonly string[];
 		rows: readonly { key: string; cells: readonly ComponentChildren[] }[];
+		notes?: readonly Money[];
 	},
 ): JSX.Element {
 	return (
-		<table class="wlt-inspect__table">
-			<caption class="wlt-inspect__caption">{caption}</caption>
-			<thead>
-				<tr>{head.map((h) => <th key={h} scope="col">{h}</th>)}</tr>
-			</thead>
-			<tbody>
-				{rows.map((row) => (
-					<tr key={row.key}>
-						{row.cells.map((cell, i) =>
-							i === 0 ? <th key={i} scope="row">{cell}</th> : <td key={i}>{cell}</td>
-						)}
-					</tr>
-				))}
-			</tbody>
-		</table>
+		<>
+			<table class="wlt-inspect__table">
+				<caption class="wlt-inspect__caption">{caption}</caption>
+				<thead>
+					<tr>{head.map((h) => <th key={h} scope="col">{h}</th>)}</tr>
+				</thead>
+				<tbody>
+					{rows.map((row) => (
+						<tr key={row.key}>
+							{row.cells.map((cell, i) =>
+								i === 0 ? <th key={i} scope="row">{cell}</th> : <td key={i}>{cell}</td>
+							)}
+						</tr>
+					))}
+				</tbody>
+			</table>
+			{notes && <MoneyNote values={notes} size="xs" />}
+		</>
 	);
 }
 
 function money(value: Money): JSX.Element {
-	return <MoneyView value={value} size="micro" hideOrigin />;
+	return <MoneyView value={value} size="micro" hideOrigin hideNote />;
 }
 
-/** A bucket's figure; a negative net prints its true minus. */
-function minor(amount: number, currency: string): JSX.Element {
-	return amount < 0
-		? <MoneyView minor={-amount} currency={currency} size="micro" sign="−" />
-		: <MoneyView minor={amount} currency={currency} size="micro" />;
+/**
+ * A bucket's figure, in its total's currency and carrying the total's estimate marks (a bucket is a
+ * slice of the same sum; a zero is exact in any currency, so it carries none); a negative net prints
+ * its true minus.
+ */
+function minor(amount: number, total: Total): JSX.Element {
+	return (
+		<MoneyView
+			minor={Math.abs(amount)}
+			currency={total.currency}
+			marks={amount === 0 ? null : total}
+			size="micro"
+			sign={amount < 0 ? "−" : null}
+			hideNote
+		/>
+	);
 }
 
 /**
@@ -631,7 +702,7 @@ function ChartInspector(
 		lens = <SelectButton multiple aria-label="Series" options={SERIES_OPTIONS} value={series} />;
 		facts = (
 			<>
-				<KpiStrip kpis={kpis} />
+				<KpiStrip kpis={kpis} noted={false} />
 				<FactTable
 					caption={`Each ${a.grain} money moved`}
 					head={["From", "In", "Out", "Net"]}
@@ -639,11 +710,12 @@ function ChartInspector(
 						key: p.start,
 						cells: [
 							p.label,
-							minor(p.inMinor, a.totalIn.currency),
-							minor(p.outMinor, a.totalIn.currency),
-							minor(p.netMinor, a.totalIn.currency),
+							minor(p.inMinor, a.totalIn),
+							minor(p.outMinor, a.totalOut),
+							minor(p.netMinor, a.net),
 						],
 					}))}
+					notes={kpis.map((kpi) => kpi.value)}
 				/>
 			</>
 		);
@@ -651,7 +723,7 @@ function ChartInspector(
 		const slices = byName
 			? [...a.byKind].sort((x, y) => ledgerKindLabel(x.kind).localeCompare(ledgerKindLabel(y.kind)))
 			: a.byKind;
-		stage = <KindBreakdown slices={slices} phrase={phrase} />;
+		stage = <KindBreakdown slices={slices} phrase={phrase} noted={false} />;
 		lens = <SelectButton aria-label="Order" options={ORDER_OPTIONS} value={order} />;
 		facts = (
 			<FactTable
@@ -661,6 +733,7 @@ function ChartInspector(
 					key: s.kind,
 					cells: [ledgerKindLabel(s.kind), money(s.amountIn), money(s.amountOut), s.lines],
 				}))}
+				notes={slices.flatMap((s) => [s.volume, s.amountIn, s.amountOut])}
 			/>
 		);
 	} else if (chart === "releases") {
@@ -685,7 +758,7 @@ function ChartInspector(
 		const projects = byName
 			? [...a.topProjects].sort((x, y) => x.name.localeCompare(y.name))
 			: a.topProjects;
-		stage = <TopProjects projects={projects} />;
+		stage = <TopProjects projects={projects} noted={false} />;
 		lens = <SelectButton aria-label="Order" options={ORDER_OPTIONS} value={order} />;
 		facts = (
 			<FactTable
@@ -695,6 +768,7 @@ function ChartInspector(
 					key: p.id,
 					cells: [p.name, money(p.held), money(p.clearing), money(p.moved)],
 				}))}
+				notes={projects.flatMap(projectFigures)}
 			/>
 		);
 	}

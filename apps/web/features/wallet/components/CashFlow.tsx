@@ -2,7 +2,7 @@ import type { ComponentChildren, JSX } from "preact";
 import { CashFlowChart, type CashFlowPoint } from "@projective/ui/display";
 import { MoneyView } from "@projective/ui/display/money";
 import { Skeleton } from "@projective/ui/feedback";
-import type { ActivityView, MoneyView as Money } from "../types/wallet-types.ts";
+import type { ActivityView, MoneyAggregate } from "../types/wallet-types.ts";
 import { type FlowPeriod, periodLabel, rangeChoicesFor } from "../core/wallet-model.ts";
 import { PhLine, PhMoney } from "./WalletSkeletons.tsx";
 
@@ -34,10 +34,21 @@ const BUCKET_HEADER: Readonly<Record<ActivityView["grain"], string>> = {
 	month: "Month",
 };
 
-/** A signed total: a net below zero prints its true minus, never a hyphen. */
-function Net({ value }: { value: Money }): JSX.Element {
+/**
+ * A signed total: a net below zero prints its true minus, never a hyphen, and keeps the total's
+ * estimate marks, so a negative net is marked `≈` exactly as a positive one.
+ */
+function Net({ value }: { value: MoneyAggregate }): JSX.Element {
 	return value.minor < 0
-		? <MoneyView minor={-value.minor} currency={value.currency} size="body" sign="−" />
+		? (
+			<MoneyView
+				minor={-value.minor}
+				currency={value.currency}
+				marks={value}
+				size="body"
+				sign="−"
+			/>
+		)
 		: <MoneyView value={value} size="body" hideOrigin />;
 }
 
