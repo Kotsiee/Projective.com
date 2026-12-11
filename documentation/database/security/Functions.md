@@ -633,7 +633,7 @@ after `security.record_mfa_reset` has recorded the reset.
 | :-- | :-- | :-- |
 | `security.record_mfa_reset_request(p_user uuid, p_proofs text[]) → timestamptz` | **service role only** | Records one open request (`user.mfa_reset_requested`, `metadata.proofs`) after the APP checked the person's password and a code mailed to their sign-in address; `p_proofs` must name both (`22023 proofs_missing`), an unknown user is `P0002 user_not_found`. A repeat while one is open returns the open one and records nothing. No client role may call it, so a session calling the database directly can open no request. |
 | `security.list_mfa_reset_requests() → TABLE (user_id, handle, display_name, requested_at, proofs jsonb, method)` | `authenticated` | Operators only (`security.is_admin()`, else `42501 not_operator`): every open request, oldest first, with the person's handle and name and the re-verification their reset needs. |
-| `security.record_mfa_reset(p_user uuid, p_method text) → void` | `authenticated` (reviewed in `function_grants.sql` (d)) | Operators only (`42501 not_operator`). Refuses a person with no open request (`P0001 no_open_request`) and a method other than theirs (`P0001 method_mismatch`). Writes ONE `user.mfa_reset` row (`metadata`: `method`, `operator_id`, `requested_at`) and the required critical `account.mfa_reset` notice, BEFORE the service removes the factors. A repeat within an hour of the reset records nothing, so a retry after a failed removal can carry on; after the hour, a reset needs a new request, so a stale click cannot remove an authenticator added since. The 72-hour withdrawal hold reads this row (`mfa_reset_hold_hours`, IDENTITY MFA3; **not built yet**). |
+| `security.record_mfa_reset(p_user uuid, p_method text) → void` | `authenticated` (reviewed in `function_grants.sql` (d)) | Operators only (`42501 not_operator`). Refuses a person with no open request (`P0001 no_open_request`) and a method other than theirs (`P0001 method_mismatch`). Writes ONE `user.mfa_reset` row (`metadata`: `method`, `operator_id`, `requested_at`) and the required critical `account.mfa_reset` notice, BEFORE the service removes the factors. A repeat within an hour of the reset records nothing, so a retry after a failed removal can carry on; after the hour, a reset needs a new request, so a stale click cannot remove an authenticator added since. `finance.fn_safety_hold` holds the person's withdrawals for `mfa_reset_hold_hours` (72) from this row, whatever the AML switch says (Decision #612 (B), IDENTITY MFA3); the notice states that wait, and says nothing of one while the dial is 0. |
 | `security.fn_mfa_reset_method(p_user uuid) → text` | internal | `payout_kyc` when the person holds a VERIFIED personal payout account (`finance.payout_accounts`, `owner_type` `user`/`freelancer`), else `sign_in_address`. |
 | `security.fn_open_mfa_reset_request(p_user uuid) → timestamptz` | internal | When the person's open request was made: their newest `user.mfa_reset_requested` with no `user.mfa_reset` after it, or `NULL`. |
 
@@ -660,8 +660,9 @@ The doors ask it last, after their own refusals: `org.transfer_workspace_ownersh
 `org.fn_assert_reserved_change` (a reserved right added) need an authenticator;
 `org.schedule_account_deletion`, `org.schedule_freelancer_removal` (the explicit erasure) and
 `org.prepare_sign_in_change` admit a person without one, whose route re-checks the password
-(`../org/Functions.md`). IDENTITY MFA3 adds `finance.begin_payout` and
-`finance.record_payout_account`. Probe: `supabase/probes/step_up_guard.sql`.
+(`../org/Functions.md`). `finance.begin_payout` and `finance.record_payout_account` ask it first,
+after the adult check, and need an authenticator (IDENTITY MFA3). Probe:
+`supabase/probes/step_up_guard.sql`.
 
 ## Public copy refuses contact and payment details (`00001001`, T&S P2a, Decision #634)
 

@@ -10,6 +10,7 @@ import {
 	type TwoStepState,
 	type TwoStepVerifyInput,
 } from "@projective/types/auth";
+import { MFA_RESET_HOLD_HOURS } from "@projective/types/auth";
 import type { EmailDeliveryOutcome } from "@projective/types/org";
 import { serverEnv } from "../../core/env.ts";
 import {
@@ -54,6 +55,7 @@ import {
  *   `security.is_admin()`, the open request and the re-verification method), and only then removes
  *   the factors with GoTrue's admin API — the one service-role call, made for a reset the database
  *   has already recorded, so a failure leaves the hold-starting record rather than a silent reset.
+ *   That record holds the person's withdrawals for `mfa_reset_hold_hours` (Decision #612 (B)).
  *
  * With the auth backend not live there is no GoTrue to hold a factor: every method answers `503`
  * and says so, rather than pretending.
@@ -271,7 +273,8 @@ export class MfaBackendService {
 				removed += 1;
 			}
 			return ok({ removed }, {
-				message: "Two-step verification is off for this person, and they've been told.",
+				message:
+					`Two-step verification is off for this person, and they've been told. Their withdrawals wait ${MFA_RESET_HOLD_HOURS} hours.`,
 			});
 		} catch {
 			return unreachable();

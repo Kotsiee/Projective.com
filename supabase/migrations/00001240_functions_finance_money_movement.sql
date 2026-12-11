@@ -803,6 +803,10 @@ BEGIN
         RAISE EXCEPTION 'auth: sign in to withdraw' USING ERRCODE = '42501';
     END IF;
     PERFORM org.fn_assert_adult(v_uid);
+    -- A withdrawal is one of the six sensitive actions (ruling I3 (a), Decision #729; IDENTITY MFA3): a
+    -- live session and a code from the last step_up_window_minutes, asked before anything about the
+    -- wallet is read, since this door is reachable straight through PostgREST. The service role passes.
+    PERFORM security.fn_assert_step_up();
     IF p_idempotency_key IS NULL OR pg_catalog.length(p_idempotency_key) < 8
        OR pg_catalog.length(p_idempotency_key) > 120 THEN
         RAISE EXCEPTION 'idempotencyKey: a withdrawal needs an attempt key between 8 and 120 characters'
@@ -4151,6 +4155,11 @@ $$;
 --                   the newest card payment, whatever its size
 -- It reads only; it never touches pending_releases or their clock, so it cannot shorten or lengthen the
 -- escrow holding period (PRD-F15). Internal; probes call it with a later p_now to prove the hold ends.
+-- One trigger is not AML's and holds whatever aml_safety_hold_enabled says (Decision #612 (B),
+-- IDENTITY MFA3):
+--   mfa_reset       an operator reset the person's two-step verification: `mfa_reset_hold_hours`
+--                   (72) from the `user.mfa_reset` audit row security.record_mfa_reset writes, an
+--                   account-takeover guard. Never listed in aml_safety_hold_triggers.
 CREATE OR REPLACE FUNCTION finance.fn_safety_hold(
     p_user uuid,
     p_wallet uuid,
@@ -4168,9 +4177,22 @@ AS $$
 DECLARE
     v_on jsonb;
     v_hold interval;
+    v_reset_hold interval;
     v_at timestamptz;
 BEGIN
     triggers := ARRAY[]::text[];
+
+    -- The two-step reset hold, before the AML switch: it is live whatever the switch says.
+    v_reset_hold := pg_catalog.make_interval(hours => finance.fn_aml_dial_int('mfa_reset_hold_hours', 72));
+    SELECT MAX(a.created_at) INTO v_at
+      FROM security.audit_logs a
+     WHERE a.user_id = p_user AND a.action = 'user.mfa_reset'
+       AND a.created_at > p_now - v_reset_hold;
+    IF v_at IS NOT NULL THEN
+        held_until := v_at + v_reset_hold;
+        triggers := triggers || 'mfa_reset'::text;
+    END IF;
+
     IF NOT finance.fn_safety_hold_enabled() THEN
         RETURN;
     END IF;

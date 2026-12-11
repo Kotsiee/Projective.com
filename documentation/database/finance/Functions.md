@@ -2270,7 +2270,7 @@ after the payment settled changes nothing. Notifies `wallet.topup_failed` on a f
 | :------------------------------------------------------------------------------ | :-------- | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `finance.fn_payout_owner(p_scope, p_team_id)` → `TABLE(owner_type, owner_id)`   | internal  | `personal` → the caller's own payout owner (`fn_person_wallet_type`); `team` → the team, only for a member holding `manage_billing`; `business` → the business, for a member holding vault `manage_billing` (the owner, or an admin granted the billing right, org §7b) — its Connect onboarding is the Level-3 KYB check. `p_team_id` names the entity for both shared scopes. |
 | `finance.payout_account_for(p_scope, p_team_id)` → jsonb                        | user      | `{ owner_type, owner_id, display_name, contact_email, account, payout_ready }` — the owner, the name Stripe's form greets them with (a person's name, the team's or the business's), the CALLER's own sign-in address (Stripe requires a contact email on a v2 recipient account; it is passed to Stripe and never stored in `finance.*`), and their active account if any.                                         |
-| `finance.record_payout_account(p_scope, p_team_id, p_account_id)` → jsonb       | user      | Stores a newly created Connect account id (`^acct_…`) for that owner. An account already recorded for someone else is `PX409`; an existing active account wins, so two tabs cannot give one owner two accounts.               |
+| `finance.record_payout_account(p_scope, p_team_id, p_account_id)` → jsonb       | user      | Asks for the step-up first, after the adult check (`security.fn_assert_step_up()`: a live session and a code from the last `step_up_window_minutes`, else `PT401` `step_up_required` / `two_step_required` / `session_revoked`; the service role passes; IDENTITY MFA3, Decision #729). Stores a newly created Connect account id (`^acct_…`) for that owner. An account already recorded for someone else is `PX409`; an existing active account wins, so two tabs cannot give one owner two accounts.               |
 | `finance.sync_payout_account(p_account_id, p_status)` → jsonb                   | processor | Writes the status Stripe reports (`payoutAccountStatusFor()` of the `stripe_transfers` capability) and recomputes the freelancer's `payout_ready` as "has a verified account" — the flag `fn_freelancer_payout_ready` reads. For a business account it mirrors KYB onto `org.business_profiles`: a verified account sets `kyb_status = 'verified'` (`kyb_verified_at` stamped once); any other status leaves a verified business verified and otherwise sets `pending`; `kyb_provider_ref` is the account id. |
 
 Probe: `supabase/probes/business_kyb_surface.sql` (BU4 — `viewer_can.start_kyb` against
@@ -2479,7 +2479,11 @@ touched. The outcome reports `recovered_cents` (all three parts), `recovered_pay
 
 ### Withdrawals
 
-- `finance.begin_payout(p_wallet_id, p_amount, p_currency, p_instant, p_idempotency_key, p_destination_method_id DEFAULT NULL)` (user) — an
+- `finance.begin_payout(p_wallet_id, p_amount, p_currency, p_instant, p_idempotency_key, p_destination_method_id DEFAULT NULL)` (user) — asks
+  for the step-up right after the adult check, before anything about the wallet is read
+  (`security.fn_assert_step_up()`: a live session and a code from the last `step_up_window_minutes`,
+  else `PT401`; a person with no authenticator is `two_step_required`; the service role, which runs
+  the payout schedules, passes; IDENTITY MFA3, Decision #729). Then an
   amount below the currency's minimum is `22023` (`fn_min_withdrawal_minor`, Decision #202); a named
   destination must be one of the wallet owner's ACTIVE `payout`/`both` methods (someone else's reads as
   missing, `42501`; an inactive one `PA403`) and is recorded on the payout, hashed into the attempt key
@@ -3104,7 +3108,11 @@ finance-model §13.1). All `STABLE` or trigger definers with `search_path = ''`.
   row only when both the withdrawal and that money reach `aml_churn_min_minor` (per currency, via
   `fn_param_minor`); an unset dial is no churn.
 - **`finance.fn_safety_hold(p_user, p_wallet, p_amount, p_currency, p_now)`** → `(held_until,
-  triggers)` (internal) — NULL and `{}` while the switch is off. Otherwise each trigger listed in
+  triggers)` (internal) — first the two-step reset hold, live whatever the switch says (Decision #612
+  (B), IDENTITY MFA3): a `user.mfa_reset` audit row (`security.record_mfa_reset`) less than
+  `mfa_reset_hold_hours` (72; 0 turns it off) before `p_now` holds until that row plus the dial, as
+  the trigger `mfa_reset`, never listed in `aml_safety_hold_triggers`. Then nothing more while the
+  switch is off. Otherwise each trigger listed in
   `aml_safety_hold_triggers` holds for `aml_safety_hold_hours` after its own event and the latest end
   wins: `sign_in_change` (a `user.sign_in_changed` audit row, Decision #451 (c)), `rapid_churn`
   (`fn_aml_churn`, from the newest payment), `round_trip` (a signal naming the person) and
@@ -3119,7 +3127,7 @@ finance-model §13.1). All `STABLE` or trigger definers with `search_path = ''`.
   `/admin/ledger`'s AML signals section. No action: the review queue is Identity X2's, dormant.
 - **`finance.begin_payout`** gains two steps after every gate and the balance check: a withdrawal that is
   rapid churn records a `rapid_churn` signal beside its payout (`facts` = the churn row); with the
-  switch on, a held withdrawal moves nothing (no payout, no debit, no attempt key), records one
+  switch on (or, for the two-step reset hold, whatever it says), a held withdrawal moves nothing (no payout, no debit, no attempt key), records one
   `safety_hold` signal (`facts` = `held_until`, `triggers`, `instant`, `churn`) and answers
   `{held: true, held_until, wallet_id, amount_cents, currency, replayed: false}` rather than raising,
   so the record of the attempt is kept. `PaymentBackendService.withdraw` answers it 423 with

@@ -51,13 +51,37 @@ CREATE FUNCTION pg_temp.setting(p_name text) RETURNS uuid LANGUAGE sql STABLE AS
     SELECT pg_catalog.current_setting('probe.' || p_name)::uuid;
 $$;
 
+-- The claims a signed-in person's token carries once they are stepped up (IDENTITY MFA2, Decision
+-- #729): a live auth.sessions row, a verified authenticator and a code entered just now, so the doors'
+-- security.fn_assert_step_up admits them and this probe tests what it is about.
+CREATE FUNCTION pg_temp.step_up_claims(p_user uuid) RETURNS jsonb LANGUAGE plpgsql AS $$
+DECLARE
+    v_sid uuid;
+BEGIN
+    IF p_user IS NULL THEN
+        RETURN jsonb_build_object('sub', NULL, 'role', 'authenticated');
+    END IF;
+    SELECT s.id INTO v_sid FROM auth.sessions s WHERE s.user_id = p_user AND s.tag = 'probe-step-up' LIMIT 1;
+    IF v_sid IS NULL THEN
+        v_sid := gen_random_uuid();
+        INSERT INTO auth.sessions (id, user_id, created_at, updated_at, aal, tag)
+        VALUES (v_sid, p_user, now(), now(), 'aal2', 'probe-step-up');
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM auth.mfa_factors f WHERE f.user_id = p_user AND f.status = 'verified') THEN
+        INSERT INTO auth.mfa_factors (id, user_id, friendly_name, factor_type, status, created_at, updated_at, secret)
+        VALUES (gen_random_uuid(), p_user, 'probe step-up', 'totp', 'verified', now(), now(), 'probe');
+    END IF;
+    RETURN jsonb_build_object('sub', p_user, 'role', 'authenticated', 'session_id', v_sid, 'aal', 'aal2',
+        'amr', jsonb_build_array(jsonb_build_object('method', 'totp', 'timestamp', floor(extract(epoch FROM now()))::bigint)));
+END $$;
+
 -- Run one statement as a signed-in person: 'ok', or `<SQLSTATE>: <message>`. A refusal's
 -- subtransaction is undone, which also restores the role and the claims.
 CREATE FUNCTION pg_temp.try_as(p_uid uuid, p_sql text) RETURNS text LANGUAGE plpgsql AS $$
 BEGIN
     PERFORM pg_catalog.set_config('request.jwt.claim.sub', COALESCE(p_uid::text, ''), true);
     PERFORM pg_catalog.set_config('request.jwt.claims',
-        CASE WHEN p_uid IS NULL THEN '' ELSE pg_catalog.json_build_object('sub', p_uid, 'role', 'authenticated')::text END,
+        CASE WHEN p_uid IS NULL THEN '' ELSE pg_temp.step_up_claims(p_uid)::text END,
         true);
     SET LOCAL ROLE authenticated;
     EXECUTE p_sql;
@@ -101,13 +125,15 @@ CREATE FUNCTION pg_temp.force_due(p_schedule uuid, p_minutes integer) RETURNS vo
      WHERE id = p_schedule;
 $$;
 
--- One scheduler sweep (no identity), and this schedule's entry in it; NULL when it was not claimed.
+-- One scheduler sweep as the service role (the cron route's client; begin_payout's step-up passes it,
+-- IDENTITY MFA3), and this schedule's entry in it; NULL when it was not claimed.
 CREATE FUNCTION pg_temp.claim_for(p_schedule uuid) RETURNS jsonb LANGUAGE plpgsql AS $$
 DECLARE v_runs jsonb; v_entry jsonb;
 BEGIN
     PERFORM pg_catalog.set_config('request.jwt.claim.sub', '', true);
-    PERFORM pg_catalog.set_config('request.jwt.claims', '', true);
+    PERFORM pg_catalog.set_config('request.jwt.claims', '{"role": "service_role"}', true);
     v_runs := finance.fn_claim_due_payout_schedules(200);
+    PERFORM pg_catalog.set_config('request.jwt.claims', '', true);
     SELECT x INTO v_entry FROM pg_catalog.jsonb_array_elements(v_runs) x WHERE x ->> 'schedule_id' = p_schedule::text;
     RETURN v_entry;
 END $$;

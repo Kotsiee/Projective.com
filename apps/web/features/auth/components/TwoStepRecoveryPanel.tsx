@@ -2,7 +2,7 @@ import type { JSX } from "preact";
 import { useRef } from "preact/hooks";
 import { useSignal } from "@preact/signals";
 import { Button, FormControl, Password } from "@projective/ui/fields";
-import { TWO_STEP_RECOVERY_CODE_MINUTES } from "@projective/types/auth";
+import { MFA_RESET_HOLD_HOURS, TWO_STEP_RECOVERY_CODE_MINUTES } from "@projective/types/auth";
 import { CaptchaField } from "./CaptchaField.tsx";
 import { OtpField } from "./OtpField.tsx";
 import { useCaptcha } from "../hooks/useCaptcha.ts";
@@ -85,7 +85,8 @@ export function TwoStepRecoveryPanel(props: TwoStepRecoveryPanelProps): JSX.Elem
 						</p>
 						<p class="two-step-recovery__meta">
 							If your account has a verified payout account, we also check you against its identity
-							verification.
+							verification. After a reset, withdrawals wait {MFA_RESET_HOLD_HOURS}{" "}
+							hours, so nobody who asks in your name can empty your wallet.
 						</p>
 						<FormControl
 							label="Your password"
@@ -151,7 +152,7 @@ export function TwoStepRecoveryPanel(props: TwoStepRecoveryPanelProps): JSX.Elem
 						<p class="two-step-recovery__lede" role="status">
 							Your request is with our team. We'll check it's you, then turn two-step verification
 							off. You'll get a notice when it's done, and can add a new authenticator from
-							Settings.
+							Settings. Withdrawals wait {MFA_RESET_HOLD_HOURS} hours after the reset.
 						</p>
 						<div class="two-step-recovery__actions">
 							<Button

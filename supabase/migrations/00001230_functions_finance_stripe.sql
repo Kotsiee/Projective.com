@@ -1597,6 +1597,10 @@ DECLARE
 BEGIN
     -- A Stripe connected account needs an adult account holder (Decision #208).
     PERFORM org.fn_assert_adult(auth.uid());
+    -- A payout-account change is one of the six sensitive actions (ruling I3 (a), Decision #729;
+    -- IDENTITY MFA3): a live session and a code from the last step_up_window_minutes, asked first. The
+    -- service role passes (the webhook's account sync).
+    PERFORM security.fn_assert_step_up();
     IF p_account_id IS NULL OR p_account_id !~ '^acct_[A-Za-z0-9]{1,250}$' THEN
         RAISE EXCEPTION 'accountId: expected a Stripe connected-account id' USING ERRCODE = '22023';
     END IF;

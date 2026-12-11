@@ -27,6 +27,14 @@ export const TWO_STEP_FACTOR_LIMIT = 5;
 
 /** How long a recovery code mailed to the sign-in address may be used, in minutes. */
 export const TWO_STEP_RECOVERY_CODE_MINUTES = 10;
+
+/**
+ * How long withdrawals wait after an operator resets a person's two-step verification (Decision
+ * #612 (B)): the starting value of `security.platform_params.mfa_reset_hold_hours` (00005001; pinned
+ * by `finance/aml-signals.test.ts`). `finance.fn_safety_hold` reads the dial; this is the figure the
+ * copy states.
+ */
+export const MFA_RESET_HOLD_HOURS = 72;
 // #endregion
 
 // #region Assurance

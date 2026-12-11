@@ -706,8 +706,9 @@ COMMENT ON FUNCTION security.list_mfa_reset_requests() IS
 
 -- Record a reset an operator is about to make. Refuses: a non-operator (42501 not_operator), a person
 -- with no open request (P0001 no_open_request), and a method other than the person's
--- (P0001 method_mismatch). Writes ONE user.mfa_reset row (the hold MFA3 builds reads it) and the
--- person's required account.mfa_reset notice. Idempotent for an hour: a retry after the service failed
+-- (P0001 method_mismatch). Writes ONE user.mfa_reset row (finance.fn_safety_hold holds the person's
+-- withdrawals for mfa_reset_hold_hours from it, Decision #612 (B)) and the person's required
+-- account.mfa_reset notice, which states that wait. Idempotent for an hour: a retry after the service failed
 -- to remove the factors finds the reset it already recorded for the newest request and records
 -- nothing, so the service can carry on removing. After that hour a reset needs a new request, so a
 -- stale click can never remove an authenticator the person added since.
@@ -721,6 +722,7 @@ AS $$
 DECLARE
     v_operator uuid := auth.uid();
     v_requested timestamptz;
+    v_hold integer;
 BEGIN
     IF v_operator IS NULL OR NOT security.is_admin() THEN
         RAISE EXCEPTION 'not_operator' USING ERRCODE = '42501';
@@ -754,9 +756,14 @@ BEGIN
                 'requested_at', v_requested
             ));
 
+    -- The same reading finance.fn_safety_hold gives the dial, so the notice states the hold it starts.
+    v_hold := finance.fn_aml_dial_int('mfa_reset_hold_hours', 72);
     PERFORM comms.fn_notify(
         p_user, 'account.mfa_reset', 'Two-step verification was reset',
         'Our team turned two-step verification off for your account after checking it was you. '
+            || CASE WHEN v_hold > 0
+                    THEN 'As a precaution, withdrawals wait ' || v_hold::text || ' hours from now. '
+                    ELSE '' END
             || 'Add an authenticator again from Settings. If this wasn''t you, contact support at once.',
         'users', p_user, '{}'::jsonb, v_operator, NULL, NULL, NULL, '/settings/account#two-step'
     );

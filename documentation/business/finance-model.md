@@ -910,8 +910,8 @@ that is Available at once: top-ups, refunds and transfers in.
 After an operator resets a person's two-step verification, their withdrawals wait
 `mfa_reset_hold_hours` (**72**) from the reset's `user.mfa_reset` audit row, **whatever
 `aml_safety_hold_enabled` says**. It is an account-takeover guard, not AML, so it is not ⚖️ and has
-its own dial. A held withdrawal behaves as above. **Not built yet:** IDENTITY MFA3 adds it to
-`finance.fn_safety_hold`, and seeds the dial.
+its own dial. A held withdrawal behaves as above, and its `safety_hold` signal names the trigger
+`mfa_reset`. `finance.fn_safety_hold` applies it before it reads the switch (IDENTITY MFA3).
 
 ---
 

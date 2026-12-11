@@ -47,6 +47,30 @@ CREATE FUNCTION pg_temp.s(p_key text) RETURNS text LANGUAGE sql AS $$
     SELECT pg_catalog.current_setting('probe.' || p_key);
 $$;
 
+-- The claims a signed-in person's token carries once they are stepped up (IDENTITY MFA2, Decision
+-- #729): a live auth.sessions row, a verified authenticator and a code entered just now, so the doors'
+-- security.fn_assert_step_up admits them and this probe tests what it is about.
+CREATE FUNCTION pg_temp.step_up_claims(p_user uuid) RETURNS jsonb LANGUAGE plpgsql AS $$
+DECLARE
+    v_sid uuid;
+BEGIN
+    IF p_user IS NULL THEN
+        RETURN jsonb_build_object('sub', NULL, 'role', 'authenticated');
+    END IF;
+    SELECT s.id INTO v_sid FROM auth.sessions s WHERE s.user_id = p_user AND s.tag = 'probe-step-up' LIMIT 1;
+    IF v_sid IS NULL THEN
+        v_sid := gen_random_uuid();
+        INSERT INTO auth.sessions (id, user_id, created_at, updated_at, aal, tag)
+        VALUES (v_sid, p_user, now(), now(), 'aal2', 'probe-step-up');
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM auth.mfa_factors f WHERE f.user_id = p_user AND f.status = 'verified') THEN
+        INSERT INTO auth.mfa_factors (id, user_id, friendly_name, factor_type, status, created_at, updated_at, secret)
+        VALUES (gen_random_uuid(), p_user, 'probe step-up', 'totp', 'verified', now(), now(), 'probe');
+    END IF;
+    RETURN jsonb_build_object('sub', p_user, 'role', 'authenticated', 'session_id', v_sid, 'aal', 'aal2',
+        'amr', jsonb_build_array(jsonb_build_object('method', 'totp', 'timestamp', floor(extract(epoch FROM now()))::bigint)));
+END $$;
+
 -- Act as p_user (authenticated) or, with NULL, as postgres with no JWT.
 CREATE FUNCTION pg_temp.act(p_user uuid) RETURNS void LANGUAGE plpgsql AS $$
 BEGIN
@@ -55,8 +79,7 @@ BEGIN
         PERFORM set_config('request.jwt.claims', '', true);
         PERFORM set_config('request.jwt.claim.sub', '', true);
     ELSE
-        PERFORM set_config('request.jwt.claims',
-            json_build_object('sub', p_user, 'role', 'authenticated')::text, true);
+        PERFORM set_config('request.jwt.claims', pg_temp.step_up_claims(p_user)::text, true);
         PERFORM set_config('request.jwt.claim.sub', p_user::text, true);
         PERFORM set_config('role', 'authenticated', true);
     END IF;
@@ -467,9 +490,14 @@ BEGIN
       FROM finance.wallets w WHERE w.id = pg_temp.s('wallet')::uuid
     RETURNING id INTO v_sched;
     PERFORM set_config('probe.sched', v_sched::text, true);
+    -- The sweep runs as the service role, claims included, as the cron route's client does:
+    -- begin_payout's step-up passes it (IDENTITY MFA3).
+    PERFORM set_config('probe.prev_claims', COALESCE(current_setting('request.jwt.claims', true), ''), true);
+    PERFORM set_config('request.jwt.claims', '{"role": "service_role"}', true);
     SET LOCAL ROLE service_role;
     v_runs := finance.fn_claim_due_payout_schedules(50);
     RESET ROLE;
+    PERFORM set_config('request.jwt.claims', current_setting('probe.prev_claims'), true);
     PERFORM set_config('probe.runs', COALESCE((
         SELECT r FROM jsonb_array_elements(v_runs) r WHERE r ->> 'schedule_id' = v_sched::text
     ), 'null'::jsonb)::text, true);

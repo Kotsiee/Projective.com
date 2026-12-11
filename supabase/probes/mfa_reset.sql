@@ -168,11 +168,19 @@ BEGIN
     PERFORM pg_temp.check('the request is closed',
         NOT EXISTS (SELECT 1 FROM security.list_mfa_reset_requests() l WHERE l.user_id = f.x), 'still listed');
 
+    -- With the hold switched off (mfa_reset_hold_hours 0) the notice promises no wait.
+    UPDATE security.platform_params SET value = '0'::jsonb WHERE key = 'mfa_reset_hold_hours';
     PERFORM pg_temp.check('the payout holder''s reset by KYC is recorded',
         pg_temp.refusal(format('SELECT security.record_mfa_reset(%L, ''sign_in_address'')', f.k))
             = 'P0001: method_mismatch'
         AND pg_temp.refusal(format('SELECT security.record_mfa_reset(%L, ''payout_kyc'')', f.k)) = 'none',
         'refusal');
+    PERFORM pg_temp.check('with mfa_reset_hold_hours at 0 the notice speaks of no wait',
+        EXISTS (SELECT 1 FROM comms.notifications WHERE user_id = f.k AND type = 'account.mfa_reset')
+        AND NOT EXISTS (SELECT 1 FROM comms.notifications
+                         WHERE user_id = f.k AND type = 'account.mfa_reset' AND body LIKE '%withdrawals wait%'),
+        'body');
+    UPDATE security.platform_params SET value = '72'::jsonb WHERE key = 'mfa_reset_hold_hours';
 END $$;
 
 DO $$
@@ -182,6 +190,10 @@ BEGIN
     PERFORM pg_temp.check('the person gets one critical account.mfa_reset notice',
         (SELECT count(*) FROM comms.notifications
           WHERE user_id = f.x AND type = 'account.mfa_reset' AND urgency = 'critical') = 1, 'notifications');
+    PERFORM pg_temp.check('the notice states the withdrawal wait, mfa_reset_hold_hours (IDENTITY MFA3)',
+        EXISTS (SELECT 1 FROM comms.notifications
+                 WHERE user_id = f.x AND type = 'account.mfa_reset'
+                   AND body LIKE '%As a precaution, withdrawals wait 72 hours from now.%'), 'body');
     -- An hour later the reset is history: the same person needs a new request.
     UPDATE security.audit_logs SET created_at = created_at - interval '2 hours'
      WHERE user_id = f.x AND action IN ('user.mfa_reset', 'user.mfa_reset_requested');

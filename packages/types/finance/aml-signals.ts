@@ -35,6 +35,15 @@ export const SafetyHoldTrigger = z.enum([
 	"new_account",
 ]);
 export type SafetyHoldTrigger = z.infer<typeof SafetyHoldTrigger>;
+
+/**
+ * Why a withdrawal was held, as a `safety_hold` signal records it: one of the listed
+ * {@link SafetyHoldTrigger}s, or `mfa_reset`, the two-step reset hold (Decision #612 (B); IDENTITY
+ * MFA3). That one is an account-takeover guard, not AML: `finance.fn_safety_hold` applies it whatever
+ * `aml_safety_hold_enabled` says, and it is never listed in `aml_safety_hold_triggers`.
+ */
+export const SafetyHoldCause = z.enum([...SafetyHoldTrigger.options, "mfa_reset"]);
+export type SafetyHoldCause = z.infer<typeof SafetyHoldCause>;
 // #endregion
 
 // #region The row
@@ -78,7 +87,7 @@ export type AmlChurnFacts = z.infer<typeof AmlChurnFactsSchema>;
 /** A `safety_hold` signal's facts: when the hold ends, and which triggers held it. */
 export const AmlHoldFactsSchema = z.object({
 	heldUntil: timestamp,
-	triggers: z.array(SafetyHoldTrigger),
+	triggers: z.array(SafetyHoldCause),
 });
 export type AmlHoldFacts = z.infer<typeof AmlHoldFactsSchema>;
 // #endregion

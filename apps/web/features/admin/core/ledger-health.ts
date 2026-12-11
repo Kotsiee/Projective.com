@@ -300,6 +300,7 @@ const HOLD_TRIGGER_LABEL: Record<string, string> = {
 	rapid_churn: "rapid churn",
 	round_trip: "both sides of an escrow",
 	new_account: "new account",
+	mfa_reset: "two-step reset",
 };
 
 function shortDateTime(iso: string): string {

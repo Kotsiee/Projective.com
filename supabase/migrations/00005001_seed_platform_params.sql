@@ -622,6 +622,17 @@ INSERT INTO security.platform_params (key, value, description) VALUES
 ON CONFLICT (key) DO NOTHING;
 -- #endregion
 
+-- #region [security] How long withdrawals wait after a two-step reset (IDENTITY MFA3, Decision #612 (B))
+-- An operator who turns a person's two-step verification off (security.record_mfa_reset) starts this
+-- hold: finance.fn_safety_hold holds every withdrawal of theirs until it ends, whatever
+-- aml_safety_hold_enabled says, so an account taken over through a false reset request cannot be
+-- emptied at once.
+INSERT INTO security.platform_params (key, value, description) VALUES
+    ('mfa_reset_hold_hours', '72'::jsonb,
+        'Hours a person''s withdrawals wait after an operator resets their two-step verification (the user.mfa_reset audit row; Decision #612 (B)). An account-takeover guard read by finance.fn_safety_hold outside the AML switch. A whole number, 0 turns it off; missing or malformed: 72.')
+ON CONFLICT (key) DO NOTHING;
+-- #endregion
+
 -- #region [security] How fresh a two-step code must be for a sensitive action (IDENTITY MFA2, Decision #729)
 -- The six actions of ruling I3 and #451 (a withdrawal, a payout-account change, an ownership
 -- transfer, a co-owner grant, an erasure, a change of sign-in address) need a code from an

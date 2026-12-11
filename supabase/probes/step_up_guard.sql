@@ -14,6 +14,11 @@
 --      org.schedule_account_deletion and org.schedule_freelancer_removal(explicit) (factorless
 --      admitted), org.prepare_sign_in_change (factorless admitted).
 --   D. Grants: authenticated may execute fn_session_is_live and nothing else of the guard; anon none.
+--   E. The payout doors ask it first, right after the adult check and before the wallet or the
+--      account is read (IDENTITY MFA3): finance.begin_payout and finance.record_payout_account
+--      refuse a person with no authenticator (two_step_required), aal1 and a stale code
+--      (step_up_required) and a token with no live session (session_revoked); a fresh code goes
+--      through, and so does the service role acting for the person (the payout schedules).
 --
 -- Rollback-safe: one transaction, ends in ROLLBACK, writes nothing. Run against a migrated, seeded DB:
 --   docker exec -i supabase_db_Projective psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
@@ -22,7 +27,8 @@
 -- Fixtures (seeded data; sessions, factors and one address added inside the transaction): a business
 -- with an owner O and an active admin A; a person E whom account erasure does not block; a
 -- freelancer F whom the explicit erasure does not block; a person S with a password, given a confirmed
--- second address. Each acts through a real auth.sessions row and the claims GoTrue mints. A failing
+-- second address; a payout-ready freelancer P with a verified Connect account and money in their
+-- wallet. Each acts through a real auth.sessions row and the claims GoTrue mints. A failing
 -- check prints `FAIL …` and the run ends in an error.
 -- =============================================================================================
 
@@ -376,6 +382,82 @@ BEGIN
         format('SELECT * FROM org.prepare_sign_in_change(%L)', pg_temp.id('mover_email')), 'ok');
     DELETE FROM auth.mfa_factors WHERE id = v_factor;
 
+    PERFORM pg_temp.act(NULL, NULL, NULL, NULL);
+END $$;
+-- #endregion
+
+-- #region E. The payout doors ask first (IDENTITY MFA3)
+-- A payout-ready adult freelancer P with a verified Connect account and money in a freelancer wallet.
+-- Each door asks for the step-up right after the adult check, before the wallet or the account is read.
+DO $$
+DECLARE
+    r record;
+BEGIN
+    SELECT w.id AS wallet, w.owner_id AS payee, upper(w.currency) AS currency
+      INTO r
+      FROM finance.wallets w
+      JOIN org.freelancer_profiles fp ON fp.user_id = w.owner_id
+     WHERE w.owner_type = 'freelancer' AND NOT org.fn_is_minor(w.owner_id)
+       AND w.owner_id NOT IN (SELECT id FROM probe_ids)
+     ORDER BY w.id
+     LIMIT 1;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'FAIL no adult freelancer wallet — deno task db:reset';
+    END IF;
+    UPDATE org.freelancer_profiles SET kyc_status = 'verified', payout_ready = true WHERE user_id = r.payee;
+    DELETE FROM finance.payout_accounts WHERE owner_id = r.payee;
+    INSERT INTO finance.payout_accounts (owner_type, owner_id, provider, account_id, status)
+    VALUES ('freelancer', r.payee, 'stripe', 'acct_probesu' || substr(md5(r.payee::text), 1, 10), 'verified');
+    PERFORM finance.fn_wallet_credit(r.payee, 'freelancer', (SELECT currency FROM finance.wallets WHERE id = r.wallet),
+        2000000, 'topup', 'probe', NULL);
+    DELETE FROM auth.mfa_factors WHERE user_id = r.payee;
+    -- Nothing holds P's withdrawals: no reset, no sign-in change inside any window.
+    UPDATE security.audit_logs SET created_at = now() - interval '400 days'
+     WHERE user_id = r.payee AND action IN ('user.mfa_reset', 'user.sign_in_changed');
+    INSERT INTO probe_ids VALUES ('payee', r.payee), ('wallet', r.wallet), ('payee_session', pg_temp.new_session(r.payee));
+    PERFORM set_config('probe.currency', r.currency, true);
+    PERFORM set_config('probe.amount', finance.fn_min_withdrawal_minor(r.currency)::text, true);
+END $$;
+
+CREATE FUNCTION pg_temp.payout_sql(p_wallet uuid, p_key text) RETURNS text LANGUAGE sql AS $$
+    SELECT format('SELECT finance.begin_payout(%L, %s, %L, false, %L, NULL)',
+        p_wallet, current_setting('probe.amount'), current_setting('probe.currency'), p_key);
+$$;
+
+DO $$
+DECLARE
+    v_payee uuid := pg_temp.id('payee');
+    v_sid uuid := pg_temp.id('payee_session');
+    v_account text := (SELECT account_id FROM finance.payout_accounts WHERE owner_id = pg_temp.id('payee'));
+    v_payout text := pg_temp.payout_sql(pg_temp.id('wallet'), 'probe-step-up-payout');
+    v_record text := format('SELECT finance.record_payout_account(''personal'', NULL, %L)', v_account);
+BEGIN
+    PERFORM pg_temp.act(v_payee, v_sid, 'aal1', NULL);
+    PERFORM pg_temp.expect('E1 a withdrawal with no authenticator: two_step_required, asked before the wallet is read',
+        pg_temp.payout_sql(gen_random_uuid(), 'probe-step-up-nowallet'), pg_temp.pt401('two_step_required'));
+    PERFORM pg_temp.expect('E2 a payout-account change with no authenticator: two_step_required',
+        v_record, pg_temp.pt401('two_step_required'));
+
+    PERFORM pg_temp.add_factor(v_payee);
+    PERFORM pg_temp.act(v_payee, v_sid, 'aal1', NULL);
+    PERFORM pg_temp.expect('E3 a withdrawal at aal1: step_up_required', v_payout, pg_temp.pt401('step_up_required'));
+    PERFORM pg_temp.expect('E4 a payout-account change at aal1: step_up_required', v_record, pg_temp.pt401('step_up_required'));
+
+    PERFORM pg_temp.act(v_payee, v_sid, 'aal2', 660);
+    PERFORM pg_temp.expect('E5 a withdrawal with a stale code: step_up_required', v_payout, pg_temp.pt401('step_up_required'));
+
+    PERFORM pg_temp.act(v_payee, NULL, 'aal2', 60);
+    PERFORM pg_temp.expect('E6 a withdrawal from a token with no live session: session_revoked',
+        v_payout, pg_temp.pt401('session_revoked'));
+
+    PERFORM pg_temp.act(v_payee, v_sid, 'aal2', 60);
+    PERFORM pg_temp.expect('E7 a withdrawal with a fresh code goes through', v_payout, 'ok');
+    PERFORM pg_temp.expect('E8 a payout-account change with a fresh code goes through', v_record, 'ok');
+
+    PERFORM set_config('request.jwt.claims',
+        jsonb_build_object('sub', v_payee, 'role', 'service_role')::text, true);
+    PERFORM set_config('request.jwt.claim.sub', v_payee::text, true);
+    PERFORM pg_temp.expect('E9 the service role acting for the person withdraws (the payout schedules)', v_payout, 'ok');
     PERFORM pg_temp.act(NULL, NULL, NULL, NULL);
 END $$;
 -- #endregion

@@ -85,10 +85,14 @@ SELECT extensions.dblink_connect('probe_b', 'host=' || :'b_host'
 -- #endregion
 
 -- #region The race: A claims the schedule and holds it; B sweeps everything due meanwhile
+-- Every sweep runs as the service role, as the cron route's client does: begin_payout's step-up
+-- passes it (IDENTITY MFA3).
+SET request.jwt.claims = '{"role": "service_role"}';
 BEGIN;
 SELECT finance.fn_claim_due_payout_schedules(1)::text AS a_runs \gset
 SELECT pg_temp.ok(:'schedule' = ANY (pg_temp.ids(:'a_runs'::jsonb)), 'race: A claimed the schedule');
 SELECT extensions.dblink_exec('probe_b', 'BEGIN');
+SELECT extensions.dblink_exec('probe_b', 'SET LOCAL request.jwt.claims = ''{"role": "service_role"}''');
 SELECT extensions.dblink_send_query('probe_b', 'SELECT finance.fn_claim_due_payout_schedules(200)::text');
 SELECT pg_catalog.pg_sleep(1);
 COMMIT;

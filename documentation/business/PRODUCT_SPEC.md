@@ -5173,7 +5173,6 @@ then re-verifies them and turns two-step verification off. A person with a verif
 re-verified against that account's identity check. The person gets a notice, and can add an
 authenticator again. After a reset, withdrawals wait 72 hours, whether or not the Safety Hold's
 switch is on, because a reset obtained by deception is an account-takeover path (Decision #612 (B)).
-**Not built yet:** that 72-hour wait (IDENTITY MFA3).
 
 **The sensitive actions.** A withdrawal, a change of payout account, an ownership transfer, a
 co-owner grant, an erasure and a change of sign-in address ask for a code from the authenticator
@@ -5184,9 +5183,8 @@ session signed out on another device is refused within 30 seconds (ruling I3; th
 added by Decision #451). Someone without an authenticator turns two-step verification on before a
 withdrawal, a payout-account change, an ownership transfer or a co-owner grant. They can still erase
 their account, after typing CONFIRM, or move their sign-in address, after their current password
-(Decision #729 (B)). **Not built yet:** the code check inside the payout doors themselves (IDENTITY
-MFA3), whose screens already ask for it; and the current-password check #729 (B) names for an
-erasure without an authenticator, which the erasure flow has never had.
+(Decision #729 (B)). **Not built yet:** the current-password check #729 (B) names for an erasure
+without an authenticator, which the erasure flow has never had.
 
 ### Onboarding step sequence (single-screen, non-scrolling wizard)
 

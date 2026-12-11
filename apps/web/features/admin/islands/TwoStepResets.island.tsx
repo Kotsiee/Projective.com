@@ -1,7 +1,7 @@
 import type { JSX } from "preact";
 import { useSignal } from "@preact/signals";
 import "../styles/two-step-resets.css";
-import type { TwoStepResetRequest } from "@projective/types/auth";
+import { MFA_RESET_HOLD_HOURS, type TwoStepResetRequest } from "@projective/types/auth";
 import { Button, Checkbox } from "@projective/ui/fields";
 import { Dialog, Message } from "@projective/ui/feedback";
 import { EmptyState } from "@projective/ui/utils";
@@ -20,7 +20,8 @@ export interface TwoStepResetsProps {
  * says who asked, when, the proofs it carried and how the person must be re-verified: against their
  * payout account's KYC when they have a verified one, otherwise by the proofs. The reset asks the
  * operator to confirm that re-verification, then turns two-step verification off for the person and
- * sends them a required notice. The reset's audit row is what MFA3's 72-hour withdrawal hold reads.
+ * sends them a required notice. The reset's audit row starts the withdrawal hold
+ * (`mfa_reset_hold_hours`, Decision #612 (B)), which the dialog states.
  */
 export default function TwoStepResets(props: TwoStepResetsProps): JSX.Element {
 	const requests = useSignal<TwoStepResetRequest[]>(props.initial);
@@ -146,6 +147,10 @@ export default function TwoStepResets(props: TwoStepResetsProps): JSX.Element {
 								<li>{copy.label}.</li>
 								<li>Every authenticator on their account is removed.</li>
 								<li>They get a notice.</li>
+								<li>
+									Their withdrawals wait {MFA_RESET_HOLD_HOURS}{" "}
+									hours, in case it wasn't them who asked.
+								</li>
 							</ul>
 							<Checkbox value={reverified} label={copy.attest} />
 							{error.value ? <p class="tsr-dialog__error" role="alert">{error.value}</p> : null}
