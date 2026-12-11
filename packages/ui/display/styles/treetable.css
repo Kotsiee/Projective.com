@@ -217,7 +217,7 @@
 	block-size: 1.75rem;
 	border: 3px solid var(--outline);
 	border-block-start-color: var(--primary);
-	border-radius: 50%;
+	border-radius: var(--radius-full);
 	animation: ui-treetable-spin 0.7s linear infinite;
 }
 @keyframes ui-treetable-spin {

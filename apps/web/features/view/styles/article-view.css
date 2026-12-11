@@ -251,7 +251,7 @@
 	display: grid;
 	place-items: center;
 	color: var(--on-primary);
-	background: color-mix(in srgb, var(--primary) 88%, black);
+	background: var(--primary);
 	border-radius: var(--radius-full);
 	box-shadow: var(--elevation-medium, var(--elevation-low));
 	transition: transform var(--dur-fast) var(--spring-standard);
@@ -323,8 +323,8 @@
 }
 .art-mediacard__frame {
 	position: relative;
-	aspect-ratio: 1 / 1;
-	border-radius: var(--radius-lg);
+	aspect-ratio: var(--card-media-ratio-square);
+	border-radius: var(--card-radius);
 	overflow: hidden;
 	background: var(--surface-2);
 }

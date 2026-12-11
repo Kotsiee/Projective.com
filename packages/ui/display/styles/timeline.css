@@ -39,7 +39,7 @@
 	justify-content: center;
 	inline-size: var(--tl-marker-size);
 	block-size: var(--tl-marker-size);
-	border-radius: 50%;
+	border-radius: var(--radius-full);
 	background: var(--tl-color);
 	color: var(--on-primary);
 	font-size: 0.6rem;

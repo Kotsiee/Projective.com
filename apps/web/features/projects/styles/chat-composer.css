@@ -546,7 +546,7 @@
 }
 
 .chat-composer__btn--send:hover:not(:disabled) {
-	background: color-mix(in srgb, var(--primary) 88%, black);
+	box-shadow: inset 0 0 0 var(--fld-bw) color-mix(in srgb, var(--on-primary) 60%, transparent);
 	transform: scale(1.04);
 }
 
@@ -565,8 +565,9 @@
 	animation: chat-rec-pulse 1.6s var(--ease-standard) infinite;
 }
 
+/* A theme-following fill steps 8% toward the page's opposite pole (§B.12.4). */
 .chat-composer__btn--stop:hover {
-	background: color-mix(in srgb, var(--danger) 88%, black);
+	background: color-mix(in srgb, var(--danger), var(--on-surface) var(--tint-soft));
 }
 
 /* A paused (or not-yet-started) take is not capturing — the pulse would claim otherwise. */

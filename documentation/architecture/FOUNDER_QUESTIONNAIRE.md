@@ -960,7 +960,7 @@ track. "⏳ X" means wait for step X in another track.
 | **M · Messaging and notifications** | One schema window: N1 unified messaging + RED WP12 inbox. Then M6 long-poll (N2). Separately: N8–N12 notify engine → email → web push → SMS (if not Planned). Search: CAS S11/S14/S37/S30 + RED WP14.                                                                               | Starts after S-A3. Email ⏳ N3 rulings.                                                                                                                                 |
 | **T · Trust and safety**            | E8 storage policies (Q0.2a) → SEC-P1d Tier 1 pre-filter → P2 hardening (public-copy triggers, L7 masking) → moderation loop R1 → R4 → R5 → R3 → R2 → safety node: ClamAV → admission contract (CAS §6.4) → NudeNet → Presidio.                                                      | Tier 1 is better ⏳ M's single send door (one insertion point, not two). Hardening triggers touch ticket, catalogue and event text, so run them after P·WP4 and C·WP10. |
 | **I · Identity**                    | F4 enterprise owner (+IW-M7) first: it restores enterprise sign-up. Then erasure on `00001060`: IW-H6 + SEC G16 → I1 windows → seats → legal-hold vault. Then the F6 SSO-panel flag. Then IW-M5 archive. Then MFA + session guard (I3). **Last:** IW-M13 `users_public` row policy. | IW-M13 touches finance, project and business readers, so ⏳ the F, P and C SQL steps. MFA's AAL2 checks in money RPCs ⏳ F·DB phase.                                    |
-| **O · Optimisation and design**     | WP2 read-path → WP11 wallet aggregates. WP10 cache primitives. WP5 shared pure rules → WP6 server capability flags. WP4 keyboard on money paths. WP7 money sweep. WP8 + WP9 card, tag, solid and lint. WP16 modal shell. WP13 chrome endpoint. WP17 SA caching doc.                 | WP2/WP11 ⏳ F·SV2/SV5. WP5/WP6 ⏳ P·WP2. WP4 ⏳ F·UI2/UI3/UI5. WP7 ⏳ F·UI5 + S5. ✅ WP13 (`3ae0cf84`).                                                                 |
+| **O · Optimisation and design**     | WP2 read-path → WP11 wallet aggregates. WP10 cache primitives. WP5 shared pure rules → WP6 server capability flags. WP4 keyboard on money paths. WP7 money sweep. ✅ WP8 card tokens and lint gate (`WP8SHA`) → WP9 tag, solid and wash. WP16 modal shell. WP13 chrome endpoint. WP17 SA caching doc.                 | WP2/WP11 ⏳ F·SV2/SV5. WP5/WP6 ⏳ P·WP2. WP4 ⏳ F·UI2/UI3/UI5. WP7 ⏳ F·UI5 + S5. ✅ WP13 (`3ae0cf84`).                                                                 |
 
 ## B.4 Wave 3: verification and close-out
 
@@ -995,7 +995,7 @@ slot B takes only prompts that leave `00002510` alone: PM-D7a, I·HK1, O·Q9, I�
 | :------ | :----------------------------------------------------- | :------------------------------------------------------------------------- | :----------------------------------------------------------- |
 | App 1   | SCH-WP10 (calendar URL state, authoring hidden, Month) | `features/calendar`, `packages/ui/calendar`, DESIGN_SYSTEM, ROUTING        | ✅ PM-WP8 (#601), SCH-WP9 (`EventModal`)                     |
 | App 2   | ✅ I·SSO1 (#613) → ✅ I·LOW1                           | `features/auth`, `env.ts`, devtools + `dev-seam.ts` (SSO1), ROUTING        | another devtools writer (SCH-WP7, S·S4, S·S6, F·UI3) |
-| App 3   | ✅ F·UI1 (wallet stylesheet gates)                     | the wallet stylesheets, DESIGN_SYSTEM                                      | F·UI2, F·UI4, O·WP8 (they follow it)                         |
+| App 3   | ✅ F·UI1 (wallet stylesheet gates)                     | the wallet stylesheets, DESIGN_SYSTEM                                      | F·UI2, F·UI4, ✅ O·WP8 (they follow it)                         |
 | Docs    | ✅ O·WP17 → S·X1 → S·X2                                 | SYSTEM_ARCHITECTURE; PRODUCT_SPEC §7, `finance-model.md`, one decision row | ✅ O·Q12 (SYSTEM_ARCHITECTURE)                                |
 
 **For the owner, in parallel.** Each item unblocks a step below; a prompt reaching an unanswered one
@@ -1030,7 +1030,7 @@ among them. SCH-WP7 came next because SCH-WP6, paid consultations, waited on it 
 | The stage-intensity change      | ✅ PM-WP8 (#601) · ✅ O·WP10b (`f17bad74`) · ✅ O·WP5a (`7598b916`)  |
 | ✅ M·MS1 (`bbcf3506`)           | ✅ M·MS2 → ✅ M·MS3 (#591); ✅ M·MS4 (#590) → ✅ M·MS5 (#595)                |
 | ✅ I·SSO1 (#613), ✅ I·LOW1     | ✅ I·MFA1 (#612)                                                             |
-| ✅ F·UI1                        | F·UI2 → F·UI4 · O·WP8                                                       |
+| ✅ F·UI1                        | F·UI2 → F·UI4 · ✅ O·WP8                                                       |
 | S·S1 (+ S·S2 for annual prices) | S·S3 → S·S5 ∥ S·S6 → S·S7 → S·S8 (S·S4 also needs F·DB2; never beside S·S6) |
 | ✅ PM-WP8 (#601)                | ✅ PM-WP9 (#604)                                                             |
 

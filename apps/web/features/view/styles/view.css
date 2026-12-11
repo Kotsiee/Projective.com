@@ -269,17 +269,20 @@
 @container evp-body (max-width: 44rem) {
     .vw-reviews__grid {
         grid-template-columns: minmax(0, 1fr);
-        gap: var(--space-5);
+        gap: var(--space-7);
     }
 }
 
+/*
+ * The reviews summary is a section of the page, not a card (§B.9.7): no surface, no corner, no inset.
+ * Its two groups are told apart the §B.4 tier-1 + tier-3 way, a section header over each with
+ * `--space-3` beneath it and `--space-7` between the groups, so the score and the distribution read as
+ * two blocks of one column rather than one box.
+ */
 .vw-revagg {
     display: flex;
     flex-direction: column;
-    gap: var(--space-4);
-    padding: var(--card-pad);
-    border-radius: var(--card-radius);
-    background: var(--surface-1);
+    gap: var(--space-7);
     position: sticky;
     /*
 	 * Offset by `--evp-band-offset` for the same reason the toolbar beside it is: pinned at 60px it sat
@@ -308,6 +311,24 @@
 
 [data-motion="reduced"] .vw-revagg {
     transition: none;
+}
+
+.vw-revagg__group {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    min-inline-size: 0;
+}
+
+/* Section-header register (§A.4). */
+.vw-revagg__head {
+    margin: 0;
+    font-size: var(--text-xs);
+    font-weight: var(--fw-semibold);
+    line-height: var(--leading-tight);
+    text-transform: uppercase;
+    letter-spacing: var(--tracking-wide);
+    color: var(--text-secondary);
 }
 
 .vw-revagg__score {
@@ -344,18 +365,19 @@
     gap: var(--space-px);
 }
 
+/* Meta register: one step below the group header above it, so the levels differ by more than weight. */
 .vw-revagg__tracklabel {
-    font-size: var(--text-xs);
-    font-weight: var(--fw-semibold);
-    text-transform: uppercase;
-    letter-spacing: var(--tracking-wide);
+    font-size: var(--text-sm);
     color: var(--text-secondary);
 }
 
+/* The bars are buttons with their own inset; the row bleeds by that inset so its figures line up with
+   the header above while the hover fill still has room. */
 .vw-revbars {
     display: flex;
     flex-direction: column;
     gap: 0.35rem;
+    margin-inline: calc(var(--space-2) * -1);
 }
 
 .vw-revbar {

@@ -58,7 +58,7 @@
 }
 
 .ui-save-status__pip[data-state="archived"] {
-	background: var(--text-disabled);
+	background: var(--outline);
 }
 
 .ui-save-status__text {
@@ -82,7 +82,7 @@
 }
 
 .ui-save-status__action:disabled {
-	color: var(--text-disabled);
+	color: var(--text-secondary);
 	cursor: default;
 }
 

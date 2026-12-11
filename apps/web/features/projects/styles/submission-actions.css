@@ -76,7 +76,7 @@
 	color: var(--on-danger);
 }
 .subm-actions__btn--danger-solid:hover {
-	background: color-mix(in srgb, var(--danger) 88%, black);
+	background: color-mix(in srgb, var(--danger), var(--on-surface) var(--tint-soft));
 }
 
 .subm-actions__icon {

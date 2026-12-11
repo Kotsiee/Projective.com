@@ -1,6 +1,6 @@
 /* #region Face tokens */
 .ui-paycard {
-	--pc-ratio: 1.586;
+	--pc-ratio: var(--card-ratio-id1);
 	--pc-max: 21.5rem;
 	--pc-radius: clamp(var(--radius-lg), calc(3.8cqi * var(--radius-scale)), var(--radius-xl));
 	--pc-pad: clamp(var(--space-3), 6.5cqi, var(--space-6));

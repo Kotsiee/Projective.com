@@ -86,7 +86,12 @@ Deno.test("a wallet face is named by its scope and currency, never by a number",
 
 Deno.test("the stylesheet is token-only and keeps the ISO-7810 ID-1 ratio", () => {
 	assertFalse(/#[0-9a-f]{3,8}\b/i.test(css), "payment-card.css carries a raw hex");
-	assertMatch(block(".ui-paycard"), /--pc-ratio: 1\.586;/);
+	// The face reads the card contract's ID-1 token (`styles/index.css`, Decision #341 E3 Q6).
+	assertMatch(block(".ui-paycard"), /--pc-ratio: var\(--card-ratio-id1\);/);
+	assertMatch(
+		Deno.readTextFileSync(new URL("../../styles/index.css", import.meta.url)),
+		/--card-ratio-id1: 1\.586;/,
+	);
 	assertMatch(css, /aspect-ratio: var\(--pc-ratio\);/);
 	assertMatch(css, /--pc-radius: clamp\(var\(--radius-lg\), calc\(3\.8cqi/);
 	assertMatch(css, /container: ui-paycard \/ inline-size;/);

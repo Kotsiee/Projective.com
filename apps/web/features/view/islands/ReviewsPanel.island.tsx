@@ -74,65 +74,71 @@ export default function ReviewsPanel(
 			<h2 class="vw-reviews__title">{title}</h2>
 			{subtitle && <p class="vw-reviews__sub">{subtitle}</p>}
 			<div class="vw-reviews__grid">
-				{/* Aggregate breakdown. */}
-				<aside class="vw-revagg">
-					<div class="vw-revagg__score">
-						<span class="vw-revagg__avg">{summary.average.toFixed(1)}</span>
-						<RatingStars value={summary.average} size="md" />
-						<span class="vw-revagg__count">{total.toLocaleString("en-US")} reviews</span>
+				{/* Aggregate breakdown: a section of the page with two headed groups, never a card (§B.9.7). */}
+				<aside class="vw-revagg" aria-labelledby="view-reviews-summary">
+					<div class="vw-revagg__group">
+						<h3 id="view-reviews-summary" class="vw-revagg__head">Rating summary</h3>
+						<div class="vw-revagg__score">
+							<span class="vw-revagg__avg">{summary.average.toFixed(1)}</span>
+							<RatingStars value={summary.average} size="md" />
+							<span class="vw-revagg__count">{total.toLocaleString("en-US")} reviews</span>
+						</div>
+
+						{(summary.asHelper || summary.asClient) && (
+							<div class="vw-revagg__tracks">
+								{summary.asHelper && (
+									<div class="vw-revagg__track">
+										<span class="vw-revagg__tracklabel">As helper</span>
+										<RatingStars
+											value={summary.asHelper.value}
+											count={summary.asHelper.count}
+											size="sm"
+										/>
+									</div>
+								)}
+								{summary.asClient && (
+									<div class="vw-revagg__track">
+										<span class="vw-revagg__tracklabel">As client</span>
+										<RatingStars
+											value={summary.asClient.value}
+											count={summary.asClient.count}
+											size="sm"
+										/>
+									</div>
+								)}
+							</div>
+						)}
 					</div>
 
-					{(summary.asHelper || summary.asClient) && (
-						<div class="vw-revagg__tracks">
-							{summary.asHelper && (
-								<div class="vw-revagg__track">
-									<span class="vw-revagg__tracklabel">As helper</span>
-									<RatingStars
-										value={summary.asHelper.value}
-										count={summary.asHelper.count}
-										size="sm"
-									/>
-								</div>
-							)}
-							{summary.asClient && (
-								<div class="vw-revagg__track">
-									<span class="vw-revagg__tracklabel">As client</span>
-									<RatingStars
-										value={summary.asClient.value}
-										count={summary.asClient.count}
-										size="sm"
-									/>
-								</div>
-							)}
+					<div class="vw-revagg__group">
+						<h3 id="view-reviews-distribution" class="vw-revagg__head">Distribution</h3>
+						<div class="vw-revbars" role="group" aria-labelledby="view-reviews-distribution">
+							{[5, 4, 3, 2, 1].map((star) => {
+								const count = summary.distribution[star - 1] ?? 0;
+								const pct = total > 0 ? Math.round((count / total) * 100) : 0;
+								const on = starFilter.value === star;
+								return (
+									<button
+										key={star}
+										type="button"
+										class="vw-revbar"
+										data-on={on ? "true" : undefined}
+										aria-pressed={on}
+										aria-label={`${star} star, ${count} reviews${on ? " (filter active)" : ""}`}
+										onClick={() => (starFilter.value = on ? null : star)}
+									>
+										<span class="vw-revbar__star">
+											{star}
+											<Icon name="star" filled />
+										</span>
+										<span class="vw-revbar__track">
+											<span class="vw-revbar__fill" style={`inline-size:${pct}%`} />
+										</span>
+										<span class="vw-revbar__pct">{pct}%</span>
+									</button>
+								);
+							})}
 						</div>
-					)}
-
-					<div class="vw-revbars" role="group" aria-label="Rating distribution">
-						{[5, 4, 3, 2, 1].map((star) => {
-							const count = summary.distribution[star - 1] ?? 0;
-							const pct = total > 0 ? Math.round((count / total) * 100) : 0;
-							const on = starFilter.value === star;
-							return (
-								<button
-									key={star}
-									type="button"
-									class="vw-revbar"
-									data-on={on ? "true" : undefined}
-									aria-pressed={on}
-									aria-label={`${star} star, ${count} reviews${on ? " (filter active)" : ""}`}
-									onClick={() => (starFilter.value = on ? null : star)}
-								>
-									<span class="vw-revbar__star">
-										{star}
-										<Icon name="star" filled />
-									</span>
-									<span class="vw-revbar__track">
-										<span class="vw-revbar__fill" style={`inline-size:${pct}%`} />
-									</span>
-									<span class="vw-revbar__pct">{pct}%</span>
-								</button>
-							);
-						})}
 					</div>
 				</aside>
 

@@ -21,7 +21,7 @@
 
 .ui-ripple {
 	position: absolute;
-	border-radius: 50%;
+	border-radius: var(--radius-full);
 	pointer-events: none;
 	transform: scale(0);
 	background: color-mix(in srgb, currentColor 30%, transparent);

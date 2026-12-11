@@ -180,7 +180,7 @@
 	inset-inline-end: 0.6rem;
 	inline-size: 6px;
 	block-size: 6px;
-	border-radius: 50%;
+	border-radius: var(--radius-full);
 	background: var(--primary);
 	box-shadow: 0 0 0 2px var(--surface-1);
 }
@@ -488,7 +488,7 @@
 	display: inline-block;
 	inline-size: 6px;
 	block-size: 6px;
-	border-radius: 50%;
+	border-radius: var(--radius-full);
 	background: var(--primary);
 }
 
@@ -660,7 +660,7 @@
 	flex: none;
 	inline-size: 6px;
 	block-size: 6px;
-	border-radius: 50%;
+	border-radius: var(--radius-full);
 	background: var(--primary);
 }
 

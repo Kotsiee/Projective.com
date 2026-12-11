@@ -58,7 +58,7 @@
 	block-size: var(--slider-handle);
 	background: var(--primary);
 	border: 2px solid var(--surface);
-	border-radius: 50%;
+	border-radius: var(--radius-full);
 	box-shadow: var(--elevation-low);
 	transform: translate(-50%, -50%);
 	cursor: grab;

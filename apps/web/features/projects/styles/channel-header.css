@@ -110,7 +110,7 @@
 	flex: none;
 	inline-size: 7px;
 	block-size: 7px;
-	border-radius: 50%;
+	border-radius: var(--radius-full);
 	background: var(--success, var(--primary));
 }
 
@@ -196,9 +196,11 @@
 	background: var(--primary);
 }
 
+/* Zero step on the brand fill; the hover is the ring (§B.12.4). */
 .chan-action--primary:hover {
 	color: var(--on-primary);
-	background: color-mix(in srgb, var(--primary) 88%, black);
+	background: var(--primary);
+	box-shadow: inset 0 0 0 var(--fld-bw) color-mix(in srgb, var(--on-primary) 60%, transparent);
 }
 
 .chan-action--star[data-on="true"] {

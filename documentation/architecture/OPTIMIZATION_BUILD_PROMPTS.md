@@ -6,7 +6,7 @@
 > its §4 remediation map, and §2's questions Q1–Q17, formerly ADC) under the owner's rulings on
 > Decision #341 (E1–E3).
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 9 open, 2 partly done, 11 done (§0 ledger).
+> **Verified against code 2026-11-23 at `f2e25929`.** 8 open, 2 partly done, 12 done (§0 ledger).
 > Runnable now: WP5b, WP2 (step 5), WP11 (P0).
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
@@ -36,6 +36,7 @@ these with their `O·` prefix (Decision #412).
 | WP10a     | Single-flight in `ArcCache.through`, one `request-memo.ts`, `cachedGlobal` and the KV version keys                                  | `7f6b43d5` (merge `508c2290`) | `f2e25929` |
 | WP3b      | `invalidateCatalog()` bumps `["cache","v","catalogue"]`; other isolates refresh through SWR; a 5 min TTL                            | `0c1e474f` (merge `7e476d6e`) | `f2e25929` |
 | WP17      | SA §Caching Strategy: four tiers and their rules, Q11's placement table, version keys; `cachedGlobal` replaces `withCache`          | `568d2d22`                    | `568d2d22^` |
+| WP8       | `design-tokens.gate.test.ts` and its ratchet baseline (rules a–e); the card families on `--card-*`; the reviews summary uncarded | `WP8SHA`                      | `WP8SHA^`  |
 | WP10b     | FX memory → KV → DB under `["fx"]`; guest profile and similar-rail caches; a 1 h reference memo; the lane's seats in one entry      | `f17bad74`                    | `f17bad74^` |
 | Q9        | Hook stamps `layoutDirection` and `timezone`; `me` and `setup` read identity, preferences and a personal handle from the token      | `cdda7adb`                    | `cdda7adb^`   |
 | WP13      | `/api/user/me` is the chrome in one read: `chrome()` serves `{user, setup}` from one tenant entry the person's writes re-key        | `3ae0cf84`                    | `3ae0cf84^`   |
@@ -54,7 +55,7 @@ Fixed outside any prompt: U-09's shared scope picker (`ScopeSelect`, `21309eeb`)
 | :---------------------------------- | :-------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **2 — Read paths**                  | WP2 → WP11; ✅ WP13                | WP2 memoised the wallet context (`e43fab18`); its Q13 check found two shown figures from the 1,000-row window, so WP11 is **P0**. WP2's step 5 is runnable: WP5a landed ticketHref() (`7598b916`). WP13 landed (`3ae0cf84`); its badge step is COMMS NT6 (#726). |
 | **3 — Shared rules & server flags** | WP5b → WP6; Q15                   | WP5b and WP6 write the projects function files, so they follow PM-WP6. Q15 follows WP2 (the wallet DTO) and F·UI3/UI4 (the wallet literals).                                                              |
-| **4 — UI & design system**          | WP4 → WP16; WP7; WP8 → WP9        | WP4 and WP7 follow the finance UI prompts that edit the same files. WP8 lands the stylesheet gate that WP9 drives to zero. WP16's last step follows WP4, which edits both of its modal files.             |
+| **4 — UI & design system**          | WP4 → WP16; WP7; ✅ WP8 → WP9      | WP4 and WP7 follow the finance UI prompts that edit the same files. WP8 landed the stylesheet gate (`WP8SHA`) that WP9 drives to zero. WP16's last step follows WP4, which edits both of its modal files.             |
 | **Last**                            | Z1                                | Docs sweep and the audit's status column.                                                                                                                                                                 |
 
 **Cross-track waits.** A prompt waits on the named step because both write the same file.
@@ -66,7 +67,6 @@ Fixed outside any prompt: U-09's shared scope picker (`ScopeSelect`, `21309eeb`)
 | WP7                    | F·UI5, S·S5 (and F·UI3, which edits `WalletDialogs.tsx`)                      | Open: on 2026-12-11 F·UI3 and F·UI5 had not started; S5 is done (`44fdc428`), and WP7 leaves `PlanBlock.tsx`. Its 🧑 is ruled (#727). |
 | WP5b, WP6              | PM-WP6 (`00001110` / `00001140` and the board files)                          | Met: PM-WP6 landed (`4be0dc3e`), with L-03 (§0.3).                                   |
 | Q15                    | WP2; F·UI3, F·UI4 (`wallet-home.ts`, `AnalyticsView.tsx`)                     | Open: WP2's `home()` landed (`e43fab18`); F·UI3 and F·UI4 are open.                     |
-| WP8                    | F·UI1 (the wallet sheets, `wlt-account`)                                      | Met: F·UI1 landed (the sheets; `wlt-account` itself left with #438).                  |
 | WP9, WP16              | PM-WP8 and PM-WP9, while they are open on the modal files                     | Met: PM-WP8 (#601) and PM-WP9 (#604) have landed.                                     |
 
 These cannot run in parallel because they edit the same files:
@@ -77,7 +77,7 @@ These cannot run in parallel because they edit the same files:
 - WP6 / WP7 (`stage-funding.ts`); WP4 / WP7 (`ConsultationModal.tsx`, `ScopeBriefModal.island.tsx`,
   the wallet components); WP4 / WP16 (`TicketView.tsx`,
   `SubmissionReviewModal.tsx`)
-- WP8 / WP9 (the gate, its baseline, DESIGN_SYSTEM §B); WP9 / WP16 (the modal sheets)
+- WP9 / WP16 (the modal sheets)
 - SQL: WP11, WP5b and WP6. At most two at once, never two on `00002510`
 
 **Hot files (§B.0).**
@@ -96,7 +96,7 @@ These cannot run in parallel because they edit the same files:
   `SYSTEM_ARCHITECTURE.md` (every track). Check `git log` on these before starting.
 
 **Peer warning:** other sessions edit `apps/web/features/wallet/**` and
-`apps/web/features/checkout/**`. Check `git status` before WP4, WP7, WP8 or WP9.
+`apps/web/features/checkout/**`. Check `git status` before WP4, WP7 or WP9.
 
 ### 0.1 The work packages
 
@@ -107,7 +107,6 @@ These cannot run in parallel because they edit the same files:
 | WP5b  | SC-3 (L-09 SQL half)                                                       | #338 P5 (e) = #341 flag (n) |
 | WP6   | SC-4 (L-06, L-08, L-20)                                                    | #338 P5 (e) = #341 flag (n) |
 | WP7   | SC-5 (L-11, L-13), FDD N10, L-01's locale half                             | #341 E2                     |
-| WP8   | SC-6, SC-11 (U-21, U-22, U-28)                                             | #341 E3 Q6                  |
 | WP9   | SC-7, SC-8 (U-23, U-24, U-25, U-27), the split panes                       | #341 E3 Q4, Q5              |
 | WP11  | DB-2 (D-03, D-20)                                                          | #341 E1 Q13                 |
 | WP16  | SC-10 (G-1)                                                                | #341 E3 Q17                 |
@@ -653,83 +652,15 @@ ACCEPTANCE:
   - grep -rn '"\$"' apps/web/features/explore → no currency-symbol literal.
 ```
 
-### WP8 — The card token contract, held by a stylesheet gate
-
-```text
-PROMPT WP8: The card token contract, held by a repo-wide stylesheet gate
-
-ROLE: Design-system engineer (CSS + gate tests). CSS + tests + docs.
-
-CONTEXT: Card has 0 consumers; of 17 card families, 9 set their own padding, radius or ratio
-(U-21). The reviews summary is carded (U-22). Four undefined tokens shipped in 30 declarations with
-no failing check (U-01, fixed by QW-2; nothing stops the next one). The tree carries hand-mixed
-hover darkening, 42 border-radius: 50%, 31 literal box-shadow rings and 19 literal durations
-(U-28). Ruled: a Card token contract plus a lint gate, not a migration (Decision #341, ruling E3
-Q6; ADC Q6 B; SC-6, SC-11). DESIGN_SYSTEM §B.9.6 already states the contract; what is missing is
-enforcement. SC-11 named `deno task lint`, but the repo has no CSS lint hook: its stylesheet gates
-are *.gate.test.ts files built on apps/web/utils/css-gate.testing.ts and run by
-`deno task test:unit`, and both run in `deno task test`, the merge gate. Follow the house pattern.
-
-WAITS: none — F·UI1 has merged (the wallet sheets; wlt-account itself left with #438). Re-read
-DESIGN_SYSTEM.md from main first.
-
-FILES:
-  - apps/web/utils/css-gate.testing.ts (the new gates as shared helpers)
-  - apps/web/utils/design-tokens.gate.test.ts (new; repo-wide over packages/ui/**/*.css and
-    apps/web/**/*.css) + apps/web/utils/design-tokens.baseline.json (new; the ratchet)
-  - the drifting families: wsp-card (workspaces), proj-card (projects), ints-card / ints-row
-    (files/styles/integrations-console.css), art-mediacard (articles), wlt-account (wallet: a
-    1.586 ratio and --elevation-low at rest), ex-pcard__banner (explore, 16/7), and the other three
-    the gate finds
-  - apps/web/features/view/styles/view.css (:320, .vw-revagg) + view/islands/ReviewsPanel.island.tsx
-    (:77)
-  - DESIGN_SYSTEM.md §B.9.6 (the enforcement sentence; Card as the reference implementation) and
-    Part E (the gate in the merge-gate summary)
-
-STEPS:
-  1. Gates, each reporting file:line:
-     a. undefined custom property: every var(--x) resolves to a declaration somewhere: a `--x:` in
-        any sheet, a key of the theme engine's scheme (buildScheme from @projective/ui/system, as
-        business-hue.gate.test.ts uses it), or a property set from TS (setProperty("--x") or a
-        styleVars key; scan the TS for them);
-     b. a literal border-radius, transition or animation duration, or box-shadow (0 and none are
-        not literals);
-     c. a block whose selector contains "card" sets padding, border-radius or aspect-ratio only
-        through --card-* tokens;
-     d. color-mix(…var(--primary) or var(--accent)…, transparent), with a literal or a token
-        percentage (the washes now read var(--primary) var(--tint)), on a state selector (:hover,
-        :active, :checked, [aria-selected], [aria-current], [data-active], .is-active). WP9 drives
-        it to zero.
-  2. The ratchet: the first run writes design-tokens.baseline.json (rule → file → count). The test
-     fails when a count rises or a new file appears, and prints the lower figure to commit when a
-     count falls. Rules (a) and (c) start at zero: fix every hit they find now.
-  3. Retire the geometry literals in the nine families (--card-pad / -media / -tight,
-     --card-radius / -media, --card-media-ratio / -square). wlt-account keeps its ratio only if the
-     wallet exception (#122, #123, #124, #152) licenses it, as a --card-* token; otherwise it takes
-     the standard ratio.
-  4. Uncard the reviews summary: a section header and asymmetric spacing (--space-7 over
-     --space-3).
-  5. Sweep U-28's mechanical swaps where the gate shows them (border-radius: 50% → --radius-full;
-     literal durations → --dur-*; hand-mixed 88% black hovers → the hover ramp tones). The rest
-     stays in the baseline.
-  6. DESIGN_SYSTEM §B.9.6: one sentence that design-tokens.gate.test.ts enforces the contract
-     (Decision #341, ruling E3 Q6), that Card is the reference implementation, and that no family
-     has to migrate to it. Part E lists the gate.
-
-ACCEPTANCE:
-  - The gate passes on the tree; planting var(--nope), a literal 12px radius in a card block, or a
-    --primary wash on :hover fails it (verify each, then revert).
-  - The rule (a) and rule (c) baselines are zero.
-  - Screenshots of each re-tokenised card family at 1440 and 390, light and dark.
-```
-
 ### WP9 — No brand washes, no boxed facts, no metadata pills, one device per split pane
 
-> **Status 2026-12-11:** Open; waits on WP8 (running in its session, nothing landed), F·UI5 (not
-> started) and F·UI6 step 1 (PM-WP9 landed, #604). Ruled (Decision #728): F·UI6 step 1 owns every
+> **Status 2026-12-11:** Open; waits on F·UI5 (not started) and F·UI6 step 1 (PM-WP9 landed, #604;
+> WP8 landed, `WP8SHA`). Ruled (Decision #728): F·UI6 step 1 owns every
 > translucent fill in the checkout sheets (`.cko-contract` in `checkout-payment.css`,
 > `checkout-body.css`) and the checkout kind labels, so WP9 fixes only the checkout rows WP8's gate
-> still lists after it.
+> still lists after it. At `WP8SHA` the gate's rule (d) stands at 51 in 38 sheets, and its rule (e)
+> counts every translucent resting fill (250 in 87 sheets): a superset of U-23's 26 region
+> backgrounds, so WP9 fixes the regions and leaves a status pill's tint to the ratchet.
 
 ```text
 PROMPT WP9: No brand washes, no boxed facts, no metadata pills, one device per split pane
@@ -746,9 +677,9 @@ over a known parent (#330) is the sanctioned active fill everywhere (Decision #3
 a layout region inside an elevated panel carries one tonal step or one hairline, never a shadow and
 never both, and the list is refreshed (ruling E3 Q5). Audit SC-7, SC-8.
 
-WAITS: WP8 merged (the gate and its baseline); F·UI5 merged (the checkout components); F·UI6
-step 1 merged (it owns the checkout sheets' fills and kind labels, Decision #728). PM-WP9 has
-landed (#604).
+WAITS: WP8 merged (the gate and its baseline; met, `WP8SHA`); F·UI5 merged (the checkout
+components); F·UI6 step 1 merged (it owns the checkout sheets' fills and kind labels, Decision
+#728). PM-WP9 has landed (#604).
 Re-read DESIGN_SYSTEM.md from main first.
 
 FILES:

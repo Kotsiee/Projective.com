@@ -15,7 +15,7 @@
 	block-size: var(--ui-knob-diameter, 100px);
 	touch-action: none;
 	cursor: pointer;
-	border-radius: 50%;
+	border-radius: var(--radius-full);
 }
 .ui-knob__svg:focus-visible {
 	outline: none;

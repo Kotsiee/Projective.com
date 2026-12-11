@@ -581,7 +581,7 @@ identity band, where the entity is the subject of the page. */
 	flex: none;
 	inline-size: var(--wsp-dot-sm);
 	block-size: var(--wsp-dot-sm);
-	border-radius: 50%;
+	border-radius: var(--radius-full);
 	background: currentColor;
 }
 
@@ -673,7 +673,7 @@ frozen animation clock costs nothing. */
 	flex: none;
 	inline-size: var(--wsp-dot);
 	block-size: var(--wsp-dot);
-	border-radius: 50%;
+	border-radius: var(--radius-full);
 	background: var(--wsp-draft);
 }
 
@@ -718,7 +718,7 @@ frozen animation clock costs nothing. */
 	flex: none;
 	inline-size: var(--wsp-pip-dot);
 	block-size: var(--wsp-pip-dot);
-	border-radius: 50%;
+	border-radius: var(--radius-full);
 	background: var(--wsp-kind);
 }
 
@@ -727,7 +727,7 @@ frozen animation clock costs nothing. */
 		content: "";
 		position: absolute;
 		inset: 0;
-		border-radius: 50%;
+		border-radius: var(--radius-full);
 		background: inherit;
 		animation: wsp-pulse var(--dur-ambient) var(--ease-standard) infinite;
 	}

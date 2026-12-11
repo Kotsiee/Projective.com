@@ -31,7 +31,7 @@
 	color: var(--primary-ink);
 	background: color-mix(in srgb, var(--primary) var(--tint), transparent);
 	border: none;
-	border-radius: 50%;
+	border-radius: var(--radius-full);
 	cursor: pointer;
 	transition: background-color var(--dur-fast) var(--ease-standard);
 }

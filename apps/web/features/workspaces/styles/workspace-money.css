@@ -493,7 +493,7 @@ next SOLID ramp tone — the landing mark, since focus rings are off app-wide (D
 
 .wsp-spend__limit-avatar {
 	flex: none;
-	border-radius: 50%;
+	border-radius: var(--radius-full);
 }
 
 .wsp-spend__limit-ident {
@@ -647,7 +647,7 @@ dim is the name's INK stepping down to the secondary register, never `opacity` (
 
 .wsp-pool__avatar {
 	flex: none;
-	border-radius: 50%;
+	border-radius: var(--radius-full);
 }
 
 .wsp-pool__body {
@@ -746,7 +746,7 @@ the requester and the amount step down to the secondary register — never throu
 
 .wsp-approvals__avatar {
 	flex: none;
-	border-radius: 50%;
+	border-radius: var(--radius-full);
 }
 
 .wsp-approvals__body {

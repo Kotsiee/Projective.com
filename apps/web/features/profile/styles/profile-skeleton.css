@@ -268,8 +268,10 @@
 	background: var(--primary);
 }
 
+/* The brand fill takes the zero step and draws its hover on the ring (§B.12.4). */
 .pf-btn--primary:hover {
-	background: color-mix(in srgb, var(--primary) 88%, black);
+	background: var(--primary);
+	box-shadow: inset 0 0 0 var(--fld-bw) color-mix(in srgb, var(--on-primary) 60%, transparent);
 }
 
 .pf-btn--follow[data-on="true"] {
@@ -550,7 +552,8 @@
 }
 
 .pf-lanebtn--primary:hover {
-	background: color-mix(in srgb, var(--primary) 88%, black);
+	background: var(--primary);
+	box-shadow: inset 0 0 0 var(--fld-bw) color-mix(in srgb, var(--on-primary) 60%, transparent);
 }
 
 .pf-lanebtn__icon {
@@ -587,7 +590,7 @@
 }
 
 .pf-lanecta--primary:hover {
-	background: color-mix(in srgb, var(--primary) 88%, black);
+	box-shadow: inset 0 0 0 var(--fld-bw) color-mix(in srgb, var(--on-primary) 60%, transparent);
 }
 
 .pf-lanecta:focus-visible {
@@ -696,7 +699,8 @@
 }
 
 .pf-laneitem--primary:hover {
-	background: color-mix(in srgb, var(--primary) 88%, black);
+	background: var(--primary);
+	box-shadow: inset 0 0 0 var(--fld-bw) color-mix(in srgb, var(--on-primary) 60%, transparent);
 }
 
 .pf-laneitem .ui-nav-item__icon {

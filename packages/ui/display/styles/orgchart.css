@@ -139,7 +139,7 @@
 	color: var(--on-surface-variant);
 	background: var(--surface);
 	border: 1px solid var(--outline);
-	border-radius: 50%;
+	border-radius: var(--radius-full);
 	cursor: pointer;
 }
 .ui-orgchart__toggle:focus-visible {

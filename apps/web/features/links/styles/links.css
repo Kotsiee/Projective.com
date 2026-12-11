@@ -45,12 +45,12 @@
 	gap: var(--space-3);
 	inline-size: min(22rem, 100%);
 	min-inline-size: 0;
-	padding: var(--space-2) var(--space-3) var(--space-2) var(--space-2);
+	padding: var(--card-pad-inset) var(--card-pad-tight) var(--card-pad-inset) var(--card-pad-inset);
 	color: var(--on-surface);
 	text-decoration: none;
 	background: var(--surface-1);
 	border: var(--hairline);
-	border-radius: var(--radius-lg);
+	border-radius: var(--card-radius);
 	cursor: pointer;
 	transform: scale(1);
 	transition:
@@ -246,12 +246,12 @@
 	gap: var(--space-3);
 	inline-size: min(22rem, 100%);
 	min-inline-size: 0;
-	padding: var(--space-2) var(--space-3) var(--space-2) var(--space-2);
+	padding: var(--card-pad-inset) var(--card-pad-tight) var(--card-pad-inset) var(--card-pad-inset);
 	color: var(--on-surface);
 	text-decoration: none;
 	background: var(--surface-1);
 	border: var(--hairline);
-	border-radius: var(--radius-lg);
+	border-radius: var(--card-radius);
 	cursor: pointer;
 	transform: scale(1);
 	transition:

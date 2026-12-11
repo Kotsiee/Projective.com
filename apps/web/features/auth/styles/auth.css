@@ -112,7 +112,7 @@ body:has(.auth) {
 	inline-size: var(--fld-h-md);
 	block-size: var(--fld-h-md);
 	padding: 0;
-	border-radius: 50%;
+	border-radius: var(--radius-full);
 	border: var(--hairline);
 	background: color-mix(in srgb, var(--surface-2) 45%, var(--bg));
 	color: var(--on-surface);
@@ -859,7 +859,7 @@ body:has(.auth) {
 .auth-prefill__avatar {
 	inline-size: 2.5rem;
 	block-size: 2.5rem;
-	border-radius: 50%;
+	border-radius: var(--radius-full);
 	object-fit: cover;
 	flex: none;
 }
@@ -1390,7 +1390,7 @@ body:has(.auth) {
 	place-items: center;
 	inline-size: 3.5rem;
 	block-size: 3.5rem;
-	border-radius: 50%;
+	border-radius: var(--radius-full);
 	color: var(--on-primary);
 	background: var(--success, var(--primary));
 	box-shadow: var(--elevation-medium);

@@ -1686,8 +1686,8 @@
 	flex-direction: column;
 	gap: var(--space-5);
 	min-block-size: 0;
-	padding: var(--space-5);
-	border-radius: var(--radius-xl);
+	padding: var(--card-pad-media);
+	border-radius: var(--card-radius);
 	background: var(--surface-1);
 }
 
@@ -1705,8 +1705,8 @@
 	flex-direction: column;
 	gap: var(--space-5);
 	min-block-size: 0;
-	margin-inline: calc(var(--space-5) * -1);
-	padding-inline: var(--space-5);
+	margin-inline: calc(var(--card-pad-media) * -1);
+	padding-inline: var(--card-pad-media);
 	overflow-y: auto;
 	overscroll-behavior: contain;
 }

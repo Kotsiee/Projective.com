@@ -179,7 +179,7 @@
 .ex-owner__avatar-link {
 	display: inline-flex;
 	flex: 0 0 auto;
-	border-radius: 50%;
+	border-radius: var(--radius-full);
 	text-decoration: none;
 }
 
@@ -458,7 +458,7 @@
 	their min-content and strand the cell). */
 	inline-size: 100%;
 	block-size: 100%;
-	padding: var(--space-2);
+	padding: var(--card-pad-inset);
 	color: inherit;
 	background-color: transparent;
 	border-radius: var(--ex-card-r);
@@ -978,7 +978,7 @@
 	--ex-pcard-fade: 42%;
 
 	position: relative;
-	aspect-ratio: 16 / 7;
+	aspect-ratio: var(--card-media-ratio);
 	/* The aspect ratio governs, whatever the cover's own shape — see `.ex-media`'s rule. */
 	min-block-size: 0;
 	border-radius: var(--card-radius);
@@ -1040,7 +1040,7 @@
 	flex-direction: column;
 	flex: 1 1 auto;
 	gap: var(--space-2);
-	padding: 0 var(--space-3) var(--space-3);
+	padding: 0 var(--card-pad-tight) var(--card-pad-tight);
 	min-inline-size: 0;
 }
 
@@ -1435,7 +1435,7 @@
 	block-size: 2rem;
 	padding: 0;
 	border: 1px solid transparent;
-	border-radius: 50%;
+	border-radius: var(--radius-full);
 	background: transparent;
 	color: var(--btn-ink);
 	cursor: pointer;
@@ -1574,7 +1574,7 @@
 	container-name: exproj;
 
 	gap: var(--space-3);
-	padding: var(--space-4);
+	padding: var(--card-pad);
 	background: none;
 	border: 0;
 	border-radius: var(--ex-card-r);
@@ -1656,7 +1656,7 @@
 	}
 
 	.ex-card--project {
-		padding: var(--space-4);
+		padding: var(--card-pad);
 	}
 
 	.ex-proj__title {
@@ -1821,17 +1821,15 @@
  * A product is scanned as a PICTURE first and read second, and a masonry column holds four of them
  * where a services grid holds one — so the body beneath the frame is the profile work tile's caption
  * brought below the image: a two-line title at `--text-sm`, one muted `Owner · Category` line at
- * `--text-xs`, and a foot with the compact rating and a one-line price. Tighter padding than the
- * service card (`--space-1` on the shell, `--space-2` inside) because the card's whole job is to
- * step out of the picture's way.
+ * `--text-xs`, and a foot with the compact rating and a one-line price. The shell keeps the base
+ * card's `--card-pad-inset`, the inset every card whose picture sits inside its shell takes (§A.3),
+ * and the body inside stays tight (`--space-2`) because the card's whole job is to step out of the
+ * picture's way.
  *
  * The owner is a REAL anchor stacked above the stretched card link (`z-index: 2`, the OwnerBadge
  * rule), so the name routes to the profile while the rest of the card routes to the product. The
  * category is inert text — metadata, never a chip (§B.11).
  */
-.ex-card--product {
-	padding: var(--space-1);
-}
 
 .ex-prod {
 	position: relative;
@@ -2541,7 +2539,7 @@
    no viewport rule here. */
 @media (max-width: 900px) {
 	.ex-card--project {
-		padding: var(--space-4);
+		padding: var(--card-pad);
 	}
 }
 

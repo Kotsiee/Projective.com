@@ -1148,7 +1148,7 @@
 	margin: 0.1em 0 0;
 	background: var(--surface);
 	border: 1px solid var(--outline);
-	border-radius: 50%;
+	border-radius: var(--radius-full);
 	cursor: pointer;
 	transition: border-color var(--dur-fast) var(--ease-standard);
 }
@@ -1157,7 +1157,7 @@
 	content: "";
 	inline-size: 0.65rem;
 	block-size: 0.65rem;
-	border-radius: 50%;
+	border-radius: var(--radius-full);
 	background: var(--primary);
 	opacity: 0;
 	transform: scale(0.4);

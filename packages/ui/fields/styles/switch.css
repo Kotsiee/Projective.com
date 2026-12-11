@@ -105,7 +105,7 @@
 	inline-size: var(--sw-knob);
 	block-size: var(--sw-knob);
 	background: var(--on-primary);
-	border-radius: 50%;
+	border-radius: var(--radius-full);
 	box-shadow: var(--elevation-low);
 	transform: translateX(0);
 	transition: transform var(--dur-fast) var(--ease-standard);

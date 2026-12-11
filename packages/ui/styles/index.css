@@ -731,16 +731,26 @@
 	* `calc(var(--radius-xl) * 1.4)` (22.4px) and marketing `calc(var(--radius-xl) * 1.5)` (24px) —
 	* two hand-tuned multipliers of the same token, 1.6px apart, neither reachable from the ramp.
 	* `--radius-2xl` is 24px, so marketing was already on it by accident.
+	*
+	* `--card-pad-inset` is the shell's inset around a card whose media or lead sits INSIDE the shell
+	* (explore's tiles, a member card's banner, a chat link card's lead image): the body below or
+	* beside that media takes `--card-pad-tight`. Five families had each chosen `--space-2` for it.
+	*
+	* `--card-ratio-id1` is the one card whose proportion is a physical fact rather than a layout
+	* choice: the payment instrument's ISO-7810 ID-1 face (Decision #432). It is a token so the face
+	* reads the contract like every other family (`design-tokens.gate.test.ts`, Decision #341 E3 Q6).
 	*/
 	--card-pad: var(--space-4);
 	--card-pad-media: var(--space-5);
 	--card-pad-tight: var(--space-3);
+	--card-pad-inset: var(--space-2);
 	--card-gap: var(--space-3);
 	--card-gap-tight: var(--space-1);
 	--card-radius: var(--radius-lg);
 	--card-radius-media: var(--radius-2xl);
 	--card-media-ratio: 16 / 10;
 	--card-media-ratio-square: 1 / 1;
+	--card-ratio-id1: 1.586;
 
 	/*
 	* The surface a chip takes when it floats on a card's MEDIA — a status pill on a listing cover, a

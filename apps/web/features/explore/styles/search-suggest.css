@@ -30,7 +30,7 @@
 .ex-suggest__avatar {
 	object-fit: cover;
 	background: var(--surface-2);
-	border-radius: 50%;
+	border-radius: var(--radius-full);
 }
 
 .ex-suggest__avatar--initials {

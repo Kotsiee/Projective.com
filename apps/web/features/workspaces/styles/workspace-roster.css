@@ -339,13 +339,13 @@
 	gap: var(--space-3);
 	inline-size: 100%;
 	min-inline-size: 0;
-	padding: var(--space-4);
+	padding: var(--card-pad);
 	/* The acting rule's edge, reserved transparent at rest so the state recolours an edge and moves no
 	box (§B.12.3). */
 	border-inline-start: var(--hairline-strong);
 	border-inline-start-width: var(--wsp-acting-line-h);
 	border-inline-start-color: transparent;
-	border-radius: var(--radius-container-lg);
+	border-radius: var(--card-radius);
 	background: var(--surface-1);
 	transition:
 		background-color var(--dur-fast) var(--ease-standard),

@@ -60,7 +60,7 @@
 }
 
 .proj-sdrig__status[data-tone="archived"] {
-	color: var(--text-disabled);
+	color: var(--text-secondary);
 }
 
 .proj-sdrig__statusmark {
