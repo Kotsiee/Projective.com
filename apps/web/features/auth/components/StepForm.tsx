@@ -28,6 +28,7 @@ import {
 	browserPreferenceHints,
 	buildPayload,
 	hasErrors,
+	stepOwningError,
 	validateStep,
 } from "../core/wizardValidation.ts";
 import { COUNTRIES as ALL_COUNTRIES } from "@projective/types/finance";
@@ -931,6 +932,11 @@ export function StepForm(
 			if (result.errors) store.errors.value = { ...store.errors.value, ...result.errors };
 			store.formError.value = result.message ??
 				"We couldn't complete sign-up. Please review your details and retry.";
+			// A field refused on an earlier step (a name, PRD-D24) is shown on that step.
+			const owning = result.errors ? stepOwningError(store, result.errors) : -1;
+			if (owning >= 0 && owning !== store.stepIndex.value) {
+				commitStep(owning, owning < store.stepIndex.value ? -1 : 1);
+			}
 			return;
 		}
 		// A new account that began on the front page or the explore landing goes to `/home` (#664 (F));

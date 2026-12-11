@@ -47,9 +47,20 @@ DECLARE
     v_timezone text;
     v_active_profile_type public.profile_type;
     v_active_profile_id uuid;
+    v_name_withheld boolean := false;
 BEGIN
     v_first_name := p_meta->>'first_name';
     v_last_name := p_meta->>'last_name';
+    -- A name the public-copy floor refuses is withheld, not refused (PRD-D24, Decision #748): this
+    -- runs inside GoTrue's own insert, where a refusal fails the account's creation. /join checks the
+    -- name first (org.check_public_name) and answers on its field, so only a path that skips the form
+    -- lands here with one; the profile then has no name, every surface shows the @handle, and the
+    -- person sets a name in the profile editor, where the floor answers on the field.
+    IF security.fn_public_name_refusal(v_first_name, v_last_name) <> '{}'::jsonb THEN
+        v_first_name := NULL;
+        v_last_name := NULL;
+        v_name_withheld := true;
+    END IF;
     v_username := p_meta->>'username';
     v_dob := (p_meta->>'dob')::date;
     -- The browser's zone becomes the profile's, and is the zone its birthdays are counted in
@@ -156,7 +167,8 @@ BEGIN
             'objective', v_objective,
             'is_freelancer', v_is_freelancer,
             'username', v_username,
-            'active_profile_type', v_active_profile_type
+            'active_profile_type', v_active_profile_type,
+            'name_withheld', v_name_withheld
         ),
         v_active_profile_id
     );
@@ -262,6 +274,21 @@ BEGIN
     DELETE FROM auth.users WHERE id = v_uid;
     RETURN true;
 END;
+$$;
+
+-- Why a name given at sign-up may not be shown (PRD-D24, Decision #748): `{first_name: sentence}`,
+-- `{last_name: sentence}`, both, or `{}`, by the floor's own rule (security.fn_public_name_refusal).
+-- The sign-up service asks it before the account exists, so /join answers a refused name on its field
+-- instead of provisioning withholding it. It reads nothing and writes nothing. `service_role` only
+-- (00002510).
+CREATE OR REPLACE FUNCTION org.check_public_name(p_first_name text, p_last_name text)
+RETURNS jsonb
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT security.fn_public_name_refusal(p_first_name, p_last_name);
 $$;
 
 -- US-001 · Multi-Persona Onboarding — keep the app-owned email-verification status

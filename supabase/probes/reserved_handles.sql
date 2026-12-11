@@ -16,6 +16,17 @@
 -- =============================================================================================
 
 BEGIN;
+-- The workspace create is the service role's door since PRD-D23 (#748): this shim calls it for
+-- auth.uid(), as the workspace service does, so the checks below run unchanged.
+CREATE FUNCTION pg_temp.create_workspace(p_kind text, p_name text, p_handle text) RETURNS jsonb LANGUAGE plpgsql AS $shim$
+DECLARE v_role text := pg_catalog.current_setting('role'); v_out jsonb;
+BEGIN
+    PERFORM pg_catalog.set_config('role', 'service_role', true);
+    v_out := org.create_workspace(auth.uid(), p_kind, p_name, p_handle);
+    PERFORM pg_catalog.set_config('role', v_role, true);
+    RETURN v_out;
+END $shim$;
+GRANT EXECUTE ON FUNCTION pg_temp.create_workspace(text, text, text) TO PUBLIC;
 
 -- #region 1. The new words are reserved, however they are typed
 DO $$
@@ -133,7 +144,7 @@ BEGIN
     END IF;
     PERFORM set_config('request.jwt.claims', json_build_object('sub', v_owner, 'role', 'authenticated')::text, true);
     BEGIN
-        PERFORM org.create_workspace('team', 'Probe Analytics', 'analytics');
+        PERFORM pg_temp.create_workspace('team', 'Probe Analytics', 'analytics');
         RAISE EXCEPTION 'FAIL a team claimed @analytics';
     EXCEPTION WHEN SQLSTATE '22023' THEN
         IF SQLERRM IS DISTINCT FROM 'handle: That handle is reserved.' THEN

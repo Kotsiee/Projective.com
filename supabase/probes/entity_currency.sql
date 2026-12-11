@@ -23,6 +23,17 @@
 \set QUIET on
 
 BEGIN;
+-- The workspace create is the service role's door since PRD-D23 (#748): this shim calls it for
+-- auth.uid(), as the workspace service does, so the checks below run unchanged.
+CREATE FUNCTION pg_temp.create_workspace(p_kind text, p_name text, p_handle text) RETURNS jsonb LANGUAGE plpgsql AS $shim$
+DECLARE v_role text := pg_catalog.current_setting('role'); v_out jsonb;
+BEGIN
+    PERFORM pg_catalog.set_config('role', 'service_role', true);
+    v_out := org.create_workspace(auth.uid(), p_kind, p_name, p_handle);
+    PERFORM pg_catalog.set_config('role', v_role, true);
+    RETURN v_out;
+END $shim$;
+GRANT EXECUTE ON FUNCTION pg_temp.create_workspace(text, text, text) TO PUBLIC;
 
 -- The public-copy doors are the service role's since T&S SN4 (#621 (C)): these shims call each for
 -- auth.uid(), as the write service does, so the checks below run unchanged.
@@ -113,13 +124,13 @@ CREATE TEMP TABLE made (k text PRIMARY KEY, id uuid);
 DO $$
 BEGIN
     PERFORM pg_temp.act(pg_temp.uid('lenamueller'));
-    INSERT INTO made VALUES ('team', (org.create_workspace('team', 'Probe Euro Team', 'probe-db9-team') ->> 'id')::uuid);
+    INSERT INTO made VALUES ('team', (pg_temp.create_workspace('team', 'Probe Euro Team', 'probe-db9-team') ->> 'id')::uuid);
     PERFORM pg_temp.act(pg_temp.uid('hannahcole'));
-    INSERT INTO made VALUES ('chf', (org.create_workspace('business', 'Probe Franc Co', 'probe-db9-chf') ->> 'id')::uuid);
+    INSERT INTO made VALUES ('chf', (pg_temp.create_workspace('business', 'Probe Franc Co', 'probe-db9-chf') ->> 'id')::uuid);
     PERFORM pg_temp.act(pg_temp.uid('chloewinters'));
-    INSERT INTO made VALUES ('none', (org.create_workspace('business', 'Probe Nowhere Co', 'probe-db9-none') ->> 'id')::uuid);
+    INSERT INTO made VALUES ('none', (pg_temp.create_workspace('business', 'Probe Nowhere Co', 'probe-db9-none') ->> 'id')::uuid);
     PERFORM pg_temp.act(pg_temp.uid('theo'));
-    INSERT INTO made VALUES ('inr', (org.create_workspace('business', 'Probe Rupee Co', 'probe-db9-inr') ->> 'id')::uuid);
+    INSERT INTO made VALUES ('inr', (pg_temp.create_workspace('business', 'Probe Rupee Co', 'probe-db9-inr') ->> 'id')::uuid);
 END $$;
 RESET request.jwt.claims;
 

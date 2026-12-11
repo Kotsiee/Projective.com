@@ -289,7 +289,29 @@ $$;
 --   * Every value is checked against the bounds `@projective/types/org` UpdateEnterpriseSchema
 --     states; an empty string clears an optional field.
 --   * Every edit is audited (`enterprise.updated`, with the keys changed).
-CREATE OR REPLACE FUNCTION org.update_enterprise(p_enterprise_id uuid, p_payload jsonb)
+--
+-- The door (PRD-D23, Decision #748; T&S SN4, #621 (C)): the enterprise service screens the legal and
+-- trading names for hate, abuse and threats, then calls this as `service_role` with the person it
+-- acts for (security.fn_assume_actor). No client role executes it or the body below (00002510).
+CREATE OR REPLACE FUNCTION org.update_enterprise(p_actor uuid, p_enterprise_id uuid, p_payload jsonb)
+RETURNS jsonb
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_prior text := security.fn_assume_actor (p_actor);
+    v_out jsonb;
+BEGIN
+    v_out := org.fn_update_enterprise (p_enterprise_id, p_payload);
+    PERFORM security.fn_release_actor (v_prior);
+    RETURN v_out;
+END;
+$$;
+
+-- The body, run as the acting user. Internal: no client role executes it (00002510).
+CREATE OR REPLACE FUNCTION org.fn_update_enterprise(p_enterprise_id uuid, p_payload jsonb)
 RETURNS jsonb
 LANGUAGE plpgsql
 SECURITY DEFINER
@@ -1277,7 +1299,29 @@ END;
 $$;
 -- #endregion
 
-CREATE OR REPLACE FUNCTION org.create_workspace(p_kind text, p_name text, p_handle text)
+-- The door (PRD-D23, Decision #748; T&S SN4, #621 (C)): the workspace service screens the name for
+-- hate, abuse and threats, then calls this as `service_role` with the person it acts for
+-- (security.fn_assume_actor). No client role executes it or the body below (00002510), so no team's
+-- or business's name reaches a card unscreened.
+CREATE OR REPLACE FUNCTION org.create_workspace(p_actor uuid, p_kind text, p_name text, p_handle text)
+RETURNS jsonb
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_prior text := security.fn_assume_actor (p_actor);
+    v_out jsonb;
+BEGIN
+    v_out := org.fn_create_workspace (p_kind, p_name, p_handle);
+    PERFORM security.fn_release_actor (v_prior);
+    RETURN v_out;
+END;
+$$;
+
+-- The body, run as the acting user. Internal: no client role executes it (00002510).
+CREATE OR REPLACE FUNCTION org.fn_create_workspace(p_kind text, p_name text, p_handle text)
 RETURNS jsonb
 LANGUAGE plpgsql
 SECURITY DEFINER

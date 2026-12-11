@@ -22,6 +22,17 @@
 -- =============================================================================================
 
 BEGIN;
+-- The workspace create is the service role's door since PRD-D23 (#748): this shim calls it for
+-- auth.uid(), as the workspace service does, so the checks below run unchanged.
+CREATE FUNCTION pg_temp.create_workspace(p_kind text, p_name text, p_handle text) RETURNS jsonb LANGUAGE plpgsql AS $shim$
+DECLARE v_role text := pg_catalog.current_setting('role'); v_out jsonb;
+BEGIN
+    PERFORM pg_catalog.set_config('role', 'service_role', true);
+    v_out := org.create_workspace(auth.uid(), p_kind, p_name, p_handle);
+    PERFORM pg_catalog.set_config('role', v_role, true);
+    RETURN v_out;
+END $shim$;
+GRANT EXECUTE ON FUNCTION pg_temp.create_workspace(text, text, text) TO PUBLIC;
 
 -- The public-copy doors are the service role's since T&S SN4 (#621 (C)): these shims call each for
 -- auth.uid(), as the write service does, so the checks below run unchanged.
@@ -375,7 +386,7 @@ BEGIN
     -- A created business starts draft and invite_only, and is not in the directory.
     v := pg_temp.try(pg_temp.id('creator'),
         $q$DO $d$ DECLARE r jsonb; BEGIN
-            r := org.create_workspace('business', 'Probe Created', 'probe-bb5-created');
+            r := pg_temp.create_workspace('business', 'Probe Created', 'probe-bb5-created');
             IF (SELECT visibility || '/' || status FROM org.business_profiles WHERE id = (r->>'id')::uuid) <> 'invite_only/draft' THEN
                 RAISE EXCEPTION 'created as %', (SELECT visibility || '/' || status FROM org.business_profiles WHERE id = (r->>'id')::uuid);
             END IF;

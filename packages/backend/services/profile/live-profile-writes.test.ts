@@ -1,6 +1,11 @@
 import { assertEquals } from "@std/assert";
 import { ProfileSavePatchSchema, SavePortfolioPieceSchema } from "@projective/types/profile";
-import { portfolioPayload, refusalFrom, savePayload } from "./live-profile-writes.ts";
+import {
+	portfolioPayload,
+	profileScreenFields,
+	refusalFrom,
+	savePayload,
+} from "./live-profile-writes.ts";
 
 /**
  * live-profile-writes_test — the snake_case piece `org.save_portfolio_piece` reads (Decisions #439,
@@ -239,5 +244,39 @@ Deno.test("refusalFrom: a portfolio client, an organisation's name and a skill n
 	assertEquals(floor("name"), { name: "Public text can't include phone numbers." });
 	assertEquals(floor("skills"), { skills: "Public text can't include phone numbers." });
 	assertEquals(floor("alt"), { alt: "Public text can't include phone numbers." });
+});
+
+Deno.test("profileScreenFields: each ledger row is one field on its row; a person's name is the floor's", () => {
+	const patch = ProfileSavePatchSchema.parse({
+		firstName: "Sam",
+		lastName: "Lee",
+		name: "Studio North",
+		headline: "Designer",
+		skills: ["figma", "branding"],
+		experience: [{
+			orgName: "Atelier",
+			role: "Lead",
+			startYear: "2019",
+			isCurrent: true,
+			summary: "",
+		}],
+		education: [{ school: "UCL", credential: "BA", field: "Design", startYear: "2012" }],
+		certifications: [{ name: "Scrum Master", issuer: "Scrum.org", issuedYear: "2020" }],
+	});
+	assertEquals(profileScreenFields(patch), {
+		headline: "Designer",
+		story: undefined,
+		name: "Studio North",
+		skills: "figma\nbranding",
+		"experience.0": "Atelier\nLead",
+		"education.0": "UCL\nBA\nDesign",
+		"certifications.0": "Scrum Master\nScrum.org",
+	});
+	assertEquals(profileScreenFields({ city: "Leeds" }), {
+		headline: undefined,
+		story: undefined,
+		name: undefined,
+		skills: undefined,
+	});
 });
 // #endregion

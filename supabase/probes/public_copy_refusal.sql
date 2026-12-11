@@ -10,14 +10,16 @@
 --   2. As the owner, a direct PostgREST write to a listing or a blueprint holds no grant since T&S
 --      SN4 (42501, #621 (C)); through the doors, called as the write service calls them (service_role,
 --      for the acting user), the floor refuses as it does everywhere: catalogue.save_listing and
---      org.save_profile (an IBAN in the story); org.update_enterprise as the owner.
+--      org.save_profile (an IBAN in the story) and org.update_enterprise (PRD-D23, #748), which the
+--      owner cannot call themselves.
 --   3. Markup hides nothing: a number split by a tag, a contact link in an href and an @ written as
 --      a character reference are all refused.
 --   4. Clean copy saves, the #622 flag (a) shapes included ("2019 - 2024", "12.05.2024", "1 000 000").
 --   5. Structured links (#622 (A), #634): https only; payment hosts, messaging and direct-message
 --      links, booking pages and other marketplaces refused; a portfolio and a social profile pass.
 --   6. A row stored before the rule is not frozen: an edit that leaves the column alone saves.
---   7. None of the helpers is a client RPC, and all 22 of the floor's triggers are in place.
+--   7. None of the helpers is a client RPC, and all 23 of the floor's triggers are in place (a
+--      person's own name, PRD-D24, is the 23rd; public_profile_copy.sql proves it).
 --
 -- Rollback-safe: one transaction, ends in ROLLBACK, writes nothing. Run against a migrated local DB:
 --   docker exec -i supabase_db_Projective psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
@@ -355,11 +357,16 @@ SELECT set_config('request.jwt.claims',
 SET LOCAL ROLE authenticated;
 DO $$
 BEGIN
-    PERFORM pg_temp.refused(format('SELECT org.update_enterprise(%L, %L)', current_setting('probe.enterprise'),
+    PERFORM pg_temp.denied(format('SELECT org.update_enterprise(auth.uid(), %L, %L)', current_setting('probe.enterprise'),
+        '{"website": "https://www.linkedin.com/company/probe-holdings"}'), 'the owner calling the enterprise door themselves');
+    -- As the enterprise service calls it: service_role, for the owner (PRD-D23, #748).
+    PERFORM set_config('role', 'service_role', true);
+    PERFORM pg_temp.refused(format('SELECT org.update_enterprise(auth.uid(), %L, %L)', current_setting('probe.enterprise'),
         '{"website": "https://wa.me/447700900123"}'), 'website', NULL, 'org.update_enterprise website on wa.me');
-    PERFORM pg_temp.saves(format('SELECT org.update_enterprise(%L, %L)', current_setting('probe.enterprise'),
+    PERFORM pg_temp.saves(format('SELECT org.update_enterprise(auth.uid(), %L, %L)', current_setting('probe.enterprise'),
         '{"website": "https://www.linkedin.com/company/probe-holdings"}'), 'an enterprise website on LinkedIn');
-    RAISE NOTICE 'PASS 2 org.update_enterprise refuses a WhatsApp website and keeps a LinkedIn one';
+    PERFORM set_config('role', 'authenticated', true);
+    RAISE NOTICE 'PASS 2 org.update_enterprise refuses a WhatsApp website and keeps a LinkedIn one; the owner cannot call it';
 END $$;
 RESET ROLE;
 -- #endregion
@@ -421,14 +428,16 @@ BEGIN
      WHERE n.nspname = 'security'
        AND p.proname IN ('fn_public_copy_category_words', 'fn_public_copy_text', 'fn_public_copy_links',
                          'fn_public_copy_categories', 'fn_assert_public_copy', 'fn_public_link_refusal',
-                         'tg_refuse_public_pii', 'tg_refuse_public_link')
+                         'fn_public_name_refusal', 'tg_refuse_public_pii', 'tg_refuse_public_link',
+                         'tg_refuse_public_name')
        AND (has_function_privilege('authenticated', p.oid, 'EXECUTE') OR has_function_privilege('anon', p.oid, 'EXECUTE'));
     IF v_bad IS NOT NULL THEN RAISE EXCEPTION 'FAIL a public-copy helper is a client RPC: %', v_bad; END IF;
     IF (SELECT count(*) FROM pg_trigger t WHERE NOT t.tgisinternal
-          AND t.tgfoid IN ('security.tg_refuse_public_pii()'::regprocedure, 'security.tg_refuse_public_link()'::regprocedure)) <> 22 THEN
-        RAISE EXCEPTION 'FAIL expected 22 public-copy triggers (PRD-D17, PRD-D18)';
+          AND t.tgfoid IN ('security.tg_refuse_public_pii()'::regprocedure, 'security.tg_refuse_public_link()'::regprocedure,
+                           'security.tg_refuse_public_name()'::regprocedure)) <> 23 THEN
+        RAISE EXCEPTION 'FAIL expected 23 public-copy triggers (PRD-D17, PRD-D18, PRD-D24)';
     END IF;
-    RAISE NOTICE 'PASS 7 the eight helpers are internal; twenty-two triggers carry the floor';
+    RAISE NOTICE 'PASS 7 the ten helpers are internal; twenty-three triggers carry the floor';
 END $$;
 -- #endregion
 

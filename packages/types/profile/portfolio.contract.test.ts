@@ -108,8 +108,8 @@ Deno.test("an archive names one piece and nothing else", () => {
 
 // #region SQL agreement
 
-Deno.test("the door holds the same limits as the Zod", () => {
-	const door = sqlBody("org.save_portfolio_piece");
+Deno.test("the door's body holds the same limits as the Zod", () => {
+	const door = sqlBody("org.fn_save_portfolio_piece");
 	assertStringIncludes(door, `NOT BETWEEN 1 AND ${PORTFOLIO_LIMITS.title}`);
 	assertStringIncludes(door, `COALESCE(v_client, '')) > ${PORTFOLIO_LIMITS.client}`);
 	assertStringIncludes(door, `COALESCE(v_category, '')) > ${PORTFOLIO_LIMITS.category}`);
@@ -128,7 +128,7 @@ Deno.test("the item table mirrors the item limits and kinds (Decision #688)", ()
 	assertStringIncludes(tables, `char_length(caption) BETWEEN 1 AND ${PORTFOLIO_LIMITS.caption}`);
 	assertStringIncludes(tables, "CHECK (kind IN ('image', 'video', 'model'))");
 	assertStringIncludes(read("supabase/migrations/00002001_policies_enable_rls.sql"), "ALTER TABLE org.portfolio_media ENABLE ROW LEVEL SECURITY;");
-	const door = sqlBody("org.save_portfolio_piece");
+	const door = sqlBody("org.fn_save_portfolio_piece");
 	for (const kind of ["'image'", "'video'", "'model'"]) assertStringIncludes(door, kind);
 	assertStringIncludes(door, "'model/gltf-binary', 'model/gltf+json'");
 });
@@ -141,15 +141,31 @@ Deno.test("an archived piece leaves the read and is never deleted", () => {
 	const archive = sqlBody("org.archive_portfolio_piece");
 	assertStringIncludes(archive, "SET archived_at = now()");
 	assertFalse(/DELETE FROM org\.portfolios/.test(archive));
-	assertFalse(/DELETE FROM org\.portfolios/.test(sqlBody("org.save_portfolio_piece")));
+	assertFalse(/DELETE FROM org\.portfolios/.test(sqlBody("org.fn_save_portfolio_piece")));
 });
 
-Deno.test("both doors are granted by name to signed-in callers only", () => {
+Deno.test("the save door is the service role's alone (PRD-D23, #748); the archive is a signed-in caller's", () => {
 	const grants = read(GRANTS_SQL);
-	for (const sig of ["org.save_portfolio_piece (text, uuid, jsonb)", "org.archive_portfolio_piece (text, uuid, uuid)"]) {
-		assertStringIncludes(grants, `REVOKE ALL ON FUNCTION ${sig} FROM public, anon;`);
-		assertStringIncludes(grants, `GRANT EXECUTE ON FUNCTION ${sig} TO authenticated, service_role;`);
-	}
+	const save = "org.save_portfolio_piece (uuid, text, uuid, jsonb)";
+	assertStringIncludes(grants, `REVOKE ALL ON FUNCTION ${save} FROM public, anon, authenticated;`);
+	assertStringIncludes(grants, `GRANT EXECUTE ON FUNCTION ${save} TO service_role;`);
+	assertFalse(
+		grants.includes("org.save_portfolio_piece (text, uuid, jsonb)"),
+		"the client signature is gone",
+	);
+	assertFalse(
+		/GRANT EXECUTE ON FUNCTION org\.fn_save_portfolio_piece/.test(grants),
+		"the body is granted to nobody",
+	);
+	const archive = "org.archive_portfolio_piece (text, uuid, uuid)";
+	assertStringIncludes(grants, `REVOKE ALL ON FUNCTION ${archive} FROM public, anon;`);
+	assertStringIncludes(
+		grants,
+		`GRANT EXECUTE ON FUNCTION ${archive} TO authenticated, service_role;`,
+	);
+	const door = sqlBody("org.save_portfolio_piece");
+	assertStringIncludes(door, "security.fn_assume_actor (p_actor)");
+	assertStringIncludes(door, "org.fn_save_portfolio_piece (p_owner_type, p_owner_id, p_piece)");
 });
 
 // #endregion

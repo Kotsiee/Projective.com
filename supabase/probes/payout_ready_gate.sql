@@ -17,6 +17,17 @@
 -- =============================================================================================
 
 BEGIN;
+-- The workspace create is the service role's door since PRD-D23 (#748): this shim calls it for
+-- auth.uid(), as the workspace service does, so the checks below run unchanged.
+CREATE FUNCTION pg_temp.create_workspace(p_kind text, p_name text, p_handle text) RETURNS jsonb LANGUAGE plpgsql AS $shim$
+DECLARE v_role text := pg_catalog.current_setting('role'); v_out jsonb;
+BEGIN
+    PERFORM pg_catalog.set_config('role', 'service_role', true);
+    v_out := org.create_workspace(auth.uid(), p_kind, p_name, p_handle);
+    PERFORM pg_catalog.set_config('role', v_role, true);
+    RETURN v_out;
+END $shim$;
+GRANT EXECUTE ON FUNCTION pg_temp.create_workspace(text, text, text) TO PUBLIC;
 
 -- #region Helpers
 CREATE TEMP TABLE probe_ids (k text PRIMARY KEY, id uuid, txt text);
@@ -315,12 +326,12 @@ SELECT pg_temp.expect_open('assign_ticket_manual: a payout-ready freelancer can 
 
 -- #region Teams
 SELECT pg_temp.expect_gate('create_workspace: an unready freelancer cannot create a team', pg_temp.id('U'),
-    format('SELECT org.create_workspace(%L, %L, %L)', 'team', 'Payout probe team', 'payoutprobe' || substr(md5(random()::text), 1, 8)),
+    format('SELECT pg_temp.create_workspace(%L, %L, %L)', 'team', 'Payout probe team', 'payoutprobe' || substr(md5(random()::text), 1, 8)),
     'self');
 SELECT pg_temp.expect_open('create_workspace: a business is not gated', pg_temp.id('U'),
-    format('SELECT org.create_workspace(%L, %L, %L)', 'business', 'Payout probe co', 'payoutprobeco' || substr(md5(random()::text), 1, 8)));
+    format('SELECT pg_temp.create_workspace(%L, %L, %L)', 'business', 'Payout probe co', 'payoutprobeco' || substr(md5(random()::text), 1, 8)));
 SELECT pg_temp.expect_open('create_workspace: a payout-ready freelancer can create a team', pg_temp.id('R'),
-    format('SELECT org.create_workspace(%L, %L, %L)', 'team', 'Payout probe team', 'payoutprober' || substr(md5(random()::text), 1, 8)));
+    format('SELECT pg_temp.create_workspace(%L, %L, %L)', 'team', 'Payout probe team', 'payoutprober' || substr(md5(random()::text), 1, 8)));
 SELECT pg_temp.expect_gate('respond_to_workspace_invitation: an unready freelancer cannot join a team', pg_temp.id('U'),
     format('SELECT org.respond_to_workspace_invitation(%L, true)', pg_temp.id('team_inv')),
     'self');

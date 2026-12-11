@@ -457,9 +457,11 @@ GRANT EXECUTE ON FUNCTION org.enable_freelancer_profile (jsonb) TO authenticated
 REVOKE EXECUTE ON FUNCTION org.get_acting_context_details (text, uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION org.get_acting_context_details (text, uuid) TO authenticated;
 
--- The one write door on org.enterprises (00001020 §5c); the client UPDATE policy is gone.
-REVOKE EXECUTE ON FUNCTION org.update_enterprise (uuid, jsonb) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION org.update_enterprise (uuid, jsonb) TO authenticated;
+-- The one write door on org.enterprises (00001020 §5c); the client UPDATE policy is gone. Its names are
+-- public copy: the enterprise service screens them and calls the door as `service_role` (PRD-D23,
+-- Decision #748); no client role executes it or org.fn_update_enterprise.
+REVOKE ALL ON FUNCTION org.update_enterprise (uuid, uuid, jsonb) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION org.update_enterprise (uuid, uuid, jsonb) TO service_role;
 
 -- --- from 0315_create_enterprise_rpc.sql ---
 
@@ -469,6 +471,11 @@ GRANT EXECUTE ON FUNCTION org.update_enterprise (uuid, jsonb) TO authenticated;
 REVOKE EXECUTE ON FUNCTION public.create_enterprise (uuid, jsonb) FROM PUBLIC, anon, authenticated;
 GRANT
 EXECUTE ON FUNCTION public.create_enterprise (uuid, jsonb) TO service_role;
+
+-- The sign-up service asks whether a name may be shown before the account exists (PRD-D24, Decision
+-- #748); it reads nothing, and no client needs it.
+REVOKE ALL ON FUNCTION org.check_public_name (text, text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION org.check_public_name (text, text) TO service_role;
 
 -- --- from 20260709120000_business_teams_overhaul.sql ---
 
@@ -2215,19 +2222,20 @@ GRANT
 EXECUTE ON FUNCTION org.set_profile_avatar (text, uuid, uuid) TO authenticated,
 service_role;
 
-REVOKE ALL ON FUNCTION org.save_showcase (text, uuid, jsonb)
-FROM public, anon;
+-- The showcase's alternative text and a portfolio piece are public copy: the profile service screens
+-- them and calls each door as `service_role` (PRD-D23, Decision #748); no client role executes them or
+-- org.fn_save_showcase / org.fn_save_portfolio_piece.
+REVOKE ALL ON FUNCTION org.save_showcase (uuid, text, uuid, jsonb)
+FROM public, anon, authenticated;
 
 GRANT
-EXECUTE ON FUNCTION org.save_showcase (text, uuid, jsonb) TO authenticated,
-service_role;
+EXECUTE ON FUNCTION org.save_showcase (uuid, text, uuid, jsonb) TO service_role;
 
-REVOKE ALL ON FUNCTION org.save_portfolio_piece (text, uuid, jsonb)
-FROM public, anon;
+REVOKE ALL ON FUNCTION org.save_portfolio_piece (uuid, text, uuid, jsonb)
+FROM public, anon, authenticated;
 
 GRANT
-EXECUTE ON FUNCTION org.save_portfolio_piece (text, uuid, jsonb) TO authenticated,
-service_role;
+EXECUTE ON FUNCTION org.save_portfolio_piece (uuid, text, uuid, jsonb) TO service_role;
 
 REVOKE ALL ON FUNCTION org.archive_portfolio_piece (text, uuid, uuid)
 FROM public, anon;
@@ -2892,7 +2900,10 @@ EXECUTE ON FUNCTION projects.list_my_applications (text, uuid) TO authenticated;
 -- projection, the handle helpers and the membership trigger function stay internal (service role
 -- only, from the org region at the top).
 GRANT EXECUTE ON FUNCTION org.check_handle (text) TO authenticated;
-GRANT EXECUTE ON FUNCTION org.create_workspace (text, text, text) TO authenticated;
+-- A team's or a business's name is public copy: the workspace service screens it and calls the door as
+-- `service_role` (PRD-D23, Decision #748); no client role executes it or org.fn_create_workspace.
+REVOKE ALL ON FUNCTION org.create_workspace (uuid, text, text, text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION org.create_workspace (uuid, text, text, text) TO service_role;
 GRANT EXECUTE ON FUNCTION org.set_workspace_status (text, uuid, text) TO authenticated;
 -- The identity patch carries the tagline (a headline): the workspace service screens it and calls the
 -- door as `service_role` (T&S SN4, #621 (C)); no client role executes it or org.fn_update_workspace.

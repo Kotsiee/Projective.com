@@ -1454,11 +1454,14 @@ A picture the node passed is then screened by **Sightengine** (T&S SN4, Decision
 violence and hate-symbol models, on the same still and the frames the node sampled; one verdict is
 NudeNet ∪ OCR ∪ Sightengine, and a picture the node refused is not sent.
 
-**Public text** (a headline and a bio, listing, product, article and service copy, a project's brief)
+**Public text** (a headline and a bio, every other word of a public profile and every team's,
+business's and organisation's name (PRD-D23, Decision #748), listing, product, article and service
+copy, a project's brief)
 is screened for hate, abuse and threats by Sightengine's text model before it is saved
 (`services/moderation/public-text-screen.ts`), and refused with a 422 on the field, never masked. The
 write services are the only writers of public copy (Decision #621 (C), Option A′; #650): each screens,
-then calls its door (`org.save_profile`, `org.update_workspace`, `catalogue.create_listing` /
+then calls its door (`org.save_profile`, `org.update_workspace`, `org.create_workspace`,
+`org.save_portfolio_piece`, `org.save_showcase`, `org.update_enterprise`, `catalogue.create_listing` /
 `save_listing` / `duplicate_listing` / `request_sale`, `projects.create_project` /
 `save_project_brief`, `marketplace.instantiate_service_blueprint`) as `service_role` with the acting
 user, proven from their own token (`core/acting-user.ts`). The doors are definers that act for the user

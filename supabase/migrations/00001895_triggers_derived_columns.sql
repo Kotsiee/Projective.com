@@ -326,6 +326,15 @@ CREATE TRIGGER trg_users_public_public_copy
     FOR EACH ROW
     EXECUTE FUNCTION security.tg_refuse_public_pii('headline', 'bio');
 
+-- A person's own name, shown on every card, message and invitation (PRD-D24, Decision #748): each
+-- half alone and the two side by side (security.tg_refuse_public_name). org.save_profile meets it;
+-- sign-up provisioning withholds a refused name before its insert, so a sign-up never fails on one.
+CREATE TRIGGER trg_users_public_public_name
+    BEFORE INSERT OR UPDATE OF first_name, last_name
+    ON org.users_public
+    FOR EACH ROW
+    EXECUTE FUNCTION security.tg_refuse_public_name();
+
 -- A team's and a business's public profile, which org.save_profile writes beside a person's, and
 -- the name every card, directory row and invitation shows (org.create_workspace, org.update_workspace,
 -- PRD-D17). A team's hire questions are read by any client before an engagement; no door writes them

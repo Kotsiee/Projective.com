@@ -714,8 +714,19 @@ deny-by-default region of `00002510`).
   Snapchat, Threads); their DM addresses (`ig.me`, `fb.me`, `m.me`, `messenger.com`) do not. The
   host is read as a browser reads it, a user name before an `@` dropped, so `https://me@wa.me` is
   WhatsApp.
+- `security.tg_refuse_public_name()` — trigger on `org.users_public` (`trg_users_public_public_name`;
+  PRD-D24, Decision #748): a person's first and last name, refused with `fn_public_name_refusal`'s
+  sentence on the column it names (the first name's first). Only a changed half is judged.
+- `security.fn_public_name_refusal(p_first_name text, p_last_name text, p_first_changed boolean
+  DEFAULT true, p_last_changed boolean DEFAULT true) → jsonb` — why a name may not be shown:
+  `{first_name: sentence}`, `{last_name: …}`, both, or `{}`. Each changed half alone, then the two
+  side by side (`first || ' ' || last`), counting only a category neither half carries alone, refused
+  on the half that completes it (the last name, or the first when only it changed).
+  `public.provision_user_profile` (which withholds a refused name) and `org.check_public_name` call it
+  with both halves.
 
-Twenty-two triggers carry the floor. Since PRD-D17 and PRD-D18 (Decision #737) they hold the rest of
+Twenty-three triggers carry the floor (the twenty-third, a person's own name, since PRD-D24,
+Decision #748). Since PRD-D17 and PRD-D18 (Decision #737) they hold the rest of
 a public profile (a team's, a business's and an organisation's names; a freelancer's skills; every
 role, qualification and certification row, and a certification's `credential_url` by the link rule;
 a portfolio piece, its captions and the showcase's alt text) and a listing's tags and a seller's
@@ -730,8 +741,9 @@ Probe: [`supabase/probes/public_copy_refusal.sql`](../../../supabase/probes/publ
 — every public column against every category (38 × 9), as the platform and as the owner, through
 `catalogue.save_listing`, `org.save_profile` and `org.update_enterprise`; markup smuggling; clean
 copy (the #622 flag (a) shapes included); the link rule; a legacy row. The PRD-D17 / PRD-D18 columns,
-24 × 9, with their clean values, the credential link rule, the doors as the services call them and
-the closed client writes:
+26 × 9 (a person's two names among them), with their clean values, the credential link rule, the doors as the services call them and
+the closed client writes, the PRD-D23 doors' grants, and a name split across both halves or
+withheld at sign-up (PRD-D24):
 [`supabase/probes/public_profile_copy.sql`](../../../supabase/probes/public_profile_copy.sql).
 
 ## The acting user of a service-role door (T&S SN4; Decisions #621 (C), #650)

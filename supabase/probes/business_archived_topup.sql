@@ -34,6 +34,17 @@
 -- =============================================================================================
 
 BEGIN;
+-- The workspace create is the service role's door since PRD-D23 (#748): this shim calls it for
+-- auth.uid(), as the workspace service does, so the checks below run unchanged.
+CREATE FUNCTION pg_temp.create_workspace(p_kind text, p_name text, p_handle text) RETURNS jsonb LANGUAGE plpgsql AS $shim$
+DECLARE v_role text := pg_catalog.current_setting('role'); v_out jsonb;
+BEGIN
+    PERFORM pg_catalog.set_config('role', 'service_role', true);
+    v_out := org.create_workspace(auth.uid(), p_kind, p_name, p_handle);
+    PERFORM pg_catalog.set_config('role', v_role, true);
+    RETURN v_out;
+END $shim$;
+GRANT EXECUTE ON FUNCTION pg_temp.create_workspace(text, text, text) TO PUBLIC;
 
 -- #region Prelude — the on-disk definitions, applied only to a database that predates them
 SELECT pg_catalog.to_regprocedure('org.fn_assert_business_not_archived(uuid)') IS NULL AS probe_needs_prelude \gset
@@ -1363,7 +1374,7 @@ INSERT INTO probe_ids VALUES
     ('helia', (SELECT id FROM org.business_profiles WHERE slug = 'heliafinance'));
 SELECT pg_temp.act(pg_temp.id('theo'));
 INSERT INTO probe_ids VALUES
-    ('biz', (org.create_workspace('business', 'Probe Archived Topup', 'probe-k-archived-topup') ->> 'id')::uuid);
+    ('biz', (pg_temp.create_workspace('business', 'Probe Archived Topup', 'probe-k-archived-topup') ->> 'id')::uuid);
 SELECT pg_temp.act(NULL);
 INSERT INTO probe_ids VALUES
     ('wallet', (SELECT w.id FROM finance.wallets w WHERE w.owner_type = 'business' AND w.owner_id = pg_temp.id('biz')

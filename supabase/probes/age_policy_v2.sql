@@ -12,6 +12,17 @@
 -- =============================================================================================
 
 BEGIN;
+-- The workspace create is the service role's door since PRD-D23 (#748): this shim calls it for
+-- auth.uid(), as the workspace service does, so the checks below run unchanged.
+CREATE FUNCTION pg_temp.create_workspace(p_kind text, p_name text, p_handle text) RETURNS jsonb LANGUAGE plpgsql AS $shim$
+DECLARE v_role text := pg_catalog.current_setting('role'); v_out jsonb;
+BEGIN
+    PERFORM pg_catalog.set_config('role', 'service_role', true);
+    v_out := org.create_workspace(auth.uid(), p_kind, p_name, p_handle);
+    PERFORM pg_catalog.set_config('role', v_role, true);
+    RETURN v_out;
+END $shim$;
+GRANT EXECUTE ON FUNCTION pg_temp.create_workspace(text, text, text) TO PUBLIC;
 
 -- The public-copy doors are the service role's since T&S SN4 (#621 (C)): these shims call each for
 -- auth.uid(), as the write service does, so the checks below run unchanged.
@@ -82,7 +93,7 @@ BEGIN
     -- #region Teams, businesses, payout accounts
     PERFORM set_config('request.jwt.claims', json_build_object('sub', v_teen, 'role', 'authenticated')::text, true);
     BEGIN
-        PERFORM org.create_workspace('business', 'Teen Ventures', 'v2probe-biz-' || v_tag);
+        PERFORM pg_temp.create_workspace('business', 'Teen Ventures', 'v2probe-biz-' || v_tag);
         RAISE EXCEPTION 'FAIL a 16-year-old created a business';
     EXCEPTION WHEN SQLSTATE 'PM403' THEN
         RAISE NOTICE 'PASS a 16-year-old cannot create a team or business (PM403)';

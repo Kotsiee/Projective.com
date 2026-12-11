@@ -128,6 +128,20 @@ export function hasErrors(errors: Record<string, string | null>): boolean {
 }
 
 /**
+ * The index of the first step that renders a field the server refused, or -1. Every step's keys are
+ * the payload's, so a refusal the route names (a name the public-copy floor refuses, PRD-D24) is
+ * shown under the field that caused it, on its own step.
+ */
+export function stepOwningError(
+	store: JoinStore,
+	errors: Readonly<Record<string, string | null | undefined>>,
+): number {
+	return store.steps.value.findIndex((s) =>
+		Object.keys(validateStep(store, s.id)).some((key) => errors[key])
+	);
+}
+
+/**
  * The browser's hints: a locale, a display currency and a SUGGESTED country, which only pre-fills the
  * country field for the person to confirm (Decision #337, ruling M5 (b)).
  */

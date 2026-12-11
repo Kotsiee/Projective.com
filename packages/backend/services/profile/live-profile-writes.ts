@@ -31,17 +31,19 @@ import { showcaseSlotsOf } from "./live-profile.ts";
  * live-profile-writes — every OWNER write to a profile, live.
  *
  * The profile tables carry no client write policy at all: the only doors are the definer RPCs
- * (`org.save_profile`, `org.set_profile_avatar`, `org.save_showcase`), each of which re-checks that
- * the caller MANAGES the profile (`org.fn_profile_manages`) and every hard limit, whatever the route
- * already validated. So every write here is made under the caller's own session and a refusal from
- * the database is the final word, mapped onto a field-keyed {@link ServiceResult} by
- * {@link refusalFrom}.
+ * (`org.save_profile`, `org.set_profile_avatar`, `org.save_showcase`, `org.save_portfolio_piece`),
+ * each of which re-checks that the acting person MANAGES the profile (`org.fn_profile_manages`) and
+ * every hard limit, whatever the route already validated. A door that writes public copy is the
+ * service role's: the write screens its words first (Sightengine), then calls it for the verified
+ * owner (T&S SN4; Decisions #621 (C), #748), so no client can skip the screen. The rest run under the
+ * caller's own session. A refusal from the database is the final word, mapped onto a field-keyed
+ * {@link ServiceResult} by {@link refusalFrom}.
  *
  * Media is the one two-stage write. The pipeline (service role) cuts a public RENDITION from one of
  * the caller's own library assets and records it (`media/showcase-rendition.ts`, shared with the
- * listing showcase); only then does the definer RPC — under the caller's session — decide whether
- * that rendition may go on this profile. If it refuses, the rendition is retired again, so a refused
- * write never leaves a public object behind.
+ * listing showcase); only then does the definer RPC decide whether that rendition may go on this
+ * profile. If it refuses, the rendition is retired again, so a refused write never leaves a public
+ * object behind.
  */
 
 // #region Types
@@ -211,9 +213,33 @@ export function savePayload(patch: ProfileSavePatch): Record<string, unknown> {
 }
 
 /**
- * Save the owner-editable fields in one transaction. The headline and the story are public copy: they
- * are screened first (Sightengine, T&S SN4), and `org.save_profile` is called as `service_role` for the
- * verified owner (Decision #621 (C)); a client holds no grant on it.
+ * The words a save writes that Sightengine screens, keyed by the field the editor shows each on: the
+ * headline, the story, a team's, business's or organisation's name, the skills as one field, and each
+ * ledger row as one field keyed by its row (`experience.2`), which the editor shows on that row
+ * (PRD-D23, Decision #748). A person's own name is the database floor's alone (PRD-D24).
+ */
+export function profileScreenFields(patch: ProfileSavePatch): Record<string, string | undefined> {
+	const lines = (...parts: Array<string | null | undefined>) => parts.filter(Boolean).join("\n");
+	const fields: Record<string, string | undefined> = {
+		headline: patch.headline,
+		story: patch.story === undefined ? undefined : flattenRichText(patch.story),
+		name: patch.name,
+		skills: patch.skills?.join("\n"),
+	};
+	patch.experience?.forEach((e, i) =>
+		fields[`experience.${i}`] = lines(e.orgName, e.role, e.summary)
+	);
+	patch.education?.forEach((d, i) =>
+		fields[`education.${i}`] = lines(d.school, d.credential, d.field)
+	);
+	patch.certifications?.forEach((c, i) => fields[`certifications.${i}`] = lines(c.name, c.issuer));
+	return fields;
+}
+
+/**
+ * Save the owner-editable fields in one transaction. Its public words ({@link profileScreenFields})
+ * are screened first (Sightengine, T&S SN4), and `org.save_profile` is called as `service_role` for
+ * the verified owner (Decision #621 (C)); a client holds no grant on it.
  */
 export async function saveProfile(
 	owner: ProfileOwner,
@@ -221,10 +247,7 @@ export async function saveProfile(
 	actor: ReadActor,
 ): Promise<ServiceResult<{ saved: true }>> {
 	if (!canReadLive(actor)) return denied();
-	const cleared = await clearPublicCopyWrite(actor, "profile", {
-		headline: patch.headline,
-		story: patch.story === undefined ? undefined : flattenRichText(patch.story),
-	});
+	const cleared = await clearPublicCopyWrite(actor, "profile", profileScreenFields(patch));
 	if (!cleared.ok) return cleared.refusal;
 	try {
 		const { error } = await getServiceClient().schema("org").rpc("save_profile", {
@@ -295,6 +318,14 @@ export async function applyProfileMedia(
 	if (source.kind === "video" && input.target === "avatar") {
 		return fail(422, { message: "A profile photo has to be a still image.", errors: { sourceAssetId: "video" } });
 	}
+	// A slot's alternative text is public copy: screened before anything is cut, and the showcase door
+	// is the service role's, called for the verified owner (PRD-D23, Decision #748).
+	let showcaseActor = "";
+	if (input.target !== "avatar") {
+		const cleared = await clearPublicCopyWrite(actor, "profile", { alt: input.alt });
+		if (!cleared.ok) return cleared.refusal;
+		showcaseActor = cleared.actorId;
+	}
 
 	const client = getUserClient(actor.accessToken);
 	let rendition: Rendition;
@@ -346,7 +377,8 @@ export async function applyProfileMedia(
 				})),
 				{ position, file_id: rendition.id, alt: input.alt ?? previous?.alt ?? "" },
 			].sort((a, b) => a.position - b.position);
-			const { error } = await client.schema("org").rpc("save_showcase", {
+			const { error } = await getServiceClient().schema("org").rpc("save_showcase", {
+				p_actor: showcaseActor,
 				p_owner_type: owner.type,
 				p_owner_id: owner.id,
 				p_slots: slots,
@@ -371,7 +403,9 @@ export async function applyProfileMedia(
 
 /**
  * Save the whole showcase grid — used to empty a slot, move items between slots or edit alt text.
- * Every file must already be one of this profile's showcase renditions; the database checks it.
+ * Every file must already be one of this profile's showcase renditions; the database checks it. The
+ * alternative text is screened first, and the door called as `service_role` for the verified owner
+ * (PRD-D23, Decision #748).
  */
 export async function saveShowcaseGrid(
 	owner: ProfileOwner,
@@ -380,9 +414,14 @@ export async function saveShowcaseGrid(
 	actor: ReadActor,
 ): Promise<ServiceResult<ProfileMediaState>> {
 	if (!canReadLive(actor)) return denied();
+	const cleared = await clearPublicCopyWrite(actor, "profile", {
+		alt: input.slots.map((s) => s.alt).join("\n"),
+	});
+	if (!cleared.ok) return cleared.refusal;
 	try {
 		const client = getUserClient(actor.accessToken);
-		const { error } = await client.schema("org").rpc("save_showcase", {
+		const { error } = await getServiceClient().schema("org").rpc("save_showcase", {
+			p_actor: cleared.actorId,
 			p_owner_type: owner.type,
 			p_owner_id: owner.id,
 			p_slots: input.slots.map((s) => ({ position: s.position, file_id: s.fileId, alt: s.alt })),
@@ -463,6 +502,9 @@ async function cutPortfolioItem(
  * new cover are cut first — public renditions from the caller's library assets, each screened — and
  * then the definer door decides whether the piece and those files may go on this profile. A refusal
  * anywhere retires every rendition this call cut, so a refused write leaves no public object behind.
+ * The piece's words (title, client, category, description and the items' captions, under `media`) are
+ * screened before anything is cut, and the door is the service role's, called for the verified owner
+ * (PRD-D23, Decision #748).
  */
 export async function savePortfolioPiece(
 	owner: ProfileOwner,
@@ -470,6 +512,14 @@ export async function savePortfolioPiece(
 	actor: ReadActor,
 ): Promise<ServiceResult<{ id: string }>> {
 	if (!canReadLive(actor)) return denied();
+	const cleared = await clearPublicCopyWrite(actor, "profile", {
+		title: input.title,
+		client: input.client,
+		category: input.category,
+		description: input.description,
+		media: input.media?.map((item) => item.caption ?? "").join("\n"),
+	});
+	if (!cleared.ok) return cleared.refusal;
 	const cut: Rendition[] = [];
 	const retireAll = async () => {
 		for (const rendition of cut) await retireRendition(rendition);
@@ -515,9 +565,10 @@ export async function savePortfolioPiece(
 		cover = made.data.rendition.id;
 	}
 	try {
-		const { data, error } = await getUserClient(actor.accessToken).schema("org").rpc(
+		const { data, error } = await getServiceClient().schema("org").rpc(
 			"save_portfolio_piece",
 			{
+				p_actor: cleared.actorId,
 				p_owner_type: owner.type,
 				p_owner_id: owner.id,
 				p_piece: portfolioPayload(input, media, cover),

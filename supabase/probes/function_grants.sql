@@ -186,8 +186,6 @@ INSERT INTO probe_actor_reviewed VALUES
     ('org.fn_profile_visible(text,uuid)',                    'predicate: a public or unlisted profile, or the caller''s own tie', NULL),
     ('org.fn_standing_level(org.standing_subject,uuid)',     'public: a seller''s Standing rung', NULL),
     ('org.get_party_cards(uuid[])',                          'authorised: a visible person, or one sharing a context with the caller (fn_party_visible, #481)', NULL),
-    ('org.save_portfolio_piece(text,uuid,jsonb)',            'authorised: fn_profile_manages', NULL),
-    ('org.save_showcase(text,uuid,jsonb)',                   'authorised: fn_profile_manages', NULL),
     ('org.set_profile_avatar(text,uuid,uuid)',               'authorised: fn_profile_manages', NULL),
     ('org.transfer_workspace_ownership(text,uuid,uuid,boolean)', 'authorised: only the owner, to an active member', NULL),
     ('org.update_workspace_member(text,uuid,jsonb)',         'authorised: manage_roles and a higher rank', NULL),

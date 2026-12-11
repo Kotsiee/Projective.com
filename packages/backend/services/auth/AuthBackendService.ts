@@ -40,6 +40,8 @@ import {
 	reusableNonce,
 } from "./one-tap.ts";
 import { invalidateCatalog } from "../explore/live-catalog.ts";
+import { screenPublicText } from "../moderation/public-text-screen.ts";
+import { checkPublicName, OWNER_NAME_FIELDS, PERSON_NAME_FIELDS } from "./public-name.ts";
 import type { CreateEnterprise, EnterpriseOwner } from "@projective/types/org";
 import { handleAlternatives, localHandleRefusal } from "@projective/types/workspace";
 import { currentLegalVersions } from "@projective/types/legal";
@@ -396,6 +398,11 @@ export class AuthBackendService {
 	 *    deleted again. Email unconfirmed → the confirmation email is dispatched, then
 	 *    `requiresVerification: true`.
 	 *
+	 * Before any live path writes, a name the public-copy floor refuses is answered under its field
+	 * (`org.check_public_name`; PRD-D24, Decision #748), and an enterprise's legal and trading names are
+	 * screened (Sightengine; PRD-D23). Only a path that skips this form meets provisioning's fallback,
+	 * which withholds a refused name rather than failing the sign-up.
+	 *
 	 * Every refusal GoTrue or the database returns is answered with {@link JOIN_REFUSED} (or its
 	 * enterprise / onboarding sibling), never the raw text, so `/join` does not reveal whether an
 	 * address already has an account.
@@ -469,6 +476,24 @@ export class AuthBackendService {
 				verificationSent: true,
 				redirectTo: input.redirectTo,
 			});
+		}
+
+		// A name the public-copy floor refuses is answered under its field before anything is created
+		// (PRD-D24, Decision #748); provisioning would only withhold it.
+		const refusedName = await checkPublicName(
+			person.firstName,
+			person.lastName,
+			input.type === "enterprise" ? OWNER_NAME_FIELDS : PERSON_NAME_FIELDS,
+		);
+		if (refusedName) return refusedName;
+		if (input.type === "enterprise") {
+			// The enterprise's names are public copy: screened (Sightengine) before the owner exists,
+			// as every organisation's name is (PRD-D23, Decision #748).
+			const screened = await screenPublicText("profile", {
+				legalName: input.enterprise.legalName,
+				tradingName: input.enterprise.tradingName,
+			}, undefined);
+			if (!screened.ok) return screened as ServiceResult<never>;
 		}
 
 		try {
@@ -619,8 +644,9 @@ export class AuthBackendService {
 	 * Give a profile-less enterprise owner their profile (Decision #336, ruling I2). An owner created
 	 * before step 1.6 asked for a person holds an account and an enterprise but no `org.users_public`
 	 * row, so `org.fn_is_minor` fails closed for them. The dashboard guard sends them to
-	 * `/join?complete=owner` at their next sign-in, and that step posts here. Everything runs under the
-	 * owner's JWT, never the service role.
+	 * `/join?complete=owner` at their next sign-in, and that step posts here. Every write runs under the
+	 * owner's JWT, never the service role; only the read-only name check before it
+	 * (`org.check_public_name`, PRD-D24) is the service role's, and a refused name is a 422 under its field.
 	 *
 	 * - **Under 18:** the sign-up refusals (under 13 also locks the browser session). The account is
 	 *   never deleted, because it holds the enterprise: it stays profile-less, which fails closed, and
@@ -656,6 +682,9 @@ export class AuthBackendService {
 			await AuthBackendService.flagMinorOwner(input.accessToken, input.userId, bracket);
 			return AuthBackendService.refuseMinorOwner(bracket);
 		}
+		// The owner's name meets the public-copy floor under its field first (PRD-D24, Decision #748).
+		const refusedName = await checkPublicName(input.firstName, input.lastName, PERSON_NAME_FIELDS);
+		if (refusedName) return refusedName;
 
 		const user = getUserClient(input.accessToken);
 		const meta = {

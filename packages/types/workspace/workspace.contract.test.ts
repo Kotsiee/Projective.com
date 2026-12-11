@@ -337,7 +337,8 @@ Deno.test("localHandleRefusal answers the local branches; CreateWorkspaceInputSc
 });
 
 Deno.test("org.create_workspace bounds a name exactly as CreateWorkspaceInputSchema does", () => {
-	const body = functionBody(entities, "org.create_workspace");
+	// The door is the service role's (PRD-D23, #748); its body is org.fn_create_workspace.
+	const body = functionBody(entities, "org.fn_create_workspace");
 	assert(
 		body.includes(
 			`length(v_name) < ${WORKSPACE_NAME_MIN} OR length(v_name) > ${WORKSPACE_NAME_MAX}`,
@@ -347,7 +348,7 @@ Deno.test("org.create_workspace bounds a name exactly as CreateWorkspaceInputSch
 });
 
 Deno.test("org.create_workspace words its plan cap in the kind's own noun and plural (kindCopy)", () => {
-	const body = functionBody(entities, "org.create_workspace");
+	const body = functionBody(entities, "org.fn_create_workspace");
 	for (const kind of WorkspaceKind.options) {
 		const { noun, plural } = kindCopy(kind);
 		assert(

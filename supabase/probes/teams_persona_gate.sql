@@ -16,6 +16,17 @@
 -- =============================================================================================
 
 BEGIN;
+-- The workspace create is the service role's door since PRD-D23 (#748): this shim calls it for
+-- auth.uid(), as the workspace service does, so the checks below run unchanged.
+CREATE FUNCTION pg_temp.create_workspace(p_kind text, p_name text, p_handle text) RETURNS jsonb LANGUAGE plpgsql AS $shim$
+DECLARE v_role text := pg_catalog.current_setting('role'); v_out jsonb;
+BEGIN
+    PERFORM pg_catalog.set_config('role', 'service_role', true);
+    v_out := org.create_workspace(auth.uid(), p_kind, p_name, p_handle);
+    PERFORM pg_catalog.set_config('role', v_role, true);
+    RETURN v_out;
+END $shim$;
+GRANT EXECUTE ON FUNCTION pg_temp.create_workspace(text, text, text) TO PUBLIC;
 
 -- #region Helpers
 CREATE TEMP TABLE probe_ids (k text PRIMARY KEY, id uuid, txt text);
@@ -183,23 +194,23 @@ END $$;
 
 -- #region Creating a team — the persona is asked before readiness
 SELECT pg_temp.expect_refusal('create_workspace: a client cannot create a team', pg_temp.id('C'),
-    $q$SELECT org.create_workspace('team', 'Persona Probe C', 'persona-probe-c')$q$,
+    $q$SELECT pg_temp.create_workspace('team', 'Persona Probe C', 'persona-probe-c')$q$,
     'persona_not_freelancer', 'self', 'client');
 SELECT pg_temp.expect_refusal('create_workspace: a freelancer in operator mode cannot create a team', pg_temp.id('P'),
-    $q$SELECT org.create_workspace('team', 'Persona Probe P', 'persona-probe-p')$q$,
+    $q$SELECT pg_temp.create_workspace('team', 'Persona Probe P', 'persona-probe-p')$q$,
     'persona_not_freelancer', 'self', 'operator');
 SELECT pg_temp.expect_refusal('create_workspace: a dropped freelancer persona cannot create a team', pg_temp.id('X'),
-    $q$SELECT org.create_workspace('team', 'Persona Probe X', 'persona-probe-x')$q$,
+    $q$SELECT pg_temp.create_workspace('team', 'Persona Probe X', 'persona-probe-x')$q$,
     'persona_not_freelancer', 'self', 'client');
 SELECT pg_temp.expect_refusal('create_workspace: an unready freelancer still meets the earning gate', pg_temp.id('U'),
-    $q$SELECT org.create_workspace('team', 'Persona Probe U', 'persona-probe-u')$q$,
+    $q$SELECT pg_temp.create_workspace('team', 'Persona Probe U', 'persona-probe-u')$q$,
     'payout_not_ready', 'self');
 SELECT pg_temp.expect_ok('create_workspace: a payout-ready freelancer creates a team', pg_temp.id('R'),
-    $q$SELECT org.create_workspace('team', 'Persona Probe R', 'persona-probe-r')$q$);
+    $q$SELECT pg_temp.create_workspace('team', 'Persona Probe R', 'persona-probe-r')$q$);
 SELECT pg_temp.expect_no_persona_gate('create_workspace: a client may still create a business', pg_temp.id('C'),
-    $q$SELECT org.create_workspace('business', 'Persona Probe Biz', 'persona-probe-biz')$q$);
+    $q$SELECT pg_temp.create_workspace('business', 'Persona Probe Biz', 'persona-probe-biz')$q$);
 SELECT pg_temp.expect_no_persona_gate('create_workspace: operator mode may still create a business', pg_temp.id('P'),
-    $q$SELECT org.create_workspace('business', 'Persona Probe Biz P', 'persona-probe-biz-p')$q$);
+    $q$SELECT pg_temp.create_workspace('business', 'Persona Probe Biz P', 'persona-probe-biz-p')$q$);
 -- #endregion
 
 -- #region Accepting a team invitation

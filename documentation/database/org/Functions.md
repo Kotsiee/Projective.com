@@ -90,10 +90,16 @@ enterprise's `name` is its trading name, else its legal name. `status` is the en
 (`files/live-library.ts` `listWorkspace`) answers an archived entity's drive read-only from it
 (Decision #315).
 
-## `org.update_enterprise(p_enterprise_id uuid, p_payload jsonb) → jsonb`
+## `org.update_enterprise(p_actor uuid, p_enterprise_id uuid, p_payload jsonb) → jsonb`
 
 **Migration:** `00001020_functions_org_entities.sql` §5c · **Security:** `SECURITY DEFINER`,
-`SET search_path = ''` · **Grant:** `authenticated` (revoked from `PUBLIC`, `anon`).
+`SET search_path = ''` · **Grant:** `service_role` only (revoked from `PUBLIC`, `anon`,
+`authenticated`; PRD-D23, Decision #748).
+
+The door: the enterprise service (`workspace/enterprise-writes.ts`) screens the legal and trading
+names (Sightengine), then calls it for the verified member, whom `security.fn_assume_actor` makes the
+acting user. The rules below are its body's, `org.fn_update_enterprise(p_enterprise_id, p_payload)`,
+which no client role executes.
 
 The **only** write door on `org.enterprises` since 2026-10-06 — the table's client UPDATE policy
 is gone (`org/Policies.md`). `p_payload` is the camelCase `@projective/types/org`
@@ -119,8 +125,8 @@ is gone (`org/Policies.md`). `p_payload` is the camelCase `@projective/types/org
   string clears an optional field.
 - **Audit:** `security.audit_logs` `enterprise.updated` with `{ fields, as_platform_admin }`.
 
-Returns `{ id, updated_fields }`. No service or route calls it yet — enterprise settings have no
-UI (Decision #150 flag).
+Returns `{ id, updated_fields }`. Its one service, `updateEnterprise`, has no route or UI yet:
+enterprise settings are not built (Decision #150 flag (b)).
 
 ## `org.seed_user_preferences() → trigger`
 
@@ -1096,11 +1102,15 @@ a crafted request and the row.
   `users_public.avatar_file_id`, `teams.avatar_file_id`, or the business's or enterprise's
   `logo_file_id`, and retires the previous rendition (a soft delete — it leaves every listing, and its
   bytes stay). Returns `{ok, file_id, previous}`.
-- **`org.save_showcase(owner_type, owner_id, slots jsonb) → jsonb`** — replaces the whole six-slot
-  grid (`[{position, file_id, alt}]`; an absent slot is emptied). Each file must be a live, public
+- **`org.save_showcase(actor, owner_type, owner_id, slots jsonb) → jsonb`** — `service_role` only
+  since PRD-D23 (Decision #748): the profile service screens the slots' alternative text, then calls
+  it for the verified owner, and its body `org.fn_save_showcase` runs as them. It replaces the whole
+  six-slot grid (`[{position, file_id, alt}]`; an absent slot is emptied). Each file must be a live, public
   `showcase` rendition of this owner, and **slot 1 must be an image** — it is the thumbnail every card
   of the profile leads with. Renditions that drop out of the grid are retired.
-- **`org.save_portfolio_piece(owner_type, owner_id, piece jsonb) → jsonb`** (Decisions #439, #688) —
+- **`org.save_portfolio_piece(actor, owner_type, owner_id, piece jsonb) → jsonb`** (Decisions #439,
+  #688; `service_role` only since PRD-D23, #748: the profile service screens the piece's title,
+  client, category, description and captions first, and the body is `org.fn_save_portfolio_piece`) —
   creates or edits ONE "Selected work" piece:
   `{id?, title, client?, category?, description?, is_public, cover_file_id?, media?}`. A freelancer's
   profile only (`owner: only a freelancer's profile has a portfolio`); the freelancer row is locked so
@@ -1404,7 +1414,9 @@ namespace under a `pg_advisory_xact_lock` on the handle.
   are never asked. Internal (no client grant; `org` is deny-by-default). The API maps it to a `403`
   with `details.reason = 'persona'` (`packages/backend/core/team-persona-gate.ts`). Probe:
   `supabase/probes/teams_persona_gate.sql`.
-- **`create_workspace(kind, name, handle) → {id, kind, handle}`** — `authenticated`. A `team` needs
+- **`create_workspace(actor, kind, name, handle) → {id, kind, handle}`** — `service_role` only
+  since PRD-D23 (Decision #748): the workspace service screens the name (Sightengine) and calls it
+  for the verified creator; its body is `org.fn_create_workspace(kind, name, handle)`. A `team` needs
   its creator to pass `fn_assert_team_persona` (`PK403 persona_not_freelancer`, Decision #228 (A)) and
   then be payout-ready (`finance.fn_assert_payout_ready`, `PK403 payout_not_ready`, Decision #196). The ONE create
   door. Requires a `users_public` row; name 2–80; the handle passes `fn_handle_refusal` under the
@@ -2012,9 +2024,24 @@ visitor reads:
 | `org.portfolio_media`        | `trg_portfolio_media_public_copy`        | `caption`                                         | `save_portfolio_piece`                                          |
 | `org.profile_showcase_items` | `trg_profile_showcase_items_public_copy` | `alt`                                             | `save_showcase`                                                 |
 
-A person's `first_name` / `last_name` are not floored yet: sign-up provisioning writes them from the
-identity provider, where a refusal would fail the account's creation, so they wait for their own
-change (Decision #737). Neither `hire_intake` has a writer yet; the rule waits for one.
+**A person's own name (PRD-D24, Decision #748).** `security.tg_refuse_public_name`
+(`trg_users_public_public_name`, BEFORE INSERT OR UPDATE OF `first_name`, `last_name`) refuses each
+changed half alone, then the two side by side as every surface shows them, on the half that
+completes a split number (`security.fn_public_name_refusal`); `save_profile` answers on
+`first_name` / `last_name`. Sign-up never fails on it: `public.provision_user_profile` withholds a
+refused name (the profile is created with none, the person shows as their `@handle`, and the
+onboarding audit says `name_withheld`), and `/join` asks first:
+
+- **`org.check_public_name(first_name, last_name) → jsonb`** — `service_role` only. The floor's
+  sentence under `first_name`, `last_name`, both, or `{}` when the name may be shown
+  (`PublicNameRefusalSchema`). `STABLE`; writes nothing.
+
+**Screened as well (PRD-D23, Decision #748).** Every column above except a person's name is also
+screened for hate, abuse and threats (Sightengine) by the service that writes it, before the door it
+calls as the service role (`create_workspace`, `update_workspace`, `save_profile`,
+`save_portfolio_piece`, `save_showcase`, `update_enterprise`, and `public.create_enterprise` at
+sign-up); no client role executes any of them. Neither `hire_intake` has a writer yet; the rule
+waits for one.
 
 `security.tg_refuse_public_link` holds the structured links: `org.profile_links.url`
 (`trg_profile_links_public_link`; no writer yet), `org.enterprises.website`

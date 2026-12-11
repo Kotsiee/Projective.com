@@ -83,3 +83,18 @@ export function pendingSetupSteps(progress: ProfileSetupProgress): SetupStepKey[
 	return SETUP_STEP_ORDER.filter((key) => !settled.has(key));
 }
 // #endregion
+
+// #region A person's own name (PRD-D24)
+/**
+ * `org.check_public_name(p_first_name, p_last_name)` (00001010, service role only): why the public-copy
+ * floor would refuse a person's name (Decision #748). The floor's own sentence under `first_name`,
+ * `last_name`, both, or `{}` when the name may be shown. `/join` asks before the account exists and
+ * answers under the name's field; sign-up provisioning withholds a refused name rather than failing,
+ * so the person shows as their `@handle` until they set a clean one.
+ */
+export const PublicNameRefusalSchema = z.object({
+	first_name: z.string().min(1).optional(),
+	last_name: z.string().min(1).optional(),
+}).strict();
+export type PublicNameRefusal = z.infer<typeof PublicNameRefusalSchema>;
+// #endregion

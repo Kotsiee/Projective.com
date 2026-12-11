@@ -34,6 +34,17 @@
 -- =============================================================================================
 
 BEGIN;
+-- The workspace create is the service role's door since PRD-D23 (#748): this shim calls it for
+-- auth.uid(), as the workspace service does, so the checks below run unchanged.
+CREATE FUNCTION pg_temp.create_workspace(p_kind text, p_name text, p_handle text) RETURNS jsonb LANGUAGE plpgsql AS $shim$
+DECLARE v_role text := pg_catalog.current_setting('role'); v_out jsonb;
+BEGIN
+    PERFORM pg_catalog.set_config('role', 'service_role', true);
+    v_out := org.create_workspace(auth.uid(), p_kind, p_name, p_handle);
+    PERFORM pg_catalog.set_config('role', v_role, true);
+    RETURN v_out;
+END $shim$;
+GRANT EXECUTE ON FUNCTION pg_temp.create_workspace(text, text, text) TO PUBLIC;
 
 -- #region Helpers
 CREATE TEMP TABLE probe_ids (k text PRIMARY KEY, id uuid);
@@ -494,7 +505,7 @@ BEGIN
        AND NOT EXISTS (SELECT 1 FROM org.deletion_requests d WHERE d.user_id = u.user_id)
      ORDER BY u.username LIMIT 1;
     PERFORM pg_temp.act(v_user);
-    v_new := (org.create_workspace('business', 'Probe Presets', 'probepresetsbu7')->>'id')::uuid;
+    v_new := (pg_temp.create_workspace('business', 'Probe Presets', 'probepresetsbu7')->>'id')::uuid;
     v_got := (SELECT string_agg(r.preset || '=' || r.summary, ' | ' ORDER BY r.preset)
                 FROM org.business_roles r WHERE r.business_id = v_new AND r.preset IS NOT NULL);
     PERFORM pg_temp.check('5a a new business''s Admin and Member read as a business''s, with no Lead',

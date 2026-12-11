@@ -1803,7 +1803,7 @@ The rule covers every surface a stranger can read, and it does not lapse when a 
 
 | Surface | Columns |
 | :------ | :------ |
-| Public profile | `org.users_public.headline`, `org.users_public.bio`; a team's and a business's `name` / `headline` / `bio`; an organisation's legal and trading name; a freelancer's skills; every role (employer, role, summary), qualification (school, credential, field) and certification (name, issuer); a portfolio piece's title, description, client and category and its captions; the showcase's alt text (PRD-D17, Decision #737) |
+| Public profile | `org.users_public.headline`, `org.users_public.bio`; a team's and a business's `name` / `headline` / `bio`; an organisation's legal and trading name; a freelancer's skills; every role (employer, role, summary), qualification (school, credential, field) and certification (name, issuer); a portfolio piece's title, description, client and category and its captions; the showcase's alt text (PRD-D17, Decision #737); a person's first and last name, each alone and the two side by side (PRD-D24, Decision #748) |
 | Public services | `marketplace.service_blueprints` title, description, deliverables, and every string of `stage_template`, `team_roles`, `session_plan` and `intake_fields` |
 | Digital products & catalogue listings | `catalogue.products.title` / `description` / `specs` / `compatibility` / `file_manifest`, `catalogue.listings.title` / `description` / SEO title and description / delivery label; a listing's tags; a seller's collection names and descriptions (PRD-D18, Decision #737) |
 | Articles | `catalogue.articles.title` / `topic` / `summary` / `body` |
@@ -1823,6 +1823,13 @@ and the like), while a portfolio, a corporate site or a social profile (LinkedIn
 the like) is allowed (Decision #622, which rules #147 flag (a); refined by #634). Text stored before
 the rule is not frozen: an edit that leaves an old field alone still saves.
 
+**A person's own name** (PRD-D24, Decision #748) is held like the rest: each half alone and the two
+side by side, so a number split across them is still refused, on the half that completes it. Signing
+up never fails on a name. `/join` checks it before the account exists and answers under the First or
+Last name field. A path that skips the form is provisioned with no name: every surface shows the
+person's `@handle` until they set a clean name in the profile editor, which refuses a contact detail
+under the field like any other.
+
 ##### C. Content safety & moderation — the Two-Zone model (Decision #148)
 
 Content is moderated by **where it is seen**, not by what it is. Two zones, two regimes:
@@ -1840,7 +1847,12 @@ public rendition (an avatar, a showcase slot, a listing cover or gallery image);
 it is screened. A clean verdict publishes it. A flagged image is **not published**: the owner gets a
 plain-language correction notice naming the reason ("This image can't be used on a public profile —
 it appears to contain nudity") and keeps the original in their private library, untouched, because
-a private copy harms nobody. Public text follows §1.B and is screened for hate speech the same way.
+a private copy harms nobody. Public text follows §1.B and is screened for hate speech the same way:
+every public word of a profile (its headline, story and tagline, every role, qualification and
+certification, the skills, a portfolio piece and its captions, the showcase's alt text) and every
+team's, business's and organisation's name, each by the service that writes it, before the door it
+calls as the service role, so no client writes one past the screen (PRD-D23, Decision #748). A
+person's own name is held by §1.B's floor, not by this screen (#748 flag (a)).
 Nothing in this zone is ever exempt — no creative brief, no Standing level and no plan buys an
 exception. Nudity is screened by a self-hosted model; violence, hate symbols and toxic public text
 by a hosted service (Sightengine) that is sent public-zone material only, never a private file. It

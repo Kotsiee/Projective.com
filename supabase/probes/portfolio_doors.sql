@@ -19,7 +19,8 @@
 --      item that is somebody else's, a library original, not the kind it was added as, or already a
 --      showcase slot or another piece's cover; a blank or over-long title, an over-long category or
 --      description; a client's profile; archiving somebody else's piece (all 22023).
---   E. Grants. Neither door is executable by anon; both are by authenticated.
+--   E. Grants. No client role executes the save door, the service role's since PRD-D23 (#748); anon
+--      cannot archive and authenticated can.
 --   F. Cap. The 61st live piece is refused.
 --
 -- Rollback-safe: one transaction, ends in ROLLBACK, writes nothing. Run against a migrated, seeded DB:
@@ -65,10 +66,15 @@ BEGIN
     END IF;
 END $$;
 
--- Run the save door as the current actor: its result, or `<sqlstate> <message>` when it refuses.
+-- Run the save door for the current actor, as the profile service does since PRD-D23 (#748): as
+-- `service_role`, for auth.uid(). Its result, or `<sqlstate> <message>` when it refuses.
 CREATE FUNCTION pg_temp.save(p_type text, p_owner uuid, p_piece jsonb) RETURNS text LANGUAGE plpgsql AS $$
+DECLARE v_role text := pg_catalog.current_setting('role'); v_out text;
 BEGIN
-    RETURN org.save_portfolio_piece(p_type, p_owner, p_piece)::text;
+    PERFORM pg_catalog.set_config('role', 'service_role', true);
+    v_out := org.save_portfolio_piece(auth.uid(), p_type, p_owner, p_piece)::text;
+    PERFORM pg_catalog.set_config('role', v_role, true);
+    RETURN v_out;
 EXCEPTION WHEN OTHERS THEN
     RETURN SQLSTATE || ' ' || SQLERRM;
 END $$;
@@ -357,11 +363,14 @@ END $$;
 -- #region E. Grants
 DO $$
 BEGIN
-    PERFORM pg_temp.check('E anon cannot execute either door',
-        NOT has_function_privilege('anon', 'org.save_portfolio_piece(text,uuid,jsonb)', 'EXECUTE')
-        AND NOT has_function_privilege('anon', 'org.archive_portfolio_piece(text,uuid,uuid)', 'EXECUTE'), NULL);
-    PERFORM pg_temp.check('E authenticated executes both doors',
-        has_function_privilege('authenticated', 'org.save_portfolio_piece(text,uuid,jsonb)', 'EXECUTE')
+    PERFORM pg_temp.check('E no client role executes the save door or its body (PRD-D23, #748)',
+        NOT has_function_privilege('anon', 'org.save_portfolio_piece(uuid,text,uuid,jsonb)', 'EXECUTE')
+        AND NOT has_function_privilege('authenticated', 'org.save_portfolio_piece(uuid,text,uuid,jsonb)', 'EXECUTE')
+        AND NOT has_function_privilege('authenticated', 'org.fn_save_portfolio_piece(text,uuid,jsonb)', 'EXECUTE')
+        AND pg_catalog.to_regprocedure('org.save_portfolio_piece(text,uuid,jsonb)') IS NULL, NULL);
+    PERFORM pg_temp.check('E the service role saves; anon cannot archive and authenticated can',
+        has_function_privilege('service_role', 'org.save_portfolio_piece(uuid,text,uuid,jsonb)', 'EXECUTE')
+        AND NOT has_function_privilege('anon', 'org.archive_portfolio_piece(text,uuid,uuid)', 'EXECUTE')
         AND has_function_privilege('authenticated', 'org.archive_portfolio_piece(text,uuid,uuid)', 'EXECUTE'), NULL);
 END $$;
 -- #endregion

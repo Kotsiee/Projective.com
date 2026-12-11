@@ -1,14 +1,15 @@
 -- =============================================================================================
 -- Probe: the rest of a public profile, and a listing's tags and collections, refuse contact details
--- (PRD-D17, PRD-D18; T&S P2a's floor, Decision #634, extended by #737).
+-- (PRD-D17, PRD-D18; T&S P2a's floor, Decision #634, extended by #737), and a person's own name does
+-- too (PRD-D24, #748).
 --   1. Every column a visitor reads on a profile or beside a listing refuses every category the
 --      categoriser knows with 22023, DETAIL the column, HINT 'public_copy' and the sentence
 --      '<column>: Public text can't include <words>.': a portfolio piece (title, description, client,
 --      category) and its items' captions, a showcase slot's alternative text, experience entries
 --      (employer, role, summary), education entries (school, credential, field), certifications (name,
 --      issuer), a freelancer's skills and hire questions, a team's name and hire questions, a
---      business's name, an organisation's legal and trading names, a listing's tags, and a collection's
---      name and description.
+--      business's name, an organisation's legal and trading names, a person's first and last name, a
+--      listing's tags, and a collection's name and description.
 --   2. Clean copy saves on every one of them, a certification's own shapes included
 --      ("ISO 27001:2013 Lead Auditor", "Cisco CCNA 200-301").
 --   3. A certification's link takes the link rule: an issuer's verification page passes (Credly,
@@ -17,11 +18,22 @@
 --   4. The doors, as their services call them: org.save_profile names the ledger row it refuses
 --      (`experience.1.org_name`, `education.0.field`, `certifications.0.credential_url`) and refuses
 --      skills and a team's and a business's name; org.update_workspace refuses a name;
---      org.save_portfolio_piece refuses a client; org.update_enterprise refuses a trading name;
+--      org.save_portfolio_piece refuses a client and a description; org.save_showcase refuses a slot's
+--      alternative text; org.update_enterprise refuses a trading name; org.create_workspace refuses a
+--      business's name (PRD-D23, #748: all four are the service role's, for the acting person);
 --      catalogue.save_listing refuses a tag and a collection name. A clean save of each passes.
 --   5. No client role writes a listing's tags or a collection (PRD-D18, #621 (C)): no INSERT,
 --      UPDATE or DELETE grant, no write policy; the owner still reads their collection.
 --   6. Every table named above carries its trigger.
+--   7. No client role executes org.create_workspace, org.save_portfolio_piece, org.save_showcase,
+--      org.update_enterprise, their bodies or org.check_public_name; the client signatures are gone;
+--      the service role executes every door (PRD-D23, #748).
+--   8. A person's own name (PRD-D24, #748): a phone number split across the first and the last name is
+--      refused on the half that completes it; an edit that leaves a stored name alone saves;
+--      org.save_profile answers on first_name or last_name; org.check_public_name answers as the floor
+--      does; an email sign-up (public.handle_new_user, inside GoTrue's insert) and an OAuth completion
+--      (public.complete_onboarding) with a refused name are provisioned with no name and the audit says
+--      so, while a clean name is kept.
 --
 -- Rollback-safe: one transaction, ends in ROLLBACK, writes nothing. Run against a migrated local DB:
 --   docker exec -i supabase_db_Projective psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
@@ -106,6 +118,7 @@ DECLARE
     v_team uuid; v_team_owner uuid; v_business uuid; v_business_owner uuid;
     v_listing uuid; v_seller uuid; v_tag text;
     v_collection uuid; v_enterprise uuid;
+    v_slot record; v_creator uuid;
 BEGIN
     -- A freelancer with a portfolio piece; their ledger rows are added where the seed has none.
     SELECT pf.user_id, pf.id INTO v_freelancer, v_piece FROM org.portfolios pf
@@ -167,6 +180,23 @@ BEGIN
     PERFORM set_config('probe.tag', v_tag, true);
     PERFORM set_config('probe.collection', v_collection::text, true);
     PERFORM set_config('probe.enterprise', v_enterprise::text, true);
+
+    -- A person's first showcase slot, for org.save_showcase; an adult with a business still to spare,
+    -- for org.create_workspace (PRD-D23).
+    SELECT s.owner_id, s.position, s.file_id INTO v_slot FROM org.profile_showcase_items s
+     WHERE s.owner_type = 'user' ORDER BY s.owner_id, s.position LIMIT 1;
+    SELECT u.user_id INTO v_creator FROM org.users_public u
+     WHERE org.fn_age_years(u.dob, u.timezone) >= 18
+       AND COALESCE(finance.fn_effective_limit('user', u.user_id, 'businesses_owned'), 1000)
+           > finance.fn_footprint_usage('user', u.user_id, 'businesses_owned')
+     ORDER BY u.user_id LIMIT 1;
+    IF v_slot.owner_id IS NULL OR v_creator IS NULL THEN
+        RAISE EXCEPTION 'FAIL no fixture: a person''s showcase slot or an adult who may create a business';
+    END IF;
+    PERFORM set_config('probe.slot_owner', v_slot.owner_id::text, true);
+    PERFORM set_config('probe.slot_position', v_slot.position::text, true);
+    PERFORM set_config('probe.slot_file', v_slot.file_id::text, true);
+    PERFORM set_config('probe.creator', v_creator::text, true);
 END $$;
 
 -- Every new public column, with how a probe value is written into it (%s is the value, quoted). A
@@ -194,6 +224,8 @@ INSERT INTO surface VALUES
     ('org.business_profiles', 'name', '%s', 'id = current_setting(''probe.business'')::uuid'),
     ('org.enterprises', 'legal_name', '%s', 'id = current_setting(''probe.enterprise'')::uuid'),
     ('org.enterprises', 'trading_name', '%s', 'id = current_setting(''probe.enterprise'')::uuid'),
+    ('org.users_public', 'first_name', '%s', 'user_id = current_setting(''probe.freelancer'')::uuid'),
+    ('org.users_public', 'last_name', '%s', 'user_id = current_setting(''probe.freelancer'')::uuid'),
     ('catalogue.listing_tags', 'tag', '%s', 'listing_id = current_setting(''probe.listing'')::uuid AND tag = current_setting(''probe.tag'')'),
     ('catalogue.collections', 'name', '%s', 'id = current_setting(''probe.collection'')::uuid'),
     ('catalogue.collections', 'description_text', '%s', 'id = current_setting(''probe.collection'')::uuid');
@@ -341,36 +373,47 @@ BEGIN
 END $$;
 RESET ROLE;
 
--- org.save_portfolio_piece and org.update_enterprise are the owner's own doors.
-SELECT set_config('request.jwt.claims',
-    json_build_object('sub', current_setting('probe.freelancer'), 'role', 'authenticated')::text, true);
-SET LOCAL ROLE authenticated;
+-- org.save_portfolio_piece, org.save_showcase, org.update_enterprise and org.create_workspace:
+-- service_role, for the acting person, since PRD-D23 (#748).
+SET LOCAL ROLE service_role;
 DO $$
 DECLARE
+    v_who text := current_setting('probe.freelancer');
     v_piece jsonb := jsonb_build_object('id', current_setting('probe.piece'), 'title', 'Brand refresh',
                                         'description', 'A new identity.', 'category', 'Branding');
+    v_owner text := current_setting('probe.slot_owner');
+    v_slot jsonb := jsonb_build_object('position', current_setting('probe.slot_position')::integer,
+                                       'file_id', current_setting('probe.slot_file'));
 BEGIN
-    PERFORM pg_temp.refused(format('SELECT org.save_portfolio_piece(%L, %L, %L)', 'user', current_setting('probe.freelancer'),
+    PERFORM pg_temp.refused(format('SELECT org.save_portfolio_piece(%L, %L, %L, %L)', v_who, 'user', v_who,
         v_piece || '{"client": "Acme, ring 07700 900123"}'), 'client_name', 'phone numbers', 'save_portfolio_piece: a client');
-    PERFORM pg_temp.refused(format('SELECT org.save_portfolio_piece(%L, %L, %L)', 'user', current_setting('probe.freelancer'),
+    PERFORM pg_temp.refused(format('SELECT org.save_portfolio_piece(%L, %L, %L, %L)', v_who, 'user', v_who,
         v_piece || '{"description": "Brief me at jane.doe@example.com"}'), 'description', 'email addresses',
         'save_portfolio_piece: a description');
-    PERFORM pg_temp.saves(format('SELECT org.save_portfolio_piece(%L, %L, %L)', 'user', current_setting('probe.freelancer'),
+    PERFORM pg_temp.saves(format('SELECT org.save_portfolio_piece(%L, %L, %L, %L)', v_who, 'user', v_who,
         v_piece || '{"client": "Acme Ltd"}'), 'save_portfolio_piece: a clean piece');
     RAISE NOTICE 'PASS 4 org.save_portfolio_piece refuses a client and a description, and saves a clean piece';
-END $$;
-RESET ROLE;
 
-SELECT set_config('request.jwt.claims',
-    json_build_object('sub', current_setting('probe.seller'), 'role', 'authenticated')::text, true);
-SET LOCAL ROLE authenticated;
-DO $$
-BEGIN
-    PERFORM pg_temp.refused(format('SELECT org.update_enterprise(%L, %L)', current_setting('probe.enterprise'),
-        '{"tradingName": "Probe, call +44 7700 900123"}'), 'trading_name', 'phone numbers', 'update_enterprise: a trading name');
-    PERFORM pg_temp.saves(format('SELECT org.update_enterprise(%L, %L)', current_setting('probe.enterprise'),
-        '{"tradingName": "Probe Studio"}'), 'update_enterprise: a clean trading name');
+    PERFORM pg_temp.refused(format('SELECT org.save_showcase(%L, %L, %L, %L)', v_owner, 'user', v_owner,
+        jsonb_build_array(v_slot || '{"alt": "The cover; call +44 7700 900123"}')), 'alt', 'phone numbers',
+        'save_showcase: a slot''s alternative text');
+    PERFORM pg_temp.saves(format('SELECT org.save_showcase(%L, %L, %L, %L)', v_owner, 'user', v_owner,
+        jsonb_build_array(v_slot || '{"alt": "The finished cover, front and back"}')), 'save_showcase: clean alternative text');
+    RAISE NOTICE 'PASS 4 org.save_showcase refuses a slot''s alternative text with a phone number and saves a clean one';
+
+    PERFORM pg_temp.refused(format('SELECT org.update_enterprise(%L, %L, %L)', current_setting('probe.seller'),
+        current_setting('probe.enterprise'), '{"tradingName": "Probe, call +44 7700 900123"}'), 'trading_name',
+        'phone numbers', 'update_enterprise: a trading name');
+    PERFORM pg_temp.saves(format('SELECT org.update_enterprise(%L, %L, %L)', current_setting('probe.seller'),
+        current_setting('probe.enterprise'), '{"tradingName": "Probe Studio"}'), 'update_enterprise: a clean trading name');
     RAISE NOTICE 'PASS 4 org.update_enterprise refuses a trading name with a phone number and keeps a clean one';
+
+    PERFORM pg_temp.refused(format('SELECT org.create_workspace(%L, %L, %L, %L)', current_setting('probe.creator'),
+        'business', 'Studio t.me/janedoe', 'probe-d23-studio'), 'name',
+        'links to messaging apps, social media, booking pages or other marketplaces', 'create_workspace: a business name');
+    PERFORM pg_temp.saves(format('SELECT org.create_workspace(%L, %L, %L, %L)', current_setting('probe.creator'),
+        'business', 'Studio North 24', 'probe-d23-studio'), 'create_workspace: a clean business name');
+    RAISE NOTICE 'PASS 4 org.create_workspace refuses a business name with a messaging link and creates a clean one';
 END $$;
 RESET ROLE;
 -- #endregion
@@ -433,13 +476,156 @@ BEGIN
           ('org.certifications', 'tg_refuse_public_link'), ('org.freelancer_profiles', 'tg_refuse_public_pii'),
           ('org.teams', 'tg_refuse_public_pii'), ('org.business_profiles', 'tg_refuse_public_pii'),
           ('org.enterprises', 'tg_refuse_public_pii'), ('catalogue.listing_tags', 'tg_refuse_public_pii'),
-          ('catalogue.collections', 'tg_refuse_public_pii')) AS x (tbl, fn)
+          ('catalogue.collections', 'tg_refuse_public_pii'), ('org.users_public', 'tg_refuse_public_name')) AS x (tbl, fn)
      WHERE NOT EXISTS (
          SELECT 1 FROM pg_trigger t
           WHERE t.tgrelid = x.tbl::regclass AND NOT t.tgisinternal
             AND t.tgfoid = ('security.' || x.fn || '()')::regprocedure);
     IF v_missing IS NOT NULL THEN RAISE EXCEPTION 'FAIL no floor on %', v_missing; END IF;
-    RAISE NOTICE 'PASS 6 the twelve tables carry their floor (a certification its link rule too)';
+    RAISE NOTICE 'PASS 6 the thirteen tables carry their floor (a certification its link rule too, a person''s name its own)';
+END $$;
+-- #endregion
+
+-- #region 7. No client role executes a public-copy door (PRD-D23, #748)
+DO $$
+DECLARE
+    v_bad text;
+BEGIN
+    SELECT string_agg(r || ' ' || f, ', ') INTO v_bad
+      FROM unnest(ARRAY['anon', 'authenticated']) r,
+           unnest(ARRAY['org.create_workspace(uuid,text,text,text)', 'org.fn_create_workspace(text,text,text)',
+                        'org.save_portfolio_piece(uuid,text,uuid,jsonb)', 'org.fn_save_portfolio_piece(text,uuid,jsonb)',
+                        'org.save_showcase(uuid,text,uuid,jsonb)', 'org.fn_save_showcase(text,uuid,jsonb)',
+                        'org.update_enterprise(uuid,uuid,jsonb)', 'org.fn_update_enterprise(uuid,jsonb)',
+                        'org.check_public_name(text,text)', 'security.fn_public_name_refusal(text,text,boolean,boolean)']) f
+     WHERE has_function_privilege(r, f, 'EXECUTE');
+    IF v_bad IS NOT NULL THEN RAISE EXCEPTION 'FAIL a client role executes a public-copy door: %', v_bad; END IF;
+    SELECT string_agg(f, ', ') INTO v_bad
+      FROM unnest(ARRAY['org.create_workspace(text,text,text)', 'org.save_portfolio_piece(text,uuid,jsonb)',
+                        'org.save_showcase(text,uuid,jsonb)', 'org.update_enterprise(uuid,jsonb)']) f
+     WHERE pg_catalog.to_regprocedure(f) IS NOT NULL;
+    IF v_bad IS NOT NULL THEN RAISE EXCEPTION 'FAIL a client signature survives: %', v_bad; END IF;
+    SELECT string_agg(f, ', ') INTO v_bad
+      FROM unnest(ARRAY['org.create_workspace(uuid,text,text,text)', 'org.save_portfolio_piece(uuid,text,uuid,jsonb)',
+                        'org.save_showcase(uuid,text,uuid,jsonb)', 'org.update_enterprise(uuid,uuid,jsonb)',
+                        'org.check_public_name(text,text)']) f
+     WHERE NOT has_function_privilege('service_role', f, 'EXECUTE');
+    IF v_bad IS NOT NULL THEN RAISE EXCEPTION 'FAIL the service role cannot execute: %', v_bad; END IF;
+    RAISE NOTICE 'PASS 7 no client role executes the four doors, their bodies or org.check_public_name; the old signatures are gone; the service role executes each';
+END $$;
+-- #endregion
+
+-- #region 8. A person's own name (PRD-D24, #748)
+DO $$
+DECLARE
+    v_who uuid := current_setting('probe.freelancer')::uuid;
+BEGIN
+    -- Each half alone is section 1's. Here the two side by side, as every surface shows them.
+    UPDATE org.users_public SET first_name = 'Sam', last_name = 'Lee' WHERE user_id = v_who;
+    PERFORM pg_temp.refused(format('UPDATE org.users_public SET first_name = %L, last_name = %L WHERE user_id = %L',
+        '07700', '900123', v_who), 'last_name', 'phone numbers', 'a phone number split across both halves');
+    PERFORM pg_temp.saves(format('UPDATE org.users_public SET first_name = %L WHERE user_id = %L', '07700', v_who),
+        'five digits beside a clean last name');
+    PERFORM pg_temp.refused(format('UPDATE org.users_public SET last_name = %L WHERE user_id = %L', '900123', v_who),
+        'last_name', 'phone numbers', 'a last name that completes a phone number');
+    UPDATE org.users_public SET first_name = 'Sam', last_name = '900123' WHERE user_id = v_who;
+    PERFORM pg_temp.refused(format('UPDATE org.users_public SET first_name = %L WHERE user_id = %L', '07700', v_who),
+        'first_name', 'phone numbers', 'a first name that completes a phone number');
+
+    -- A name stored before the rule is not frozen: an edit that leaves it alone saves.
+    ALTER TABLE org.users_public DISABLE TRIGGER trg_users_public_public_name;
+    UPDATE org.users_public SET first_name = 'Legacy +44 7700 900123', last_name = 'Lee' WHERE user_id = v_who;
+    ALTER TABLE org.users_public ENABLE TRIGGER trg_users_public_public_name;
+    PERFORM pg_temp.saves(format('UPDATE org.users_public SET headline = %L, last_name = %L WHERE user_id = %L',
+        'Designer', 'Leigh', v_who), 'an edit beside a legacy name');
+    PERFORM pg_temp.refused(format('UPDATE org.users_public SET first_name = %L WHERE user_id = %L',
+        'Legacy +44 7700 900124', v_who), 'first_name', 'phone numbers', 'changing a legacy name');
+    UPDATE org.users_public SET first_name = 'Sam', last_name = 'Lee' WHERE user_id = v_who;
+    RAISE NOTICE 'PASS 8 a phone number split across a person''s two names is refused on the half that completes it; a legacy name is not frozen';
+END $$;
+
+-- org.save_profile answers on the field; org.check_public_name answers as the floor does.
+SET LOCAL ROLE service_role;
+DO $$
+DECLARE
+    v_who text := current_setting('probe.freelancer');
+    v jsonb;
+BEGIN
+    PERFORM pg_temp.refused(format('SELECT org.save_profile(%L, %L, %L, %L)', v_who, 'user', v_who,
+        '{"first_name": "Sam t.me/samlee"}'), 'first_name',
+        'links to messaging apps, social media, booking pages or other marketplaces', 'save_profile: a first name');
+    PERFORM pg_temp.refused(format('SELECT org.save_profile(%L, %L, %L, %L)', v_who, 'user', v_who,
+        '{"first_name": "Sam", "last_name": "Lee, ring 07700 900123"}'), 'last_name', 'phone numbers',
+        'save_profile: a last name');
+    PERFORM pg_temp.refused(format('SELECT org.save_profile(%L, %L, %L, %L)', v_who, 'user', v_who,
+        '{"first_name": "07700", "last_name": "900123"}'), 'last_name', 'phone numbers', 'save_profile: a split number');
+    PERFORM pg_temp.saves(format('SELECT org.save_profile(%L, %L, %L, %L)', v_who, 'user', v_who,
+        '{"first_name": "Samira", "last_name": "Lee-Okafor"}'), 'save_profile: a clean name');
+
+    v := org.check_public_name('Samira', 'Lee-Okafor');
+    IF v <> '{}'::jsonb THEN RAISE EXCEPTION 'FAIL check_public_name refused a clean name: %', v; END IF;
+    v := org.check_public_name('07700', '900123');
+    IF v <> '{"last_name": "Public text can''t include phone numbers."}'::jsonb THEN
+        RAISE EXCEPTION 'FAIL check_public_name on a split number: %', v;
+    END IF;
+    v := org.check_public_name('Write to jane.doe@example.com', 'instagram: @janedoe');
+    IF v <> '{"first_name": "Public text can''t include email addresses.", "last_name": "Public text can''t include social media handles."}'::jsonb THEN
+        RAISE EXCEPTION 'FAIL check_public_name on two refused halves: %', v;
+    END IF;
+    RAISE NOTICE 'PASS 8 org.save_profile answers a refused name on first_name or last_name; org.check_public_name answers both halves in the floor''s words';
+END $$;
+RESET ROLE;
+
+-- Sign-up provisioning withholds a refused name rather than failing the account's creation.
+DO $$
+DECLARE
+    v_legal jsonb := jsonb_build_object('terms', org.fn_current_legal_version('terms'),
+        'acceptable-use', org.fn_current_legal_version('acceptable-use'), 'privacy', org.fn_current_legal_version('privacy'));
+    v_email uuid := gen_random_uuid();
+    v_clean uuid := gen_random_uuid();
+    v_oauth uuid := gen_random_uuid();
+    v_row org.users_public%ROWTYPE;
+BEGIN
+    -- An email sign-up as GoTrue writes it: public.handle_new_user provisions inside the same insert.
+    INSERT INTO auth.users (id, email, aud, role, raw_user_meta_data)
+    VALUES (v_email, 'd24-email-' || v_email || '@projective.invalid', 'authenticated', 'authenticated', jsonb_build_object(
+        'first_name', 'Sam', 'last_name', 'WhatsApp +44 7700 900123', 'username', 'd24-withheld-probe', 'dob', '1990-01-01',
+        'timezone', 'UTC', 'objective', 'client', 'legal_acceptance', v_legal));
+    SELECT * INTO v_row FROM org.users_public WHERE user_id = v_email;
+    IF NOT FOUND THEN RAISE EXCEPTION 'FAIL the sign-up with a refused name was not provisioned'; END IF;
+    IF v_row.first_name IS NOT NULL OR v_row.last_name IS NOT NULL THEN
+        RAISE EXCEPTION 'FAIL a refused name was stored at sign-up: % %', v_row.first_name, v_row.last_name;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM security.audit_logs a WHERE a.user_id = v_email AND a.action = 'user.onboarded'
+                    AND (a.metadata ->> 'name_withheld')::boolean) THEN
+        RAISE EXCEPTION 'FAIL the onboarding audit does not say the name was withheld';
+    END IF;
+
+    INSERT INTO auth.users (id, email, aud, role, raw_user_meta_data)
+    VALUES (v_clean, 'd24-clean-' || v_clean || '@projective.invalid', 'authenticated', 'authenticated', jsonb_build_object(
+        'first_name', 'Samira', 'last_name', 'Lee', 'username', 'd24-kept-probe', 'dob', '1990-01-01',
+        'timezone', 'UTC', 'objective', 'client', 'legal_acceptance', v_legal));
+    SELECT * INTO v_row FROM org.users_public WHERE user_id = v_clean;
+    IF v_row.first_name IS DISTINCT FROM 'Samira' OR v_row.last_name IS DISTINCT FROM 'Lee' THEN
+        RAISE EXCEPTION 'FAIL a clean name was not kept at sign-up: % %', v_row.first_name, v_row.last_name;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM security.audit_logs a WHERE a.user_id = v_clean AND a.action = 'user.onboarded'
+                    AND (a.metadata ->> 'name_withheld') = 'false') THEN
+        RAISE EXCEPTION 'FAIL the onboarding audit of a clean name does not say it was kept';
+    END IF;
+
+    -- An OAuth completion on /join, the name split across both halves.
+    INSERT INTO auth.users (id, email, aud, role, raw_user_meta_data)
+    VALUES (v_oauth, 'd24-oauth-' || v_oauth || '@projective.invalid', 'authenticated', 'authenticated', '{}'::jsonb);
+    PERFORM set_config('request.jwt.claims', json_build_object('sub', v_oauth, 'role', 'authenticated')::text, true);
+    PERFORM public.complete_onboarding(jsonb_build_object('first_name', '07700', 'last_name', '900123',
+        'username', 'd24-oauth-probe', 'dob', '1990-01-01', 'timezone', 'UTC', 'legal_acceptance', v_legal));
+    PERFORM set_config('request.jwt.claims', '', true);
+    SELECT * INTO v_row FROM org.users_public WHERE user_id = v_oauth;
+    IF NOT FOUND OR v_row.first_name IS NOT NULL OR v_row.last_name IS NOT NULL THEN
+        RAISE EXCEPTION 'FAIL an OAuth completion with a split number was not provisioned without a name';
+    END IF;
+    RAISE NOTICE 'PASS 8 an email sign-up and an OAuth completion with a refused name are provisioned with no name (audited), and a clean name is kept';
 END $$;
 -- #endregion
 

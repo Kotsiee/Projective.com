@@ -8,6 +8,17 @@
 --   docker exec -i supabase_db_Projective psql -U postgres -d postgres -v ON_ERROR_STOP=1 < supabase/probes/business_overview_setup.sql
 -- Everything runs in one transaction and is rolled back.
 BEGIN;
+-- The workspace create is the service role's door since PRD-D23 (#748): this shim calls it for
+-- auth.uid(), as the workspace service does, so the checks below run unchanged.
+CREATE FUNCTION pg_temp.create_workspace(p_kind text, p_name text, p_handle text) RETURNS jsonb LANGUAGE plpgsql AS $shim$
+DECLARE v_role text := pg_catalog.current_setting('role'); v_out jsonb;
+BEGIN
+    PERFORM pg_catalog.set_config('role', 'service_role', true);
+    v_out := org.create_workspace(auth.uid(), p_kind, p_name, p_handle);
+    PERFORM pg_catalog.set_config('role', v_role, true);
+    RETURN v_out;
+END $shim$;
+GRANT EXECUTE ON FUNCTION pg_temp.create_workspace(text, text, text) TO PUBLIC;
 CREATE FUNCTION pg_temp.act(p_username text) RETURNS void LANGUAGE plpgsql AS $f$
 DECLARE v uuid;
 BEGIN
@@ -67,7 +78,7 @@ UPDATE security.platform_params SET value = to_jsonb(true) WHERE key = 'business
 SELECT pg_temp.act('theo');
 SET LOCAL ROLE authenticated;
 SELECT set_config('probe.biz',
-    (org.create_workspace('business', 'Probe Overview', 'probe-bu6-overview')->>'id'), false);
+    (pg_temp.create_workspace('business', 'Probe Overview', 'probe-bu6-overview')->>'id'), false);
 SELECT pg_temp.check(
     (SELECT d->>'entity_status' = 'draft' AND NOT (d->'setup'->>'funded')::boolean
        FROM (SELECT org.get_workspace_detail('business', 'probe-bu6-overview') d) x),

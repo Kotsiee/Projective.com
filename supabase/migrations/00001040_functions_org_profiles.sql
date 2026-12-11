@@ -1850,7 +1850,28 @@ $$;
 -- `[{position, file_id, alt}]`, and a slot absent from it is emptied. Every file must be a live,
 -- public SHOWCASE rendition of this profile's owner; slot 1 — the primary thumbnail every card
 -- leads with — must be an image. Renditions that drop out of the grid are retired.
-CREATE OR REPLACE FUNCTION org.save_showcase(p_owner_type text, p_owner_id uuid, p_slots jsonb)
+-- The door (PRD-D23, Decision #748; T&S SN4, #621 (C)): the profile service screens every slot's
+-- alternative text for hate, abuse and threats, then calls this as `service_role` with the person it
+-- acts for (security.fn_assume_actor). No client role executes it or the body below (00002510).
+CREATE OR REPLACE FUNCTION org.save_showcase(p_actor uuid, p_owner_type text, p_owner_id uuid, p_slots jsonb)
+RETURNS jsonb
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_prior text := security.fn_assume_actor (p_actor);
+    v_out jsonb;
+BEGIN
+    v_out := org.fn_save_showcase (p_owner_type, p_owner_id, p_slots);
+    PERFORM security.fn_release_actor (v_prior);
+    RETURN v_out;
+END;
+$$;
+
+-- The body, run as the acting user. Internal: no client role executes it (00002510).
+CREATE OR REPLACE FUNCTION org.fn_save_showcase(p_owner_type text, p_owner_id uuid, p_slots jsonb)
 RETURNS jsonb
 LANGUAGE plpgsql
 VOLATILE
@@ -1936,7 +1957,30 @@ $$;
 -- (soft-deleted), as a replaced avatar is. Only a freelancer has a portfolio; the freelancer row is
 -- locked so the 60-piece cap and the order hold under concurrent saves, and the piece's own row is
 -- locked so two saves of one piece cannot interleave their item lists.
-CREATE OR REPLACE FUNCTION org.save_portfolio_piece(p_owner_type text, p_owner_id uuid, p_piece jsonb)
+--
+-- The door (PRD-D23, Decision #748; T&S SN4, #621 (C)): the profile service screens the piece's
+-- title, client, category, description and captions for hate, abuse and threats, then calls this as
+-- `service_role` with the person it acts for (security.fn_assume_actor). No client role executes it
+-- or the body below (00002510).
+CREATE OR REPLACE FUNCTION org.save_portfolio_piece(p_actor uuid, p_owner_type text, p_owner_id uuid, p_piece jsonb)
+RETURNS jsonb
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_prior text := security.fn_assume_actor (p_actor);
+    v_out jsonb;
+BEGIN
+    v_out := org.fn_save_portfolio_piece (p_owner_type, p_owner_id, p_piece);
+    PERFORM security.fn_release_actor (v_prior);
+    RETURN v_out;
+END;
+$$;
+
+-- The body, run as the acting user. Internal: no client role executes it (00002510).
+CREATE OR REPLACE FUNCTION org.fn_save_portfolio_piece(p_owner_type text, p_owner_id uuid, p_piece jsonb)
 RETURNS jsonb
 LANGUAGE plpgsql
 VOLATILE

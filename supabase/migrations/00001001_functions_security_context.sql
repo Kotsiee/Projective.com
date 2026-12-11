@@ -1418,6 +1418,92 @@ BEGIN
     RETURN NEW;
 END;
 $$;
+
+-- Why a person's name may not be shown (PRD-D24, Decision #748): `{first_name: sentence}`,
+-- `{last_name: sentence}`, both, or `{}` when it may. Each half is judged alone, then the two as every
+-- surface shows them, side by side (`concat_ws(' ', first, last)`), so a phone number split across them
+-- is still a phone number; that refusal names the half that completes it (the last name, or the
+-- first name when only it changed), and counts only what neither half carries alone. `p_first_changed`
+-- / `p_last_changed` say which halves a write changes: an unchanged half is not judged, as
+-- tg_refuse_public_pii leaves an unchanged column alone, so a name stored before the rule never blocks
+-- an edit beside it. The sentence is the floor's own. Internal.
+CREATE OR REPLACE FUNCTION security.fn_public_name_refusal(
+    p_first_name text,
+    p_last_name text,
+    p_first_changed boolean DEFAULT true,
+    p_last_changed boolean DEFAULT true
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SET search_path = ''
+AS $$
+DECLARE
+    v_first text := pg_catalog.btrim(COALESCE(p_first_name, ''));
+    v_last text := pg_catalog.btrim(COALESCE(p_last_name, ''));
+    v_out jsonb := '{}';
+    v_categories text[];
+    v_alone text[];
+BEGIN
+    IF p_first_changed THEN
+        v_categories := security.fn_public_copy_categories(pg_catalog.to_jsonb(v_first));
+        IF pg_catalog.cardinality(v_categories) > 0 THEN
+            v_out := v_out || pg_catalog.jsonb_build_object('first_name',
+                'Public text can''t include ' || security.fn_public_copy_category_words(v_categories) || '.');
+        END IF;
+    END IF;
+    IF p_last_changed THEN
+        v_categories := security.fn_public_copy_categories(pg_catalog.to_jsonb(v_last));
+        IF pg_catalog.cardinality(v_categories) > 0 THEN
+            v_out := v_out || pg_catalog.jsonb_build_object('last_name',
+                'Public text can''t include ' || security.fn_public_copy_category_words(v_categories) || '.');
+        END IF;
+    END IF;
+    IF v_out = '{}'::jsonb AND (p_first_changed OR p_last_changed) AND v_first <> '' AND v_last <> '' THEN
+        v_alone := security.fn_public_copy_categories(pg_catalog.to_jsonb(v_first))
+                   || security.fn_public_copy_categories(pg_catalog.to_jsonb(v_last));
+        v_categories := ARRAY(
+            SELECT c FROM pg_catalog.unnest(security.fn_public_copy_categories(
+                pg_catalog.to_jsonb(v_first || ' ' || v_last))) AS c
+             WHERE c <> ALL (v_alone));
+        IF pg_catalog.cardinality(v_categories) > 0 THEN
+            v_out := pg_catalog.jsonb_build_object(
+                CASE WHEN p_last_changed THEN 'last_name' ELSE 'first_name' END,
+                'Public text can''t include ' || security.fn_public_copy_category_words(v_categories) || '.');
+        END IF;
+    END IF;
+    RETURN v_out;
+END;
+$$;
+
+-- BEFORE INSERT OR UPDATE OF first_name, last_name ON org.users_public (00001895, PRD-D24): a person's
+-- name is public copy, refused by fn_public_name_refusal (22023, '<column>: <sentence>', DETAIL the
+-- column, HINT 'public_copy'), the first name's refusal first. Sign-up provisioning never meets it:
+-- it withholds a refused name before its insert (public.provision_user_profile, Decision #748).
+-- SECURITY DEFINER because the categoriser is no client's to execute (00002510). Internal.
+CREATE OR REPLACE FUNCTION security.tg_refuse_public_name()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_refusal jsonb;
+    v_column text;
+BEGIN
+    v_refusal := security.fn_public_name_refusal(
+        NEW.first_name,
+        NEW.last_name,
+        TG_OP = 'INSERT' OR NEW.first_name IS DISTINCT FROM OLD.first_name,
+        TG_OP = 'INSERT' OR NEW.last_name IS DISTINCT FROM OLD.last_name);
+    IF v_refusal <> '{}'::jsonb THEN
+        v_column := CASE WHEN v_refusal ? 'first_name' THEN 'first_name' ELSE 'last_name' END;
+        RAISE EXCEPTION '%: %', v_column, v_refusal ->> v_column
+            USING ERRCODE = '22023', DETAIL = v_column, HINT = 'public_copy';
+    END IF;
+    RETURN NEW;
+END;
+$$;
 -- #endregion
 
 -- #region 7. The acting user of a service-role door (T&S SN4; Decisions #621 (C), #650 (A))

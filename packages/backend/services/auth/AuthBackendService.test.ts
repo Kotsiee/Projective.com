@@ -288,6 +288,22 @@ Deno.test("enterprise: an owner under 18 is refused before anything is written",
 	});
 });
 
+Deno.test("enterprise (live): an owner's refused name is a 422 under the owner's field, before any account exists (PRD-D24)", async () => {
+	const refused = "Public text can't include email addresses.";
+	await withFake(
+		(call) =>
+			call.path === "/rest/v1/rpc/check_public_name"
+				? { json: { first_name: refused } }
+				: { json: "ent-1" },
+		async (calls) => {
+			const result = await joinEnterprise({ ...OWNER, firstName: "ada@acme.example" });
+			assertEquals(result.status, 422);
+			assertEquals(result.errors, { ownerFirstName: refused });
+			assertEquals(calls.map((c) => c.path), ["/rest/v1/rpc/check_public_name"]);
+		},
+	);
+});
+
 /** 1 January, `years` years ago: a date that is that many whole years old in UTC on any day. */
 function yearsAgo(years: number): string {
 	return `${Number(todayIn("UTC").slice(0, 4)) - years}-01-01`;
@@ -363,11 +379,31 @@ Deno.test("owner completion (live): a private client profile at the first free h
 			legal_acceptance: currentLegalVersions(),
 		}]);
 		assert(
-			calls.every((c) => c.authorization === `Bearer ${OWNER_TOKEN}`),
-			"never the service role",
+			calls.filter((c) => c.path !== "/rest/v1/rpc/check_public_name")
+				.every((c) => c.authorization === `Bearer ${OWNER_TOKEN}`),
+			"never the service role, but for the read-only name check (PRD-D24)",
 		);
 		assertEquals(flags(calls).length, 0);
 	});
+});
+
+Deno.test("owner completion (live): a refused name is a 422 under its field, before any handle is probed (PRD-D24)", async () => {
+	const refused = "Public text can't include phone numbers.";
+	const route = ownerRoute([]);
+	await withFake(
+		(call) =>
+			call.path === "/rest/v1/rpc/check_public_name"
+				? { json: { last_name: refused } }
+				: route(call),
+		async (calls) => {
+			const result = await completeOwner();
+			assertEquals(result.status, 422);
+			assertEquals(result.errors, { lastName: refused });
+			assertEquals(calls.map((c) => c.path), ["/rest/v1/rpc/check_public_name"]);
+			assertEquals(calls[0].schema, "org");
+			assertEquals(calls[0].body, { p_first_name: "Ada", p_last_name: "Lovelace" });
+		},
+	);
 });
 
 Deno.test("owner completion (live): a handle claimed between the check and the write moves on", async () => {

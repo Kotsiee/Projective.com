@@ -27,7 +27,6 @@ import {
 	badId,
 	blockersFromDetail,
 	callRpc,
-	clientFor,
 	type DbError,
 	inviteAnswerRefusal,
 	isUuid,
@@ -113,12 +112,19 @@ export function createRefusal(error: DbError, kind: WorkspaceKind): ServiceResul
 	return refusalFrom(error, "create_workspace");
 }
 
-/** Create a Draft-First entity; the caller becomes its owner. */
+/**
+ * Create a Draft-First entity; the caller becomes its owner. The name is public copy from the moment
+ * the entity exists, so it is screened first, then the door is called as `service_role` for the
+ * verified caller (T&S SN4; PRD-D23, Decision #748).
+ */
 export async function createWorkspace(
 	input: CreateWorkspaceInput,
 	actor: LiveActor,
 ): Promise<ServiceResult<{ id: string; kind: WorkspaceKind; handle: string }>> {
-	const { data, error } = await clientFor(actor).schema("org").rpc("create_workspace", {
+	const cleared = await clearPublicCopyWrite(actor, "profile", { name: input.name });
+	if (!cleared.ok) return cleared.refusal;
+	const { data, error } = await getServiceClient().schema("org").rpc("create_workspace", {
+		p_actor: cleared.actorId,
 		p_kind: input.kind,
 		p_name: input.name,
 		p_handle: input.handle,
@@ -232,9 +238,12 @@ export async function updateWorkspace(
 	if (input.tagline !== undefined) patch.headline = input.tagline;
 	if (input.visibility !== undefined) patch.visibility = input.visibility;
 	if (Object.keys(patch).length > 0) {
-		// The tagline is a headline, public copy: screened first, then the door is called as
-		// `service_role` for the verified member (T&S SN4; Decision #621 (C)).
-		const cleared = await clearPublicCopyWrite(actor, "profile", { tagline: input.tagline });
+		// The name and the tagline (a headline) are public copy: screened first, then the door is called
+		// as `service_role` for the verified member (T&S SN4; Decision #621 (C); the name, PRD-D23 #748).
+		const cleared = await clearPublicCopyWrite(actor, "profile", {
+			name: input.name,
+			tagline: input.tagline,
+		});
 		if (!cleared.ok) return cleared.refusal;
 		const { error } = await getServiceClient().schema("org").rpc("update_workspace", {
 			p_actor: cleared.actorId,

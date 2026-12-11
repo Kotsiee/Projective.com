@@ -2,6 +2,7 @@ import { assert, assertEquals } from "@std/assert";
 import {
 	pendingSetupSteps,
 	ProfileSetupProgressRowSchema,
+	PublicNameRefusalSchema,
 	SETUP_STEP_ORDER,
 } from "./onboarding.ts";
 
@@ -54,6 +55,17 @@ Deno.test("setup progress — a step that does not apply is neither pending nor 
 	assert(!pendingSetupSteps(parsed).includes("working_hours"));
 	const legacy = ProfileSetupProgressRowSchema.parse({ score: 40, completed_keys: [], next_suggested_action: null });
 	assertEquals(legacy.notApplicableKeys, []);
+});
+
+Deno.test("PublicNameRefusal — org.check_public_name's answer: either half, both, or none", () => {
+	assertEquals(PublicNameRefusalSchema.parse({}), {});
+	const both = {
+		first_name: "Public text can't include email addresses.",
+		last_name: "Public text can't include social media handles.",
+	};
+	assertEquals(PublicNameRefusalSchema.parse(both), both);
+	assert(!PublicNameRefusalSchema.safeParse({ full_name: "x" }).success);
+	assert(!PublicNameRefusalSchema.safeParse({ first_name: "" }).success);
 });
 
 Deno.test("pendingSetupSteps — checklist order, whatever order the keys arrive in", () => {
