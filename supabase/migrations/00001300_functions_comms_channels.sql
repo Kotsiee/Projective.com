@@ -1484,11 +1484,13 @@ COMMENT ON FUNCTION comms.tg_enqueue_tier3() IS
 -- feedback; a revision request's reason; an engagement's calendar entry's title and agenda, and the
 -- sitting it mirrors; and the name of a file shared into a protected conversation, ticket or
 -- submission, as anyone but its owner's side reads it. One BEFORE trigger per table (00001820, 00001840,
--- 00001850, 00001860) runs comms.tg_mask_protected_surface, which asks the one predicate
--- (comms.fn_surface_is_protected) and masks with comms.mask_pii; outside the phase the text is stored as
--- written. A file's name is masked in its reader's projection instead (comms.attachment_names). Tier 1
--- (each surface's write service) asks the same predicate through comms.fn_write_is_protected, and Tier 3
--- queues every protected surface row.
+-- 00001850, 00001860) runs comms.tg_mask_protected_surface, which asks what Tier 2 masks there
+-- (comms.fn_surface_mask_scope): every contact and financial detail inside the phase (the one predicate,
+-- comms.fn_surface_is_protected), and the financial ones in every other phase, the Unlock included
+-- (Decision #742 (a), extending #683's "Financial always, contact unlocks" beyond chat). A file's name is
+-- masked in its reader's projection instead (comms.attachment_names). Tier 1 (each surface's write
+-- service) asks the same question through comms.fn_write_mask_scope, and Tier 3 queues every protected
+-- surface row.
 -- Not here: an entity channel (a team's own room is no engagement; a topic and an emoji exist only on
 -- one, ck_dm_threads_entity_channel), reactions (one emoji set, COMMS MS5, #595), public copy (refused,
 -- never masked: P2a, 00001001) and a personal project (one person, closed to anyone else, Decision #192).
@@ -1517,8 +1519,57 @@ AS $$
     END;
 $$;
 
--- p_text masked by comms.mask_pii when comms.fn_surface_is_protected holds for the project or the
--- conversation, and otherwise exactly as written (T&S P2c step 2). Internal.
+-- What Tier 2 masks in text written about p_project, or into conversation p_thread by p_actor
+-- (Decision #742 (a), owner ruling 2026-12-11: "Yes, extend #683"):
+--   'all'        every contact and financial category, while comms.fn_surface_is_protected holds;
+--   'financial'  the financial ones (comms.mask_pii_financial) in every other phase, the Unlock included:
+--                on an engagement's surfaces, as in its chat, they only ever serve to pay outside escrow
+--                or to redirect someone else's payment;
+--   'none'       where no counterparty reads it: a personal project (Decision #192), an entity channel,
+--                naming neither. A conversation not yet stored (a group's name as it is created) is no
+--                entity channel. Internal.
+CREATE OR REPLACE FUNCTION comms.fn_surface_mask_scope(p_project uuid, p_thread uuid, p_actor uuid)
+RETURNS text
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT CASE
+        WHEN comms.fn_surface_is_protected(p_project, p_thread, p_actor) THEN 'all'
+        WHEN p_thread IS NOT NULL THEN
+            CASE WHEN (SELECT t.kind FROM comms.dm_threads t WHERE t.id = p_thread)
+                      IS DISTINCT FROM 'entity_channel'::comms.conversation_kind
+                 THEN 'financial' ELSE 'none' END
+        WHEN p_project IS NOT NULL THEN
+            CASE WHEN (SELECT p.is_personal FROM projects.projects p WHERE p.id = p_project) IS FALSE
+                 THEN 'financial' ELSE 'none' END
+        ELSE 'none'
+    END;
+$$;
+
+-- p_text masked as p_scope says (comms.fn_surface_mask_scope): by comms.mask_pii for 'all', by
+-- comms.mask_pii_financial for 'financial', and exactly as written for anything else; with the
+-- categories that fired. Internal.
+CREATE OR REPLACE FUNCTION comms.fn_mask_scoped(p_text text, p_scope text)
+RETURNS TABLE (masked text, categories text[])
+LANGUAGE plpgsql
+STABLE
+SET search_path = ''
+AS $$
+BEGIN
+    IF p_scope = 'all' THEN
+        RETURN QUERY SELECT m.masked, m.categories FROM comms.mask_pii(p_text) m;
+    ELSIF p_scope = 'financial' THEN
+        RETURN QUERY SELECT m.masked, m.categories FROM comms.mask_pii_financial(p_text) m;
+    ELSE
+        RETURN QUERY SELECT p_text, '{}'::text[];
+    END IF;
+END;
+$$;
+
+-- p_text masked as Tier 2 masks it on that surface (comms.fn_surface_mask_scope; T&S P2c step 2,
+-- Decision #742 (a)). Internal.
 CREATE OR REPLACE FUNCTION comms.fn_mask_protected(p_project uuid, p_thread uuid, p_actor uuid, p_text text)
 RETURNS text
 LANGUAGE plpgsql
@@ -1527,10 +1578,11 @@ SECURITY DEFINER
 SET search_path = ''
 AS $$
 BEGIN
-    IF p_text IS NULL OR p_text = '' OR NOT comms.fn_surface_is_protected(p_project, p_thread, p_actor) THEN
+    IF p_text IS NULL OR p_text = '' THEN
         RETURN p_text;
     END IF;
-    RETURN (SELECT m.masked FROM comms.mask_pii(p_text) m);
+    RETURN (SELECT m.masked
+              FROM comms.fn_mask_scoped(p_text, comms.fn_surface_mask_scope(p_project, p_thread, p_actor)) m);
 END;
 $$;
 
@@ -1548,14 +1600,15 @@ AS $$
             p_html, '<(br|/p|/div|/li|/h[1-6]|/blockquote|/pre)([ \t\r\n][^>]*)?/?>', E'\n', 'gi'));
 $$;
 
--- One markup string masked (a rich-text description or agenda). comms.mask_pii runs over the string as
--- stored, which reaches a detail written whole, in the text or in a link's address. If what the string
+-- One markup string masked (a rich-text description or agenda) as p_scope says ('all' unless named;
+-- comms.fn_mask_scoped). The mask runs over the string as stored, which reaches a detail written whole,
+-- in the text or in a link's address. If what the string
 -- then shows, or an address it links to, still carries a category (a number split across formatting
 -- runs, an address spelled in character references), its formatting cannot be kept: it becomes its
 -- shown text masked and escaped, one paragraph a line. A lost bold is the cheap failure; a leaked number
 -- is not (comms.tg_mask_message_pii's reasoning). A string with no category comes back as written.
 -- Internal.
-CREATE OR REPLACE FUNCTION comms.fn_mask_markup(p_html text)
+CREATE OR REPLACE FUNCTION comms.fn_mask_markup(p_html text, p_scope text DEFAULT 'all')
 RETURNS text
 LANGUAGE plpgsql
 STABLE
@@ -1570,15 +1623,17 @@ BEGIN
     IF p_html IS NULL OR p_html = '' THEN
         RETURN p_html;
     END IF;
-    SELECT m.masked INTO v FROM comms.mask_pii(p_html) m;
+    SELECT m.masked INTO v FROM comms.fn_mask_scoped(p_html, p_scope) m;
     IF v !~ '[<&]' THEN
         RETURN v;
     END IF;
     v_shown := comms.fn_markup_shown_text(v);
-    v_left := COALESCE(pg_catalog.cardinality(comms.fn_pii_categories(v_shown)), 0) > 0;
+    v_left := COALESCE(pg_catalog.cardinality(
+        (SELECT s.categories FROM comms.fn_mask_scoped(v_shown, p_scope) s)), 0) > 0;
     IF NOT v_left THEN
         FOR v_link IN SELECT security.fn_public_copy_links(v) LOOP
-            IF COALESCE(pg_catalog.cardinality(comms.fn_pii_categories(v_link)), 0) > 0 THEN
+            IF COALESCE(pg_catalog.cardinality(
+                   (SELECT s.categories FROM comms.fn_mask_scoped(v_link, p_scope) s)), 0) > 0 THEN
                 v_left := true;
                 EXIT;
             END IF;
@@ -1587,7 +1642,7 @@ BEGIN
     IF NOT v_left THEN
         RETURN v;
     END IF;
-    SELECT m.masked INTO v_shown FROM comms.mask_pii(v_shown) m;
+    SELECT m.masked INTO v_shown FROM comms.fn_mask_scoped(v_shown, p_scope) m;
     RETURN COALESCE((
         SELECT pg_catalog.string_agg(
                    '<p>' || pg_catalog.replace(pg_catalog.replace(pg_catalog.replace(pg_catalog.replace(
@@ -1612,10 +1667,11 @@ AS $$
     SELECT COALESCE(p_key ~ '(^ids?$|Ids?$|_ids?$|_by$|By$)', false);
 $$;
 
--- Every string of a jsonb value masked, at any depth, its keys and shape kept: a string under `html` as
--- markup (comms.fn_mask_markup), any other as plain text (comms.mask_pii), an identifier left alone
--- (comms.fn_jsonb_is_identifier). p_key is the key the value sits under. Internal.
-CREATE OR REPLACE FUNCTION comms.fn_mask_jsonb(p_value jsonb, p_key text DEFAULT NULL)
+-- Every string of a jsonb value masked as p_scope says ('all' unless named), at any depth, its keys and
+-- shape kept: a string under `html` as markup (comms.fn_mask_markup), any other as plain text
+-- (comms.fn_mask_scoped), an identifier left alone (comms.fn_jsonb_is_identifier). p_key is the key the
+-- value sits under. Internal.
+CREATE OR REPLACE FUNCTION comms.fn_mask_jsonb(p_value jsonb, p_key text DEFAULT NULL, p_scope text DEFAULT 'all')
 RETURNS jsonb
 LANGUAGE plpgsql
 STABLE
@@ -1627,12 +1683,12 @@ DECLARE
 BEGIN
     IF v_type = 'object' THEN
         RETURN COALESCE((
-            SELECT pg_catalog.jsonb_object_agg(e.key, comms.fn_mask_jsonb(e.value, e.key))
+            SELECT pg_catalog.jsonb_object_agg(e.key, comms.fn_mask_jsonb(e.value, e.key, p_scope))
               FROM pg_catalog.jsonb_each(p_value) e
         ), '{}'::jsonb);
     ELSIF v_type = 'array' THEN
         RETURN COALESCE((
-            SELECT pg_catalog.jsonb_agg(comms.fn_mask_jsonb(a.value, p_key) ORDER BY a.n)
+            SELECT pg_catalog.jsonb_agg(comms.fn_mask_jsonb(a.value, p_key, p_scope) ORDER BY a.n)
               FROM pg_catalog.jsonb_array_elements(p_value) WITH ORDINALITY AS a (value, n)
         ), '[]'::jsonb);
     ELSIF v_type = 'string' THEN
@@ -1640,8 +1696,8 @@ BEGIN
         IF v_text = '' OR comms.fn_jsonb_is_identifier(p_key) THEN
             RETURN p_value;
         END IF;
-        RETURN pg_catalog.to_jsonb(CASE WHEN p_key = 'html' THEN comms.fn_mask_markup(v_text)
-                                        ELSE (SELECT m.masked FROM comms.mask_pii(v_text) m) END);
+        RETURN pg_catalog.to_jsonb(CASE WHEN p_key = 'html' THEN comms.fn_mask_markup(v_text, p_scope)
+                                        ELSE (SELECT m.masked FROM comms.fn_mask_scoped(v_text, p_scope) m) END);
     END IF;
     RETURN p_value;
 END;
@@ -1699,7 +1755,9 @@ AS $$
 $$;
 
 -- BEFORE INSERT OR UPDATE OF the text columns of every surface (T&S P2c step 3): masks what a
--- counterparty will read while comms.fn_surface_is_protected holds, then queues it for Tier 3 (step 6).
+-- counterparty will read as comms.fn_surface_mask_scope says (every contact and financial detail inside
+-- the protected phase, the financial ones in every other phase, Decision #742 (a)), and inside the phase
+-- queues it for Tier 3 (step 6), as a message is queued.
 --   comms.dm_threads               a group's name (`title`), never an entity channel's; the actor is the
 --                                  thread's creator, the only one who names a group
 --                                  (comms.create_group_thread). A name is set before anyone is seated,
@@ -1711,7 +1769,8 @@ $$;
 --   projects.stage_revision_requests  reason;
 --   scheduling.events              an engagement's entry (its project, or its room's): title and its
 --                                  agenda (`description`, markup). An entry on someone's own schedule
---                                  names no engagement and is stored as written;
+--                                  names no engagement and is stored as written, as is anything of a
+--                                  personal project or an entity channel;
 --   projects.session_events        a cohort sitting's title (its cohort's project), which its calendar
 --                                  entry mirrors; the entry is what Tier 3 queues.
 -- An edit queues the row again only when what the reader will see changed; a group's name is queued
@@ -1726,6 +1785,7 @@ DECLARE
     v_project uuid;
     v_thread uuid;
     v_actor uuid := auth.uid();
+    v_scope text;
     v_text text;
     v_json jsonb;
     v_note text;
@@ -1758,22 +1818,25 @@ BEGIN
         RETURN NEW;
     END IF;
 
-    IF NOT comms.fn_surface_is_protected(v_project, v_thread, v_actor) THEN
+    v_scope := comms.fn_surface_mask_scope(v_project, v_thread, v_actor);
+    IF v_scope = 'none' THEN
         RETURN NEW;
     END IF;
 
     IF TG_TABLE_NAME = 'dm_threads' THEN
-        SELECT m.masked INTO v_title FROM comms.mask_pii(NEW.title) m;
+        SELECT m.masked INTO v_title FROM comms.fn_mask_scoped(NEW.title, v_scope) m;
         v_masked := v_title IS DISTINCT FROM NEW.title;
         NEW.title := v_title;
-        PERFORM comms.fn_enqueue_tier3_surface('conversation', NEW.id, v_masked);
+        IF v_scope = 'all' THEN
+            PERFORM comms.fn_enqueue_tier3_surface('conversation', NEW.id, v_masked);
+        END IF;
 
     ELSIF TG_TABLE_NAME = 'tickets' THEN
-        SELECT m.masked INTO v_title FROM comms.mask_pii(NEW.title) m;
-        SELECT m.masked INTO v_text FROM comms.mask_pii(NEW.text_description) m;
-        SELECT m.masked INTO v_note FROM comms.mask_pii(NEW.due_date_proposed_note) m;
-        v_json := comms.fn_mask_jsonb(NEW.description);
-        v_tasks := comms.fn_mask_jsonb(NEW.tasks);
+        SELECT m.masked INTO v_title FROM comms.fn_mask_scoped(NEW.title, v_scope) m;
+        SELECT m.masked INTO v_text FROM comms.fn_mask_scoped(NEW.text_description, v_scope) m;
+        SELECT m.masked INTO v_note FROM comms.fn_mask_scoped(NEW.due_date_proposed_note, v_scope) m;
+        v_json := comms.fn_mask_jsonb(NEW.description, NULL, v_scope);
+        v_tasks := comms.fn_mask_jsonb(NEW.tasks, NULL, v_scope);
         v_masked := v_title IS DISTINCT FROM NEW.title OR v_text IS DISTINCT FROM NEW.text_description
             OR v_note IS DISTINCT FROM NEW.due_date_proposed_note OR v_json IS DISTINCT FROM NEW.description
             OR v_tasks IS DISTINCT FROM NEW.tasks;
@@ -1786,20 +1849,20 @@ BEGIN
             OR NEW.title IS DISTINCT FROM OLD.title OR NEW.text_description IS DISTINCT FROM OLD.text_description
             OR NEW.due_date_proposed_note IS DISTINCT FROM OLD.due_date_proposed_note
             OR NEW.description IS DISTINCT FROM OLD.description OR NEW.tasks IS DISTINCT FROM OLD.tasks;
-        IF v_fresh THEN
+        IF v_fresh AND v_scope = 'all' THEN
             PERFORM comms.fn_enqueue_tier3_surface('ticket', NEW.id, v_masked);
         END IF;
 
     ELSIF TG_TABLE_NAME = 'stage_submissions' THEN
-        SELECT m.masked INTO v_title FROM comms.mask_pii(NEW.title) m;
-        SELECT m.masked INTO v_note FROM comms.mask_pii(NEW.notes) m;
-        v_json := comms.fn_mask_jsonb(NEW.description);
+        SELECT m.masked INTO v_title FROM comms.fn_mask_scoped(NEW.title, v_scope) m;
+        SELECT m.masked INTO v_note FROM comms.fn_mask_scoped(NEW.notes, v_scope) m;
+        v_json := comms.fn_mask_jsonb(NEW.description, NULL, v_scope);
         v_masked := v_title IS DISTINCT FROM NEW.title OR v_note IS DISTINCT FROM NEW.notes
             OR v_json IS DISTINCT FROM NEW.description;
         NEW.title := v_title;
         NEW.notes := v_note;
         NEW.description := v_json;
-        v_json := comms.fn_mask_jsonb(NEW.feedback);
+        v_json := comms.fn_mask_jsonb(NEW.feedback, NULL, v_scope);
         v_masked_b := v_json IS DISTINCT FROM NEW.feedback;
         NEW.feedback := v_json;
         v_fresh := TG_OP = 'INSERT'
@@ -1807,34 +1870,34 @@ BEGIN
             OR NEW.description IS DISTINCT FROM OLD.description;
         v_fresh_b := NEW.feedback IS NOT NULL
             AND (TG_OP = 'INSERT' OR NEW.feedback IS DISTINCT FROM OLD.feedback);
-        IF v_fresh THEN
+        IF v_fresh AND v_scope = 'all' THEN
             PERFORM comms.fn_enqueue_tier3_surface('stage_submission', NEW.id, v_masked);
         END IF;
-        IF v_fresh_b THEN
+        IF v_fresh_b AND v_scope = 'all' THEN
             PERFORM comms.fn_enqueue_tier3_surface('submission_feedback', NEW.id, v_masked_b);
         END IF;
 
     ELSIF TG_TABLE_NAME = 'stage_revision_requests' THEN
-        SELECT m.masked INTO v_text FROM comms.mask_pii(NEW.reason) m;
+        SELECT m.masked INTO v_text FROM comms.fn_mask_scoped(NEW.reason, v_scope) m;
         v_masked := v_text IS DISTINCT FROM NEW.reason;
         NEW.reason := v_text;
-        IF TG_OP = 'INSERT' OR NEW.reason IS DISTINCT FROM OLD.reason THEN
+        IF v_scope = 'all' AND (TG_OP = 'INSERT' OR NEW.reason IS DISTINCT FROM OLD.reason) THEN
             PERFORM comms.fn_enqueue_tier3_surface('revision_request', NEW.id, v_masked);
         END IF;
 
     ELSIF TG_TABLE_NAME = 'events' THEN
-        SELECT m.masked INTO v_title FROM comms.mask_pii(NEW.title) m;
-        v_text := comms.fn_mask_markup(NEW.description);
+        SELECT m.masked INTO v_title FROM comms.fn_mask_scoped(NEW.title, v_scope) m;
+        v_text := comms.fn_mask_markup(NEW.description, v_scope);
         v_masked := v_title IS DISTINCT FROM NEW.title OR v_text IS DISTINCT FROM NEW.description;
         NEW.title := v_title;
         NEW.description := v_text;
-        IF TG_OP = 'INSERT' OR NEW.title IS DISTINCT FROM OLD.title
-           OR NEW.description IS DISTINCT FROM OLD.description THEN
+        IF v_scope = 'all' AND (TG_OP = 'INSERT' OR NEW.title IS DISTINCT FROM OLD.title
+           OR NEW.description IS DISTINCT FROM OLD.description) THEN
             PERFORM comms.fn_enqueue_tier3_surface('scheduling_event', NEW.id, v_masked);
         END IF;
 
     ELSIF TG_TABLE_NAME = 'session_events' THEN
-        SELECT m.masked INTO v_title FROM comms.mask_pii(NEW.title) m;
+        SELECT m.masked INTO v_title FROM comms.fn_mask_scoped(NEW.title, v_scope) m;
         NEW.title := v_title;
     END IF;
 
@@ -1843,7 +1906,7 @@ END;
 $$;
 
 COMMENT ON FUNCTION comms.tg_mask_protected_surface() IS
-'BEFORE INSERT OR UPDATE OF the text columns of comms.dm_threads (a group name), projects.tickets, projects.stage_submissions, projects.stage_revision_requests, scheduling.events (an engagement''s entry) and projects.session_events (a cohort sitting): masks what a counterparty reads while comms.fn_surface_is_protected holds, and queues the row for Tier 3 (T&S P2c, SEC L7, T3-3). Internal.';
+'BEFORE INSERT OR UPDATE OF the text columns of comms.dm_threads (a group name), projects.tickets, projects.stage_submissions, projects.stage_revision_requests, scheduling.events (an engagement''s entry) and projects.session_events (a cohort sitting): masks what a counterparty reads as comms.fn_surface_mask_scope says (every contact and financial detail inside the protected phase, the financial ones in every other phase), and inside the phase queues the row for Tier 3 (T&S P2c, SEC L7, T3-3; Decision #742 (a)). Internal.';
 
 -- AFTER INSERT on comms.dm_participants, once per statement: a group's name is written before anyone
 -- is seated (comms.create_group_thread), so it is asked about again once they are, and whenever
@@ -1884,7 +1947,7 @@ BEGIN
     ELSE
         v_file := NEW.file_id;
     END IF;
-    IF NOT comms.fn_file_shared_protected(v_file) THEN
+    IF comms.fn_file_shared_scope(v_file) <> 'all' THEN
         RETURN NULL;
     END IF;
     SELECT i.display_name INTO v_name FROM files.items i WHERE i.id = v_file;
@@ -1904,52 +1967,53 @@ $$;
 -- Files tabs, a ticket's attachments and a submission's files; comms.message_file_details reads
 -- comms.fn_attachment_display_name.
 
--- Has a file been shared where the one predicate holds? Attached to a message (comms.message_attachments,
--- either mode) in a stage room of a protected project, or in a direct message while
--- comms.fn_dm_is_protected holds for its sender; or to a ticket (projects.ticket_attachments) or a
--- submission (projects.submission_files) of a protected project. Internal.
-CREATE OR REPLACE FUNCTION comms.fn_file_shared_protected(p_file uuid)
-RETURNS boolean
+-- What Tier 2 masks in a file's name as anyone but its owner's side reads it: the widest
+-- comms.fn_surface_mask_scope of every place it was shared into. 'all' once it is attached to a message
+-- (comms.message_attachments, either mode) in a stage room of a protected project or in a conversation
+-- while comms.fn_dm_is_protected holds for its sender, or to a ticket (projects.ticket_attachments) or a
+-- submission (projects.submission_files) of a protected project; 'financial' once it is shared into any
+-- other engagement, in every phase (Decision #742 (a)); 'none' otherwise. Internal.
+CREATE OR REPLACE FUNCTION comms.fn_file_shared_scope(p_file uuid)
+RETURNS text
 LANGUAGE sql
 STABLE
 SECURITY DEFINER
 SET search_path = ''
 AS $$
-    SELECT EXISTS (
-        SELECT 1
-          FROM comms.message_attachments ma
-          JOIN comms.project_messages m ON m.id = ma.message_id
-          JOIN comms.project_channels c ON c.id = m.channel_id
-         WHERE ma.attachment_id = p_file
-           AND ma.message_table = 'comms.project_messages'
-           AND comms.fn_surface_is_protected(c.project_id, NULL, NULL)
-    ) OR EXISTS (
-        SELECT 1
-          FROM comms.message_attachments ma
-          JOIN comms.dm_messages m ON m.id = ma.message_id
-         WHERE ma.attachment_id = p_file
-           AND ma.message_table = 'comms.dm_messages'
-           AND comms.fn_dm_is_protected(m.thread_id, m.sender_user_id, m.project_id)
-    ) OR EXISTS (
-        SELECT 1
-          FROM projects.ticket_attachments ta
-          JOIN projects.tickets k ON k.id = ta.ticket_id
-         WHERE ta.file_id = p_file
-           AND comms.fn_surface_is_protected(k.project_id, NULL, NULL)
-    ) OR EXISTS (
-        SELECT 1
-          FROM projects.submission_files sf
-          JOIN projects.stage_submissions s ON s.id = sf.submission_id
-          JOIN projects.project_stages ps ON ps.id = s.project_stage_id
-         WHERE sf.file_id = p_file
-           AND comms.fn_surface_is_protected(ps.project_id, NULL, NULL)
-    );
+    SELECT CASE WHEN 'all' = ANY (s.scopes) THEN 'all'
+                WHEN 'financial' = ANY (s.scopes) THEN 'financial'
+                ELSE 'none' END
+      FROM (SELECT ARRAY(
+                SELECT comms.fn_surface_mask_scope(c.project_id, NULL, NULL)
+                  FROM comms.message_attachments ma
+                  JOIN comms.project_messages m ON m.id = ma.message_id
+                  JOIN comms.project_channels c ON c.id = m.channel_id
+                 WHERE ma.attachment_id = p_file
+                   AND ma.message_table = 'comms.project_messages'
+                UNION ALL
+                SELECT comms.fn_surface_mask_scope(m.project_id, m.thread_id, m.sender_user_id)
+                  FROM comms.message_attachments ma
+                  JOIN comms.dm_messages m ON m.id = ma.message_id
+                 WHERE ma.attachment_id = p_file
+                   AND ma.message_table = 'comms.dm_messages'
+                UNION ALL
+                SELECT comms.fn_surface_mask_scope(k.project_id, NULL, NULL)
+                  FROM projects.ticket_attachments ta
+                  JOIN projects.tickets k ON k.id = ta.ticket_id
+                 WHERE ta.file_id = p_file
+                UNION ALL
+                SELECT comms.fn_surface_mask_scope(ps.project_id, NULL, NULL)
+                  FROM projects.submission_files sf
+                  JOIN projects.stage_submissions s ON s.id = sf.submission_id
+                  JOIN projects.project_stages ps ON ps.id = s.project_stage_id
+                 WHERE sf.file_id = p_file
+            ) AS scopes) s;
 $$;
 
--- A file name masked (comms.mask_pii) with its extension kept, so the reader still sees what kind of
--- file it is: the stem is masked and the extension put back, unless the extension was part of what
+-- A file name masked as p_scope says ('all' unless named; comms.fn_mask_scoped) with its extension
+-- kept, so the reader still sees what kind of file it is: the stem is masked and the extension put back, unless the extension was part of what
 -- carried the detail (`…@x.com`), in which case the whole name is masked. Internal.
-CREATE OR REPLACE FUNCTION comms.fn_mask_file_name(p_name text)
+CREATE OR REPLACE FUNCTION comms.fn_mask_file_name(p_name text, p_scope text DEFAULT 'all')
 RETURNS text
 LANGUAGE plpgsql
 STABLE
@@ -1963,7 +2027,7 @@ BEGIN
     IF p_name IS NULL OR p_name = '' THEN
         RETURN p_name;
     END IF;
-    SELECT m.masked INTO v_whole FROM comms.mask_pii(p_name) m;
+    SELECT m.masked INTO v_whole FROM comms.fn_mask_scoped(p_name, p_scope) m;
     IF v_whole = p_name THEN
         RETURN p_name;
     END IF;
@@ -1972,8 +2036,10 @@ BEGIN
         RETURN v_whole;
     END IF;
     SELECT m.masked || v_ext INTO v_parts
-      FROM comms.mask_pii(pg_catalog.left(p_name, pg_catalog.length(p_name) - pg_catalog.length(v_ext))) m;
-    IF COALESCE(pg_catalog.cardinality(comms.fn_pii_categories(v_parts)), 0) > 0 THEN
+      FROM comms.fn_mask_scoped(
+             pg_catalog.left(p_name, pg_catalog.length(p_name) - pg_catalog.length(v_ext)), p_scope) m;
+    IF COALESCE(pg_catalog.cardinality(
+           (SELECT s.categories FROM comms.fn_mask_scoped(v_parts, p_scope) s)), 0) > 0 THEN
         RETURN v_whole;
     END IF;
     RETURN v_parts;
@@ -1982,8 +2048,9 @@ $$;
 
 -- One file's name as auth.uid() may read it: as written to its owner's side (the person who filed it,
 -- or an active member of the team, business or enterprise library it sits in, files.fn_owns_library),
--- and masked to anyone else once the file has been shared into a protected engagement
--- (comms.fn_file_shared_protected). Internal: the two doors below answer only for readable files.
+-- and masked to anyone else as comms.fn_file_shared_scope says: every contact and financial detail once
+-- it has been shared into a protected engagement, the financial ones once it has been shared into any
+-- other (Decision #742 (a)). Internal: the two doors below answer only for readable files.
 CREATE OR REPLACE FUNCTION comms.fn_reader_file_name(p_item files.items, p_name text)
 RETURNS text
 LANGUAGE plpgsql
@@ -1995,11 +2062,10 @@ BEGIN
     IF p_name IS NULL OR p_name = ''
        OR p_item.owner_user_id = auth.uid()
        OR (p_item.owner_type <> 'user'::files.owner_kind
-           AND files.fn_owns_library(p_item.owner_type, p_item.owner_entity_id))
-       OR NOT comms.fn_file_shared_protected(p_item.id) THEN
+           AND files.fn_owns_library(p_item.owner_type, p_item.owner_entity_id)) THEN
         RETURN p_name;
     END IF;
-    RETURN comms.fn_mask_file_name(p_name);
+    RETURN comms.fn_mask_file_name(p_name, comms.fn_file_shared_scope(p_item.id));
 END;
 $$;
 
@@ -2037,11 +2103,12 @@ AS $$
 $$;
 -- #endregion
 
--- Tier 1's question at a surface's write service (T&S P2c step 5): would Tier 2 mask text the caller
--- writes about this project or into this conversation? Asked only when the pre-filter found something,
+-- Tier 1's question at a surface's write service (T&S P2c step 5; Decision #742 (a)): what would Tier 2
+-- mask in text the caller writes about this project or into this conversation? 'all', 'financial' or
+-- 'none', as comms.fn_surface_mask_scope answers it. Asked only when the pre-filter found something,
 -- so a clean write costs no round trip. Granted to authenticated (00002510); answers for auth.uid() only,
 -- about a project the caller is party to (projects.has_project_access, projects.fn_engaged_projects) or
--- a conversation they are in, with comms.fn_surface_is_protected, the surface triggers' own question.
+-- a conversation they are in, with comms.fn_surface_mask_scope, the surface triggers' own question.
 -- p_container names the project the text is written about, or what leads to it:
 --   'project'  the project itself;           'stage'    one of its stages (a submission, a review, a
 --   'ticket'   one of its tickets (a due-date            revision request);
@@ -2050,8 +2117,8 @@ $$;
 --   'thread'   a conversation the caller is in.
 -- A new group is asked inside comms.create_group_thread, once its people are seated. Refusals: 42501
 -- (signed out, or a project or conversation the caller cannot reach), 22023 (an unknown kind).
-CREATE OR REPLACE FUNCTION comms.fn_write_is_protected(p_kind text, p_container uuid)
-RETURNS boolean
+CREATE OR REPLACE FUNCTION comms.fn_write_mask_scope(p_kind text, p_container uuid)
+RETURNS text
 LANGUAGE plpgsql
 STABLE
 SECURITY DEFINER
@@ -2080,14 +2147,14 @@ BEGIN
         ) THEN
             RAISE EXCEPTION 'No such project.' USING ERRCODE = '42501';
         END IF;
-        RETURN comms.fn_surface_is_protected(v_project, NULL, v_uid);
+        RETURN comms.fn_surface_mask_scope(v_project, NULL, v_uid);
     END IF;
 
     IF p_kind = 'thread' THEN
         IF p_container IS NULL OR NOT comms.is_dm_participant(p_container) THEN
             RAISE EXCEPTION 'No such conversation.' USING ERRCODE = '42501';
         END IF;
-        RETURN comms.fn_surface_is_protected(NULL, p_container, v_uid);
+        RETURN comms.fn_surface_mask_scope(NULL, p_container, v_uid);
     END IF;
 
     RAISE EXCEPTION 'Unknown surface kind.' USING ERRCODE = '22023';
@@ -3027,16 +3094,18 @@ BEGIN
     INSERT INTO comms.dm_participants (thread_id, user_id)
     SELECT v_thread, m FROM unnest(v_members || v_me) AS m;
 
-    -- Tier 1 for a group's name (T&S P2c step 5): seating its people asked whether the conversation is
-    -- protected and masked the name if so (trg_dm_participants_mask_title). A name the mask changed is
-    -- refused rather than stored masked, so its author can choose another; the categories ride in the
-    -- DETAIL, never the name, and the messaging service counts the refusal.
+    -- Tier 1 for a group's name (T&S P2c step 5; Decision #742 (a)): the name was masked as
+    -- comms.fn_surface_mask_scope says (its financial details in any phase, its contact details once
+    -- seating its people made the conversation protected, trg_dm_participants_mask_title). A name the mask
+    -- changed is refused rather than stored masked, so its author can choose another; the categories the
+    -- mask took ride in the DETAIL, never the name, and the messaging service counts the refusal.
     IF NULLIF(btrim(p_title), '') IS NOT NULL
        AND (SELECT t.title FROM comms.dm_threads t WHERE t.id = v_thread)
            IS DISTINCT FROM NULLIF(btrim(p_title), '') THEN
         RAISE EXCEPTION 'title: a group''s name can''t carry contact or payment details here.'
             USING ERRCODE = '22023', HINT = 'protected_copy',
-                  DETAIL = array_to_string(comms.fn_pii_categories(NULLIF(btrim(p_title), '')), ',');
+                  DETAIL = array_to_string((SELECT s.categories FROM comms.fn_mask_scoped(
+                      btrim(p_title), comms.fn_surface_mask_scope(NULL, v_thread, v_me)) s), ',');
     END IF;
 
     RETURN v_thread;
@@ -3044,7 +3113,7 @@ END;
 $$;
 
 COMMENT ON FUNCTION comms.create_group_thread(text, uuid[]) IS
-'Mint a group thread (kind = group) containing the caller and the given users, in one transaction. SECURITY DEFINER because dm_threads/dm_participants carry no client INSERT policy on purpose; the membership decision is made here. A NULL/blank title is stored as NULL (a group may be unnamed). A name that the protected-phase mask would change is refused, 22023 with HINT protected_copy and the categories in DETAIL (T&S P2c).';
+'Mint a group thread (kind = group) containing the caller and the given users, in one transaction. SECURITY DEFINER because dm_threads/dm_participants carry no client INSERT policy on purpose; the membership decision is made here. A NULL/blank title is stored as NULL (a group may be unnamed). A name that the surface mask would change (a financial detail in any phase, a contact detail while the group is protected) is refused, 22023 with HINT protected_copy and the categories in DETAIL (T&S P2c; Decision #742 (a)).';
 
 -- Add people to a thread the caller is an undeleted participant of. Returns
 -- how many were actually added: already-present members are skipped, and a

@@ -221,7 +221,8 @@ triggers are listed in §9.)
 **`trg_event_mask_protected`** (T&S P2c, Decision #742) masks an engagement's entry while its project
 is protected: one with a `project_id`, or in a project room (`channel_id` → `comms.project_channels`).
 Its `title` is masked as plain text and its `description` (the agenda, markup) as markup, then it is
-queued for Tier 3 as `scheduling_event`. An entry on someone's own schedule names no engagement and is
+queued for Tier 3 as `scheduling_event`. In every other phase its financial details are still masked and
+it is not queued (Decision #742 (a)). An entry on someone's own schedule names no engagement and is
 stored as written ([comms/Functions.md](../comms/Functions.md), §Protected surfaces). Today the
 engagement entries are the cohort sittings' mirrors (`projects.schedule_sitting`,
 `projects.retitle_sitting`), whose service refuses a detail first, and a booked session's entry

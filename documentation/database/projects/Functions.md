@@ -3612,7 +3612,8 @@ Probe:
 ## Protected surfaces masked inside the phase (`00001820` / `00001850`, T&S P2c, Decision #742)
 
 While a project is protected (`projects.is_protected_phase`, never a personal project), what one side
-writes for the other is masked as its stage rooms' messages are, and queued for Tier 3, by
+writes for the other is masked as its stage rooms' messages are, and queued for Tier 3; in every other
+phase its financial details are still masked, as the rooms' are (Decision #742 (a)). Both by
 `comms.tg_mask_protected_surface` ([comms/Functions.md](../comms/Functions.md), §Protected surfaces):
 
 - `trg_ticket_mask_protected` (`00001850`), `BEFORE INSERT OR UPDATE OF title, description,
@@ -3629,8 +3630,8 @@ writes for the other is masked as its stage rooms' messages are, and queued for 
   queued for its name (`comms.tg_enqueue_tier3_file`). The other side reads that name masked
   (`comms.attachment_names`); the owner's library row keeps it.
 
-Each surface's write service refuses a detail first (Tier 1, `comms.fn_write_is_protected`, a `422`
-naming the field). Probe:
+Each surface's write service refuses what Tier 2 would mask first (Tier 1, `comms.fn_write_mask_scope`,
+a `422` naming the field). Probe:
 [`supabase/probes/protected_surfaces.sql`](../../../supabase/probes/protected_surfaces.sql).
 
 ## The protected phase's cooling-off (`00001100` / `00001895`, T&S P2b, Decision #636)

@@ -1300,16 +1300,19 @@ earlier hit (closes Decision #147 flag (c)). `comms.dm_messages` has no `UPDATE`
 cannot be lifted by a client: `handover_unlocked_at` is a derived column and `status` moves only
 through `set_project_status` (`00001895`).
 
-**Beyond messages (T&S P2c, Decision #742).** Every other text one side of a protected engagement
-writes for the other is masked the same way while the phase holds, by one `BEFORE` trigger per table
-(`comms.tg_mask_protected_surface`) asking one predicate (`comms.fn_surface_is_protected`): a group's
-name, a ticket's title, descriptions, checklist and due-date note, a submission's words and its review
-feedback, a revision request's reason, a cohort sitting's title and an engagement's calendar entry.
-Markup is read as shown and a checklist keeps its ids. A shared file's name is masked in what its
-reader sees (`comms.attachment_names`), never in its owner's library row. Each surface's write
-service runs Tier 1 first (`services/messaging/surface-screen.ts` over `comms.fn_write_is_protected`)
-and `comms.create_group_thread` refuses a protected group's name itself. Unlike a message, these are
-masked inside the phase only, financial details included (Decision #742 flag (a), PRD-D20).
+**Beyond messages (T&S P2c, Decision #742).** Every other text one side of an engagement writes for
+the other is masked as its messages are, by one `BEFORE` trigger per table
+(`comms.tg_mask_protected_surface`) asking one scope (`comms.fn_surface_mask_scope`): every contact
+and financial detail while the phase holds (`comms.fn_surface_is_protected`, the one predicate), and
+the financial ones in every other phase, the Unlock included (Decision #742 (a), extending #683;
+PRD-D20). The surfaces are a group's name, a ticket's title, descriptions, checklist and due-date note,
+a submission's words and its review feedback, a revision request's reason, a cohort sitting's title and
+an engagement's calendar entry; a personal project's text and an entity channel's name are never
+masked. Markup is read as shown and a checklist keeps its ids. A shared file's name is masked in what
+its reader sees (`comms.attachment_names`), never in its owner's library row. Each surface's write
+service runs Tier 1 first (`services/messaging/surface-screen.ts` over `comms.fn_write_mask_scope`: a
+financial detail refused in every phase, a contact detail inside the phase), and
+`comms.create_group_thread` refuses a group's name its mask changed itself.
 
 **Tier 3 — asynchronous deep NLP (built, gated off; T&S SN6, #653).** The **Microsoft Presidio**
 analyzer (spaCy NER + Presidio pattern/context recognisers) on the self-hosted safety node

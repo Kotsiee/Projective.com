@@ -1,16 +1,21 @@
 import { assert, assertEquals, assertStrictEquals } from "@std/assert";
-import type { PiiCategory } from "@projective/types/comms";
+import {
+	FINANCIAL_REFUSAL_ERROR,
+	isFinancialCategory,
+	type PiiCategory,
+	type SurfaceMaskScope,
+} from "@projective/types/comms";
 import { neutralName } from "./attachment-names.ts";
 import { protectedCopyRefusal, screenSurface, type SurfaceScreenPorts } from "./surface-screen.ts";
 
 // #region Fixtures
-/** Ports that answer `held` and record every phase question and count. */
-function ports(held: boolean | Error, countFails = false) {
-	const calls = { phase: 0, counts: [] as PiiCategory[][] };
+/** Ports that answer `scope` and record every scope question and count. */
+function ports(scope: SurfaceMaskScope | Error, countFails = false) {
+	const calls = { scope: 0, counts: [] as PiiCategory[][] };
 	const p: SurfaceScreenPorts = {
-		phase: () => {
-			calls.phase++;
-			return held instanceof Error ? Promise.reject(held) : Promise.resolve(held);
+		scope: () => {
+			calls.scope++;
+			return scope instanceof Error ? Promise.reject(scope) : Promise.resolve(scope);
 		},
 		count: (categories) => {
 			calls.counts.push([...categories]);
@@ -34,19 +39,19 @@ async function quietly<T>(fn: () => Promise<T>): Promise<{ value: T; logged: str
 // #endregion
 
 // #region screenSurface
-Deno.test("screenSurface: a clean write never asks the phase", async () => {
-	const { p, calls } = ports(true);
+Deno.test("screenSurface: a clean write never asks the scope", async () => {
+	const { p, calls } = ports("all");
 	const out = await screenSurface([
 		{ field: "title", text: "Wire up the header" },
 		{ field: "description", text: "<p>Use the brand blue.</p>", markup: true },
 	], p);
 	assertStrictEquals(out, null);
-	assertEquals(calls.phase, 0);
+	assertEquals(calls.scope, 0);
 	assertEquals(calls.counts, []);
 });
 
 Deno.test("screenSurface: a detail inside the phase is refused on its field and counted once", async () => {
-	const { p, calls } = ports(true);
+	const { p, calls } = ports("all");
 	const out = await screenSurface([
 		{ field: "title", text: "Header" },
 		{ field: "tasks", text: "Text me: wa.me/447700900123" },
@@ -55,7 +60,7 @@ Deno.test("screenSurface: a detail inside the phase is refused on its field and 
 	assert(out);
 	assertEquals(out.status, 422);
 	assertEquals(Object.keys(out.errors ?? {}), ["tasks"]);
-	assertEquals(calls.phase, 1);
+	assertEquals(calls.scope, 1);
 	assertEquals(calls.counts.length, 1);
 	assert(calls.counts[0].includes("email"));
 	assert(!JSON.stringify(out).includes("probe@example.com"), "the refusal carries no text");
@@ -63,7 +68,7 @@ Deno.test("screenSurface: a detail inside the phase is refused on its field and 
 });
 
 Deno.test("screenSurface: markup is read as shown, so a number split across runs is caught", async () => {
-	const { p } = ports(true);
+	const { p } = ports("all");
 	const out = await screenSurface([
 		{ field: "description", text: "<p>Ring <b>+44 7700</b> 900123</p>", markup: true },
 	], p);
@@ -71,18 +76,46 @@ Deno.test("screenSurface: markup is read as shown, so a number split across runs
 	assertEquals(Object.keys(out.errors ?? {}), ["description"]);
 });
 
-Deno.test("screenSurface: outside the phase the write goes through, financial details too", async () => {
-	const { p, calls } = ports(false);
+Deno.test("screenSurface: outside the phase a financial detail is still refused, a contact detail not (#742 (a))", async () => {
+	const { p, calls } = ports("financial");
 	const out = await screenSurface([
 		{ field: "notes", text: "send the source to me@x.com" },
 		{ field: "title", text: "IBAN GB82 WEST 1234 5698 7654 32" },
 	], p);
+	assert(out);
+	assertEquals(out.status, 422);
+	assertEquals(out.errors, { title: FINANCIAL_REFUSAL_ERROR });
+	assertEquals(calls.scope, 1);
+	assertEquals(calls.counts.length, 1);
+	assert(
+		calls.counts[0].length > 0 && calls.counts[0].every(isFinancialCategory),
+		"only what was refused is counted",
+	);
+	assert(!JSON.stringify(out).includes("GB82"), "the refusal carries no text");
+});
+
+Deno.test("screenSurface: outside the phase a contact detail alone goes through", async () => {
+	const { p, calls } = ports("financial");
+	const out = await screenSurface([
+		{ field: "notes", text: "send the source to me@x.com" },
+		{ field: "description", text: "<p>Ring <b>+44 7700</b> 900123</p>", markup: true },
+	], p);
 	assertStrictEquals(out, null);
-	assertEquals(calls.phase, 1);
+	assertEquals(calls.scope, 1);
 	assertEquals(calls.counts, []);
 });
 
-Deno.test("screenSurface: a failed phase lookup fails open, naming no text", async () => {
+Deno.test("screenSurface: where nobody else reads the text, nothing is refused", async () => {
+	const { p, calls } = ports("none");
+	const out = await screenSurface([
+		{ field: "title", text: "Pay paypal.me/probehandle" },
+		{ field: "notes", text: "mail me@x.com" },
+	], p);
+	assertStrictEquals(out, null);
+	assertEquals(calls.counts, []);
+});
+
+Deno.test("screenSurface: a failed scope lookup fails open, naming no text", async () => {
 	const { p, calls } = ports(new Error("rpc down"));
 	const { value, logged } = await quietly(() =>
 		screenSurface([{ field: "notes", text: "send the source to me@x.com" }], p)
@@ -94,7 +127,7 @@ Deno.test("screenSurface: a failed phase lookup fails open, naming no text", asy
 });
 
 Deno.test("screenSurface: a count that fails never undoes the refusal", async () => {
-	const { p } = ports(true, true);
+	const { p } = ports("all", true);
 	const { value, logged } = await quietly(() =>
 		screenSurface([{ field: "title", text: "Mail probe@example.com" }], p)
 	);
@@ -106,7 +139,7 @@ Deno.test("screenSurface: a count that fails never undoes the refusal", async ()
 
 // #region protectedCopyRefusal
 Deno.test("protectedCopyRefusal: the group door's refusal becomes a 422 on its field, counted", async () => {
-	const { p, calls } = ports(true);
+	const { p, calls } = ports("all");
 	const out = await protectedCopyRefusal(
 		{ code: "22023", hint: "protected_copy", details: "email,phone" },
 		"groupName",
@@ -119,7 +152,7 @@ Deno.test("protectedCopyRefusal: the group door's refusal becomes a 422 on its f
 });
 
 Deno.test("protectedCopyRefusal: any other error is not its to answer", async () => {
-	const { p, calls } = ports(true);
+	const { p, calls } = ports("all");
 	assertStrictEquals(
 		await protectedCopyRefusal({ code: "22023", hint: null }, "groupName", p.count),
 		null,

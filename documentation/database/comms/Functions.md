@@ -560,9 +560,10 @@ Members are de-duplicated, the caller is never listed twice, and an id naming no
 row is **dropped** rather than left to fail the FK — the picker offers only real people, so a
 phantom id is a stale client, not a request. A blank/whitespace title is stored as `NULL` (a group
 may be unnamed; the inbox titles it after its members). Raises `22023` when fewer than one other
-person survives resolution. Once its members are seated, a name the protected-phase mask would change
-is refused while the group is protected: `22023` with HINT `protected_copy` and the categories in
-DETAIL (§Protected surfaces, T&S P2c).
+person survives resolution. Once its members are seated, a name the surface mask would change is
+refused (a financial detail in any phase, a contact detail while the group is protected): `22023` with
+HINT `protected_copy` and the categories the mask took in DETAIL (§Protected surfaces, T&S P2c;
+Decision #742 (a)).
 
 ### `comms.set_group_photo(p_thread_id uuid, p_file_id uuid) → jsonb`
 
@@ -982,7 +983,9 @@ behind the mask. Decision #147 flag (c) is closed (Decision #562).
 
 Beside messages, every text one side of a protected engagement writes for the other to read is masked
 while the phase holds (PRODUCT_SPEC §Messaging 1.A: Tier 2 is the floor; SEC L7; Decision #340, ruling
-T2). Outside the phase each text is stored as written. A text masked inside it stays masked after the
+T2), and its financial details in every phase, the Unlock included, as a message's are (Decision #742
+(a), the owner's ruling of 2026-12-11 extending #683's "Financial always, contact unlocks" beyond chat).
+Outside the phase a contact detail is stored as written. A text masked inside it stays masked after the
 Unlock, as a message's does: the stored text is what was masked. One `BEFORE` trigger per table runs
 `comms.tg_mask_protected_surface()`:
 
@@ -997,39 +1000,49 @@ Unlock, as a message's does: the stored text is what was masked. One `BEFORE` tr
 
 Not here: an entity channel (a team's own room is no engagement; a topic and an emoji exist only on
 one), reactions (COMMS MS5, #595), public copy (refused, never masked: T&S P2a, Decision #634) and a
-personal project (Decision #192). An entry on someone's own schedule names no engagement and is
+personal project (Decision #192): nobody else reads them, so not even a financial detail is masked
+there. An entry on someone's own schedule names no engagement and is
 stored as written, even when its host invites a counterparty to it (`PRODUCTION_READINESS` PRD-D19).
 
-### `comms.fn_surface_is_protected(p_project uuid, p_thread uuid, p_actor uuid) → boolean` · `comms.fn_mask_protected(p_project, p_thread, p_actor, p_text) → text`
+### `comms.fn_surface_is_protected(p_project uuid, p_thread uuid, p_actor uuid) → boolean` · `comms.fn_surface_mask_scope(p_project, p_thread, p_actor) → text` · `comms.fn_mask_scoped(p_text, p_scope) → TABLE (masked text, categories text[])` · `comms.fn_mask_protected(p_project, p_thread, p_actor, p_text) → text`
 
 The one predicate. A conversation answers as its messages do (`comms.fn_dm_is_protected(thread,
 actor, project)`, T&S P2b), and an entity channel never; a project as its stage rooms do
 (`projects.is_protected_phase`: only the Unlock ends it), except a personal project. Naming neither:
-`false`. `comms.fn_mask_protected` is the masker the work order names: `comms.mask_pii(p_text)`'s
-`masked` when the predicate holds, else `p_text` exactly. Both `SECURITY DEFINER`, `search_path = ''`,
-internal.
+`false`.
+
+`comms.fn_surface_mask_scope` is what Tier 2 masks there (Decision #742 (a)): `all` while the predicate
+holds; `financial` on any other surface a counterparty reads, in every phase (a conversation that is
+not an entity channel, one not yet stored included, and a project that is not personal); `none`
+otherwise. `comms.fn_mask_scoped` masks a text as a scope says: `comms.mask_pii` for `all`,
+`comms.mask_pii_financial` for `financial`, the text exactly as written for `none`, with the
+categories that fired. `comms.fn_mask_protected` is the masker the work order names: `p_text` masked
+as its surface's scope says. Each is `search_path = ''` and internal; the predicate and the scope are
+`SECURITY DEFINER`.
 
 ### `comms.tg_mask_protected_surface()` — trigger
 
 `SECURITY DEFINER`, one body branched on `TG_TABLE_NAME`. It resolves the project (a stage's, a
-cohort's, an entry's room's), asks the predicate once, and masks:
+cohort's, an entry's room's), asks the scope once (`comms.fn_surface_mask_scope`; `none` leaves the row
+as written), and masks what the scope says:
 
-- **Plain text** through `comms.mask_pii`.
+- **Plain text** through `comms.fn_mask_scoped`.
 - **Markup** (a ticket description's `html`, an entry's agenda) through
-  `comms.fn_mask_markup(p_html) → text`: masked as stored, which reaches a detail written whole, in
+  `comms.fn_mask_markup(p_html, p_scope) → text`: masked as stored, which reaches a detail written whole, in
   the text or in a link's address. When what the markup shows (`comms.fn_markup_shown_text`: a
   block's end read as a line break, tags removed, character references decoded, P2a's
   `security.fn_public_copy_text`) or a link it carries still holds a category, such as a number split
   across formatting runs, its formatting cannot be kept. It becomes its shown text, masked and
   escaped, one `<p>` a line.
-- **JSON** (a ticket's `description` and `tasks`) through `comms.fn_mask_jsonb(p_value, p_key)`: every
+- **JSON** (a ticket's `description` and `tasks`) through `comms.fn_mask_jsonb(p_value, p_key, p_scope)`: every
   string at any depth, its keys and shape kept, an `html` string as markup, except the strings under
   an identifier key (`comms.fn_jsonb_is_identifier`: `id`, `…_id`, `…Id`, a list of them, `…_by`,
   `…By`). Those are looked up, never shown (a checklist resolves `completed_by` to faces), and a
   random UUID reads as a phone number about one time in seven. `comms.fn_jsonb_text` is the text a
   reader sees in such a value, one string a line, which Tier 3 scores.
 
-It then queues the row for Tier 3 with `comms.fn_enqueue_tier3_surface(p_kind, p_id, p_masked)`, as
+Inside the phase (`all`) it then queues the row for Tier 3 with
+`comms.fn_enqueue_tier3_surface(p_kind, p_id, p_masked)`, as
 `comms.tg_enqueue_tier3` queues a message: `near_miss` when the mask changed it, `unmasked`
 otherwise, and back to the start on an edit. Only an insert, or an edit that changes what a reader
 sees, queues it. A sitting's title is masked but not queued, because the calendar entry that mirrors
@@ -1044,19 +1057,21 @@ it is.
 `trg_dm_threads_mask_protected` asks again. Row triggers run before statement triggers, so
 `comms.tg_arm_dm_window` has armed the window by then.
 
-### Tier 1: `comms.fn_write_is_protected(p_kind text, p_container uuid) → boolean`
+### Tier 1: `comms.fn_write_mask_scope(p_kind text, p_container uuid) → text`
 
 `SECURITY DEFINER`, granted to `authenticated` (`00002510`). It is the surfaces' twin of
-`comms.fn_send_is_protected`, and answers for `auth.uid()` only:
+`comms.fn_send_is_protected`, answers for `auth.uid()` only, and answers what Tier 2 masks there:
+`all`, `financial` or `none` (Decision #742 (a); it replaced `comms.fn_write_is_protected`):
 
 | `p_kind` | `p_container` | Answers |
 | :-------- | :------------ | :------ |
-| `project` · `stage` · `ticket` · `cohort` · `sitting` | the project, or one of its stages, tickets, cohorts or sittings (`projects.session_events`) | `comms.fn_surface_is_protected(project, NULL, caller)`, for a caller with `projects.has_project_access` or an engagement on it (`projects.fn_engaged_projects`) |
-| `thread` | a conversation the caller is in (`comms.is_dm_participant`) | `comms.fn_surface_is_protected(NULL, thread, caller)` |
+| `project` · `stage` · `ticket` · `cohort` · `sitting` | the project, or one of its stages, tickets, cohorts or sittings (`projects.session_events`) | `comms.fn_surface_mask_scope(project, NULL, caller)`, for a caller with `projects.has_project_access` or an engagement on it (`projects.fn_engaged_projects`) |
+| `thread` | a conversation the caller is in (`comms.is_dm_participant`) | `comms.fn_surface_mask_scope(NULL, thread, caller)` |
 
 A container the caller is not party to, or no session, is `42501`; an unknown kind is `22023`. Its
 caller is `services/messaging/surface-screen.ts` (`screenSurface`), which asks only when the
-pre-filter finds a detail, at the ticket writer (title, description, each checklist item), the
+pre-filter finds a detail and refuses what the scope masks (a financial detail in every phase, a
+contact detail only for `all`), at the ticket writer (title, description, each checklist item), the
 due-date note, a submission (title, description), a review's notes, a paid revision request and a
 sitting's title. A refusal is a `422` naming the field, counted once per surface in
 `ops.fn_count_refusal` (`ticket` · `submission` · `revision` · `event`). When the door does not
@@ -1064,7 +1079,7 @@ answer, the write goes through and Tier 2 still masks it.
 
 A group's name has no container before the group exists. `comms.create_group_thread` therefore
 refuses a name the mask would change, inside the door, after seating its members: `22023` with HINT
-`protected_copy` and the categories in DETAIL. `live-conversation-writes` answers it as a `422` on
+`protected_copy` and the categories the mask took in DETAIL. `live-conversation-writes` answers it as a `422` on
 `groupName` and counts surface `conversation`.
 
 ### Attachment names: `comms.attachment_names(p_file_ids uuid[]) → TABLE (file_id uuid, display_name text, original_name text)` · `comms.fn_attachment_display_name(p_file uuid) → text`
@@ -1072,21 +1087,25 @@ refuses a name the mask would change, inside the door, after seating its members
 A file shared into an engagement stays in its owner's library under the name they gave it. Its name
 is masked in what anyone but the owner's side reads, never in the `files.items` row:
 
-- `comms.fn_file_shared_protected(p_file) → boolean`: the file is attached to a message in a stage room
-  of a protected project, or in a direct message while `comms.fn_dm_is_protected` holds for its
-  sender, or to a ticket (`projects.ticket_attachments`) or a submission (`projects.submission_files`)
-  of a protected project.
-- `comms.fn_mask_file_name(p_name) → text`: masked with its extension kept ("Invoice [email
-  hidden].pdf"); the whole name is masked when the extension carried part of the detail.
+- `comms.fn_file_shared_scope(p_file) → text`: the widest `comms.fn_surface_mask_scope` of every place
+  the file was shared into. `all` once it is attached to a message in a stage room of a protected
+  project, or in a direct message while `comms.fn_dm_is_protected` holds for its sender, or to a ticket
+  (`projects.ticket_attachments`) or a submission (`projects.submission_files`) of a protected project;
+  `financial` once it is shared into any other engagement, in every phase (Decision #742 (a)); `none`
+  otherwise.
+- `comms.fn_mask_file_name(p_name, p_scope) → text`: masked as the scope says (`all` unless named) with
+  its extension kept ("Invoice [email hidden].pdf"); the whole name is masked when the extension carried
+  part of the detail.
 - `comms.fn_reader_file_name(p_item files.items, p_name) → text`: as written to its filer
   (`owner_user_id = auth.uid()`) or a member of the entity library it sits in
-  (`files.fn_owns_library`), or when the file was never shared where the predicate holds; masked to
-  anyone else.
+  (`files.fn_owns_library`); masked to anyone else as `comms.fn_file_shared_scope` says (`none` reads as
+  written).
 
 `comms.attachment_names` answers up to 200 files (`22023` past that), a row only for a file the caller
 can read (`files.fn_can_read`). `comms.fn_attachment_display_name` answers one file and backs
 `comms.message_file_details.display_name` (`00003002`). Both are granted to `authenticated`
-(`00002510`). After the Unlock both read as written. The services lay these names over every reader
+(`00002510`). After the Unlock a name's contact details read as written and its financial details stay
+masked. The services lay these names over every reader
 of a shared file's row (`services/messaging/attachment-names.ts` `applyReaderNames`: a message's
 tiles, the Files tabs, a ticket's attachments, a submission's files, the chat's assets panel). That
 overlay fails closed: when the door does not answer, each name reads "Attachment" with its extension.

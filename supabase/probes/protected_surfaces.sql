@@ -1,6 +1,6 @@
 -- =============================================================================================
--- Probe: every counterparty-visible text in the protected phase is masked (T&S P2c; SEC L7, T3-3;
--- Decision #340 ruling T2; Decision #742).
+-- Probe: every counterparty-visible text in the protected phase is masked, and its financial details in
+-- every phase (T&S P2c; SEC L7, T3-3; Decision #340 ruling T2; Decision #742 and its ruled flag (a)).
 --   1. Schema and doors: one mask trigger per surface; the masks, the predicate and the enqueue are no
 --      client's; the three doors are signed-in only; the queue, the subject list and the refusal
 --      counter take the new kinds.
@@ -11,8 +11,9 @@
 --   3. A submission's notes ("send the source to me@x.com") and its review feedback, and a revision
 --      request's reason, are stored masked and queued, the submission and its feedback apart.
 --   4. A group's name: refused at the door (22023, HINT protected_copy, the categories in DETAIL) when
---      the group is protected, stored masked when written another way, stored as written once the
---      window has lapsed; an entity channel's name is never masked or queued.
+--      the group is protected (the categories the mask took), stored masked when written another way,
+--      stored as written once the window has lapsed but for a payment link; an entity channel's name is
+--      never masked or queued.
 --   5. An engagement's calendar entry: title and agenda masked and queued; a cohort sitting's title
 --      masked; an entry on someone's own schedule is stored as written.
 --   6. A file sent into a protected room or put on a ticket: the person it reached reads its name
@@ -21,9 +22,14 @@
 --      queued 'file'.
 --   7. Tier 3's window answers a surface row alone: one row, the subject, its author and the text its
 --      reader sees.
---   8. Tier 1's door answers the same predicate for a party and refuses anyone else.
---   9. After the Unlock every write above is stored as written and nothing is queued; the attachment's
---      name reads as written; a personal project is never masked.
+--   8. Tier 1's door answers the same scope for a party ('all' inside the phase) and refuses anyone else.
+--   9. After the Unlock a contact detail is stored as written on every surface and nothing is queued; the
+--      attachment's name reads as written; Tier 1's door answers 'financial'; a personal project is never
+--      masked, and its door answers 'none'.
+--  10. After the Unlock a financial detail is still stored masked on every surface (an IBAN, bank details,
+--      a card split across formatting runs, a payment link), the contact details beside it as written,
+--      and nothing is queued; a file shared then reads with its IBAN masked and its email as written
+--      (Decision #742 (a), extending #683's "Financial always, contact unlocks").
 --
 -- Rollback-safe: one transaction, ends in ROLLBACK, writes nothing. Run against a migrated local DB:
 --   docker exec -i supabase_db_Projective psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
@@ -109,10 +115,11 @@ DECLARE
     v_fn text;
 BEGIN
     FOREACH v_fn IN ARRAY ARRAY[
-        'comms.fn_surface_is_protected(uuid,uuid,uuid)', 'comms.fn_mask_protected(uuid,uuid,uuid,text)',
-        'comms.fn_markup_shown_text(text)', 'comms.fn_mask_markup(text)', 'comms.fn_jsonb_is_identifier(text)',
-        'comms.fn_mask_jsonb(jsonb,text)', 'comms.fn_jsonb_text(jsonb)', 'comms.fn_mask_file_name(text)',
-        'comms.fn_file_shared_protected(uuid)', 'comms.fn_reader_file_name(files.items,text)',
+        'comms.fn_surface_is_protected(uuid,uuid,uuid)', 'comms.fn_surface_mask_scope(uuid,uuid,uuid)',
+        'comms.fn_mask_scoped(text,text)', 'comms.fn_mask_protected(uuid,uuid,uuid,text)',
+        'comms.fn_markup_shown_text(text)', 'comms.fn_mask_markup(text,text)', 'comms.fn_jsonb_is_identifier(text)',
+        'comms.fn_mask_jsonb(jsonb,text,text)', 'comms.fn_jsonb_text(jsonb)', 'comms.fn_mask_file_name(text,text)',
+        'comms.fn_file_shared_scope(uuid)', 'comms.fn_reader_file_name(files.items,text)',
         'comms.fn_enqueue_tier3_surface(text,uuid,boolean)', 'comms.tg_mask_protected_surface()',
         'comms.tg_dm_participants_mask_title()', 'comms.tg_enqueue_tier3_file()',
         'ops.fn_tier3_surface(text,uuid)'
@@ -122,7 +129,7 @@ BEGIN
             format('1b %s is no client''s', v_fn));
     END LOOP;
     FOREACH v_fn IN ARRAY ARRAY[
-        'comms.fn_write_is_protected(text,uuid)', 'comms.attachment_names(uuid[])',
+        'comms.fn_write_mask_scope(text,uuid)', 'comms.attachment_names(uuid[])',
         'comms.fn_attachment_display_name(uuid)'
     ] LOOP
         PERFORM pg_temp.ok(has_function_privilege('authenticated', v_fn, 'EXECUTE')
@@ -328,7 +335,21 @@ BEGIN
     UPDATE comms.dm_threads SET title = 'studio probe@example.com' WHERE id = v_channel RETURNING title INTO v_title;
     PERFORM pg_temp.ok(v_title = 'studio probe@example.com' AND pg_temp.queued('conversation', v_channel) IS NULL,
         '4f an entity channel''s name is never masked or queued');
-    PERFORM pg_temp.ok(NOT comms.fn_surface_is_protected(NULL, v_channel, v_fl), '4g nor protected');
+    PERFORM pg_temp.ok(NOT comms.fn_surface_is_protected(NULL, v_channel, v_fl)
+                       AND comms.fn_surface_mask_scope(NULL, v_channel, v_fl) = 'none', '4g nor protected');
+
+    -- A financial detail is masked in every phase (Decision #742 (a)).
+    UPDATE comms.dm_threads SET title = 'Probe two, tip paypal.me/probehandle' WHERE id = v_g2 RETURNING title INTO v_title;
+    PERFORM pg_temp.ok(v_title = 'Probe two, tip [link hidden]' AND pg_temp.queued('conversation', v_g2) IS NULL,
+        format('4h once the window has lapsed a payment link in a name is still stored masked, not queued (%L)', v_title));
+    UPDATE comms.dm_threads SET title = 'studio paypal.me/probehandle' WHERE id = v_channel RETURNING title INTO v_title;
+    PERFORM pg_temp.ok(v_title = 'studio paypal.me/probehandle',
+        '4i an entity channel''s name keeps even a payment link: no counterparty reads it');
+    PERFORM pg_temp.act(v_fl);
+    v_out := pg_temp.refused(format('SELECT comms.create_group_thread(%L, ARRAY[%L]::uuid[])',
+                                    'Probe crew GB82WEST12345698765432 probe@example.com', v_x));
+    PERFORM pg_temp.ok(v_out = '22023/protected_copy/email,iban',
+        format('4j a refusal names every category the mask took (%s)', v_out));
 END $$;
 -- #endregion
 
@@ -483,27 +504,27 @@ DECLARE
 BEGIN
     PERFORM pg_temp.act(current_setting('probe.fl')::uuid);
     SET LOCAL ROLE authenticated;
-    PERFORM pg_temp.ok(comms.fn_write_is_protected('project', v_project), '8a a seated freelancer: protected');
-    PERFORM pg_temp.ok(comms.fn_write_is_protected('thread', current_setting('probe.group')::uuid),
+    PERFORM pg_temp.ok(comms.fn_write_mask_scope('project', v_project) = 'all', '8a a seated freelancer: protected');
+    PERFORM pg_temp.ok(comms.fn_write_mask_scope('thread', current_setting('probe.group')::uuid) = 'all',
         '8b their protected group: protected');
-    v_out := pg_temp.refused(format('SELECT comms.fn_write_is_protected(%L, %L)', 'listing', v_project));
+    v_out := pg_temp.refused(format('SELECT comms.fn_write_mask_scope(%L, %L)', 'listing', v_project));
     PERFORM pg_temp.ok(v_out = '22023', format('8c an unknown kind is refused (%s)', v_out));
     RESET ROLE;
     PERFORM pg_temp.act(current_setting('probe.client')::uuid);
     SET LOCAL ROLE authenticated;
-    PERFORM pg_temp.ok(comms.fn_write_is_protected('project', v_project), '8d the client: protected');
+    PERFORM pg_temp.ok(comms.fn_write_mask_scope('project', v_project) = 'all', '8d the client: protected');
     RESET ROLE;
     PERFORM pg_temp.act(current_setting('probe.y')::uuid);
     SET LOCAL ROLE authenticated;
-    v_out := pg_temp.refused(format('SELECT comms.fn_write_is_protected(%L, %L)', 'project', v_project));
+    v_out := pg_temp.refused(format('SELECT comms.fn_write_mask_scope(%L, %L)', 'project', v_project));
     PERFORM pg_temp.ok(v_out = '42501', format('8e a stranger is refused the project (%s)', v_out));
-    v_out := pg_temp.refused(format('SELECT comms.fn_write_is_protected(%L, %L)', 'thread',
+    v_out := pg_temp.refused(format('SELECT comms.fn_write_mask_scope(%L, %L)', 'thread',
                                     current_setting('probe.group')));
     PERFORM pg_temp.ok(v_out = '42501', format('8f and a conversation they are not in (%s)', v_out));
     RESET ROLE;
     PERFORM pg_temp.act(NULL);
     SET LOCAL ROLE authenticated;
-    v_out := pg_temp.refused(format('SELECT comms.fn_write_is_protected(%L, %L)', 'project', v_project));
+    v_out := pg_temp.refused(format('SELECT comms.fn_write_mask_scope(%L, %L)', 'project', v_project));
     PERFORM pg_temp.ok(v_out = '42501', format('8g nobody signed in is refused (%s)', v_out));
     RESET ROLE;
     PERFORM pg_temp.act(current_setting('probe.fl')::uuid);
@@ -531,7 +552,9 @@ DECLARE
     v_personal uuid := gen_random_uuid();
     r record;
 BEGIN
-    PERFORM pg_temp.ok(NOT comms.fn_surface_is_protected(v_project, NULL, v_fl), '9a the Unlock ends the phase');
+    PERFORM pg_temp.ok(NOT comms.fn_surface_is_protected(v_project, NULL, v_fl)
+                       AND comms.fn_surface_mask_scope(v_project, NULL, v_fl) = 'financial',
+        '9a the Unlock ends the phase: what is masked now is the financial kind');
     PERFORM pg_temp.act(v_client);
     INSERT INTO projects.tickets (project_id, current_stage_id, title, tasks)
     VALUES (v_project, v_stage, 'Mail probe@example.com',
@@ -565,8 +588,8 @@ BEGIN
 
     SET LOCAL ROLE authenticated;
     SELECT * INTO r FROM comms.attachment_names(ARRAY[current_setting('probe.file')::uuid]);
-    PERFORM pg_temp.ok(comms.fn_write_is_protected('project', v_project) = false,
-        '9g Tier 1''s door answers open');
+    PERFORM pg_temp.ok(comms.fn_write_mask_scope('project', v_project) = 'financial',
+        '9g Tier 1''s door answers the financial kind only');
     RESET ROLE;
     PERFORM pg_temp.ok(r.display_name = 'Invoice probe@example.com.pdf', '9h the attachment''s name reads as written');
 
@@ -574,10 +597,108 @@ BEGIN
     VALUES (v_personal, v_client, 'P2c probe personal', 'active', 'invite_only', 'USD', 'fixed_price', true);
     INSERT INTO projects.project_stages (project_id, name, sort_order) VALUES (v_personal, 'Mine', 1) RETURNING id INTO v_id;
     INSERT INTO projects.tickets (project_id, current_stage_id, title)
-    VALUES (v_personal, v_id, 'Mail probe@example.com') RETURNING id, title INTO v_t, v_text;
+    VALUES (v_personal, v_id, 'Mail probe@example.com or paypal.me/probehandle') RETURNING id, title INTO v_t, v_text;
     PERFORM pg_temp.ok(projects.is_protected_phase(v_personal) AND NOT comms.fn_surface_is_protected(v_personal, NULL, v_client)
-                       AND v_text = 'Mail probe@example.com' AND pg_temp.queued('ticket', v_t) IS NULL,
-        '9i a personal project''s ticket is stored as written: nobody else reads it (#192)');
+                       AND v_text = 'Mail probe@example.com or paypal.me/probehandle' AND pg_temp.queued('ticket', v_t) IS NULL,
+        '9i a personal project''s ticket is stored as written, a payment link too: nobody else reads it (#192)');
+    SET LOCAL ROLE authenticated;
+    v_text := comms.fn_write_mask_scope('project', v_personal);
+    RESET ROLE;
+    PERFORM pg_temp.ok(v_text = 'none', format('9j and Tier 1''s door answers none for it (%s)', v_text));
+END $$;
+-- #endregion
+
+-- #region 10. Financial details after the Unlock (Decision #742 (a))
+DO $$
+DECLARE
+    v_project uuid := current_setting('probe.project')::uuid;
+    v_stage uuid := current_setting('probe.stage')::uuid;
+    v_fl uuid := current_setting('probe.fl')::uuid;
+    v_client uuid := current_setting('probe.client')::uuid;
+    v_room uuid := current_setting('probe.room')::uuid;
+    k projects.tickets;
+    v_id uuid;
+    v_text text;
+    v_desc text;
+    v_file uuid;
+    v_msg uuid;
+    r record;
+BEGIN
+    PERFORM pg_temp.act(v_client);
+    INSERT INTO projects.tickets (project_id, current_stage_id, title, description, text_description, tasks)
+    VALUES (v_project, v_stage, 'Pay GB82 WEST 1234 5698 7654 32 or mail probe@example.com',
+            jsonb_build_object('html', '<p>Card <b>4242 4242</b> 4242 4242</p>'),
+            'Ring +44 7700 900123, sort code 01-04-35 32644353',
+            jsonb_build_array(jsonb_build_object('id', gen_random_uuid(), 'text', 'Tip me at paypal.me/probehandle',
+                                                 'done', false)))
+    RETURNING * INTO k;
+    PERFORM pg_temp.ok(k.title = 'Pay [iban hidden] or mail probe@example.com',
+        format('10a a ticket''s IBAN is stored masked after the Unlock, the email beside it as written (%L)', k.title));
+    PERFORM pg_temp.ok(k.text_description = 'Ring +44 7700 900123, sort code [bank details hidden]',
+        format('10b its bank details are masked, its phone number kept (%L)', k.text_description));
+    PERFORM pg_temp.ok(k.description ->> 'html' = '<p>Card [card hidden]</p>',
+        format('10c a card split across formatting runs is masked (%L)', k.description ->> 'html'));
+    PERFORM pg_temp.ok(k.tasks -> 0 ->> 'text' = 'Tip me at [link hidden]',
+        format('10d a checklist''s payment link is masked (%L)', k.tasks -> 0 ->> 'text'));
+    PERFORM pg_temp.ok(pg_temp.queued('ticket', k.id) IS NULL, '10e and nothing is queued for Tier 3');
+
+    PERFORM pg_temp.act(v_fl);
+    INSERT INTO projects.stage_submissions (project_stage_id, ticket_id, submitted_by, title, notes, status)
+    VALUES (v_stage, k.id, v_fl, 'v3', 'invoice to GB82WEST12345698765432 or me@x.com', 'pending_review')
+    RETURNING id, notes INTO v_id, v_text;
+    PERFORM pg_temp.ok(v_text = 'invoice to [iban hidden] or me@x.com' AND pg_temp.queued('stage_submission', v_id) IS NULL,
+        format('10f a submission''s notes: the IBAN masked, the email as written (%L)', v_text));
+    PERFORM pg_temp.act(v_client);
+    UPDATE projects.stage_submissions SET feedback = '{"global":"Thanks, a tip to paypal.me/probehandle"}',
+                                          reviewed_by = v_client
+     WHERE id = v_id RETURNING feedback ->> 'global' INTO v_text;
+    PERFORM pg_temp.ok(v_text = 'Thanks, a tip to [link hidden]' AND pg_temp.queued('submission_feedback', v_id) IS NULL,
+        format('10g its review''s payment link is masked (%L)', v_text));
+    INSERT INTO projects.stage_revision_requests (project_stage_id, ticket_id, requested_by, request_type, reason, status)
+    VALUES (v_stage, k.id, v_client, 'revision', 'Refund me: 01-04-35 32644353, or probe@example.com', 'open')
+    RETURNING reason INTO v_text;
+    PERFORM pg_temp.ok(v_text = 'Refund me: [bank details hidden], or probe@example.com',
+        format('10h a revision request''s bank details are masked (%L)', v_text));
+
+    INSERT INTO scheduling.events (project_id, title, description, starts_at, ends_at, created_by)
+    VALUES (v_project, 'Wrap-up, pay paypal.me/probehandle', '<p>Bring <i>GB82WEST12345698765432</i>, mail probe@example.com</p>',
+            now() + interval '5 days', now() + interval '5 days 1 hour', v_client)
+    RETURNING id, title, description INTO v_id, v_text, v_desc;
+    PERFORM pg_temp.ok(v_text = 'Wrap-up, pay [link hidden]'
+                       AND v_desc = '<p>Bring <i>[iban hidden]</i>, mail probe@example.com</p>'
+                       AND pg_temp.queued('scheduling_event', v_id) IS NULL,
+        format('10i a calendar entry''s title and agenda keep their formatting and email, not their money (%L, %L)',
+               v_text, v_desc));
+    INSERT INTO projects.cohorts (project_id, project_stage_id, name, max_seats)
+    VALUES (v_project, v_stage, 'Probe cohort two', 4)
+    RETURNING id INTO v_id;
+    INSERT INTO projects.session_events (cohort_id, title, slug, start_time, end_time)
+    VALUES (v_id, 'Week 2, tip paypal.me/probehandle', pg_temp.slug('ssn-'),
+            now() + interval '6 days', now() + interval '6 days 1 hour')
+    RETURNING title INTO v_text;
+    PERFORM pg_temp.ok(v_text = 'Week 2, tip [link hidden]', format('10j a cohort sitting''s title (%L)', v_text));
+
+    INSERT INTO files.items (slug, owner_user_id, bucket_id, storage_path, display_name, original_name, mime_type, size_bytes, status)
+    VALUES (pg_temp.slug('fil-'), v_fl, 'messages', v_fl || '/room/refund.pdf', 'Refund GB82WEST12345698765432 probe@example.com.pdf',
+            'Refund GB82WEST12345698765432 probe@example.com.pdf', 'application/pdf', 10, 'uploaded')
+    RETURNING id INTO v_file;
+    INSERT INTO comms.project_messages (channel_id, sender_user_id, body) VALUES (v_room, v_fl, 'the refund')
+    RETURNING id INTO v_msg;
+    INSERT INTO comms.message_attachments (message_table, message_id, attachment_id)
+    VALUES ('comms.project_messages', v_msg, v_file);
+    PERFORM pg_temp.act(v_client);
+    SET LOCAL ROLE authenticated;
+    SELECT * INTO r FROM comms.attachment_names(ARRAY[v_file]);
+    RESET ROLE;
+    PERFORM pg_temp.ok(r.display_name = 'Refund [iban hidden] probe@example.com.pdf'
+                       AND pg_temp.queued('file', v_file) IS NULL,
+        format('10k a file shared after the Unlock reads with its IBAN masked, its email as written (%L)', r.display_name));
+    PERFORM pg_temp.act(v_fl);
+    SET LOCAL ROLE authenticated;
+    SELECT * INTO r FROM comms.attachment_names(ARRAY[v_file]);
+    RESET ROLE;
+    PERFORM pg_temp.ok(r.display_name = 'Refund GB82WEST12345698765432 probe@example.com.pdf',
+        '10l and as written to its owner');
 END $$;
 -- #endregion
 
