@@ -28,8 +28,10 @@ export interface SessionSeatCancelProps {
 }
 
 /** What the door answered, in words. */
-function resultLine(outcome: "refunded" | "forfeited" | "partial"): string {
+function resultLine(outcome: "refunded" | "forfeited" | "partial" | "returned"): string {
 	switch (outcome) {
+		case "returned":
+			return "Cancelled. The seat went back to the person who shared it.";
 		case "refunded":
 			return "Cancelled and refunded in full.";
 		case "partial":

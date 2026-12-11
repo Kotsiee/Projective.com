@@ -71,10 +71,11 @@ import { screenSurface, surfacePorts } from "../messaging/surface-screen.ts";
 /**
  * What cancelling a seat did with its money (`projects.cancel_cohort_membership`). `partial` is a 1-1
  * block a client cancelled across the notice line (Decision #211): `refundedMinor` went back to the
- * payer, `forfeitedMinor` (net of the fee) to the provider; `amountMinor` is their sum.
+ * payer, `forfeitedMinor` (net of the fee) to the provider; `amountMinor` is their sum. `returned` is a
+ * seat claimed through a seat link, handed back to the member who shared it: no money moves.
  */
 export interface SeatCancellation {
-	outcome: "refunded" | "forfeited" | "partial";
+	outcome: "refunded" | "forfeited" | "partial" | "returned";
 	amountMinor: number;
 	refundedMinor: number;
 	forfeitedMinor: number;

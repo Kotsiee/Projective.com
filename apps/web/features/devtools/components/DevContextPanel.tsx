@@ -1030,7 +1030,10 @@ export function DevContextPanel(props: DevContextPanelProps): JSX.Element {
 					/* What cancelling the viewer's seat would do (Decision #343, ruling C2 (b)): the session
 				    sidebar's Cancel states it before the press. Client-side; the cancel door still decides. */
 				}
-				<Field label="Seat cancel" hint="refund · grace · forfeit · provider moved · dissent exit">
+				<Field
+					label="Seat cancel"
+					hint="refund · grace · forfeit · provider moved · dissent exit · a claimed seat goes back"
+				>
 					<Segment
 						name="Seat cancel window"
 						options={DEV_SESSION_CANCEL_WINDOWS}

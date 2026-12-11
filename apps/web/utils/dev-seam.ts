@@ -394,7 +394,8 @@ export type DevSessionCancelWindow =
 	| "grace"
 	| "forfeit"
 	| "provider_moved"
-	| "dissent_exit";
+	| "dissent_exit"
+	| "returned";
 
 /**
  * A session plan's files in the sidebar (MARKETPLACE SC12, Decision #638): `open` shows every listed
@@ -1378,6 +1379,7 @@ const SESSION_CANCEL_WINDOWS: readonly DevSessionCancelWindow[] = [
 	"forfeit",
 	"provider_moved",
 	"dissent_exit",
+	"returned",
 ];
 const SESSION_FILES: readonly DevSessionFiles[] = ["auto", "open", "shut", "none"];
 const DISPUTE_STATES: readonly DevDisputeState[] = [

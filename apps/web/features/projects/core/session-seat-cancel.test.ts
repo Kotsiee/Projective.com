@@ -70,6 +70,11 @@ Deno.test("seatCancelCopy — each outcome is stated before the press, in the se
 	assertEquals(exit.outcome, "Part refund: the provider moved a session");
 	assert(exit.detail.includes("sessions still to come are refunded"), exit.detail);
 	assertStrictEquals(exit.refunds, false);
+	// A seat claimed through a link (Decision #522 (e)): nothing was paid, so nothing comes back.
+	const returned = seatCancelCopy(workspace("group", "returned"))!;
+	assertEquals(returned.outcome, "Nothing to refund: the seat goes back");
+	assert(returned.detail.includes("hands it back to the person who shared it"), returned.detail);
+	assertStrictEquals(returned.refunds, false);
 	// A group seat and a 1-1 booking name themselves.
 	assertEquals(seatCancelCopy(workspace("group", "refund"))?.action, "Cancel my seat");
 	assertEquals(seatCancelCopy(workspace("normal", "refund"))?.action, "Cancel my booking");

@@ -1690,6 +1690,7 @@ export const DEV_SESSION_CANCEL_WINDOWS: ReadonlyArray<DevOption<DevSessionCance
 	{ value: "forfeit", label: "Forfeit" },
 	{ value: "provider_moved", label: "Provider moved" },
 	{ value: "dissent_exit", label: "Dissent exit" },
+	{ value: "returned", label: "Claimed" },
 ];
 
 /** Session plan file options (MARKETPLACE SC12, Decision #638). */

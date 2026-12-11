@@ -35,7 +35,7 @@ export const SessionService = {
 		membershipId: string,
 	): Promise<
 		ProjectsResult<{
-			outcome: "refunded" | "forfeited" | "partial";
+			outcome: "refunded" | "forfeited" | "partial" | "returned";
 			amountMinor: number;
 			refundedMinor: number;
 			forfeitedMinor: number;

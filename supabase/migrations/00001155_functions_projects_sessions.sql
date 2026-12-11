@@ -2488,7 +2488,9 @@ previews (Decision #343, ruling C2 (b)). Internal.';
 -- refunds on the notice or because the provider cancels), `grace`, `provider_moved` (at least one
 -- refunds on that exit, and none forfeits), `forfeit` (every one), `partial` (a 1-1 block across the
 -- notice line) or `nothing` (every sitting has started); `grace_ends_at` is when the first grace runs
--- out. A seat with no escrow (a claimed seat link) is judged as its one escrow would be, from its join.
+-- out. A claimed seat (a seat link) is `returned` at any time: it holds no money of its own, and giving it
+-- up hands it back to the member who shared it (tg_cohort_sponsored_seats; Decision #522 (e)). Any other
+-- seat with no held escrow is judged as its one escrow would be, from its join.
 CREATE OR REPLACE FUNCTION projects.fn_cancel_preview(
     p_membership_id uuid,
     p_by_host boolean,
@@ -2510,6 +2512,9 @@ BEGIN
     SELECT * INTO v_m FROM projects.cohort_memberships WHERE id = p_membership_id;
     IF NOT FOUND OR v_m.status <> 'active' THEN
         RETURN NULL;
+    END IF;
+    IF v_m.sponsor_membership_id IS NOT NULL THEN
+        RETURN pg_catalog.jsonb_build_object('terms', 'returned', 'grace_ends_at', NULL);
     END IF;
 
     SELECT count(*), pg_catalog.array_agg(x.terms) FILTER (WHERE x.terms <> 'started'),
@@ -2545,8 +2550,9 @@ END;
 $$;
 
 COMMENT ON FUNCTION projects.fn_cancel_preview(uuid, boolean, timestamptz) IS
-'What cancelling a whole seat now would do: {terms: refund | grace | provider_moved | forfeit | partial |
-nothing, grace_ends_at}, summarised from fn_cancel_terms over its held escrows. Internal to
+'What cancelling a whole seat now would do: {terms: refund | grace | provider_moved | dissent_exit | forfeit |
+partial | nothing | returned, grace_ends_at}, summarised from fn_cancel_terms over its held escrows; a
+claimed seat (a seat link) is returned to the member who shared it (Decision #522 (e)). Internal to
 get_session_workspace.';
 
 CREATE OR REPLACE FUNCTION projects.cancel_cohort_membership(p_membership_id uuid)
@@ -2593,9 +2599,11 @@ BEGIN
         RAISE EXCEPTION 'This seat is not active' USING ERRCODE = 'PS409';
     END IF;
 
-    -- A cohort seat's one escrow is judged against the cohort's first sitting (fn_cancel_terms); a seat
-    -- with no escrow of its own (a claimed seat link) by the same rule, from when it was joined.
+    -- A cohort seat's one escrow is judged against the cohort's first sitting (fn_cancel_terms). A claimed
+    -- seat (a seat link) holds no money: it goes back to the member who shared it (tg_cohort_sponsored_seats;
+    -- Decision #522 (e)). Any other seat with no escrow of its own is judged by the same rule, from its join.
     v_seat_outcome := CASE
+        WHEN v_m.sponsor_membership_id IS NOT NULL THEN 'returned'
         WHEN projects.fn_cancel_terms(v_m.id, NULL, v_m.joined_at, v_by_host) = 'forfeit' THEN 'forfeited'
         ELSE 'refunded'
     END;
@@ -2701,6 +2709,7 @@ BEGIN
             WHEN v_per_sitting AND v_outcome = 'refunded' THEN pg_catalog.format('"%s" was cancelled and every session that had not started was refunded in full.', v_cohort.name)
             WHEN v_per_sitting AND v_outcome = 'forfeited' THEN pg_catalog.format('"%s" was cancelled inside the notice window, so its payment goes to the provider.', v_cohort.name)
             WHEN v_per_sitting THEN pg_catalog.format('"%s" was cancelled. Sessions more than the notice period away were refunded; those inside it go to the provider.', v_cohort.name)
+            WHEN v_outcome = 'returned' THEN pg_catalog.format('The seat on "%s" was cancelled and went back to the member who shared it. It was shared, so nothing was paid and nothing is refunded.', v_cohort.name)
             WHEN v_outcome = 'refunded' THEN pg_catalog.format('The seat on "%s" was cancelled and refunded in full.', v_cohort.name)
             WHEN v_outcome = 'partial' THEN pg_catalog.format('The seat on "%s" was given up after a move its holder did not agree to: the sessions still to come were refunded, and the provider keeps those already held.', v_cohort.name)
             ELSE pg_catalog.format('The seat on "%s" was cancelled inside the notice window, so its payment goes to the provider.', v_cohort.name)
@@ -3036,7 +3045,9 @@ $$;
 -- The caller's way into a sitting. The two URL columns are not client-readable (00002520); this is
 -- their only reader, and it hands out a URL only when the caller may use it NOW:
 --   host      the provider — host_join_url (attendee_join_url when none was minted)
---   attendee  an active seat whose escrow is held (funded) — attendee_join_url
+--   attendee  an active seat whose escrow is held (funded) — attendee_join_url. A seat claimed through
+--             a seat link holds none of its own: while it is active, its sharer's escrow funds it
+--             (Decision #522; a sharer who cancels cancels it, tg_cohort_sponsored_seats).
 -- and only inside the join window: `session_join_lead_minutes` (10) before the start until the end.
 -- `state` says why there is no URL: not_party · unfunded · upcoming · open · ended · cancelled.
 CREATE OR REPLACE FUNCTION projects.session_join_link(p_event_id uuid)
@@ -3073,7 +3084,10 @@ BEGIN
         WHEN v_event.status IN ('cancelled_by_freelancer', 'cancelled_by_client') THEN 'cancelled'
         WHEN v_role = 'attendee' AND NOT EXISTS (
             SELECT 1 FROM projects.cohort_memberships cm
-            JOIN finance.escrows e ON e.cohort_membership_id = cm.id AND e.status IN ('held', 'released')
+            JOIN finance.escrows e ON e.status IN ('held', 'released')
+                                  AND (e.cohort_membership_id = cm.id
+                                       OR (e.cohort_membership_id = cm.sponsor_membership_id
+                                           AND cm.status = 'active'))
             WHERE cm.cohort_id = v_event.cohort_id AND cm.user_id = v_uid
               AND (cm.status = 'active' OR e.session_event_id = p_event_id)
         ) THEN 'unfunded'
@@ -3226,7 +3240,12 @@ BEGIN
       FROM projects.cohort_memberships cm
       JOIN projects.cohorts c ON c.id = cm.cohort_id
      WHERE c.project_id = v_project.id AND cm.user_id = v_uid
-     ORDER BY (cm.status = 'active') DESC, cm.joined_at DESC
+     -- Several bookings of one listing: the seat shown is the active one whose sitting comes next.
+     ORDER BY (cm.status = 'active') DESC,
+              (SELECT pg_catalog.min(se.start_time) FROM projects.session_events se
+                WHERE se.cohort_id = cm.cohort_id AND se.status = 'scheduled'
+                  AND se.end_time > pg_catalog.now()) ASC NULLS LAST,
+              cm.joined_at DESC
      LIMIT 1;
 
     v_role := CASE WHEN v_host THEN 'host' WHEN v_member.id IS NOT NULL THEN 'attendee' ELSE 'prospect' END;

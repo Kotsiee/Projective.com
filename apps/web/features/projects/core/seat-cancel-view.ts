@@ -16,7 +16,8 @@ export type SeatCancelWindowPreview =
 	| "grace"
 	| "forfeit"
 	| "provider_moved"
-	| "dissent_exit";
+	| "dissent_exit"
+	| "returned";
 
 /** "Thu 17 Jul · 14:30 UTC": the sidebar's one time label (`session-model.ts` `sittingLabel`). */
 function utcLabel(iso: string): string {
@@ -130,6 +131,14 @@ export function seatCancelCopy(ws: SessionWorkspace): SeatCancelCopy | null {
 				outcome: "Part refund: the provider moved a session",
 				detail:
 					"The provider moved a session you didn't agree to, so you can leave before it: the sessions still to come are refunded, and the provider keeps those already held.",
+				refunds: false,
+			};
+		case "returned":
+			return {
+				...base,
+				outcome: "Nothing to refund: the seat goes back",
+				detail:
+					"You took this seat through a link, so it cost you nothing. Cancelling hands it back to the person who shared it.",
 				refunds: false,
 			};
 		case "partial":

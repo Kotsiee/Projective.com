@@ -455,7 +455,9 @@ export type CohortView = z.infer<typeof CohortViewSchema>;
  *                   provider keeps those already held (Decision #344 (f), Option A);
  *   forfeit         the provider keeps the payment;
  *   partial         a 1-1 block across the notice line: some sittings refund, the rest go to the provider;
- *   nothing         every sitting has started, so there is nothing left to cancel.
+ *   nothing         every sitting has started, so there is nothing left to cancel;
+ *   returned        a seat claimed through a seat link: nothing was paid, so nothing is refunded, and
+ *                   giving it up hands it back to the member who shared it (Decision #522 (e)).
  */
 export const SeatCancelTerms = z.enum([
 	"refund",
@@ -465,6 +467,7 @@ export const SeatCancelTerms = z.enum([
 	"forfeit",
 	"partial",
 	"nothing",
+	"returned",
 ]);
 export type SeatCancelTerms = z.infer<typeof SeatCancelTerms>;
 
