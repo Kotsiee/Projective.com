@@ -79,3 +79,39 @@ Deno.test("publicCopyField: camelCase, and a *_text twin is its rich column's fi
 	assertEquals(publicCopyField("stage_template"), "stageTemplate");
 	assertEquals(publicCopyField("reply_comment", { reply_comment: "body" }), "body");
 });
+
+Deno.test("publicCopyRefusal: a list row's refusal keeps its row in the field (PRD-D17)", () => {
+	assertEquals(
+		publicCopyRefusal({
+			code: "22023",
+			message: "experience.2.org_name: Public text can't include email addresses.",
+			details: "experience.2.org_name",
+			hint: PUBLIC_COPY_HINT,
+		}),
+		{
+			column: "experience.2.org_name",
+			field: "experience.2.orgName",
+			message: "Public text can't include email addresses.",
+		},
+	);
+	assertEquals(
+		publicCopyRefusal({
+			code: "22023",
+			message: "certifications.0.credential_url: A link can't point to a payment service.",
+			details: "certifications.0.credential_url",
+			hint: PUBLIC_COPY_HINT,
+		})?.field,
+		"certifications.0.credentialUrl",
+	);
+	assertEquals(publicCopyField("education.1.field"), "education.1.field");
+});
+
+Deno.test("publicCopyRefusal: a row's other refusal is not the floor's", () => {
+	assertEquals(
+		publicCopyRefusal({
+			code: "22023",
+			message: "experience.2: check the enterprise, role and years",
+		}),
+		null,
+	);
+});

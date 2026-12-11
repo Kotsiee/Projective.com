@@ -301,16 +301,31 @@ BEGIN
 
     BEGIN
         INSERT INTO catalogue.listing_tags (listing_id, tag) VALUES (v_listing, 'eleventh');
+        RAISE EXCEPTION 'FAIL a client wrote a tag past the door';
+    EXCEPTION WHEN OTHERS THEN
+        IF SQLSTATE <> '42501' THEN RAISE EXCEPTION 'FAIL direct tag insert: % %', SQLSTATE, SQLERRM; END IF;
+    END;
+
+    RAISE NOTICE 'PASS the 11th tag is refused (PG422 tags_max) by save_listing; a client holds no tag write (42501, PRD-D18)';
+END $$;
+
+-- A tag is written only inside a definer door since PRD-D18 (#621 (C)): the cap and the index re-sync
+-- are proven as that body writes, as the owner of the table.
+RESET ROLE;
+DO $$
+DECLARE
+    v_listing uuid := current_setting('probe.service')::uuid;
+BEGIN
+    BEGIN
+        INSERT INTO catalogue.listing_tags (listing_id, tag) VALUES (v_listing, 'eleventh');
         RAISE EXCEPTION 'FAIL a direct 11th tag insert accepted';
     EXCEPTION WHEN OTHERS THEN
         IF SQLSTATE <> 'PG422' THEN RAISE EXCEPTION 'FAIL direct 11th tag: % %', SQLSTATE, SQLERRM; END IF;
     END;
-
-    RAISE NOTICE 'PASS the 11th tag is refused (PG422 tags_max) by save_listing and by a direct insert';
+    RAISE NOTICE 'PASS the 11th tag is refused (PG422 tags_max) by a direct insert too';
     DELETE FROM catalogue.listing_tags WHERE listing_id = v_listing AND tag = 'zebratag10';
 END $$;
 
-RESET ROLE;
 DO $$
 BEGIN
     IF (SELECT cardinality(si.tags) FROM search.services_index si

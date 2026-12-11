@@ -1074,6 +1074,16 @@ a crafted request and the row.
     (trimmed, ≤ 120 — `the credential ID is up to 120 characters`) and `proof_file_id`: a NEW proof
     must be the owner's own `uploaded`, unarchived file (`attach a certificate from your own
     files`); the one already on the row is kept as it is.
+    **Public copy on every row (PRD-D17, Decision #737).** Before a row is written its public words
+    are judged by `security.fn_assert_public_copy`: a role's `org_name`, `role` and `summary`, an
+    education row's `school`, `credential` and `field`, and a certification's `name` and `issuer`.
+    A contact or payment detail is refused as `<list>.<i>.<column>: Public text can't include …`
+    (`22023`, DETAIL the same path, HINT `public_copy`). A certification's `credential_url` takes
+    the structured-link rule (`security.fn_public_link_refusal`) instead, so an issuer's
+    verification page passes and a messaging, booking, payment or marketplace link is refused as
+    `certifications.<i>.credential_url: A link …`. The profile service answers each on the row's
+    own field (`experience.2.orgName`). `credential_id` is an issuer's identifier, not copy, and is
+    not judged.
   - Team: `name` (≤ 80), headline, story, `visibility` (`public` / `unlisted` / `invite_only`).
   - Business: name, headline, story, city, country, timezone.
   - Enterprise: trading name, city, country.
@@ -1985,12 +1995,39 @@ opens the week) and return RAW facts (ids, file refs, codes, instants); the fat
 `org.users_public` (`trg_users_public_public_copy`), `org.teams` (`trg_teams_public_copy`) and
 `org.business_profiles` (`trg_business_profiles_public_copy`): `org.save_profile` writes all three,
 and the trigger holds it and any door after it (the profile form's `story` is stored as `bio`).
+
+**The rest of a public profile (PRD-D17, Decision #737).** The same trigger holds every other word a
+visitor reads:
+
+| Table                        | Trigger                                  | Columns                                           | Writers                                                         |
+| :--------------------------- | :--------------------------------------- | :------------------------------------------------ | :-------------------------------------------------------------- |
+| `org.teams`                  | `trg_teams_public_copy`                  | `name`, `headline`, `bio`, `hire_intake`          | `create_workspace`, `update_workspace`, `save_profile`          |
+| `org.business_profiles`      | `trg_business_profiles_public_copy`      | `name`, `headline`, `bio`                         | `create_workspace`, `update_workspace`, `save_profile`          |
+| `org.enterprises`            | `trg_enterprises_public_copy`            | `legal_name`, `trading_name`                      | `public.create_enterprise`, `update_enterprise`, `save_profile` |
+| `org.freelancer_profiles`    | `trg_freelancer_profiles_public_copy`    | `skills`, `hire_intake`                           | `save_profile` (skills)                                         |
+| `org.experience_entries`     | `trg_experience_entries_public_copy`     | `org_name`, `role`, `summary`                     | `save_profile` (judges each row first)                          |
+| `org.education_entries`      | `trg_education_entries_public_copy`      | `school`, `credential`, `field`                   | `save_profile` (judges each row first)                          |
+| `org.certifications`         | `trg_certifications_public_copy`         | `name`, `issuer`                                  | `save_profile` (judges each row first)                          |
+| `org.portfolios`             | `trg_portfolios_public_copy`             | `title`, `description`, `client_name`, `category` | `save_portfolio_piece`                                          |
+| `org.portfolio_media`        | `trg_portfolio_media_public_copy`        | `caption`                                         | `save_portfolio_piece`                                          |
+| `org.profile_showcase_items` | `trg_profile_showcase_items_public_copy` | `alt`                                             | `save_showcase`                                                 |
+
+A person's `first_name` / `last_name` are not floored yet: sign-up provisioning writes them from the
+identity provider, where a refusal would fail the account's creation, so they wait for their own
+change (Decision #737). Neither `hire_intake` has a writer yet; the rule waits for one.
+
 `security.tg_refuse_public_link` holds the structured links: `org.profile_links.url`
-(`trg_profile_links_public_link`; no writer yet) and `org.enterprises.website`
+(`trg_profile_links_public_link`; no writer yet), `org.enterprises.website`
 (`trg_enterprises_public_link`, written by `public.create_enterprise` at signup and
-`org.update_enterprise`; signup answers a refused website on its field). A refusal is `22023` naming
-the column (DETAIL) with HINT `public_copy`, which the write service answers as a `422` on that
-field; the functions are documented in
+`org.update_enterprise`; signup answers a refused website on its field) and
+`org.certifications.credential_url` (`trg_certifications_public_link`, PRD-D17: an issuer's
+verification page passes, a messaging, booking, payment or marketplace link does not). A refusal is
+`22023` naming the column (DETAIL) with HINT `public_copy`, which the write service answers as a
+`422` on that field (a ledger row's on the row's own field, `experience.2.orgName`; a portfolio
+piece's `client_name` on `client`; an organisation's `trading_name` on `name`); the functions are
+documented in
 [security/Functions.md](../security/Functions.md#public-copy-refuses-contact-and-payment-details-00001001-ts-p2a-decision-634).
 Probe:
-[`supabase/probes/public_copy_refusal.sql`](../../../supabase/probes/public_copy_refusal.sql).
+[`supabase/probes/public_copy_refusal.sql`](../../../supabase/probes/public_copy_refusal.sql); the
+rest of the profile, column by column:
+[`supabase/probes/public_profile_copy.sql`](../../../supabase/probes/public_profile_copy.sql).

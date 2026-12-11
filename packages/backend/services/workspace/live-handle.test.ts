@@ -139,4 +139,16 @@ Deno.test("createRefusal: every other refusal is refusalFrom's", () => {
 	assertEquals(readPlanGateDetails(lifecycle.details), null);
 });
 
+Deno.test("createRefusal: a name carrying a contact detail is a 422 on name (PRD-D17)", () => {
+	const res = createRefusal({
+		code: "22023",
+		message: "name: Public text can't include email addresses.",
+		details: "name",
+		hint: "public_copy",
+	}, "team");
+	assertEquals([res.status, res.errors], [422, {
+		name: "Public text can't include email addresses.",
+	}]);
+});
+
 // #endregion

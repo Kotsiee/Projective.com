@@ -247,9 +247,16 @@ Probe: [`supabase/probes/listing_analytics.sql`](../../../supabase/probes/listin
 `seo_title`, `seo_description`, `delivery_label`), `trg_products_public_copy` (`catalogue.products`:
 `title`, `description`, `description_text`, `specs`, `compatibility`, `file_manifest`) and
 `trg_articles_public_copy` (`catalogue.articles`: `title`, `topic`, `summary`, `body`, `body_text`;
-an article is public copy, #622 (A)). A refusal is `22023` naming the column (DETAIL) with HINT
-`public_copy`, which the write service answers as a `422` on that field; the functions are
-documented in
+an article is public copy, #622 (A)). A listing's tags and its collections are a seller's words
+too (PRD-D18, Decision #737): `trg_listing_tags_public_copy` (`catalogue.listing_tags.tag`) and
+`trg_collections_public_copy` (`catalogue.collections`: `name`, `description_text`). `save_listing`
+is their one writer (no client role holds a write grant on either table, #621 (C)); the catalogue
+service screens the tags and collection names it sends (Sightengine) first, a batch "add to
+collection" included. A refusal is `22023` naming the column (DETAIL) with HINT `public_copy`, which
+the write service answers as a `422` on that field (a refused `tag` on `tags`, a refused collection
+`name` on `collections`; a batch row reads the sentence alone); the functions are documented in
 [security/Functions.md](../security/Functions.md#public-copy-refuses-contact-and-payment-details-00001001-ts-p2a-decision-634).
 Probe:
-[`supabase/probes/public_copy_refusal.sql`](../../../supabase/probes/public_copy_refusal.sql).
+[`supabase/probes/public_copy_refusal.sql`](../../../supabase/probes/public_copy_refusal.sql); tags
+and collections column by column:
+[`supabase/probes/public_profile_copy.sql`](../../../supabase/probes/public_profile_copy.sql).

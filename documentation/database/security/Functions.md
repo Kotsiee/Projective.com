@@ -715,10 +715,24 @@ deny-by-default region of `00002510`).
   host is read as a browser reads it, a user name before an `@` dropped, so `https://me@wa.me` is
   WhatsApp.
 
+Twenty-two triggers carry the floor. Since PRD-D17 and PRD-D18 (Decision #737) they hold the rest of
+a public profile (a team's, a business's and an organisation's names; a freelancer's skills; every
+role, qualification and certification row, and a certification's `credential_url` by the link rule;
+a portfolio piece, its captions and the showcase's alt text) and a listing's tags and a seller's
+collections; the tables and their writers are listed in
+[org/Functions.md](../org/Functions.md#public-copy-refused-at-the-floor-00001895-ts-p2a-decision-634)
+and [catalogue/Functions.md](../catalogue/Functions.md#public-copy-refused-at-the-floor-00001895-ts-p2a-decision-634).
+A door that writes a list may judge each item first with `fn_assert_public_copy(<list>.<i>.<column>,
+…)`, so the refusal names the row: `org.save_profile` does, and `publicCopyRefusal` keeps the row in
+the field (`experience.2.orgName`).
+
 Probe: [`supabase/probes/public_copy_refusal.sql`](../../../supabase/probes/public_copy_refusal.sql)
 — every public column against every category (38 × 9), as the platform and as the owner, through
 `catalogue.save_listing`, `org.save_profile` and `org.update_enterprise`; markup smuggling; clean
-copy (the #622 flag (a) shapes included); the link rule; a legacy row.
+copy (the #622 flag (a) shapes included); the link rule; a legacy row. The PRD-D17 / PRD-D18 columns,
+24 × 9, with their clean values, the credential link rule, the doors as the services call them and
+the closed client writes:
+[`supabase/probes/public_profile_copy.sql`](../../../supabase/probes/public_profile_copy.sql).
 
 ## The acting user of a service-role door (T&S SN4; Decisions #621 (C), #650)
 

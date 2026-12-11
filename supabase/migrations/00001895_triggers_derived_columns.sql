@@ -326,18 +326,100 @@ CREATE TRIGGER trg_users_public_public_copy
     FOR EACH ROW
     EXECUTE FUNCTION security.tg_refuse_public_pii('headline', 'bio');
 
--- A team's and a business's public profile, which org.save_profile writes beside a person's.
+-- A team's and a business's public profile, which org.save_profile writes beside a person's, and
+-- the name every card, directory row and invitation shows (org.create_workspace, org.update_workspace,
+-- PRD-D17). A team's hire questions are read by any client before an engagement; no door writes them
+-- yet, and the rule is waiting for one.
 CREATE TRIGGER trg_teams_public_copy
-    BEFORE INSERT OR UPDATE OF headline, bio
+    BEFORE INSERT OR UPDATE OF name, headline, bio, hire_intake
     ON org.teams
     FOR EACH ROW
-    EXECUTE FUNCTION security.tg_refuse_public_pii('headline', 'bio');
+    EXECUTE FUNCTION security.tg_refuse_public_pii('name', 'headline', 'bio', 'hire_intake');
 
 CREATE TRIGGER trg_business_profiles_public_copy
-    BEFORE INSERT OR UPDATE OF headline, bio
+    BEFORE INSERT OR UPDATE OF name, headline, bio
     ON org.business_profiles
     FOR EACH ROW
-    EXECUTE FUNCTION security.tg_refuse_public_pii('headline', 'bio');
+    EXECUTE FUNCTION security.tg_refuse_public_pii('name', 'headline', 'bio');
+
+-- An organisation's names, which its profile shows (public.create_enterprise at sign-up,
+-- org.save_profile, org.update_enterprise). Its website keeps the link rule below.
+CREATE TRIGGER trg_enterprises_public_copy
+    BEFORE INSERT OR UPDATE OF legal_name, trading_name
+    ON org.enterprises
+    FOR EACH ROW
+    EXECUTE FUNCTION security.tg_refuse_public_pii('legal_name', 'trading_name');
+
+-- The rest of a public profile (PRD-D17, Decision #737): every word a visitor reads on a
+-- freelancer's page. The ledger rows are written only by org.save_profile, which judges each item
+-- first so its refusal names the row (`experience.2.org_name`); the trigger holds every other path. A credential's link takes the
+-- link rule, never the free-text one: an issuer's verification address carries long ids a phone rule
+-- would misread, and its host is what matters. `credential_id` is an issuer's identifier, not copy.
+CREATE TRIGGER trg_freelancer_profiles_public_copy
+    BEFORE INSERT OR UPDATE OF skills, hire_intake
+    ON org.freelancer_profiles
+    FOR EACH ROW
+    EXECUTE FUNCTION security.tg_refuse_public_pii('skills', 'hire_intake');
+
+CREATE TRIGGER trg_experience_entries_public_copy
+    BEFORE INSERT OR UPDATE OF org_name, role, summary
+    ON org.experience_entries
+    FOR EACH ROW
+    EXECUTE FUNCTION security.tg_refuse_public_pii('org_name', 'role', 'summary');
+
+CREATE TRIGGER trg_education_entries_public_copy
+    BEFORE INSERT OR UPDATE OF school, credential, field
+    ON org.education_entries
+    FOR EACH ROW
+    EXECUTE FUNCTION security.tg_refuse_public_pii('school', 'credential', 'field');
+
+CREATE TRIGGER trg_certifications_public_copy
+    BEFORE INSERT OR UPDATE OF name, issuer
+    ON org.certifications
+    FOR EACH ROW
+    EXECUTE FUNCTION security.tg_refuse_public_pii('name', 'issuer');
+
+CREATE TRIGGER trg_certifications_public_link
+    BEFORE INSERT OR UPDATE OF credential_url
+    ON org.certifications
+    FOR EACH ROW
+    EXECUTE FUNCTION security.tg_refuse_public_link('credential_url');
+
+-- A portfolio piece and its items' captions (org.save_portfolio_piece), and a showcase slot's
+-- alternative text (org.save_showcase), which a screen reader reads aloud to every visitor.
+CREATE TRIGGER trg_portfolios_public_copy
+    BEFORE INSERT OR UPDATE OF title, description, client_name, category
+    ON org.portfolios
+    FOR EACH ROW
+    EXECUTE FUNCTION security.tg_refuse_public_pii('title', 'description', 'client_name', 'category');
+
+CREATE TRIGGER trg_portfolio_media_public_copy
+    BEFORE INSERT OR UPDATE OF caption
+    ON org.portfolio_media
+    FOR EACH ROW
+    EXECUTE FUNCTION security.tg_refuse_public_pii('caption');
+
+CREATE TRIGGER trg_profile_showcase_items_public_copy
+    BEFORE INSERT OR UPDATE OF alt
+    ON org.profile_showcase_items
+    FOR EACH ROW
+    EXECUTE FUNCTION security.tg_refuse_public_pii('alt');
+
+-- A seller's words beside a listing (PRD-D17, PRD-D18, Decision #737): its tags, which search
+-- indexes and every card shows, and its collections' names and descriptions. catalogue.save_listing
+-- is their one writer since the client write grants went (00002520); the trigger holds it and any
+-- door after it.
+CREATE TRIGGER trg_listing_tags_public_copy
+    BEFORE INSERT OR UPDATE OF tag
+    ON catalogue.listing_tags
+    FOR EACH ROW
+    EXECUTE FUNCTION security.tg_refuse_public_pii('tag');
+
+CREATE TRIGGER trg_collections_public_copy
+    BEFORE INSERT OR UPDATE OF name, description_text
+    ON catalogue.collections
+    FOR EACH ROW
+    EXECUTE FUNCTION security.tg_refuse_public_pii('name', 'description_text');
 
 -- Structured links (#622 (A), #634): no writer exists for profile links yet; the rule is waiting for it.
 CREATE TRIGGER trg_profile_links_public_link

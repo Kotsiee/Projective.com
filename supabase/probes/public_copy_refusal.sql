@@ -5,7 +5,8 @@
 --      sentence '<column>: Public text can't include <words>.': listings, products, articles, service
 --      blueprints (every string of their stages, roles, sessions and intake questions), project
 --      briefs (drafts and private ones too), reviews and replies, and the person, team and business
---      profile's headline and story.
+--      profile's headline and story. The rest of a public profile, a listing's tags and a collection
+--      are proven column by column in public_profile_copy.sql (PRD-D17, PRD-D18).
 --   2. As the owner, a direct PostgREST write to a listing or a blueprint holds no grant since T&S
 --      SN4 (42501, #621 (C)); through the doors, called as the write service calls them (service_role,
 --      for the acting user), the floor refuses as it does everywhere: catalogue.save_listing and
@@ -16,7 +17,7 @@
 --   5. Structured links (#622 (A), #634): https only; payment hosts, messaging and direct-message
 --      links, booking pages and other marketplaces refused; a portfolio and a social profile pass.
 --   6. A row stored before the rule is not frozen: an edit that leaves the column alone saves.
---   7. None of the helpers is a client RPC.
+--   7. None of the helpers is a client RPC, and all 22 of the floor's triggers are in place.
 --
 -- Rollback-safe: one transaction, ends in ROLLBACK, writes nothing. Run against a migrated local DB:
 --   docker exec -i supabase_db_Projective psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
@@ -424,10 +425,10 @@ BEGIN
        AND (has_function_privilege('authenticated', p.oid, 'EXECUTE') OR has_function_privilege('anon', p.oid, 'EXECUTE'));
     IF v_bad IS NOT NULL THEN RAISE EXCEPTION 'FAIL a public-copy helper is a client RPC: %', v_bad; END IF;
     IF (SELECT count(*) FROM pg_trigger t WHERE NOT t.tgisinternal
-          AND t.tgfoid IN ('security.tg_refuse_public_pii()'::regprocedure, 'security.tg_refuse_public_link()'::regprocedure)) <> 11 THEN
-        RAISE EXCEPTION 'FAIL expected 11 public-copy triggers';
+          AND t.tgfoid IN ('security.tg_refuse_public_pii()'::regprocedure, 'security.tg_refuse_public_link()'::regprocedure)) <> 22 THEN
+        RAISE EXCEPTION 'FAIL expected 22 public-copy triggers (PRD-D17, PRD-D18)';
     END IF;
-    RAISE NOTICE 'PASS 7 the eight helpers are internal; eleven tables carry the floor';
+    RAISE NOTICE 'PASS 7 the eight helpers are internal; twenty-two triggers carry the floor';
 END $$;
 -- #endregion
 

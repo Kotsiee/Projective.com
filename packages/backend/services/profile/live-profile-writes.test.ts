@@ -205,4 +205,39 @@ Deno.test("refusalFrom: public copy in the headline is a 422 on headline", () =>
 		{ headline: "Public text can't include phone numbers." },
 	);
 });
+
+// The rest of the profile (PRD-D17): each refusal lands on the control the editor draws.
+Deno.test("refusalFrom: a ledger row's public copy lands on that row's own field", () => {
+	const floor = (column: string, sentence: string) =>
+		refusalFrom({
+			code: "22023",
+			message: `${column}: ${sentence}`,
+			details: column,
+			hint: "public_copy",
+		});
+	const email = "Public text can't include email addresses.";
+	assertEquals(floor("experience.1.org_name", email).errors, { "experience.1.orgName": email });
+	const handle = "Public text can't include social media handles.";
+	assertEquals(floor("education.0.field", handle).errors, { "education.0.field": handle });
+	const link = floor("certifications.0.credential_url", "A link can't point to a payment service.");
+	assertEquals(link.status, 422);
+	assertEquals(link.errors, {
+		"certifications.0.credentialUrl": "A link can't point to a payment service.",
+	});
+});
+
+Deno.test("refusalFrom: a portfolio client, an organisation's name and a skill name their form fields", () => {
+	const floor = (column: string) =>
+		refusalFrom({
+			code: "22023",
+			message: `${column}: Public text can't include phone numbers.`,
+			details: column,
+			hint: "public_copy",
+		}).errors;
+	assertEquals(floor("client_name"), { client: "Public text can't include phone numbers." });
+	assertEquals(floor("trading_name"), { name: "Public text can't include phone numbers." });
+	assertEquals(floor("name"), { name: "Public text can't include phone numbers." });
+	assertEquals(floor("skills"), { skills: "Public text can't include phone numbers." });
+	assertEquals(floor("alt"), { alt: "Public text can't include phone numbers." });
+});
 // #endregion

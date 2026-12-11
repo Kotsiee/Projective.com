@@ -24,6 +24,7 @@ import {
 import { stubCatalogueClient } from "./catalogue-stub-client.ts";
 import {
 	batchListings,
+	patchCopy,
 	patchRefusal,
 	savePatchBody,
 	updateListing,
@@ -674,5 +675,98 @@ Deno.test("refusalOf: public copy in a blueprint's stages names stageTemplate", 
 		}).errors,
 		{ stageTemplate: "Public text can't include email addresses." },
 	);
+});
+
+Deno.test("refusalOf: a refused tag names tags and a refused collection name names collections (PRD-D18)", () => {
+	const floor = (column: string) => ({
+		code: "22023",
+		message: `${column}: Public text can't include links to other sites.`,
+		details: column,
+		hint: "public_copy",
+	});
+	assertEquals(refusalOf(floor("tag")).errors, {
+		tags: "Public text can't include links to other sites.",
+	});
+	assertEquals(refusalOf(floor("name")).errors, {
+		collections: "Public text can't include links to other sites.",
+	});
+});
+
+Deno.test("batch — a collection row the floor refuses reads the floor's sentence, not its column (PRD-D18)", () => {
+	assertEquals(
+		batchOutcomes(
+			[{
+				listing_id: "l1",
+				ok: false,
+				code: "22023",
+				detail: "name",
+				message: "name: Public text can't include email addresses.",
+			}],
+			[{ slug: "svc-x", listingId: "l1" }],
+		),
+		[{
+			id: "svc-x",
+			ok: false,
+			code: "22023",
+			message: "Public text can't include email addresses.",
+		}],
+	);
+});
+
+Deno.test("update — the collections a listing joins are screened with its other public words (PRD-D18)", () => {
+	const copy = patchCopy({
+		id: "svc-brandpipe01",
+		expectedUpdatedAt: "2026-09-14T10:15:30.123Z",
+		collections: ["Starter kits", "Brand refresh"],
+	} as UpdateListingInput);
+	assertEquals(copy.collections, "Starter kits\nBrand refresh");
+});
+
+Deno.test("batch collection — a flagged name is refused before any listing joins it (PRD-D18)", async () => {
+	const a = FIXTURE_LISTINGS[0];
+	const { client, calls } = stubCatalogueClient({
+		tables: { service_blueprints: [a.blueprint], products: [], listings: [a.listing] },
+	});
+	const screened: string[] = [];
+	const flagged = {
+		status: "success",
+		request: { id: "req_1" },
+		moderation_classes: {
+			available: ["sexual", "discriminatory", "insulting", "violent", "toxic"],
+			sexual: 0.01,
+			discriminatory: 0.95,
+			insulting: 0.01,
+			violent: 0.01,
+			toxic: 0.01,
+		},
+	};
+	const result = await batchListings(
+		{ ids: ["svc-brandpipe01"], action: "collection", name: "A hateful shelf" },
+		SELLER,
+		client,
+		{
+			doors: client,
+			acting: () => Promise.resolve({ ok: true as const, userId: SELLER.userId }),
+			screen: {
+				development: false,
+				gate: true,
+				config: { apiUser: "1234567", apiSecret: "s3cret-".repeat(4) },
+				thresholds: () =>
+					Promise.resolve({
+						image: { nazi: 0.75 },
+						text: { discriminatory: 0.75 },
+						textLanguages: ["en" as const],
+					}),
+				fetch: (_url, init) => {
+					screened.push(String((init.body as FormData).get("text")));
+					return Promise.resolve(Response.json(flagged));
+				},
+			},
+		},
+	);
+	assertEquals(result.status, 422);
+	assert(result.errors?.collections);
+	assertEquals(screened, ["A hateful shelf"]);
+	assertEquals(calls.some((c) => c.name === "save_listing"), false, "nothing reached the door");
 });
 // #endregion

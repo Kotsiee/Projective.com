@@ -1325,6 +1325,8 @@ DECLARE
     v_match2 uuid;
     v_proof uuid;
     v_cred text;
+    -- Why a certification's link may not be shown (security.fn_public_link_refusal), or NULL.
+    v_why text;
 BEGIN
     IF v_uid IS NULL THEN
         RAISE EXCEPTION USING ERRCODE = '42501', MESSAGE = 'auth: sign in to edit a profile';
@@ -1479,6 +1481,11 @@ BEGIN
                    AND v_item ->> 'start_year' = v_item ->> 'end_year' AND v_end_month < v_start_month THEN
                     RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = format('experience.%s: the end date can''t be before the start date', v_i);
                 END IF;
+                -- Public copy (PRD-D17, #634, #737): refused here first so the refusal names the row, the
+                -- table's trigger behind it (00001895).
+                PERFORM security.fn_assert_public_copy(format('experience.%s.org_name', v_i), to_jsonb(btrim(v_item ->> 'org_name')));
+                PERFORM security.fn_assert_public_copy(format('experience.%s.role', v_i), to_jsonb(btrim(v_item ->> 'role')));
+                PERFORM security.fn_assert_public_copy(format('experience.%s.summary', v_i), to_jsonb(COALESCE(v_item ->> 'summary', '')));
                 -- A match is kept only while the text names it (Decision #694): an id whose row is
                 -- named differently -- edited text, a stale draft, a forged id -- is dropped, never
                 -- refused, and the role saves as the typed employer. A business must be public and
@@ -1561,6 +1568,9 @@ BEGIN
                    AND v_item ->> 'start_year' = v_item ->> 'end_year' AND v_end_month < v_start_month THEN
                     RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = format('education.%s: the end date can''t be before the start date', v_i);
                 END IF;
+                PERFORM security.fn_assert_public_copy(format('education.%s.school', v_i), to_jsonb(btrim(v_item ->> 'school')));
+                PERFORM security.fn_assert_public_copy(format('education.%s.credential', v_i), to_jsonb(btrim(v_item ->> 'credential')));
+                PERFORM security.fn_assert_public_copy(format('education.%s.field', v_i), to_jsonb(btrim(COALESCE(v_item ->> 'field', ''))));
                 -- The university match, kept only while `school` is its name (Decision #694).
                 v_match := (
                     SELECT u.id FROM org.directory_universities u
@@ -1633,6 +1643,15 @@ BEGIN
                 IF v_issued_month IS NOT NULL AND v_expires_month IS NOT NULL
                    AND v_item ->> 'issued_year' = v_item ->> 'expires_year' AND v_expires_month < v_issued_month THEN
                     RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = format('certifications.%s: it can''t expire before it was issued', v_i);
+                END IF;
+                PERFORM security.fn_assert_public_copy(format('certifications.%s.name', v_i), to_jsonb(btrim(v_item ->> 'name')));
+                PERFORM security.fn_assert_public_copy(format('certifications.%s.issuer', v_i), to_jsonb(btrim(v_item ->> 'issuer')));
+                -- The link rule, not the free-text one: an issuer's verification page passes, a
+                -- payment, messaging or booking host does not (#634 (A)).
+                v_why := security.fn_public_link_refusal(v_text);
+                IF v_why IS NOT NULL THEN
+                    RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = format('certifications.%s.credential_url: %s', v_i, v_why),
+                        DETAIL = format('certifications.%s.credential_url', v_i), HINT = 'public_copy';
                 END IF;
                 -- The issuer match and the catalogue certification, each kept only while its text is
                 -- the matched name, the certification only under the matched issuer (Decision #694).

@@ -1005,16 +1005,17 @@ GRANT ALL ON ALL TABLES IN SCHEMA reviews TO service_role;
 -- public, everything else is its owner's"). The three subject tables carry public copy, so no client
 -- writes them (T&S SN4; Decisions #621 (C), #650 (A)): the catalogue service screens the text and its
 -- definer doors write it. A listing keeps one client column, `updated_at`, which the INVOKER
--- catalogue.apply_listing_media touches (and locks the row for). The child and junction tables keep
--- the full set, where removing a tag or reordering a gallery IS a delete.
+-- catalogue.apply_listing_media touches (and locks the row for). A listing's tags and its seller's
+-- collection names are public words too (PRD-D18, under the same ruling; #737): catalogue.save_listing is
+-- their one writer, after the service has screened them, so no client role writes either table. The
+-- other child and junction tables keep the full set, where removing a skill or reordering a gallery IS
+-- a delete and no word is written.
 GRANT SELECT ON ALL TABLES IN SCHEMA catalogue TO anon, authenticated;
 
 GRANT UPDATE (updated_at) ON catalogue.listings TO authenticated;
 
 GRANT INSERT, UPDATE, DELETE ON catalogue.listing_media,
 catalogue.listing_skills,
-catalogue.listing_tags,
-catalogue.collections,
 catalogue.collection_listings TO authenticated;
 
 GRANT ALL ON ALL TABLES IN SCHEMA catalogue TO service_role;

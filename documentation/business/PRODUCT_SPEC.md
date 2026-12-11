@@ -1802,9 +1802,9 @@ The rule covers every surface a stranger can read, and it does not lapse when a 
 
 | Surface | Columns |
 | :------ | :------ |
-| Public profile | `org.users_public.headline`, `org.users_public.bio`; a team's and a business's `headline` / `bio` |
+| Public profile | `org.users_public.headline`, `org.users_public.bio`; a team's and a business's `name` / `headline` / `bio`; an organisation's legal and trading name; a freelancer's skills; every role (employer, role, summary), qualification (school, credential, field) and certification (name, issuer); a portfolio piece's title, description, client and category and its captions; the showcase's alt text (PRD-D17, Decision #737) |
 | Public services | `marketplace.service_blueprints` title, description, deliverables, and every string of `stage_template`, `team_roles`, `session_plan` and `intake_fields` |
-| Digital products & catalogue listings | `catalogue.products.title` / `description` / `specs` / `compatibility` / `file_manifest`, `catalogue.listings.title` / `description` / SEO title and description / delivery label |
+| Digital products & catalogue listings | `catalogue.products.title` / `description` / `specs` / `compatibility` / `file_manifest`, `catalogue.listings.title` / `description` / SEO title and description / delivery label; a listing's tags; a seller's collection names and descriptions (PRD-D18, Decision #737) |
 | Articles | `catalogue.articles.title` / `topic` / `summary` / `body` |
 | Public project briefs | `projects.projects.title` / `description` / screening questions |
 | Reviews | `reviews.entity_reviews.title` / `comment` / `reply_comment` |
@@ -1814,7 +1814,8 @@ offending field itself on every write, drafts and private briefs included, and t
 that refusal into a `422` naming the field (Decision #340, ruling T2 (a); T&S P2a, Decision #634) —
 never silently masked, because public copy is authored and the owner must see and fix it. Rich text
 is read as it is shown, and every link in it on its own. Structured links (a profile's
-`org.profile_links`, an enterprise's `website`) are held to a host rule instead: an `https` address
+`org.profile_links`, an enterprise's `website`, a certification's credential link) are held to a
+host rule instead: an `https` address
 only, refused when it points at a payment service, a messaging app or a direct-message link, a
 booking page or another freelance marketplace (PayPal, Gumroad, WhatsApp, Telegram, Calendly, Fiverr
 and the like), while a portfolio, a corporate site or a social profile (LinkedIn, Instagram, X and

@@ -64,8 +64,15 @@ export interface ProfileMediaState {
 
 const UNAVAILABLE = "Your changes couldn't be saved right now. Try again in a moment.";
 
-/** The profile columns the editor names differently: the story is stored as `bio`. */
-const PROFILE_COPY_FIELDS: Readonly<Record<string, string>> = { bio: "story" };
+/**
+ * The profile columns the editor names differently: the story is stored as `bio`, a portfolio piece's
+ * client as `client_name`, and an organisation's name as `trading_name`.
+ */
+const PROFILE_COPY_FIELDS: Readonly<Record<string, string>> = {
+	bio: "story",
+	client_name: "client",
+	trading_name: "name",
+};
 
 /** `first_name` → `firstName`; a dotted path keeps its index (`experience.2`). */
 function camelField(field: string): string {
@@ -86,8 +93,9 @@ export function refusalFrom(
 	if (error?.code === "PGRST301" || error?.code === "PGRST302" || /jwt/i.test(message)) {
 		return fail(401, { message: "Your session has expired. Sign in again to save." });
 	}
-	// A headline or story carrying a contact or payment detail (T&S P2a, #634). The story is stored
-	// as `bio` and edited as `story`.
+	// A headline or story carrying a contact or payment detail (T&S P2a, #634), or any other public
+	// word on the profile (PRD-D17): a name, a skill, a ledger row (`experience.2.orgName`), a
+	// portfolio piece or a showcase slot's alternative text, each under the field its form shows.
 	const publicCopy = publicCopyRefusal(error, PROFILE_COPY_FIELDS);
 	if (publicCopy) {
 		return fail(422, {

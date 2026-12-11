@@ -40,6 +40,16 @@ const TAKEDOWN_HOLD = "PT423";
 const SALE_ORIGINAL = "PS422";
 const INVALID = new Set(["22023", "23514", "23505", "22P02"]);
 
+/**
+ * The catalogue columns the editor names differently (PRD-D17, PRD-D18): a tag is one of the listing's
+ * `tags`, and a collection's `name` is one of its `collections`. No other floored catalogue column is
+ * called `tag` or `name`.
+ */
+const CATALOGUE_COPY_FIELDS: Readonly<Record<string, string>> = {
+	tag: "tags",
+	name: "collections",
+};
+
 /** `stage_template.2` → `stageTemplate.2`: the DETAIL's key, as a field path. */
 function fieldOf(detail: string): string {
 	const [head, ...rest] = detail.split(".");
@@ -85,9 +95,10 @@ export function refusalOf<T>(error: DoorError): ServiceResult<T> {
 			details: refusal.details,
 		});
 	}
-	// Public copy carrying a contact or payment detail (T&S P2a, #634): the field the author fixes,
-	// in the database's own sentence without its column prefix.
-	const publicCopy = publicCopyRefusal(error);
+	// Public copy carrying a contact or payment detail (T&S P2a, #634), a tag or a collection name
+	// included (PRD-D18): the field the author fixes, in the database's own sentence without its
+	// column prefix.
+	const publicCopy = publicCopyRefusal(error, CATALOGUE_COPY_FIELDS);
 	if (publicCopy) {
 		return fail(422, {
 			message: publicCopy.message,
@@ -139,6 +150,13 @@ export interface BatchRow {
 }
 
 function batchMessage(row: BatchRow): string {
+	// A collection name carrying a contact detail (PRD-D18): the floor's sentence, never its column.
+	const publicCopy = publicCopyRefusal({
+		code: row.code,
+		message: row.message,
+		details: row.detail,
+	});
+	if (publicCopy) return publicCopy.message;
 	switch (row.code) {
 		case PUBLISH_GATE: {
 			const missing = gateMissing(row.detail);

@@ -176,13 +176,8 @@ SELECT TO anon, authenticated USING (
         )
     );
 
--- Whoever manages the listing (catalogue.fn_manages_listing: its owner, or a team listing's
--- publish_listings holders, Decision #500 (A)).
-CREATE POLICY "Owners manage their listing tags" ON catalogue.listing_tags FOR ALL TO authenticated USING (
-    catalogue.fn_manages_listing (listing_tags.listing_id)
-)
-WITH
-    CHECK (catalogue.fn_manages_listing (listing_tags.listing_id));
+-- No write policy: a tag is public copy, written only by catalogue.save_listing after the catalogue
+-- service screens it, and no client role holds a write grant on the table (PRD-D18, #621 (C), #737).
 
 -- #endregion
 
@@ -190,11 +185,11 @@ WITH
 -- #region Collections
 -- A seller's curated groupings. Private to their owner until a surface publishes them: there is no
 -- status column to say a collection is public, and "readable by everyone" is not a default this
--- layer should pick on a surface's behalf.
+-- layer should pick on a surface's behalf. A collection's name is public copy all the same, so the
+-- owner reads it here and catalogue.save_listing writes it (PRD-D18, #621 (C), #737): no write policy.
 
-CREATE POLICY "Owners manage their collections" ON catalogue.collections FOR ALL TO authenticated USING (owner_user_id = auth.uid ())
-WITH
-    CHECK (owner_user_id = auth.uid ());
+CREATE POLICY "Owners read their collections" ON catalogue.collections FOR
+SELECT TO authenticated USING (owner_user_id = auth.uid ());
 
 CREATE POLICY "Owners manage their collection entries" ON catalogue.collection_listings FOR ALL TO authenticated USING (
     EXISTS (

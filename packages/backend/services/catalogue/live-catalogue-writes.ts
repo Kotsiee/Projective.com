@@ -319,6 +319,7 @@ export function patchCopy(patch: UpdateListingInput): Record<string, string> {
 	if (patch.offer !== undefined) copy.offer = publicStrings(patch.offer);
 	if (patch.intake !== undefined) copy.intake = publicStrings(patch.intake);
 	if (patch.tags !== undefined) copy.tags = publicStrings(patch.tags);
+	if (patch.collections !== undefined) copy.collections = publicStrings(patch.collections);
 	return copy;
 }
 
@@ -697,7 +698,9 @@ export async function batchListings(
 	const rows: BatchRow[] = [];
 	let actorId: string | null = null;
 	if (input.action !== "delete" && listingIds.length > 0) {
-		const cleared = await clearPublicCopyWrite(actor, "listing", {}, deps);
+		// A collection's name is public words (PRD-D18): screened once here, before any listing joins it.
+		const copy = input.action === "collection" ? { collections: input.name } : {};
+		const cleared = await clearPublicCopyWrite(actor, "listing", copy, deps);
 		if (!cleared.ok) return cleared.refusal;
 		actorId = cleared.actorId;
 	}

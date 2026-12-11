@@ -1368,7 +1368,12 @@ included, and **refuses** with `22023`, DETAIL the column, HINT `public_copy`. I
 ignores `handover_unlocked_at`. Clients write several of these tables directly, so only a trigger
 holds every path. The write services (the catalogue writes, `org.save_profile`'s service, the
 project setup writes, the review doors' service, enterprise signup) answer it as a `422` on the
-form's field (`publicCopyRefusal`, `packages/backend/core/public-copy.ts`).
+form's field (`publicCopyRefusal`, `packages/backend/core/public-copy.ts`). Since PRD-D17 and
+PRD-D18 (Decision #737) the floor covers the whole public profile (names, skills, every ledger row,
+portfolio pieces, showcase alt text) and a listing's tags and collections, 22 triggers in all; a
+door writing a list judges each row first so the `422` lands on the row's own field
+(`experience.2.orgName`), and tags and collections, like a listing's other copy, have no client
+write (#621 (C)).
 
 ### Content moderation — the Two-Zone model (Decision #148)
 
