@@ -1576,7 +1576,8 @@ No agent sets `reviewedAt`. Do these in order, one change per approved document.
    document, material or not, is asked for at the next claim or funding.
    `manifest.contract.test.ts` and `features/legal/core/manifest.test.ts`
    hold the three copies together. A hosted database gets the seed row through the release process
-   (OPERATIONS OPS6; how a seed edit reaches a database that holds data is #512 (c), still open).
+   (OPERATIONS OPS6; a seed edit reaches a database that holds data as an upsert in the release's
+   delta, #512 (c), ruled 2026-12-11).
 7. **Check the page.** The "Draft — pending legal review" disclosure is gone; the page is no longer
    `noindex` (`core/view.ts`); `/sitemap.xml` lists the document and `/legal` (`core/sitemap.ts`);
    the PDF carries the approved version. Run `deno task check` and `deno task test:unit`.

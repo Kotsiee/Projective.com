@@ -2,12 +2,12 @@
 
 > **Status: WORK ORDERS, not binding.** Claude Code prompts that close
 > [PRODUCTION_READINESS.md](PRODUCTION_READINESS.md) §B (live data paths and feature flags), §G
-> (scheduled jobs and operations) and §H (secrets and configuration): the hosted deployment (OPS6,
-> OPS7) and the env contract and the vault key's rotation (CFG1, CFG2). Decision #512 rules the
-> deployment and holds its open stops; #444 governs the tracker.
+> (scheduled jobs and operations) and §H (secrets and configuration): the hosted deployment (OPS7,
+> with OPS8–OPS10 around it) and the env contract and the vault key's rotation (CFG1, CFG2). Decision
+> #512 rules the deployment (ruled 2026-12-11); #444 governs the tracker.
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 1 open, 2 partly done, 10 done (§0 ledger).
-> Runnable now: CFG1.
+> **Verified against code 2026-11-23 at `f2e25929`.** 4 open, 1 partly done, 11 done (§0 ledger).
+> Runnable now: CFG1, OPS8, OPS9, OPS10; OPS7 once you hold the accounts in §0.3 2.
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -16,8 +16,8 @@
 [PM_BUILD_PROMPTS.md](../architecture/PM_BUILD_PROMPTS.md). MR6's `stripe:preflight`
 ([FINANCE_BUILD_PROMPTS.md](../architecture/FINANCE_BUILD_PROMPTS.md)), COMMS CD2's hosted delivery
 proof ([COMMS_BUILD_PROMPTS.md](../architecture/COMMS_BUILD_PROMPTS.md)) and SAC6's `auth:parity`
-([IDENTITY_BUILD_PROMPTS.md](../architecture/IDENTITY_BUILD_PROMPTS.md)) are steps in OPS6's
-runbook, linked and not restated.
+([IDENTITY_BUILD_PROMPTS.md](../architecture/IDENTITY_BUILD_PROMPTS.md)) are steps in
+[DEPLOYMENT_RUNBOOK.md](../architecture/DEPLOYMENT_RUNBOOK.md) (OPS6), linked and not restated.
 
 **IDs.** The CFG and LD prompts keep the names they had in their own files, which merged here on
 2026-11-23 (§Map of merged files).
@@ -41,6 +41,7 @@ runbook, linked and not restated.
 | LD3                      | `MocksForcedError` under `USE_MOCKS`; the registry pinned by a test; `PROFILE_BACKEND_LIVE` retired (#505)    | `322c4dc9`, `b496f1df` | `f2e25929` (`LIVE_DATA_BUILD_PROMPTS.md`) |
 | LD4                      | Production never serves fixtures: one rule, a 503 per refusing domain, a boot report (#738)                   | `e4b48571`               | `f72030d2`                                 |
 | CFG2                     | The vault key rotates: a two-key ring, a re-seal job under the refresh's own lease, a per-key census, the runbook; drilled (#754) | `fcd2c504` | `d11790c9` |
+| OPS6                     | Host ruled (#512): `Dockerfile`, `deploy/server.ts` + `/api/healthz`, `deploy:spec`, `DEPLOYMENT_RUNBOOK.md`  | `f3ba4c3b`, `OPS6SHA`  | `19fc7356`                                |
 
 ### 0.1 Row → work order
 
@@ -55,7 +56,8 @@ PRD-B1–B4, G1–G5, H1 and H3 are ✅. The open rows:
 | PRD-B9  | PROD | Normal   | — (🧑 #734 (b))                                                                   | The owner rules whether the money switch also stops the board's escrow side effects, and how, and that ruling is built            |
 | PRD-G6  | UAT  | Critical | OPS1 → 🟡 · **OPS7** → ✅                                                         | `cron:vault --check` is green against the hosted project                                                                          |
 | PRD-G7  | PROD | High     | MR4 + OPS5 → 🟡 · **OPS7** → ✅                                                   | A hosted test alert reaches every chosen channel, and the heartbeat drill trips the monitor                                       |
-| PRD-G8  | PROD | Critical | **OPS6** → 🟡 · **OPS7** → ✅                                                     | The runbook has been executed once on staging, rollback and restore drills included                                               |
+| PRD-G8  | PROD | Critical | ✅ OPS6 → 🟡 (#512, `OPS6SHA`) · **OPS7** → ✅                                    | The runbook has been executed once on staging, rollback and restore drills included                                               |
+| PRD-G9  | UAT  | Critical | **OPS7** · **OPS8** before testers                                                | Testers reach staging at `https://staging.<domain>`, and each one's address is their own (OPS8)                                   |
 | PRD-G10 | PROD | Normal   | — (found by OPS5, #518 (a); no work order)                                        | A channel says when an alert's condition has cleared                                                                              |
 | PRD-G11 | UAT  | Normal   | ✅ PM-WP5a (PM, #606) — an unfunded suspended ticket resumes to `todo`             | A report's way out resumes an unfunded ticket too                                                                                 |
 | PRD-H2  | PROD | High     | ✅ CFG2 (#754) — the vault key rotates by a re-seal under the refresh's own lease; runbook in SA §The token vault | The rotation drill ends with every row re-sealed under the new key, the old one removed, and every row opening                    |
@@ -70,30 +72,25 @@ flips with OPS7. PRD-F9 stays MR4's; #507 (E)(3) holds it 🟡 until a hosted se
 | Lane   | Prompt             | Holds                                                                                  | When                                                                                                                       |
 | :----- | :----------------- | :------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------- |
 | App    | **CFG1**           | `env.ts`, `env-manifest.ts`, `.env.example`, SA's contract, the direct-read files      | Any time. Other prompts add keys to these files, so rebase right before you commit: the new test names any key they added. |
-| Config | **OPS6** steps 4–6 | The host's files, `DEPLOYMENT_RUNBOOK.md`, SA §Deployment & environments               | After #512's stops (a)–(f) are ruled. No migration.                                                                        |
-| Hosted | **OPS7**           | — (you and a session)                                                                  | After OPS6, with a hosted staging project.                                                                                 |
+| App    | **OPS8**           | `apps/web/utils/client-key.ts`, `env.ts`, `env-manifest.ts`, `.env.example`, SA's contract | Now; rebase on CFG1 (same files). Before testers reach staging; its last step runs there.                                  |
+| Tools  | **OPS10**          | `scripts/release-delta.ts`, `deno.json`, `DEPLOYMENT_RUNBOOK.md` §4                    | Now. Before the first release that changes `supabase/migrations/` after testers have data.                                 |
+| Config | **OPS9**           | `deploy/digitalocean/app-spec.ts`, `scripts/storage-copy.ts`, `DEPLOYMENT_RUNBOOK.md` §6 | Any time before the PROD gate. No migration.                                                                               |
+| Hosted | **OPS7**           | — (you and a session)                                                                  | Now, with you: OPS6 is on main and #512 is ruled. Needs DEPLOYMENT_RUNBOOK.md §1.                                          |
 
 ### 0.3 Human stops on this path
 
-1. **OPS6: Decision #512's six stops**, asked 2026-11-19 and not yet ruled:
-   - (a) the app host (Deno Deploy is out: it shuts down, #512 (j));
-   - (b) the environments and their region;
-   - (c) how a schema change reaches a hosted database that holds data, a new conflict with root
-     `CLAUDE.md` §1;
-   - (d) the domains;
-   - (e) the backups (PITR is ⚖️ with ERA4);
-   - (f) the artefact's permissions, a new conflict with SA §Runtime & API Security.
-
-   #512 (k) also asks the owner to review `requiredIn` with each release.
+1. **OPS6: Decision #512's six stops were ruled on 2026-12-11**, each as recommended: (a)
+   DigitalOcean App Platform in London, with the safety node a Droplet on its VPC; (b) staging now
+   and production at the PROD gate, both in London; (c) a reviewed release delta (root `CLAUDE.md`
+   §1); (d) the apex is the app; (e) PITR 7 days on production; (f) an explicit permission set. The
+   domain is not named yet: naming it is OPS7's first step. #512 (k) still asks the owner to review
+   `requiredIn` with each release.
 2. **OPS7:** you hold every hosted credential. No agent types or reads a secret value, changes a
    hosted setting, or moves live money. The scripts read files you point them at and print names and
-   booleans.
-3. **Flag (a stop for OPS6 to raise, not a blocker):** testers need somewhere to reach the app.
-   PRD-G6 is gated UAT but needs a hosted project, while PRD-G8 is gated PROD. Either UAT runs over
-   `deno task share` (your machine, fragile), or a hosted staging project is a UAT prerequisite. The
-   recommendation is hosted staging. OPS6 then adds **PRD-G9** "A hosted staging environment testers
-   can reach" (Critical, UAT) at the end of §G. That lowers the UAT score until OPS7 lands, which is
-   the honest number.
+   booleans. What you need before it starts is DEPLOYMENT_RUNBOOK.md §1.
+3. **Ruled with #512 (b):** UAT runs on hosted staging, not `deno task share`, so OPS6 added
+   **PRD-G9** "A hosted staging environment testers can reach" (Critical, UAT) at the end of §G. It
+   lowers the UAT score until OPS7 lands, which is the honest number.
 4. **PRD-B7** was ruled 2026-12-11 (#497 (a): yes, refuse them) and built (#734). **PRD-B9**
    (🧑 #734 (b)), the board's own escrow side effects, has no prompt here until the owner rules it.
 
@@ -239,173 +236,13 @@ commit as the work:
 
 ## 2. Open prompts
 
-### OPS6 — A deployment the repo describes: host config, environments, a preflight and a runbook
-
-Gives PRD-G8 its config, check and runbook (→ 🟡). The row flips to ✅ in OPS7.
-
-> **Status 2026-11-23:** steps 1–3 landed in `f3ba4c3b` (Decision #512): the questions are with the
-> owner, and `packages/backend/core/env-manifest.ts`, `deno task deploy:check` (with
-> `deploy/release-gates.json`) and `deno task release:guard` are built and tested. Steps 4–6 below
-> are open and wait on #512's stops (a)–(f). Read #512's flags (g)–(k) before step 4.
-
-```text
-PROMPT OPS6: A host config, a production preflight, a release guard and a runbook from first
-bring-up to rollback
-
-ROLE: Platform engineer and lead architect. Config, scripts and docs only: no migration and no
-change to app behaviour. You never create a project, set a secret, push config or deploy. You write
-what makes those steps repeatable, and I run them (OPS7).
-
-🧑 DECISIONS. All six are with the owner (Decision #512, asked 2026-11-19). If #512 records no
-ruling for one, STOP and ask me; write nothing host-specific until they are answered.
-  (a) The app host. The production artefact is `deno task build` → apps/web/_fresh/server.js,
-      served by `deno serve -A --unstable-kv --port 3000` (deno.json "serve").
-      Option A (recommended): a container running exactly that, on one managed container platform
-        in the database's region. Name two or three that fit, after checking their current docs.
-        Why: the image is the same artefact `deno task start` runs; the media pipeline's Worker
-        (packages/backend/services/media) and the data export's in-memory ZIP (up to 50 MiB,
-        Decision #450 (d)) get a memory size you choose; the cron routes run as long as they need;
-        and the host can change without touching the app. A container on a pinned Deno 2.x keeps
-        working, but its security patches end around October 2027 (#512 (j)).
-      Option B: Deno Deploy. Ruled out by fact: it shuts down six months after 2026-10-09
-        (#512 (j)).
-      Option C: a VM we manage (systemd + a reverse proxy). Cheapest at small scale, but every patch
-        is ours.
-  (b) Environments and region. Two hosted Supabase projects, never one shared:
-      staging: UAT, Stripe test mode, its own Vault, keys and webhooks;
-      production: live.
-      Put the app in the database's region. Ask me where the first customers are; do not assume.
-  (c) How a schema change reaches a hosted database that holds data. This is a gap between root
-      CLAUDE.md §1 and the readiness tiers. The tree's migrations are consolidated and edited in
-      place, and rebuilt by `db reset`. A hosted database holding testers' data cannot be reset,
-      and `supabase db push` applies only version files it has not recorded, so an edited file never
-      reaches it.
-      Option A (recommended): keep §1 for the tree. Each release ships a generated, reviewed delta
-        from the hosted schema to the release's schema (a schema diff against a fresh `db reset` of
-        the release), kept as supabase/releases/<date>-<sha>.sql, outside supabase/migrations/, so
-        §1 is untouched. It is applied in one transaction after a backup, then re-diffed (expect
-        empty). `deno task release:guard` refuses any DROP of a table, column or FK, and any change
-        to the escrows, wallets or project_stages columns, without a named human approval (the
-        Additive Rule).
-      Option B: freeze at the first hosted bring-up and move to forward-only migration files. That
-        amends root CLAUDE.md §1 and guardrails.md.
-      Option C: rebuild the hosted database at each release. Only before any tester has data.
-      This is a new contradiction between root CLAUDE.md §1 and PRODUCTION_READINESS's UAT tier
-      ("live data"), logged in #512 (c). Do not resolve it yourself.
-  (d) Domains:
-      the app's origin (= APP_URL = GoTrue's Site URL) and www handling;
-      the Resend sending domain: SPF, DKIM, DMARC (PRD-E6);
-      the Turnstile hostnames (PRD-C15);
-      the Stripe v1, v2 and Connect webhook endpoints (PRD-F17);
-      every OAuth redirect URI the integrations register (Google, Microsoft, Zoom);
-      the provider notification endpoints: Graph subscriptions and Google watch channels need a
-        public HTTPS notification URL (PROJECTS_BUILD_PROMPTS.md LP1).
-  (e) Backups:
-      PITR on production, and its window. ERA4's erasure statement is ⚖️: encrypted backups, kept
-        at most 30 days, so the window is ≤ 30 days (built, #631; the replay runbook is
-        SYSTEM_ARCHITECTURE.md §Backups, restores and the erasure replay);
-      a nightly copy of the private Storage buckets, because PITR does not cover Storage
-        (EXTERNAL_PROVIDERS_AND_INFRASTRUCTURE_SPECIFICATION.md :1789);
-      a restore drill before launch.
-  (f) The artefact's permissions. A new conflict, logged in #512 (f): SA §Runtime & API Security
-      says "never --allow-all in production", while deno.json "serve" is `deno serve -A`.
-      Option A (recommended): the container runs an explicit set (--allow-net, --allow-env,
-        --allow-read scoped to the app and Deno's cache, plus whatever --allow-sys the image smoke
-        shows the npm dependencies need); SA names that set, and "serve" adopts it.
-      Option B: keep -A, and amend SA to say why.
-
-CONTEXT:
-  - No host config exists. `deno task share` (Cloudflare quick tunnels from one machine,
-    scripts/share.ts) is the only way anyone outside reaches the app. The host-agnostic half is
-    built (f3ba4c3b, #512): the env manifest, `deploy:check` (13 rules, offline, names only; the
-    per-target gate expectations in deploy/release-gates.json) and `release:guard`.
-  - The hosted halves already waiting on a project. The runbook links each; it restates none:
-      PRD-C13–C16: SAC6's `auth:parity` and its runbook (architecture/IDENTITY_BUILD_PROMPTS.md);
-      PRD-E4–E11 and E6: COMMS CD2's hosted delivery proof (`smoke:delivery`;
-        architecture/COMMS_BUILD_PROMPTS.md) and EPI §8.5;
-      PRD-F17: FINANCE MR6's `stripe:preflight` and its go-live runbook in SA §Stripe. deploy:check
-        checks only key presence and mode. Account and endpoint checks are MR6's; do not
-        duplicate them;
-      PRD-G6: OPS1 (`cron:vault --env-file <host env> --operator-file <operator env>`, then
-        `--check`; #514 (j));
-      PRD-G7: the alert channels and heartbeat (OPS5, MR4);
-      PRD-M3: the data export's dispatch.
-  - Production must never run supabase/seeds/*.sql (the 18 personas) or upload
-    supabase/seed-assets/**. The 00005xxx seed migrations are reference data and the job registry,
-    and they do run (verified in #512: no 00005 file holds a persona). The runbook forbids the three
-    CLI commands that would put development data on a hosted project: `supabase db reset` against a
-    linked project, `db push --include-seed`, and `seed buckets` (#512 (h)).
-  - PRD-A8: the landing gate needs response compression (#303 (a)). If the chosen host or its edge
-    compresses, record it there.
-  - deno.json "serve" pins --port 3000; a host that injects $PORT needs the command to read it.
-
-STEPS:
-  4. After the 🧑, the host's files:
-     - for example a Dockerfile and a .dockerignore that excludes every .env*, .claude/,
-       supabase/seed-assets/ and test output, plus the host's own config file;
-     - they build with `deno task build` and serve the production artefact on the host's port,
-       with the permissions (f) rules;
-     - a liveness route if the host needs one: a minimal unauthenticated /api/healthz that touches
-       nothing. Not OPS5's GET /api/ops/health: that is the scheduler heartbeat (503 when the
-       scheduler is stale), so a platform that restarts on a failed probe would restart a healthy
-       app (#512 (g)).
-     Build the image locally and run it once against the local stack with staging-shaped env. A
-     production DENO_ENV refuses test keys, by design.
-  5. documentation/architecture/DEPLOYMENT_RUNBOOK.md (new; add it to documentation/CLAUDE.md's
-     document map), with these sections:
-     - Environments: a table.
-     - First bring-up, per environment, in order:
-         project + region;
-         schema, per (c);
-         reference seeds only;
-         storage buckets;
-         `supabase config push`, and SAC6's auth runbook;
-         Vault, via OPS1 (`--env-file` + `--operator-file`, then `--check`);
-         the app env, from the checked file;
-         DNS, the Resend domain, the Turnstile hostnames;
-         Stripe keys and webhook endpoints, then MR6's `stripe:preflight` on the host;
-         OAuth redirect URIs and the provider notification endpoints;
-         deploy;
-         the smoke list, including CD2's `smoke:delivery --check`;
-         the uptime monitor on the heartbeat.
-     - Release: deploy:check → backup → schema delta → deploy → smoke → watch alerts for 30
-       minutes.
-     - Rollback. The app: redeploy the previous immutable image, tagged by sha. The database:
-       forward-fix by default; restore only for corruption, saying what a restore undoes, then run
-       ERA4's tombstone replay (SYSTEM_ARCHITECTURE.md §Backups, restores and the erasure
-       replay). A restored project fires its pg_cron and pg_net jobs at once, and Storage is not
-       copied: drill on staging only, and replace the scratch project's Vault entries first
-       (#512 (i)).
-     - Secret rotation. Cron bearers: the app env first, then Vault, then OPS1's --check.
-       ENCRYPTION_KEY: link CFG2's runbook (#754), SA §The token vault, "Rotating the key:
-       the runbook". Stripe and Resend keys.
-     - A "Last executed" line per environment, which OPS7 fills.
-  6. SYSTEM_ARCHITECTURE.md gets a short §Deployment & environments with the binding rules only:
-     two projects; the artefact; the schema-delivery rule from (c); no seed personas outside local;
-     the preflight. It links the runbook.
-
-SAME CHANGE:
-  - #512's row: each stop's ruling, and what step 4-6 built.
-  - .env.example and the env manifest, if the host adds keys.
-  - deno.json tasks, each with its $comment ("serve", if (f) changes its permissions).
-  - documentation/CLAUDE.md's document map.
-
-ACCEPTANCE:
-  - The image builds, and serves / and the liveness route against the local stack.
-  - The runbook is complete enough that OPS7 can follow it without reading this prompt.
-  - check, lint, test:unit green.
-```
-
-Readiness rows: **PRD-G8 → 🟡** ("config, preflight and runbook in the repo; executed on staging:
-OPS7"). If (b) puts UAT on a hosted staging project, also add **PRD-G9** "A hosted staging
-environment testers can reach" (Critical, UAT, Track OPS6 → OPS7) at the end of §G, and recompute.
-
 ### OPS7 — Staging brought up by the runbook, with the scheduler, alerts, rollback and a restore proved
 
-Closes PRD-G6, G7 and G8 (and G9 if OPS6 added it). It runs with you at the keyboard.
+Closes PRD-G6, G7, G8 and G9. It runs with you at the keyboard.
 
-> **Status 2026-11-23:** open. It waits on OPS6 steps 4–6, #512's rulings and a hosted staging
-> project. OPS1–OPS5 and PM-WP1 are on main.
+> **Status 2026-12-11:** open, and runnable with you: OPS6 is on main (`OPS6SHA`) and #512 is
+> ruled. It needs the accounts in DEPLOYMENT_RUNBOOK.md §1. OPS8 lands before testers are invited,
+> OPS10 before the first release that changes the schema after bring-up.
 
 ```text
 PROMPT OPS7: Bring up staging by the runbook; prove the scheduler, the alerts, a rollback and a
@@ -416,14 +253,16 @@ read a secret value. You never change a hosted setting yourself, and you never m
 tell me the next command, and I run it, or I approve your running a script that reads a file I
 named. You read the output, which is names and booleans. Stripe stays in test mode on staging.
 
-PREREQUISITES: OPS6 complete on main, with Decision #512's stops (a)–(f) ruled, and a hosted
-staging project.
+PREREQUISITES: OPS6 on main (Decision #512 ruled 2026-12-11), and DEPLOYMENT_RUNBOOK.md §1 in hand:
+the domain named, the DigitalOcean and Supabase accounts, Stripe test mode, Resend, Turnstile, the
+OAuth clients, the alert channels and the uptime monitor.
 
 STEPS:
   1. Walk DEPLOYMENT_RUNBOOK.md's first bring-up for staging, step by step, ticking each step. Stop
      at any step the runbook gets wrong, fix the runbook in this change, then continue.
   2. `deno task deploy:check --env-file <my env file> --target staging`: green.
-  3. The schema, per the (c) ruling. Then the re-diff: empty. Then the probes that are safe on a
+  3. The schema, per the (c) ruling: one `supabase db push` on the empty project (runbook §3
+     step 2). Then the re-diff: empty. Then the probes that are safe on a
      hosted database: none that commits, none that needs seed personas. List which ones you ran.
   4. `deno task cron:vault --env-file <host env> --operator-file <operator env>`, then the same
      with `--check` (#514 (j)). Every enabled http job is ready, each value equals the app env's (by
@@ -440,7 +279,7 @@ STEPS:
      - point the uptime monitor at the heartbeat: 200;
      - I pause ops-watch-jobs (UPDATE ops.scheduled_jobs SET enabled = false …): the heartbeat turns
        503, and the monitor alerts within its interval. I re-enable it.
-  7. Roll back once: redeploy the previous image tag and back, timing both.
+  7. Roll back once: redeploy the previous image digest (runbook §5) and back, timing both.
   8. Restore drill: restore staging's latest backup, never production's, into a scratch project
      (or the platform's restore-to-new). Its cron jobs fire at once, so replace its Vault entries
      first (#512 (i)). Run the re-diff and the read-only probes there, and time it. Delete the
@@ -457,9 +296,128 @@ Readiness rows:
 - **PRD-G8 → ✅**: the bring-up and the rollback and restore drills. Production repeats the same
   runbook at launch.
 - **PRD-M3 → ✅** if `account-data-exports` dispatched a 2xx.
-- **PRD-G9 → ✅** if OPS6 added it.
+- **PRD-G9 → ✅**: testers reach staging, with OPS8 landed and its two-address check passed.
 - If you applied their hosted halves in the same sitting, also C13–C16, E6 and F17, each with its
   own evidence.
+
+### OPS8 — The client's address behind App Platform's edge
+
+Gates PRD-G9: testers are not invited to staging until it lands (DEPLOYMENT_RUNBOOK.md §1).
+
+> **Status 2026-12-11:** open, found by OPS6 (#512 (l)). No migration.
+
+```text
+PROMPT OPS8: Every per-IP limit sees each caller behind DigitalOcean App Platform's edge
+
+ROLE: Platform engineer. App lane: no migration. env.ts, env-manifest.ts and .env.example are
+CFG1's files too, so rebase right before you commit.
+
+CONTEXT:
+  - apps/web/utils/client-key.ts: clientKey(remote, headers) keys on the socket's peer and trusts no
+    forwarded header (Decision #296 (F)); its header says a proxied deployment must wire the
+    proxy's own client-address header into this one function. Its callers: the auth throttle and
+    captcha, /api/auth/*'s middleware (which forwards the address to GoTrue as X-Forwarded-For,
+    packages/backend/core/supabase.ts), /contact, help feedback, verification status, promo and
+    promotion reads, RSVP, discovery ranking.
+  - Behind App Platform every request's peer is the platform's router (#512 (a), (l)), so each of
+    those limits becomes one bucket for everyone, and GoTrue counts every sign-in as one address.
+  - X-Forwarded-For is client-writable: a client can prepend any address to it.
+
+STEPS:
+  1. Read DigitalOcean's App Platform documentation for the header its edge sets with the
+     connecting client's address, and whether the edge overwrites a client's own copy. Cite the
+     page and the date. If it documents none that the edge owns, stop and report.
+  2. One env key names that header (for example CLIENT_ADDRESS_HEADER): unset, clientKey keeps
+     today's behaviour exactly; set, clientKey reads that header's value (trimmed, one address,
+     validated as IPv4 or IPv6) and falls back to the peer when it is missing or malformed. Add it
+     to env.ts, the manifest (reader app, kind config, required in staging and production),
+     .env.example and SA's contract, and give deploy:check a rule that it is set on both hosted
+     targets.
+  3. Tests: unset → the peer; set → the header; a malformed or absent header → the peer; a forged
+     X-Forwarded-For never wins; the dev placeholder path unchanged.
+  4. On staging, with the owner (OPS7): two testers on two networks each sign in wrongly until the
+     throttle trips; the second is not throttled by the first. Record it in DEPLOYMENT_RUNBOOK.md
+     §3 step 12.
+
+ACCEPTANCE: check, lint, test:unit green; deploy:check fails a hosted env without the key.
+```
+
+Readiness rows: none flips alone; PRD-G9 → ✅ needs it (OPS7).
+
+### OPS9 — The private Storage buckets copied nightly, kept 30 days
+
+Before the PROD gate (#512 (e)); PRD-G8's production half.
+
+> **Status 2026-12-11:** open, found by OPS6 (#512 (e)). No migration.
+
+```text
+PROMPT OPS9: A nightly copy of the private Storage buckets to DigitalOcean Spaces, deleted after
+30 days
+
+ROLE: Platform engineer. Config and a script: no migration and no change to app behaviour.
+
+CONTEXT:
+  - PITR and Supabase's daily backups cover Postgres only; Storage objects are in neither
+    (EXTERNAL_PROVIDERS_AND_INFRASTRUCTURE_SPECIFICATION.md §9.2; DEPLOYMENT_RUNBOOK.md §6).
+  - ERA4 caps any backup at 30 days kept.
+  - deploy/digitalocean/app-spec.ts renders the App Platform spec; App Platform runs scheduled jobs
+    (a job component of kind SCHEDULED with a cron schedule) from the same image.
+
+STEPS:
+  1. scripts/storage-copy.ts: lists every private bucket (EPI §9.2's list, read from the database,
+     never hard-coded), copies each object that is new or changed since the last run to a Spaces
+     bucket in lon1 through the two S3-compatible APIs, and prints counts and bytes only, never a
+     key or an object name that carries personal data.
+  2. app-spec.ts: production gains the job (nightly, off-peak), its keys as SECRET envs held by
+     the job alone (Supabase's S3 access key, the Spaces key), never by the web service.
+  3. The Spaces bucket's lifecycle rule deletes objects after 30 days; the runbook says how the
+     owner sets it, and §6 says how to restore one object and a whole bucket.
+  4. Tests: the spec renders the job only for production, and its secrets never reach the web
+     component; the script's dry run against the local stack's S3 endpoint.
+
+ACCEPTANCE: check, lint, test:unit green; the runbook's §6 restore steps are followable.
+```
+
+Readiness rows: PRD-G8's evidence names it; the row's ✅ stays OPS7's.
+
+### OPS10 — The release delta: a hosted schema reaches the release's, reviewed
+
+Before the first release that changes `supabase/migrations/` after testers have data (#512 (c),
+(m)).
+
+> **Status 2026-12-11:** open, found by OPS6 (#512 (m)). No migration of its own.
+
+```text
+PROMPT OPS10: deno task release:delta writes the reviewed delta a hosted database needs, and
+--verify proves it empty after
+
+ROLE: Platform engineer. Tooling and docs: no migration, no change to app behaviour, and never a
+hosted write. The tool reads a hosted schema through the operator file; it never prints a value.
+
+CONTEXT:
+  - Decision #512 (c), ruled A: root CLAUDE.md §1 and guardrails §1. A hosted project is built by
+    one db push at bring-up; after that a schema change reaches it only as
+    supabase/releases/<yyyy-mm-dd>-<sha>.sql, held by release:guard, applied after a backup in one
+    transaction and re-diffed to empty (DEPLOYMENT_RUNBOOK.md §4 step 4).
+  - A schema diff cannot see data: the release's changes to the 00005xxx reference rows (params
+    and flags, plans and tiers, the job registry, alert rules, …) must be written as upserts.
+  - Hosted projects never run supabase/seeds/*.sql or the seed assets (#512 (h)).
+
+STEPS:
+  1. Pick the diff engine (supabase db diff, migra, or another) and prove its DIRECTION on a
+     throwaway pair: the output turns the hosted schema into the release's, never the reverse.
+  2. deno task release:delta --operator-file <file> --release <sha> builds the release's
+     migrations into a throwaway database, diffs the hosted schema against it, adds the 00005xxx
+     changes between the deployed sha and the release as upserts, and writes the file with a
+     header naming both shas. It refuses to write if release:guard would refuse it.
+  3. --verify re-diffs after apply and exits 1 unless empty.
+  4. Tests on two throwaway databases: an added column, an added function and a changed reference
+     row each appear; a dropped column is refused by the guard; --verify is empty after apply.
+
+ACCEPTANCE: check, lint, test:unit green; DEPLOYMENT_RUNBOOK.md §4 names the command.
+```
+
+Readiness rows: none; PRD-G8 stays OPS7's.
 
 ### CFG1 — One env manifest, and a contract test that keeps every copy of it equal
 

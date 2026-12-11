@@ -44,8 +44,8 @@ a gap here updates the row (status + evidence), recomputes the scoreboard below,
 | Tier             |   Score | Rows counted |  ✅ | 🟡 | ❌ | Critical ❌ |
 | :--------------- | ------: | -----------: | --: | -: | -: | ----------: |
 | **Investor MVP** | **100%** |           14 |  14 |  0 |  0 |           0 |
-| **UAT**          | **90%** |           74 |  62 |  9 |  3 |           0 |
-| **Production**   | **78%** |          184 | 125 | 34 | 25 |           4 |
+| **UAT**          | **89%** |           75 |  62 |  9 |  4 |           1 |
+| **Production**   | **78%** |          185 | 125 | 35 | 25 |           4 |
 
 One ⏸ row (PRD-F18) is excluded.
 
@@ -57,7 +57,7 @@ One ⏸ row (PRD-F18) is excluded.
 | D. Trust, safety & moderation      |   26 | 20 |  5 |  1 |   84% |
 | E. Communications & delivery       |   21 | 13 |  7 |  1 |   76% |
 | F. Money, ledger & reconciliation  |   25 | 19 |  4 |  2 |   84% |
-| G. Scheduled jobs & operations     |   10 |  6 |  2 |  2 |   68% |
+| G. Scheduled jobs & operations     |   11 |  6 |  3 |  2 |   65% |
 | H. Secrets & configuration         |    5 |  3 |  1 |  1 |   83% |
 | I. Data contract                   |    5 |  2 |  1 |  2 |   61% |
 | J. Routing, URLs & SEO             |    6 |  3 |  2 |  1 |   72% |
@@ -70,11 +70,13 @@ One ⏸ row (PRD-F18) is excluded.
 - **MVP:** none open: PRD-A1 (`/home`) was walked signed in on 2026-12-01 (#633).
 - **UAT:** PRD-D3 (malware scan: built, T&S SN1; a hosted node with its gate on, §8.3 H3) → PRD-E4 + PRD-E5 + PRD-E6 (dispatcher, notification email, auth
   SMTP: built, a hosted send to prove) → PRD-G6
-  (hosted cron secrets: the tool and check are built, #514, and OPS7 runs them).
+  (hosted cron secrets: the tool and check are built, #514, and OPS7 runs them) → PRD-G9 (hosted
+  staging: config and runbook built, OPS6; OPS7 brings it up, OPS8 before testers).
 - **PROD:** PRD-C17 (MFA + step-up) · PRD-D10 / D14 / D15 (publication gate: built, T&S
   SN3, a hosted node to prove; CSAM hashing: built with its switch off, T&S H1, pending counsel; the
   safety node in production: N8 and a host) · PRD-F15 (holding
-  period) · PRD-F17 (live Stripe run; #476) · PRD-G8 (deployment) · PRD-K4 (CI) · PRD-M1
+  period) · PRD-F17 (live Stripe run; #476) · PRD-G8 (deployment: config and runbook built, OPS6;
+  OPS7 runs them on staging) · PRD-K4 (CI) · PRD-M1
   (counsel-reviewed terms; sign-up acceptance itself landed, PRD-M2).
 
 ## A. Product surfaces & navigation
@@ -272,9 +274,10 @@ Work orders for every open row, with the run order:
 | PRD-G5 | Search query-log retention                                                            | ✅     | Normal   | PROD | OPS4 (#515, `4a73588e`): `search.fn_prune_query_logs` (`00001060` §7) deletes `search.query_logs` past `retention_search_query_log_days` (90 days, ⚖️ pending counsel), oldest first in SKIP LOCKED batches, at most 20 a run; an invalid dial keeps 90 days and logs `search.retention`. `search-query-log-retention` registers at 04:36, and `cron:run` runs it. Probe `query_log_retention.sql` | OPS4 ✅ |
 | PRD-G6 | Every HTTP job's bearer and `CRON_APP_URL` are in the hosted Vault                    | 🟡     | Critical | UAT  | Tool and check built (OPS1, `10454e87`, #514). `deno task cron:vault --env-file <file>` writes `CRON_APP_URL` and every bearer the registry names (read from `ops.scheduled_jobs`, so a new job needs no edit) to any database, in one transaction after every value is vetted. `--check` proves each is present, at least 32 characters, digest-equal to the file and scheduled, and exits 1 if not. Proved on a throwaway: 18 of 18 ready, and a deleted secret or a changed value each exits 1. Left: the check green against the hosted project (OPS7); its output is this row's evidence | OPS1 ✅; OPS7 |
 | PRD-G7 | Alerting on job failures, ledger drift and webhook errors                             | 🟡     | High     | PROD | Built and proven locally (#507, #518). Ledger drift (every `finance.*` error, a dead-man switch on the two nightly checks), job failures, stale jobs and configuration skips (`ops.scheduler`, warn and above), and webhook bursts (every non-2xx of the Stripe, Stripe v2 and provider doors recorded a row a minute; 5 failures in 15 minutes, or 5 signature refusals, alert under `ops.webhooks`) reach a person by webhook, email digest and an in-app notice to every operator. A dead scheduler trips `GET /api/ops/health` (`OPS_HEALTH_TOKEN`, 503 when the watcher is stale or an alert waits 15 minutes). `ops_alerts.sql` (93 checks), `OpsHealthService.test.ts`, the webhook doors' tests. Left: a hosted drill (`ops.fn_raise_alert('test')`) reaching every channel and the heartbeat drill tripping an outside monitor (OPS7); a route's 413 is not recorded (#518 (b)) | MR4 ✅; OPS5 ✅; OPS7 |
-| PRD-G8 | Deployment config and runbook (hosting, Supabase project, domains, backups, rollback) | ❌     | Critical | PROD | No deployment config in the repo; `deno task share` (Cloudflare tunnels) is the only hosting path                                                 | OPS6 → OPS7 |
-| PRD-G10 | An alert says when its condition has cleared                                         | ❌     | Normal   | PROD | Found by OPS5 (#518 (a)): an alert repeats while its condition lasts and then goes quiet, but no channel ever says "resolved", so a person cannot tell a fixed problem from a silent sweep. OPS7 step 6 expects "one resolved message" after a drill; neither MR4 nor OPS5 has a resolve state. (PRD-G9 is reserved for OPS6's hosted staging row) | —      |
+| PRD-G8 | Deployment config and runbook (hosting, Supabase project, domains, backups, rollback) | 🟡     | Critical | PROD | Config, preflight and runbook in the repo (OPS6, #512 ruled 2026-12-11; `f3ba4c3b`, `OPS6SHA`): the `Dockerfile` and `deploy/server.ts` (an explicit permission set, `/api/healthz`), `deploy:check`, `release:guard`, `deno task deploy:spec` (the App Platform spec) and `DEPLOYMENT_RUNBOOK.md` (bring-up, release, rollback, restore, backups); the image built and served `/` and `/api/healthz` against the local stack. Left: the runbook executed once on staging, rollback and restore drills included (OPS7); before production, OPS9's Storage copy and OPS10's release delta | OPS6 ✅ → OPS7 |
+| PRD-G10 | An alert says when its condition has cleared                                         | ❌     | Normal   | PROD | Found by OPS5 (#518 (a)): an alert repeats while its condition lasts and then goes quiet, but no channel ever says "resolved", so a person cannot tell a fixed problem from a silent sweep. OPS7 step 6 expects "one resolved message" after a drill; neither MR4 nor OPS5 has a resolve state. | —      |
 | PRD-G11 | A report's way out resumes an unfunded ticket too                                    | ✅     | Normal   | UAT  | PM-WP5a (#606, `b00e49b2`): `projects.fn_resume_reported_ticket` resumes a suspended ticket to `in_progress` when its escrow is held or its project is personal, and otherwise to `todo` with its assignee kept, where it waits for its hold like any unfunded ticket (no hold, no work, #165). No way out strands it: the client's raise, the lapse and a bad-faith dismissal each unhide it, and a move out of Hidden is refused (W6). Proven by `supabase/probes/workload_report_lifecycle.sql` region 11 on a legacy ticket under way with nothing held | PM-WP5a |
+| PRD-G9 | A hosted staging environment testers can reach                                        | ❌     | Critical | UAT  | Ruled #512 (b): UAT runs on hosted staging, not `deno task share`. Config and runbook built (OPS6, `OPS6SHA`): staging is App Platform `lon` + Supabase eu-west-2 + the safety node on the VPC, at `https://staging.<domain>` (DEPLOYMENT_RUNBOOK.md §2–§3). Left: OPS7 brings it up; OPS8 makes per-IP limits see each tester before any is invited | OPS7 · OPS8 |
 
 ## H. Secrets & configuration
 
@@ -624,3 +627,4 @@ Work orders for every open row, with the run order:
 | 2026-12-11 | PRD-D23 + PRD-D24 (#748): PRD-D23 ❌ → ✅ (the rest of a public profile and every team's, business's and organisation's name are screened for hate and abuse by the service that writes them, and `create_workspace`, `save_portfolio_piece`, `save_showcase` and `update_enterprise` are service-role doors), PRD-D24 ❌ → ✅ (a person's own name refuses contact details, each half and the two side by side; `/join` answers under the field before the account exists, and provisioning withholds a refused name rather than failing the sign-up) | 100% | 90% | 77% |
 | 2026-12-11 | PRD-D19 + PRD-D21 + PRD-D25 (#750): PRD-D19 ❌ → ✅ (an entry on someone's own schedule is masked as its writer and everyone seated on it are, and asked again when a seat is taken), PRD-D21 ❌ → ✅ (every engagement text outside SEC L7's list is masked as its surfaces are, or as a marketplace pair's for a quote and a discovery call, refused as public copy for the rest of a brief, or argued exempt, and each writer runs Tier 1 first), PRD-D25 ❌ → ✅ (a masked bank detail no longer hides the text after it); PRD-D26 ❌ found by it (those surfaces are not queued for Tier 3) | 100% | 90% | 77% |
 | 2026-12-11 | OPS CFG2 (`fcd2c504`, #754): PRD-H2 ❌ → ✅ (the token vault's key rotates: a two-key ring, and a re-seal job that takes the refresh's own lease and commits only over what it read; drilled on a throwaway DB, 250 rows re-sealed onto the new key and every one opening once the old key was removed; the runbook is SA §The token vault) | 100% | 90% | 78% |
+| 2026-12-11 | OPS6 steps 4–6 (#512 ruled, `OPS6SHA`): PRD-G8 ❌ → 🟡 (the image, `deploy:spec`'s App Platform spec and `DEPLOYMENT_RUNBOOK.md`; executed on staging is OPS7's); new PRD-G9 ❌ (Critical, UAT: a hosted staging environment testers can reach, OPS7 + OPS8) | 100% | 89% | 78% |

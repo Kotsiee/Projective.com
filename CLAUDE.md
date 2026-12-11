@@ -118,6 +118,10 @@ they govern). `brain.md`/`brain2.md` are redirect stubs — never write to them.
   `ADD CONSTRAINT …
   FOREIGN KEY` in a trailing `00000###_tables_fk_*.sql` for a true circular
   dependency.
+- A **hosted** database is never reset, and never `db push`ed after its first bring-up: each
+  release that changes the schema reaches it as a reviewed delta, `supabase/releases/<date>-<sha>.sql`,
+  outside `supabase/migrations/`, held by `deno task release:guard` (Decision #512 (c);
+  `documentation/architecture/DEPLOYMENT_RUNBOOK.md` §4). Edit-in-place governs the tree.
 - Naming `vvvvtooo_type_purpose.sql`; categories in order: 0 schemas/extensions/enums/tables · 1
   functions/rpcs/triggers · 2 policies/permissions · 3 views · 4 indexes · 5 seed. Put each
   statement in its category file, not next to related code.

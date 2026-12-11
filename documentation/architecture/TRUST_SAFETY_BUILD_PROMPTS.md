@@ -154,7 +154,7 @@ its options.
 | PRD-D5    | A Web Risk key for every hosted environment (§8.3 H1.1) and a recorded live lookup of the test threat URL                                                                                     | —                                                                                                                                                                                                | Action                                    |
 | H1 (built, #731) | ⚖️ Known-image hash matching: provider, reporting body, preservation, who may open held material                                                                                                                          | Counsel decides; `HASH_MATCH_LIVE` stays off (built off, #731). PRD-D14 cannot reach ✅ without it                                                                                                                          | ⚖️                                        |
 | N7 (done) | Only if the measured peaks do not fit the 8 GB VM with at least 1 GiB left for the host: a 16 GB VM, EPI §6.1's two nodes (text and media), or lower concurrency                              | A 16 GB VM if clamd's signature reload is what overflows; lower concurrency slows every upload, and two nodes double the operations                                                              | Not needed: the measured peaks fit, with caps adding up to 7040 MiB and 1152 MiB left for the host (`14547cf`) |
-| N8        | The production link once OPS6 rules the app host: a private network the app joins (VPC peering or a WireGuard / Tailscale tunnel), or a public TLS address with mTLS, the bearer and an address allowlist | The private network, and an app host that can hold a tunnel; the public address contradicts Zone D's "private link only" and needs a decision row                                                | Waits for OPS6 (a)                        |
+| N8        | The production link (OPS6 ruled the host, #512 (a): the app joins the node's DigitalOcean VPC): a private network the app joins (VPC peering or a WireGuard / Tailscale tunnel), or a public TLS address with mTLS, the bearer and an address allowlist | The private network, and an app host that can hold a tunnel; the public address contradicts Zone D's "private link only" and needs a decision row                                                | OPS6 (a) ruled (#512); runnable          |
 | N10       | Where a large file's bytes sit while clamd scans it: an encrypted scratch volume wiped after each scan, a larger VM with a tmpfs to match, or a lower ceiling for sale originals              | The encrypted scratch volume, one large scan at a time; it amends the node's "scanned bytes never reach disk" rule, so it needs a decision row                                                   | **Ruled 2026-12-01 (#660):** the encrypted scratch volume; built (#661, `deploy/`), N5's deploy (`4805aea`) installs it |
 
 ### 0.5 The safety node lives in its own repo
@@ -511,7 +511,7 @@ their own repository (Decision #580).
 
 | Prompt         | Builds                                                                 | Waits for                  | Readiness (§0.6)                                    |
 | :------------- | :--------------------------------------------------------------------- | :------------------------- | :-------------------------------------------------- |
-| N8             | TLS, mTLS where the link needs it, and a bearer that rotates           | OPS6's app-host ruling; ✅ N5 | PRD-D15 → ✅ with a production host (N5, N7 landed) |
+| N8             | TLS, mTLS where the link needs it, and a bearer that rotates           | ✅ OPS6's app-host ruling (#512 (a)); ✅ N5 | PRD-D15 → ✅ with a production host (N5, N7 landed) |
 | N9             | The Tier 3 corpus copied from the app's fixtures                       | ✅ P1d, ✅ SN6 (#653)        | PRD-D13 narrows                                     |
 | N10            | Scanning files above 64 MiB                                            | Ruling A7; ✅ N7            | Route (#659) and encrypted spool (#661) built; N5's deploy installs the spool (`4805aea`); USER_FLOWS MK-47 tracks large uploads |
 
@@ -581,8 +581,9 @@ rotates without an outage
 
 ROLE: Infrastructure + security engineer. EPI §2 (Zone D: a private link only, one inbound bearer
 or mTLS identity), §6.1 (mTLS is preferred); Decision #345 (c).
-DEPENDS: ⏳ OPERATIONS OPS6's 🧑 (a), the app host (#512 (a)): how the app reaches a private address
-depends on where it runs. ✅ N5 (`4805aea`: deploy/compose.prod.yaml and the deploy steps this
+DEPENDS: ✅ OPERATIONS OPS6's 🧑 (a), the app host (#512 (a), ruled 2026-12-11): DigitalOcean App
+Platform in London, whose app joins a VPC, with the node a Droplet on that VPC, so the link below is
+option (a) with no tunnel (DEPLOYMENT_RUNBOOK.md §7). ✅ N5 (`4805aea`: deploy/compose.prod.yaml and the deploy steps this
 extends).
 
 🧑 DECISION (§0.4) — the link. (a) The app's host joins the node's private network (VPC peering, or
@@ -718,7 +719,7 @@ ruled, name the row that tracks them here, or open one at the end of its area.
 2. **This repo:** H1 landed with its flag off (#731; SN3 landed, #645; R2 done, #635; P2b done, #636; P2a done, #634; P2d done, #630; LK1 done, #624; SN1 landed, #621; SN2 landed, #637). SN2 folded SN1's
    three hook points into one admission sequence, and SN3 gates every publication.
 3. **`Projective-Safety`:** §8.4's table. N9 runs now (N0–N5 and N7 are done: N3's remux, `5064a5b`; N5, `4805aea`; N7, `14547cf`; SN6, #653);
-   N8 once OPS6 rules the app host; N10's route is built (#659) and its encrypted spool is built (#661) and installed by N5's deploy.
+   N8 now that OPS6 has ruled the app host (#512 (a)); N10's route is built (#659) and its encrypted spool is built (#661) and installed by N5's deploy.
 4. **Host:** H1 → H3 (N5 passed locally, `4805aea`; for UAT now: SN1 passes against a local node, #621).
    Production waits for N8 as well (N7 landed, `14547cf`).
 5. **This repo, as each node route lands:** SN1 (landed, #621), SN3 (landed, #645),

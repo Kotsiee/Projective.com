@@ -1,0 +1,41 @@
+# The image's build context (Dockerfile; OPS6, Decision #512). Secrets, development data, local
+# output and anything the running app never reads stay out. scripts/deploy-image.test.ts pins the
+# lines that guard a secret or development data.
+
+# Secrets: every env file, and every spec deploy:spec renders (it holds the values).
+**/.env
+**/.env.*
+
+# Agent and editor state.
+.claude
+.agents
+.git
+.vscode
+.idea
+
+# Development data: the seed personas and their uploads never reach a hosted target (#512 (h)).
+# The image needs nothing under supabase/: migrations reach a database by the runbook, never by
+# the app.
+supabase
+
+# Built inside the image, never copied from a checkout (a Windows node_modules is junctions).
+**/node_modules
+**/_fresh
+**/.vite
+vite.config.ts.timestamp-*
+
+# Test and local output.
+coverage
+test-results
+playwright-report
+test_images
+apps/web/tests
+**/*.log
+*.stackdump
+*.png
+
+# Operator tooling and documentation: run from the operator's checkout, never served.
+scripts
+documentation
+API_BACKLOG.md
+skills-lock.json

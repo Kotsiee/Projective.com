@@ -65,6 +65,18 @@ never by appending new timestamped migrations that patch earlier ones.
 - **Escrows, Wallets, Stages** remain protected: do not remove their columns or alter their existing
   FK relationships without explicit human permission — the reset convenience is for
   **additive/edit** schema evolution, not for silently dropping financial structure.
+- **A hosted database is reached by a release delta, never by a reset** (Decision #512 (c), ruled
+  2026-12-11). The consolidated, edit-in-place files stay the tree's rule. A hosted project is built
+  from them once, by `supabase db push` on its empty database at first bring-up; from then on it
+  holds people's data, so it is never `db reset` and never `db push`ed again (`db push` applies only
+  versions it has not recorded, so an edited file would never reach it). Each release that changes
+  the schema ships `supabase/releases/<yyyy-mm-dd>-<sha>.sql`, outside `supabase/migrations/`: a
+  schema diff of the hosted database against a fresh build of the release, plus the release's
+  `00005xxx` reference-row changes written as upserts (a schema diff cannot see data). A human
+  reviews it, `deno task release:guard` holds it to the Additive Rule, and it is applied after a
+  backup in one transaction, then re-diffed to empty
+  (`documentation/architecture/DEPLOYMENT_RUNBOOK.md` §4). A session that edits a migration changes
+  what the next release's delta carries; it never writes the delta itself.
 - **Zod SSOT:** a schema change must land with its matching `@projective/types` Zod schema/interface
   **and** the matching `documentation/database/[domain]/*` update **in the same change**. The DB,
   the types package, and the docs must never drift.

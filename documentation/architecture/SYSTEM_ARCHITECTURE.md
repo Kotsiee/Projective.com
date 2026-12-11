@@ -3512,8 +3512,17 @@ included.
 
 Deno 2.x provides a hardened environment that we strictly configure through permission manifests.
 
-- **Sandboxing:** Our `deno.json` and task runners explicitly define permissions (e.g.,
-  `--allow-net`, `--allow-env`). We never use `--allow-all` in production.
+- **Sandboxing:** Our `deno.json` and task runners explicitly define permissions. We never use
+  `--allow-all` in production (Decision #512 (f), ruled 2026-12-11). The production artefact, `deno
+  task serve` and the image's CMD alike, runs `deploy/server.ts` with exactly `--allow-net
+  --allow-env --allow-read=<the app> --unstable-kv --unstable-worker-options` (the image scopes
+  read to `/app,/deno-dir`, the app and Deno's cache). Net and env stay open: the link scanner and
+  the S3-compatible endpoints cannot be a closed list (providers spec §2.2), and `env.ts` and the
+  npm clients read many names. There is no `run`, `ffi`, `write` or `sys`: the image smoke
+  needed none, and Deno KV's default store needs no grant. A Worker inherits its parent's
+  read, so the media decoder reads only the app and the cache. `scripts/deploy-image.test.ts` holds
+  the task and the CMD equal; a new permission changes both, with its reason here. `deno task
+  share` keeps `-A`: it runs on a developer's machine, never a hosted target.
 - **Input Validation:** Every API route handler uses Zod schemas from `@projective/types` to parse
   and validate request bodies before calling any Service. This prevents SQL injection and malformed
   data from reaching the logic layer. Every free-text field of a public write (contact, newsletter,
@@ -4289,7 +4298,7 @@ time), logged at debug, and held to `CATALOG_BUDGET` (Decision #740):
 
 - **Size: 32 MiB of JSON per isolate** (`catalogBytes`, each shared object counted once). That is
   about 48 MiB of heap, and about 96 MiB while a withheld viewer's variant is held beside it: under a
-  tenth of the 1 GiB container it was sized against (the app host is still open, Decision #512 (a);
+  tenth of the 1 GiB container it was sized against (staging's instance has 2 GiB, #512 (a);
   a 512 MiB container halves it). At the seed's mix, about 2.9 KB of JSON an item, it is about 11,000
   items.
 - **Reload: a 1 s p95 over the isolate's last 12 loads**, an hour or more at the 5 min TTL. The p95
@@ -4575,7 +4584,7 @@ to add.
   browser mangled gzip bytes. `ctx.config.mode` cannot carry this: Fresh's Vite plugin never sets
   it, so it reads `production` under `deno task dev` too. A production build replaces `IS_DEV` with
   `false`, so `deno task serve` and every hosted target compress.
-- **An edge in front:** a CDN or reverse proxy added later (the host is not chosen yet, Decision
+- **An edge in front:** a CDN or reverse proxy added later (App Platform's edge is one, Decision
   #512 (a)) passes the gzip answer through, or decodes and re-encodes it (brotli). Nothing in the
   app changes; an edge that must rewrite HTML asks for identity like any other client.
 
@@ -5515,6 +5524,41 @@ Testing is mandatory and must use the native Deno test runner (`Deno.test`).
   makes Vite reload the page under a running spec.
 
 ---
+
+## Deployment & environments
+
+Binding rules for every hosted environment (Decision #512, ruled 2026-12-11). The steps that carry
+them out are [DEPLOYMENT_RUNBOOK.md](DEPLOYMENT_RUNBOOK.md); OPS7 executes them on staging.
+
+- **Two hosted projects, never one shared.** Staging (UAT: Stripe test mode, its own Vault, keys,
+  webhooks, VPC and safety node) and production (live), each a Supabase project in eu-west-2
+  (London) with the app beside it on DigitalOcean App Platform (`lon`) and the safety node a
+  Droplet on the same VPC. Production is created at the PROD gate.
+- **One artefact.** The image the repo's `Dockerfile` builds: `deno task build`, then
+  `deploy/server.ts` under the permission set of §Runtime & API Security, pushed once, pinned by its
+  digest and promoted from staging to production unchanged. It holds no environment: the host
+  receives the env file `deno task deploy:check` passed, through `deno task deploy:spec`. Deno is
+  pinned by tag and digest and re-pinned monthly (its security releases end around October 2027,
+  #512 (j)).
+- **Liveness is not health.** The platform polls `GET /api/healthz` (`deploy/liveness.ts`,
+  answered before the app, touching nothing); the uptime monitor polls OPS5's heartbeat
+  `GET /api/ops/health` (§Alerting & health).
+- **Schema delivery.** A hosted database is built from `supabase/migrations/` once, by `db push` on
+  its empty project. After that a schema change reaches it only as a reviewed release delta
+  (`supabase/releases/`, `release:guard`, a backup first, one transaction, re-diffed to empty), and
+  a linked project is never `db reset` (root `CLAUDE.md` §1, guardrails §1).
+- **No development data outside local.** A hosted project never runs `supabase/seeds/*.sql` or
+  uploads `supabase/seed-assets/`: never `db push --include-seed`, never `seed buckets` (#512 (h)).
+  The `00005xxx` reference rows and the job registry do run.
+- **The preflight.** Nothing deploys unless `deno task deploy:check --env-file <host env> --target
+  <target>` exits 0. Stripe's account and endpoints are `deno task stripe:preflight`'s (§Stripe 1.4);
+  the Vault's bearers are `deno task cron:vault --check`'s (§Scheduled jobs).
+- **Backups.** Production: PITR, 7 days; staging: the Pro plan's daily backups; the private Storage
+  buckets copied nightly (OPS9); every copy kept at most 30 days (§Backups, restores and the erasure
+  replay). Restore drills run on staging only.
+- **Per-IP limits need the edge's client address.** Behind App Platform every caller's socket peer
+  is the platform's router, so `clientKey` must read the edge's own client-address header before
+  testers reach staging (OPS8; Decision #296 (F)).
 
 ## Environment Variable Contract
 

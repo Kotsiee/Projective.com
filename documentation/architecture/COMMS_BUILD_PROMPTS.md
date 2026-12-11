@@ -156,7 +156,8 @@ These cannot run in parallel because they edit the same files:
 - O·RED WP13 (D-08, the chrome endpoint) landed (`3ae0cf84`); the badge it left is NT6 (#726).
   Its badge step moved here as NT6 (#726), because MS3's long-poll serves chats only.
 - NT6 never runs beside IDENTITY MIN1, which also edits `00001310`.
-- CD2 ⏳ NT5, and a hosted staging project (the staging slice of PRD-G8, ❌ today).
+- CD2 ⏳ NT5, and a hosted staging project (PRD-G9: OPS6 built its config and runbook, #512; OPS7
+  brings it up).
 
 ### 0.3 Open decisions and human stops
 
@@ -166,7 +167,8 @@ These cannot run in parallel because they edit the same files:
 | 🧑 6 | NT6: what wakes the badge's long-poll when a notification is inserted in SQL (Decision #726 flag (a))                            | NT6 before any code           | (i): the dispatch trigger posts every row; the route bumps the version |
 
 **Hosted (CD2's 🧑 PREREQUISITES).** A hosted staging Supabase project and a deployed app at a
-public HTTPS origin (the staging slice of PRD-G8). You set every secret and every dashboard setting
+public HTTPS origin (PRD-G9; DEPLOYMENT_RUNBOOK.md §3 brings it up in OPS7, and its §7 lists what
+this prompt needs there). You set every secret and every dashboard setting
 yourself:
 
 - Vault: `CRON_APP_URL` and `COMMS_DISPATCH_SECRET`, written by
@@ -447,7 +449,8 @@ ACCEPTANCE:
 
 ### CD2 — The hosted delivery proof: every outbound channel sends for real on staging
 
-> **Status 2026-11-23:** open; ⏳ NT5 and the hosted prerequisites (§0.3; PRD-G8 is ❌). NT2, NT3,
+> **Status 2026-11-23:** open; ⏳ NT5 and the hosted prerequisites (§0.3; staging is PRD-G9, which
+> OPS7 brings up by DEPLOYMENT_RUNBOOK.md, #512 ruled 2026-12-11). NT2, NT3,
 > NT4 and CD1 have landed. The owner deferred it twice (#484), and neither run built any of it. The
 > `--check` gap is ruled (Decision #484, flags (a) and (c)) and written into FILES and step 1 below.
 

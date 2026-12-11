@@ -256,7 +256,8 @@ marked (★00001150) never runs beside a Queue M prompt that holds `00001150`: W
 
 **Human lane:**
 
-- **LP1**, which needs a public HTTPS origin: OPS6 (#512) or a tunnel.
+- **LP1**, which needs a public HTTPS origin: OPS7's staging (OPS6 wrote its runbook, #512) or a
+  tunnel.
 - **COMMS CD2**, deferred twice (#484).
 - FL2 step 5: the live Drive round trip on your account.
 - Counsel's answers for NO1, EX3 and CH1 (§0.3).
@@ -640,7 +641,7 @@ CONTEXT (verified at e1ff027b; re-check every line):
     (:162) hold each provider's setup.
 
 PREREQUISITES (mine; list what is missing before you start, then stop until I have them):
-  - A public HTTPS origin: staging per OPS6/OPS7, or a tunnel to the dev server.
+  - A public HTTPS origin: staging per OPS7 (DEPLOYMENT_RUNBOOK.md), or a tunnel to the dev server.
   - Zoom: a General app (ZOOM_CLIENT_ID / ZOOM_CLIENT_SECRET) with the granular scopes, including
     meeting:write:batch_registrants; an Event Subscription to
     {APP_URL}/api/integrations/webhooks/zoom with ZOOM_WEBHOOK_SECRET and URL validation; a
@@ -652,7 +653,7 @@ PREREQUISITES (mine; list what is missing before you start, then stop until I ha
   - INTEGRATIONS_BACKEND_LIVE on in that environment only.
 
 RUN (record each as evidence: what was done, the result, redacted payloads, screenshots):
-  1. Preflight: the env shape check, deploy:check if OPS6 has landed, and every webhook URL
+  1. Preflight: the env shape check, deploy:check on a hosted env file, and every webhook URL
      reachable from outside.
   2. Microsoft calendar (PJ-76): consent; a busy read; mirroring out to the Projective calendar;
      a change notification arriving; disconnect revoking it.
