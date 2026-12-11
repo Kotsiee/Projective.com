@@ -47,7 +47,7 @@ Fixed outside any prompt: U-09's shared scope picker (`ScopeSelect`, `21309eeb`)
 
 | Phase                               | Prompts                           | Why this order                                                                                                                                                                                            |
 | :---------------------------------- | :-------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **2 — Read paths**                  | WP2 → WP11; WP10b; Q12; Q9 → WP13 | WP2 memoises the wallet context and runs the Q13 check that sets WP11's priority (**P0** if a shown figure comes from the 1,000-row window). WP13 needs Q9's claims and COMMS MS3's long-poll.            |
+| **2 — Read paths**                  | WP2 → WP11; WP10b; Q12; Q9 → WP13 | WP2 memoises the wallet context and runs the Q13 check that sets WP11's priority (**P0** if a shown figure comes from the 1,000-row window). WP13 needs Q9's claims (its badge step is COMMS NT6, #726).  |
 | **3 — Shared rules & server flags** | WP5a → WP5b → WP6; Q15            | WP5b and WP6 write the projects function files, so they follow PM-WP6. Q15 follows WP2 (the wallet DTO) and F·UI3/UI4 (the wallet literals).                                                              |
 | **4 — UI & design system**          | WP4; WP7; WP8 → WP9 → WP16        | WP4 and WP7 follow the finance UI prompts that edit the same files. WP8 lands the stylesheet gate that WP9 drives to zero. WP16 goes last because it touches the ten modal files that track P also edits. |
 | **Last**                            | Z1                                | Docs sweep and the audit's status column.                                                                                                                                                                 |
@@ -59,7 +59,7 @@ Fixed outside any prompt: U-09's shared scope picker (`ScopeSelect`, `21309eeb`)
 | WP2, WP11              | F·SV5 (`live-wallet.ts` / `wallet-scope.ts`)                                  | Met: F·SV5 merged (#588); its flag (a) asks WP11 for a newest-rate-per-quote view.    |
 | WP4                    | F·UI2, F·UI3, F·UI5                                                           | Open: F·UI2 done (#584); F·UI3 and F·UI5 not started.                                 |
 | WP7                    | F·UI5, S·S5 (and F·UI3, which edits `WalletDialogs.tsx`)                      | Open. S5 fixes `PlanBlock.tsx`; WP7 leaves it.                                        |
-| WP13                   | COMMS MS3 (the ETag long-poll)                                                | Met: MS3 landed (#591), the long-poll included.                                       |
+| WP13                   | COMMS MS3 (the ETag long-poll)                                                | Moot: MS3's long-poll serves chats only; the badge went to COMMS NT6 (#726).          |
 | WP5b, WP6              | PM-WP6 (`00001110` / `00001140` and the board files)                          | Met: PM-WP6 landed (`4be0dc3e`), with L-03 (§0.3).                                   |
 | WP10b (FxService step) | F·SV5, which edits `FxService.ts` (FBP DB17's feed landed there, #539) | Met: F·SV5 merged (#588; FxService reads one row per quote, cached only when whole).  |
 | Q15                    | WP2; F·UI3, F·UI4 (`wallet-home.ts`, `AnalyticsView.tsx`)                     | Open.                                                                                 |
@@ -549,6 +549,10 @@ ACCEPTANCE:
 
 ### WP13 — One cached chrome read per navigation
 
+> **Status 2026-12-11:** open and waiting for Q9, which was running in its own session with nothing
+> on disk. Step 4 is ruled (Decision #726): the badge's long-poll is COMMS NT6's, because MS3's
+> long-poll serves chats only.
+
 ```text
 PROMPT WP13: One cached chrome read per navigation
 
@@ -558,9 +562,10 @@ CONTEXT: The header fetches /api/user/me and /api/user/setup on every page, each
 global middleware: about 7 uncached Supabase reads per navigation, plus /api/notifications/summary
 every 30 s (D-08). Ruled: one chrome endpoint (DB-5) whose identity and preferences come from the
 token after Q9 (Decision #341, ruling E1 Q9), cached per tenant and invalidated through KV version
-keys (Decision #339, ruling N2); the 30 s summary poll gives way to N2's long-poll.
+keys (Decision #339, ruling N2). The 30 s summary poll is not this prompt's: MS3's long-poll serves
+chats only, and the badge's long-poll is COMMS NT6 (Decision #726).
 
-WAITS: Q9 merged; COMMS MS3's long-poll merged (landed, #591; it owns the notification transport).
+WAITS: Q9 merged.
 
 FILES:
   - apps/web/routes/api/user/me.ts (carries the setup projection too); apps/web/routes/api/user/
@@ -569,7 +574,6 @@ FILES:
   - packages/backend/services/user/UserBackendService.ts (one chrome(actor) projection)
   - apps/web/features/shell/core/AccountService.ts (:17, :35) and
     apps/web/features/shell/islands/UserActions.island.tsx
-  - apps/web/features/notifications/core/NotificationService.ts (:99, the summary poll)
   - documentation/architecture/ROUTING.md (the /api/user/me row)
 
 STEPS:
@@ -579,15 +583,14 @@ STEPS:
      (cacheKey(tenantOf(actor)), 30-60 s) whose key includes the tenant's version (WP10a). Every
      profile, preference, handle and setup-progress write bumps that tenant's version.
   3. The island makes one fetch per navigation.
-  4. The unread badge follows what N2 shipped (the ETag long-poll) instead of a 30 s interval. If N2
-     exposes the summary with an ETag, the island makes conditional GETs. Remove the interval.
+  4. Ruled (Decision #726): the unread badge is COMMS NT6's. Leave the visible-tab poll in
+     apps/web/features/notifications/core/notification-state.ts as it is.
   5. ROUTING.md: update the /api/user/me row to its new response.
 
 ACCEPTANCE:
   - One navigation → 1 chrome fetch and at most 1 Supabase read on a warm tenant cache.
   - A preference write shows on the next navigation in a second simulated isolate (the version
     bump).
-  - No setInterval remains for the summary in NotificationService.
 ```
 
 ---

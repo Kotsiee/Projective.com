@@ -7,8 +7,8 @@
 > `S*`, `D*`) and the open rows of [`PRODUCTION_READINESS.md`](../readiness/PRODUCTION_READINESS.md)
 > §E (§0.1), under the owner's rulings on **Decision #339** (N1–N4 and the P3 rows).
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 3 open, 0 partly done, 14 done (§0 ledger).
-> Runnable now: NT5.
+> **Verified against code 2026-11-23 at `f2e25929`.** 4 open, 0 partly done, 14 done (§0 ledger).
+> Runnable now: NT5; NT6, which stops at its 🧑 first (added 2026-12-11 by Decision #726).
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -87,6 +87,7 @@ and E21, #595); PRD-E13 and E17 closed with PROJECTS CH3 (#560).
 | **2 — Live**                | ✅ MS3 landed (#591) | Landed: the long-poll addresses a chat by MS2's `cht-` refs, and every door bumps its version (ruling N2).                                                                          |
 | **3 — Notifications**       | NT5 → CD2            | CAS §2.5's order ends with SMS (ruling N3). CD2 then proves every outbound channel on a hosted project.                                                                             |
 | **3b — Chat on the engine** | ✅ MS4 → ✅ MS5       | Landed: MS4 emits `message.*` into the fixed engine, with `cht-` links (#590); MS5 made every chat control persist, mute first (ruling N3 (d); #595).                                |
+| **3c — The badge**          | NT6                  | From O·WP13 (#726): the summary's long-poll, after its 🧑 on the wake signal. Never beside IDENTITY MIN1 (`00001310`).                                                              |
 | **4 — Search**              | ✅ SR3 → ✅ SR4       | Landed: SR3 re-ranks by the viewer's own context (#585); SR4 ranks on load and delivery efficiency (#587, #615).                                                                     |
 | **Last**                    | Z1                   | Docs sweep, the end-to-end encryption roadmap marker and the CAS status column.                                                                                                     |
 
@@ -97,6 +98,7 @@ track.
 | Prompt | Migration files it edits (in place)                              |
 | :----- | :--------------------------------------------------------------- |
 | NT5    | `00005010`                                                       |
+| NT6    | `00001310` (under its 🧑's option (i) or (ii); none under (iii))  |
 
 **Waves.**
 
@@ -104,6 +106,7 @@ track.
 | :--- | :------------------------------------------- | :------------------------------------------- | :--------------------- | :-------------------------------------------------------------------------------------------- | :---------------------- |
 | 1    | ✅ MS4 (#590)                                 | ✅ MS3 (#591)                                | —                      | —                                                                                             | E3 ✅ (#591) · E9 🟡    |
 | 2    | **NT5** (`00005010`)                         | ✅ MS5 (#595)                                 | —                      | now (MS3 and MS4 have landed)                                                            | E8 🟡 · E9 ✅ (#595)    |
+| 2b   | —                                            | **NT6** (`00001310`)                         | —                      | now, its 🧑 first; never beside IDENTITY MIN1                                                 | —                       |
 | 3    | ✅ SR3 (#585)                                 | —                                            | **CD2** (no migration) | CD2: NT5 merged and §0.3's hosted prerequisites | E4–E8, E10, E11, E14 ✅ |
 | 4    | ✅ SR4 (#615)                                 | —                                            | —                      | —                                                                                             | —                       |
 | Last | —                                            | —                                            | **Z1** (docs)          | every prompt above merged                                                                     | —                       |
@@ -113,7 +116,8 @@ made, now writes `is_muted`, so MS4's quiet muted threads hold for all of them.
 
 These cannot run in parallel because they edit the same files:
 
-- None: NT5 is the only open prompt that edits a migration (SR3 landed, #585; MS5, #595; SR4, #615).
+- None: NT5 (`00005010`) and NT6 (`00001310`) edit different migrations (SR3 landed, #585; MS5,
+  #595; SR4, #615).
 
 **Cross-track file conflicts** (the §B.0 hot files first):
 
@@ -149,8 +153,9 @@ These cannot run in parallel because they edit the same files:
 
 **Cross-track waits** (⏳ = waits for):
 
-- O·RED WP13 (D-08, the chrome endpoint, which folds in `/api/notifications/summary`'s 30 s poll):
-  its wait on MS3's long-poll is met (#591). This file does not build it.
+- O·RED WP13 (D-08, the chrome endpoint) is the optimisation track's and waits on O·Q9. Its badge
+  step moved here as NT6 (#726), because MS3's long-poll serves chats only.
+- NT6 never runs beside IDENTITY MIN1, which also edits `00001310`.
 - CD2 ⏳ NT5, and a hosted staging project (the staging slice of PRD-G8, ❌ today).
 
 ### 0.3 Open decisions and human stops
@@ -158,6 +163,7 @@ These cannot run in parallel because they edit the same files:
 | #    | Question                                                                                                                          | Stops                         | Recommendation                                                          |
 | :--- | :-------------------------------------------------------------------------------------------------------------------------------- | :---------------------------- | :---------------------------------------------------------------------- |
 | 🧑 5 | Owner gate, not a build stop: Voyage's written no-training terms before `EMBEDDINGS_ENABLED` (Decision #339 (d); #340, ruling T5) | Nothing in code               | Never switch it on in a committed file                                  |
+| 🧑 6 | NT6: what wakes the badge's long-poll when a notification is inserted in SQL (Decision #726 flag (a))                            | NT6 before any code           | (i): the dispatch trigger posts every row; the route bumps the version |
 
 **Hosted (CD2's 🧑 PREREQUISITES).** A hosted staging Supabase project and a deployed app at a
 public HTTPS origin (the staging slice of PRD-G8). You set every secret and every dashboard setting
@@ -527,6 +533,79 @@ ACCEPTANCE:
     ✓ / ✗ only, no value.
   - Every case that ran has its ids in the readiness evidence.
   - None of CD2's §0.1 rows is ❌ (PRD-E8 may stay 🟡 until Twilio is live).
+```
+
+### NT6 — The notification badge holds a long-poll instead of a 30 s poll
+
+> **Status 2026-12-11:** open, handed over from O·WP13's step 4 (Decision #726). It stops at its
+> 🧑 first: what wakes the hold. Never beside IDENTITY MIN1 on `00001310`.
+
+```text
+PROMPT NT6: The notification badge holds a long-poll instead of a 30 s poll
+
+ROLE: Full-stack engineer. 🧑 DECISION first; one SQL step under option (i) or (ii).
+
+CONTEXT:
+  - Ruling: an ETag long-poll first (SSE later); caches invalidate through KV version keys bumped by
+    the writing service, with TTL as the backstop (Decision #339, ruling N2). O·WP13's step 4, the
+    badge, moved here because MS3's long-poll serves chats only (Decision #726).
+  - Today: UserActions.island.tsx starts startInboxPolling
+    (apps/web/features/notifications/core/notification-state.ts), a setTimeout chain that GETs
+    /api/notifications/summary every POLL_MS (30 s) while the tab is visible, at once on becoming
+    visible, and every BURST_POLL_MS under the dev burst. The route answers at once, with no ETag
+    and no hold (NotificationInboxBackendService.summary → comms.get_notification_summary).
+  - The pattern: MS3's chat long-poll (apps/web/features/messaging/routes/since-handler.ts,
+    GET /api/messaging/since): If-None-Match, a 25 s hold on watchCacheVersion
+    (packages/backend/core/kv.ts), 304 when nothing is new, Retry-After: 5 without Deno KV.
+  - The gap: a notification is inserted in SQL (comms.fn_notify, 00001310) on many paths, so no TS
+    writer can bump a version key after each insert. The AFTER INSERT trigger
+    on_notification_created_dispatch (comms.fn_dispatch_notification) reaches
+    POST /api/comms/dispatch only for a row with an email, push or SMS channel, and only while
+    comms.dispatch_webhook is on. The inbox's own writes (read, seen, archive, read-all) run in
+    NotificationInboxBackendService and can bump the key directly.
+
+🧑 DECISION (before any code): what wakes the hold when a notification arrives?
+  (i) ⭐ The dispatch trigger posts every new notification, in-app included, and the dispatch
+      route bumps the recipient's version key before it sends anything. It reuses a signed
+      transport that exists, and the hold wakes at once.
+  (ii) comms.fn_notify bumps a per-recipient sequence row, which the hold re-reads by primary key
+      every few seconds. No pg_net dependency, but reads while it holds.
+  (iii) Keep the visible-tab 30 s poll and record NT6 as declined.
+  Recommendation: (i), with the hold's own end as the TTL backstop.
+
+FILES (under (i)):
+  - supabase/migrations/00001310_functions_comms_notifications.sql (fn_dispatch_notification's
+    channel filter, edited in place)
+  - apps/web/features/notifications/core/dispatch-ssr.ts and
+    packages/backend/services/comms/NotificationDispatchService.ts (bump first) + tests
+  - apps/web/routes/api/notifications/summary.ts (thin) over a handler in since-handler.ts's shape
+  - packages/backend/services/comms/NotificationInboxBackendService.ts (the inbox writes bump)
+  - apps/web/features/notifications/core/{notification-state.ts, NotificationService.ts} + tests
+  - documentation/database/comms/Functions.md; ROUTING.md (the /api/notifications/summary row);
+    SYSTEM_ARCHITECTURE.md where ruling N2's live poll is described
+
+STEPS:
+  1. Reproduce: a counting test over startInboxPolling shows one summary GET per POLL_MS while the
+     tab is visible.
+  2. Build the wake signal as ruled. Under (i) the route bumps the version before dispatching, and
+     bumps even when no external channel is due; a row with only in_app sends nothing else.
+  3. GET /api/notifications/summary answers with an ETag (a hash of the summary). Given a matching
+     If-None-Match it holds up to 25 s on the recipient's version key, then answers 200 with the
+     new summary and ETag, or 304. Without Deno KV it answers at once with Retry-After, as the
+     since route does.
+  4. notification-state.ts loops on conditional GETs while the tab is visible: it re-arms at once
+     after a 200 or 304, backs off after an error or a Retry-After, and stops when the tab hides.
+     The dev burst keeps its cadence. No fixed POLL_MS interval remains.
+  5. With the dispatch webhook off (local, and any deploy without Vault), the hold still ends at
+     25 s and re-reads, so the badge is never staler than one hold and never loops faster than
+     Retry-After (#726 flag (b)).
+
+ACCEPTANCE:
+  - Under (i), a notification inserted for a user wakes that user's held summary within a second,
+    and another user's hold stays asleep.
+  - Marking a notification read in one tab updates the badge in another within one hold.
+  - The counting test shows one held request at a time per visible tab, and no fixed 30 s poll
+    remains in notification-state.ts.
 ```
 
 ---
