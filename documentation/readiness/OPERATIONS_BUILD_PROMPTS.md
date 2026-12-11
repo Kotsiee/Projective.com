@@ -39,7 +39,7 @@ runbook, linked and not restated.
 | LD1                      | A three-valued `liveRead`: a projects read under a live gate answers 401 or 503, never fixtures (#495)        | `322c4dc9`             | `f2e25929` (`LIVE_DATA_BUILD_PROMPTS.md`) |
 | LD2                      | `money-gate.ts`: every money write refuses 503 with `FINANCE_BACKEND_LIVE` off (#497)                         | `ac7d4348`, `1d9b6dc7` | `f2e25929` (`LIVE_DATA_BUILD_PROMPTS.md`) |
 | LD3                      | `MocksForcedError` under `USE_MOCKS`; the registry pinned by a test; `PROFILE_BACKEND_LIVE` retired (#505)    | `322c4dc9`, `b496f1df` | `f2e25929` (`LIVE_DATA_BUILD_PROMPTS.md`) |
-| LD4                      | Production never serves fixtures: one rule, a 503 per refusing domain, a boot report (#738)                   | `LD4SHA`               | `LD4SHA^`                                 |
+| LD4                      | Production never serves fixtures: one rule, a 503 per refusing domain, a boot report (#738)                   | `e4b48571`               | `f72030d2`                                 |
 
 ### 0.1 Row → work order
 
@@ -47,7 +47,7 @@ PRD-B1–B4, G1–G5, H1 and H3 are ✅. The open rows:
 
 | Row     | Gate | Crit     | Work order                                                                        | The row flips to ✅ when                                                                                                          |
 | :------ | :--- | :------- | :-------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------- |
-| PRD-B5  | PROD | Normal   | ✅ LD4 (#738, `LD4SHA`) — a gated-off domain answers 503 in production; three serve by ruling | In production, every gated-off surface refuses instead of serving fixtures, and boot reports each domain's road                   |
+| PRD-B5  | PROD | Normal   | ✅ LD4 (#738, `e4b48571`) — a gated-off domain answers 503 in production; three serve by ruling | In production, every gated-off surface refuses instead of serving fixtures, and boot reports each domain's road                   |
 | PRD-B6  | UAT  | Normal   | ✅ PM-WP4b (PM, #605) — a worked ticket and a touched stage archive after they settle         | A worked ticket archives (`tickets.archived_at`), and the old refusal is gone; USER_FLOWS PJ-34 moved to ✅ |
 | PRD-B7  | PROD | Normal   | ✅ #734 — ruled #497 (a), "Yes, refuse them": the settlement steps that move money answer the money gate's 503 | The owner rules whether the money switch also stops the money a project's lifecycle moves, and that ruling is built               |
 | PRD-B8  | UAT  | Normal   | — (found by LD1, #495; no work order)                                             | A project page whose read fails says so, instead of 303ing as "Project does not exist"                                            |
@@ -742,9 +742,9 @@ either with `git show f2e25929:documentation/readiness/<file>`.
 | SECRETS_CONFIG §2 (the keys other prompts make live)           | CFG1's CONTEXT; NT2–NT4, OPS5, MR4, SAC6 and OPS1 have made theirs live                            |
 | SECRETS_CONFIG §3 CFG1, CFG2                                   | §2                                                                                                 |
 | LIVE_DATA §0.1 (§B row map)                                    | §0.1                                                                                               |
-| LIVE_DATA §0.2 run order                                       | §0.2 until LD4 landed (`LD4SHA`, §0.0)                                                             |
+| LIVE_DATA §0.2 run order                                       | §0.2 until LD4 landed (`e4b48571`, §0.0)                                                             |
 | LIVE_DATA §0.3 stops                                           | Done: #505 ruled LD3's one default                                                                 |
 | LIVE_DATA §1 (pasted SECURITY_ACCESS's header)                 | §1                                                                                                 |
 | LIVE_DATA §2 (the PM-WP4b delta, PRD-B6)                       | §0.1's PRD-B6 row; PM-WP4b itself is in [PM_BUILD_PROMPTS.md](../architecture/PM_BUILD_PROMPTS.md) |
 | LIVE_DATA §3 LD1–LD3                                           | Done, §0.0                                                                                         |
-| LIVE_DATA §3 LD4                                               | Done, §0.0 (`LD4SHA`)                                                                              |
+| LIVE_DATA §3 LD4                                               | Done, §0.0 (`e4b48571`)                                                                              |
