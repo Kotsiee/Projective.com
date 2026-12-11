@@ -10,7 +10,8 @@ import { NotificationDispatchService } from "@server/services/comms/Notification
  * sends an address with no account through the platform: email invitations (PROJECTS NO1), whatever
  * could not go straight after its invitation ({@link EmailInvitationService.sendDue}), then seat links a
  * buyer emailed (MK-61, Decision #752; {@link SeatLinkMailService.sendDue}) with what is left of the
- * limit. Each behind its own ⚖️ switch, `project_invite_mail_enabled` and `session_seat_mail_enabled`.
+ * limit. Both behind the one ⚖️ switch, `project_invite_mail_enabled` (on by the owner's ruling,
+ * Decision #753), and both claim nothing, answering 503, while their links cannot be signed.
  * Registered as the job `projects-invitation-mail`.
  *
  * Authenticated by the dispatcher's bearer, `COMMS_DISPATCH_SECRET`, in constant time; anything else

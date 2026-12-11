@@ -43,11 +43,16 @@ Deno.test("act — a link this server did not sign is refused before the databas
 	assertEquals(d.calls.length, 0);
 });
 
-Deno.test("act — a kind with no door yet reads as an invalid link", async () => {
+Deno.test("act — a seat link's report goes to the seat-link door and says it was withdrawn", async () => {
 	const d = door("done");
 	const seat = await signInviteMailToken("seat_share", MAIL, SECRET);
 	const result = await InviteMailLinkService.act(seat, "wrong_recipient", { verify, call: d.call });
-	assertEquals([result.status, d.calls.length], [404, 0]);
+	assertEquals(d.calls, [{
+		door: { schema: "projects", fn: "act_on_seat_link_mail" },
+		mailId: MAIL,
+		action: "wrong_recipient",
+	}]);
+	assertEquals([result.ok, result.message], [true, INVITE_MAIL_COPY.reported]);
 });
 
 Deno.test("act — stop hands the signed row to the project door and says the mail has stopped", async () => {
@@ -115,5 +120,5 @@ Deno.test("check — offers the button for a signed link of a kind with a door, 
 	});
 	assertEquals((await InviteMailLinkService.check("nope", { verify })).status, 404);
 	const seat = await signInviteMailToken("seat_share", MAIL, SECRET);
-	assertEquals((await InviteMailLinkService.check(seat, { verify })).status, 404);
+	assertEquals((await InviteMailLinkService.check(seat, { verify })).data, { kind: "seat_share" });
 });

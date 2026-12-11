@@ -258,7 +258,7 @@ export const SeatLinkCodeSchema = z.string().regex(/^s-[A-Za-z0-9_-]{24}$/);
  * The viewer's own seats on a cohort (`projects.get_my_cohort_seats`): how many they hold, who claimed
  * the ones they shared, and their open link. `canShare` only for a paid membership of more than one
  * seat on a cohort that has not started; `canEmail` when, on top, the link may be sent to an address
- * (the ⚖️ switch `session_seat_mail_enabled`; MK-61, Decision #752).
+ * (the ⚖️ switch every invitation email shares, `project_invite_mail_enabled`; MK-61, Decision #752).
  */
 export const ViewerSeatSchema = z.object({
 	membershipId: uuid,

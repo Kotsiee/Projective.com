@@ -20,7 +20,9 @@ import {
  * `comms.invite_mail_opt_outs` takes the address (by hash), and a report also withdraws the invitation
  * and tells whoever sent it.
  *
- * **A new kind of invitation mail** (MK-61's seat link) adds its door to {@link INVITE_MAIL_DOORS}:
+ * **Each kind of invitation mail** has its door in {@link INVITE_MAIL_DOORS}: a project or stage
+ * invitation's (`projects.act_on_invitation_mail`) and a buyer's seat link's
+ * (`projects.act_on_seat_link_mail`, MK-61, Decision #752), each
  * `(p_mail uuid, p_action text) → 'done' | 'taken' | 'gone'`, granted to `service_role` alone.
  */
 
@@ -37,6 +39,7 @@ export interface InviteMailDoor {
 /** Each kind's door. A kind with no door yet reads as an invalid link. */
 export const INVITE_MAIL_DOORS: Readonly<Partial<Record<InviteMailKind, InviteMailDoor>>> = {
 	project_invitation: { schema: "projects", fn: "act_on_invitation_mail" },
+	seat_share: { schema: "projects", fn: "act_on_seat_link_mail" },
 };
 
 const ANSWERS: ReadonlySet<string> = new Set<InviteMailDoorAnswer>(["done", "taken", "gone"]);

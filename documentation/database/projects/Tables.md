@@ -1175,16 +1175,18 @@ no client role holds any privilege on the table (`00002520` revokes them all).
 
 **Decision #752** (MK-61's email half). Each address a buyer sent their seat link to, on PROJECTS NO1's
 pattern (`projects.invitation_mail`). Written only by `projects.mail_cohort_seat_link`, while
-`security.platform_params.session_seat_mail_enabled` is on (seeded off ⚖️, a switch apart from NO1's).
+`security.platform_params.project_invite_mail_enabled` is on (⚖️ NO1's switch, seeded on by #753).
 One row per address the link was sent to, so the cap of ten a link counts each: `email` is a mail
 waiting for the sender (an address no verified account holds); `in_app` an address whose verified holder
 was told in-app (`sent_at`), or told nothing because they host the session, hold a seat on the cohort
 already or read as under 18 (`failed_at`). An address that was sent the cohort's link in the last 14
 days, or is suppressed, writes no row. The address itself is kept only while its mail waits
 (`ck_cohort_seat_mail_held`) and cleared when it is sent, refused a fifth time or dropped;
-`email_hash` (SHA-256 of the lower-cased address) carries the 14-day rule without it. Sent by the
+`email_hash` (`comms.fn_invite_mail_hash`, the opt-out list's form) carries the 14-day rule and the
+mail's stop and wrong-recipient links without it. Sent by the
 service role: `projects.claim_seat_link_mail` leases rows and drops, unsent, any whose link can no longer
 take a claim or whose address is now suppressed; `projects.finish_seat_link_mail` records the outcome.
+A pressed link acts through `projects.act_on_seat_link_mail` (Decision #753's footer, #752 (G)).
 RLS is on with no policy, and `00002520` revokes every privilege from `anon` and `authenticated`: only
 the definer doors read or write it. Never deleted. Zod: `CohortSeatMailRowSchema`.
 

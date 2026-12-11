@@ -2113,6 +2113,7 @@ REVOKE ALL ON FUNCTION projects.act_on_invitation_mail (uuid, text) FROM PUBLIC,
 GRANT EXECUTE ON FUNCTION projects.act_on_invitation_mail (uuid, text) TO service_role;
 REVOKE ALL ON FUNCTION comms.fn_invite_mail_blocked (text) FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION comms.fn_record_invite_mail_opt_out (text, text, text, uuid) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION comms.fn_record_invite_mail_opt_out_hash (text, text, text, uuid) FROM PUBLIC, anon, authenticated, service_role;
 
 -- Internal: called by the two doors above as their owner, never an RPC of its own.
 REVOKE ALL ON FUNCTION projects.fn_invite_link_state (projects.stage_invite_links, uuid)
@@ -3323,6 +3324,10 @@ REVOKE ALL ON FUNCTION projects.claim_seat_link_mail (integer) FROM PUBLIC, anon
 GRANT EXECUTE ON FUNCTION projects.claim_seat_link_mail (integer) TO service_role;
 REVOKE ALL ON FUNCTION projects.finish_seat_link_mail (uuid, boolean) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION projects.finish_seat_link_mail (uuid, boolean) TO service_role;
+-- A pressed link of a seat-link mail (Decision #753's footer): the web service verifies the signature,
+-- then calls the door as the service role.
+REVOKE ALL ON FUNCTION projects.act_on_seat_link_mail (uuid, text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION projects.act_on_seat_link_mail (uuid, text) TO service_role;
 REVOKE ALL ON FUNCTION projects.fn_seat_mail_enabled () FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION projects.cancel_cohort_membership (uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION projects.cancel_cohort_membership (uuid) TO authenticated;

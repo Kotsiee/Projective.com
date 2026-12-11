@@ -552,30 +552,19 @@ INSERT INTO security.platform_params (key, value, description) VALUES
 ON CONFLICT (key) DO NOTHING;
 -- #endregion
 
--- #region [invitations] Mailing an invitation to an address with no account (PROJECTS NO1 ⚖️)
--- One transactional email per email invitation, to an address no verified account holds, naming the
--- inviter and carrying the invitation's own link. Held OFF until counsel confirms the lawful basis for
--- mailing someone who has no account: while off, projects.invite_by_email queues nothing and
--- projects.claim_invitation_mail hands nothing out. Never switched on by a build; the owner turns it
--- on per environment once counsel has answered.
+-- #region [invitations] Mailing an invitation to an address with no account (PROJECTS NO1, MK-61 ⚖️)
+-- One transactional email per email invitation, or per address a buyer sends their seat link to (MK-61,
+-- Decision #752), to an address no verified account holds, naming who sent it and carrying its own link.
+-- On by the owner's ruling in place of counsel's (PJ-17, Decision #753), because every such mail says
+-- why it came and carries a signed stop link and a wrong-recipient report. Off stops both without a
+-- deploy: projects.invite_by_email then queues nothing, projects.mail_cohort_seat_link refuses
+-- `mail_off`, and projects.claim_invitation_mail and projects.claim_seat_link_mail hand nothing out.
 INSERT INTO security.platform_params (key, value, description) VALUES
     ('project_invite_mail_enabled', 'true'::jsonb,
-        'When true, an email invitation to an address no verified account holds is mailed once, with its /invite/<token> link (projects.invite_by_email queues it, projects.claim_invitation_mail sends it; PROJECTS NO1). On by the owner''s ruling in place of counsel''s (PJ-17, Decision #753): every such mail says why it came and carries a signed Stop these emails link and a Not meant for you report (projects.act_on_invitation_mail, comms.invite_mail_opt_outs). Off stops the mail without a deploy; what waits stays queued.')
+        'When true, an email invitation to an address no verified account holds is mailed once, with its /invite/<token> link (projects.invite_by_email queues it, projects.claim_invitation_mail sends it; PROJECTS NO1). On by the owner''s ruling in place of counsel''s (PJ-17, Decision #753): every such mail says why it came and carries a signed Stop these emails link and a Not meant for you report (projects.act_on_invitation_mail, comms.invite_mail_opt_outs). A buyer''s seat link goes out under the same switch, with the same two links (projects.mail_cohort_seat_link, projects.act_on_seat_link_mail; MK-61, Decision #752). Off stops the mail without a deploy; what waits stays queued.')
 ON CONFLICT (key) DO NOTHING;
 -- #endregion
 
--- #region [sessions] Mailing a buyer's seat link to an address (MK-61's email half, Decision #752 ⚖️)
--- A buyer of several seats on a group session may send their seat link (Decision #522) to an address.
--- An address no verified account holds is mailed once (projects.mail_cohort_seat_link queues it,
--- projects.claim_seat_link_mail sends it). Held OFF until counsel confirms the lawful basis for mail a
--- buyer sends a stranger through the platform: while off, the door refuses `mail_off` and the claim
--- hands nothing out. Apart from project_invite_mail_enabled, so a ruling on invitations does not turn it
--- on. Never switched on by a build; the owner turns it on per environment once counsel has answered.
-INSERT INTO security.platform_params (key, value, description) VALUES
-    ('session_seat_mail_enabled', 'false'::jsonb,
-        'When true, a buyer may email their group-session seat link to an address: one mail to an address no verified account holds, an in-app notice to one that does (projects.mail_cohort_seat_link, projects.claim_seat_link_mail; MK-61). Off until counsel confirms the lawful basis; the owner switches it on per environment.')
-ON CONFLICT (key) DO NOTHING;
--- #endregion
 
 -- #region [org] The adult-proxy model for contributors aged 13 to 17 (IDENTITY MIN2; Decision #336, ruling I4 ⚖️)
 -- OFF in every seed and every environment until counsel signs the model off: while it is off the

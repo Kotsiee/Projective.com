@@ -164,7 +164,7 @@ const SEAT_REFUSALS: Record<string, { status: number; message: string }> = {
 	full: { status: 409, message: "Every shared seat on this link has been claimed." },
 	mail_off: {
 		status: 409,
-		message: "Seat links can't be sent by email yet. Copy the link and send it yourself.",
+		message: "Seat links can't be sent by email just now. Copy the link and send it yourself.",
 	},
 	bad_address: { status: 422, message: "Enter an email address." },
 	own_address: {

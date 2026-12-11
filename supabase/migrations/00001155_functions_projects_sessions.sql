@@ -4639,10 +4639,10 @@ COMMENT ON FUNCTION projects.share_cohort_seats(uuid) IS
 'Open (or return) the seat link of the caller''s own paid membership of more than one seat (Decision #522).';
 
 -- ── The link by email (MK-61's email half, Decision #752) ───────────────────────────────────────────
--- A buyer may send their seat link to an address, on PROJECTS NO1's pattern and behind a ⚖️ switch of
--- its own, `session_seat_mail_enabled` (seeded off until counsel confirms the lawful basis for mail a
--- buyer sends a stranger through the platform; kept apart from `project_invite_mail_enabled`, so the
--- owner's ruling on invitations, PJ-17, does not switch it on). Nothing about the address's outcome reaches the buyer:
+-- A buyer may send their seat link to an address, on PROJECTS NO1's pattern and behind the ⚖️ switch
+-- every invitation email shares, `project_invite_mail_enabled`, on by the owner's ruling (PJ-17,
+-- Decision #753) because each such mail says why it came and carries a signed stop link and a
+-- wrong-recipient report (projects.act_on_seat_link_mail). Nothing about the address's outcome reaches the buyer:
 -- the door answers alike whether it was mailed, told in-app, skipped for the 14-day rule, suppressed or
 -- held by someone who cannot take a seat. Caps: ten addresses a link (`projects.cohort_seat_mail`),
 -- once per (cohort, address) in 14 days, never an address invitation mail may not reach
@@ -4650,7 +4650,7 @@ COMMENT ON FUNCTION projects.share_cohort_seats(uuid) IS
 -- opt-out; Decision #753), at the send and again at the claim, and the service's outbound ceiling, the
 -- Hire flow's ten in ten minutes (`hireLimiter`).
 
--- Whether seat links may be sent by email: the ⚖️ switch. Internal.
+-- Whether seat links may be sent by email: the ⚖️ switch every invitation email shares. Internal.
 CREATE OR REPLACE FUNCTION projects.fn_seat_mail_enabled()
 RETURNS boolean
 LANGUAGE sql
@@ -4659,7 +4659,7 @@ SECURITY DEFINER
 SET search_path = ''
 AS $$
     SELECT COALESCE((SELECT (pp.value #>> '{}')::boolean FROM security.platform_params pp
-                      WHERE pp.key = 'session_seat_mail_enabled'), false);
+                      WHERE pp.key = 'project_invite_mail_enabled'), false);
 $$;
 
 -- Send the caller's seat link to one address. The caller holds the paid membership of more than one
@@ -4724,7 +4724,7 @@ BEGIN
     VALUES (v_uid, 'session.seat_link_mailed', 'projects.cohort_seat_invites', v_i.id,
             pg_catalog.jsonb_build_object('membership_id', v_m.id, 'cohort_id', v_c.id));
 
-    v_hash := pg_catalog.encode(extensions.digest(v_email, 'sha256'), 'hex');
+    v_hash := comms.fn_invite_mail_hash(v_email);
     IF EXISTS (SELECT 1 FROM projects.cohort_seat_mail x
                 WHERE x.cohort_id = v_c.id AND x.email_hash = v_hash
                   AND x.created_at > pg_catalog.now() - interval '14 days')
@@ -4843,12 +4843,84 @@ AS $$
      WHERE m.id = p_mail AND m.channel = 'email' AND m.sent_at IS NULL AND m.failed_at IS NULL;
 $$;
 
+-- projects.act_on_seat_link_mail(mail, action) -> 'done' | 'gone' (service role)
+-- The two links a seat-link mail carries, as every invitation email does (PJ-17, Decision #753),
+-- pressed by whoever reads the inbox, signed out. The web service has verified the link's signature,
+-- which names this queue row and never the address. A sent row keeps only the address's hash, the form
+-- comms.invite_mail_opt_outs keeps, so the door acts on the hash:
+--   stop            → the address goes on comms.invite_mail_opt_outs, and any seat-link mail still
+--                     waiting for it, from any buyer, is dropped unsent. The link stands: stopping the
+--                     mail is not declining the seat, and the link in hand still opens.
+--   wrong_recipient → the same, and the buyer's seat link is turned off if it is still open, because a
+--                     stranger now holds a way to claim a paid seat; the buyer is told once
+--                     (session.seat_link_wrong_recipient) and may share a new link. Seats already
+--                     claimed stand.
+-- 'gone' for a row that does not exist, never left, or was an in-app notice (nothing about which).
+-- Never 'taken': a seat link is addressed to nobody, so no account answers for the address. Idempotent:
+-- a second press of either link changes nothing and tells nobody again (comms.fn_record_invite_mail_opt_out_hash
+-- answers whether the press was the first).
+CREATE OR REPLACE FUNCTION projects.act_on_seat_link_mail(p_mail uuid, p_action text)
+RETURNS text
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    m       projects.cohort_seat_mail;
+    v_i     projects.cohort_seat_invites;
+    v_m     projects.cohort_memberships;
+    v_c     projects.cohorts;
+    v_first boolean;
+BEGIN
+    IF p_action IS NULL OR p_action NOT IN ('stop', 'wrong_recipient') THEN
+        RAISE EXCEPTION 'A seat-link mail''s link either stops the mail or reports the wrong recipient.'
+            USING ERRCODE = '22023';
+    END IF;
+
+    SELECT * INTO m FROM projects.cohort_seat_mail x
+     WHERE x.id = p_mail AND x.channel = 'email' AND x.sent_at IS NOT NULL;
+    IF NOT FOUND THEN
+        RETURN 'gone';
+    END IF;
+
+    v_first := comms.fn_record_invite_mail_opt_out_hash(m.email_hash, p_action, 'seat_share', m.id);
+
+    UPDATE projects.cohort_seat_mail x
+       SET failed_at = pg_catalog.now(), email = NULL
+     WHERE x.email_hash = m.email_hash AND x.channel = 'email'
+       AND x.sent_at IS NULL AND x.failed_at IS NULL;
+
+    IF p_action = 'wrong_recipient' AND v_first THEN
+        UPDATE projects.cohort_seat_invites i
+           SET status = 'revoked', revoked_at = pg_catalog.now()
+         WHERE i.id = m.invite_id AND i.status = 'open'
+        RETURNING * INTO v_i;
+        IF FOUND THEN
+            SELECT * INTO v_m FROM projects.cohort_memberships x WHERE x.id = v_i.membership_id;
+            SELECT * INTO v_c FROM projects.cohorts x WHERE x.id = v_m.cohort_id;
+            PERFORM comms.fn_notify(
+                v_m.user_id, 'session.seat_link_wrong_recipient', 'Your seat link reached the wrong person',
+                COALESCE(NULLIF(v_c.name, ''), 'Your group session')
+                    || ': whoever reads an address you sent your seat link to says it wasn''t meant for them, so the link was turned off. Seats already claimed stay claimed. Share your seats again for a new link.',
+                'projects.cohorts', v_c.id, '{}'::jsonb, NULL,
+                'project', v_c.project_id, NULL,
+                '/projects/' || (SELECT p.slug FROM projects.projects p WHERE p.id = v_c.project_id)
+            );
+        END IF;
+    END IF;
+    RETURN 'done';
+END;
+$$;
+
 COMMENT ON FUNCTION projects.mail_cohort_seat_link(uuid, text) IS
-'Send the caller''s seat link to one address (MK-61, Decision #752), behind session_seat_mail_enabled: a verified holder who could claim is told in-app (session.seat_offered), any other address is queued one mail (projects.cohort_seat_mail); ten addresses a link, once per (cohort, address) in 14 days, never a suppressed address. Answers alike whatever became of the address. Refusals ''Seat refused: <code>''.';
+'Send the caller''s seat link to one address (MK-61, Decision #752), behind project_invite_mail_enabled (Decision #753): a verified holder who could claim is told in-app (session.seat_offered), any other address is queued one mail (projects.cohort_seat_mail); ten addresses a link, once per (cohort, address) in 14 days, never a suppressed address. Answers alike whatever became of the address. Refusals ''Seat refused: <code>''.';
 COMMENT ON FUNCTION projects.claim_seat_link_mail(integer) IS
-'Service role: leases queued seat-link mail (five minutes) and answers the address, the link''s code, the buyer, the cohort, the listing and the first sitting; nothing while session_seat_mail_enabled is off. Drops, unsent, a mail whose link can no longer take a claim or whose address is now suppressed (MK-61, Decision #752).';
+'Service role: leases queued seat-link mail (five minutes) and answers the address, the link''s code, the buyer, the cohort, the listing and the first sitting; nothing while project_invite_mail_enabled is off. Drops, unsent, a mail whose link can no longer take a claim or whose address is now suppressed (MK-61, Decision #752).';
 COMMENT ON FUNCTION projects.finish_seat_link_mail(uuid, boolean) IS
 'Service role: records a claimed seat-link mail as sent, or as failed after its fifth refused attempt, and clears its address (MK-61, Decision #752).';
+COMMENT ON FUNCTION projects.act_on_seat_link_mail(uuid, text) IS
+'Service role: one press of a seat-link mail''s signed link (Decision #753''s footer; MK-61, Decision #752), naming the queue row. stop puts the address''s hash on comms.invite_mail_opt_outs and drops every unsent seat-link mail to it; wrong_recipient does the same, turns the buyer''s seat link off if it is still open and tells the buyer once (session.seat_link_wrong_recipient). Answers done, or gone for an unknown, unsent or in-app row. Idempotent.';
 -- #endregion
 
 -- #region 10. Rolling weekly templates — a generator of ordinary cohorts (SC11)

@@ -116,14 +116,17 @@ UTC rather than raising.
 Destination-level suppression. A `marketing_only` suppression (an unsubscribe) blocks **only** the
 `marketing` category, so it can never silence a security or money-movement email.
 
-### `comms.fn_invite_mail_hash(p_email) → text` · `comms.fn_invite_mail_blocked(p_email) → boolean` · `comms.fn_record_invite_mail_opt_out(p_email, p_reason, p_kind, p_mail) → boolean`
+### `comms.fn_invite_mail_hash(p_email) → text` · `comms.fn_invite_mail_blocked(p_email) → boolean` · `comms.fn_record_invite_mail_opt_out(p_email, p_reason, p_kind, p_mail) → boolean` · `comms.fn_record_invite_mail_opt_out_hash(p_email_hash, p_reason, p_kind, p_mail) → boolean`
 
 `00001310` §13 (PJ-17, Decision #753). The hash is sha256 hex of `lower(btrim(p_email))`. The gate is
 what every invitation email reads (`projects.invite_by_email`, `projects.claim_invitation_mail`): true
 when the address is suppressed for `work` (`fn_is_suppressed`, so a hard bounce), is on
 `comms.invite_mail_opt_outs`, or opted out of calendar guest invitations
 (`scheduling.guest_mail_opt_outs`). The recorder writes one row per (kind, mail, reason) and
-answers whether it was new; `22023` for a blank address or a NULL mail. Definers, `search_path = ''`;
+answers whether it was new; `22023` for a blank address or a NULL mail. Its hash form is the list's
+one writer: the address form hashes and calls it, and a queue that keeps only the hash once its mail
+has gone calls it directly (MK-61's seat-link mail, `projects.act_on_seat_link_mail`, Decision #752
+(G)); `22023` for anything but 64 hex characters. Definers, `search_path = ''`;
 no role executes them, so they are reached only through the definer doors (`00002510`).
 
 ### `comms.fn_category_channel_on(p_category, p_category_value, p_master) → boolean`

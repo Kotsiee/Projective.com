@@ -332,7 +332,8 @@ email's **Stop these emails** (`stop`) or **Not meant for me** (`wrong_recipient
 suppression on purpose: it stops invitation email to the address (a project invitation, a seat
 link) and nothing else, so an account's security mail and a newsletter consent never read it. One
 row per press of one mail's link (`uq_invite_mail_opt_outs_mail`), so a second press writes nothing.
-Written only by `comms.fn_record_invite_mail_opt_out`, inside `projects.act_on_invitation_mail`;
+Written only by `comms.fn_record_invite_mail_opt_out_hash`: through `comms.fn_record_invite_mail_opt_out`
+inside `projects.act_on_invitation_mail`, and directly inside `projects.act_on_seat_link_mail`;
 read only by `comms.fn_invite_mail_blocked`. RLS is on with no policy, and `00002520` revokes the
 schema's default grant from `anon` and `authenticated`. Operators count reports with
 `SELECT reason, mail_kind, count(*) FROM comms.invite_mail_opt_outs GROUP BY 1, 2`. Zod:

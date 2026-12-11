@@ -1132,14 +1132,15 @@ CREATE TABLE projects.cohort_seat_invites (
 
 
 -- Each address a buyer sent their seat link to (MK-61, Decision #752), written by
--- `projects.mail_cohort_seat_link` only while the ⚖️ switch `session_seat_mail_enabled` is on, seeded off
--- until counsel confirms the lawful basis for mail a buyer sends a stranger through the platform (kept
--- apart from PROJECTS NO1's `project_invite_mail_enabled`, so a ruling on invitations does not turn it
--- on). The holder of a VERIFIED address is
+-- `projects.mail_cohort_seat_link` only while the ⚖️ switch every invitation email shares,
+-- `project_invite_mail_enabled`, is on (seeded on by the owner's ruling, PJ-17, Decision #753, because
+-- each mail carries a stop link and a wrong-recipient report: projects.act_on_seat_link_mail acts on
+-- `email_hash`). The holder of a VERIFIED address is
 -- told in-app (`channel = 'in_app'`, sent at once, no address kept); any other address is mailed by the
 -- service role (`claim_seat_link_mail`, then `finish_seat_link_mail`). The address is kept only until
 -- its mail is finished (sent, refused five times, or dropped because the link or the address can no
--- longer take it), then cleared; `email_hash` (sha-256 of the lower-cased address) carries the 14-day
+-- longer take it), then cleared; `email_hash` (comms.fn_invite_mail_hash, the form the invitation-mail
+-- opt-out list keeps) carries the links' stop and report after it is cleared, the 14-day
 -- rule, once per (cohort, address), and the cap of ten per link, without it. RLS on with no policy
 -- (00002001): only the definer doors read or write it.
 CREATE TABLE projects.cohort_seat_mail (

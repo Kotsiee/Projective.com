@@ -2172,6 +2172,38 @@ $$;
 COMMENT ON FUNCTION comms.fn_invite_mail_blocked(text) IS
     'TRUE when invitation mail (an email a person caused to be sent to an address no account holds) may not go to this address: suppressed for transactional email (comms.fn_is_suppressed), opted out of invitation mail (comms.invite_mail_opt_outs) or of calendar guest mail (scheduling.guest_mail_opt_outs). Read at queue and at claim (PJ-17, Decision #753). Definer doors only.';
 
+-- The list's one writer, by the address's hash (comms.fn_invite_mail_hash): for a queue that keeps only
+-- the hash once its mail has gone (MK-61's seat-link mail, projects.cohort_seat_mail; Decision #752).
+-- Idempotent per (kind, mail, reason); answers whether this press was the first.
+CREATE OR REPLACE FUNCTION comms.fn_record_invite_mail_opt_out_hash(
+    p_email_hash text,
+    p_reason     text,
+    p_kind       text,
+    p_mail_id    uuid
+)
+RETURNS boolean
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_id uuid;
+BEGIN
+    IF COALESCE(p_email_hash, '') !~ '^[0-9a-f]{64}$' OR p_mail_id IS NULL THEN
+        RAISE EXCEPTION 'An opt-out needs the address''s hash and the mail it came from.' USING ERRCODE = '22023';
+    END IF;
+    INSERT INTO comms.invite_mail_opt_outs (email_hash, reason, mail_kind, mail_id)
+    VALUES (p_email_hash, p_reason, p_kind, p_mail_id)
+    ON CONFLICT (mail_kind, mail_id, reason) DO NOTHING
+    RETURNING id INTO v_id;
+    RETURN v_id IS NOT NULL;
+END;
+$$;
+
+COMMENT ON FUNCTION comms.fn_record_invite_mail_opt_out_hash(text, text, text, uuid) IS
+    'Puts an address on the invitation-mail opt-out list by its hash (comms.fn_invite_mail_hash), for a queue that keeps only the hash once its mail has gone (MK-61''s seat-link mail; Decisions #752, #753). The list''s one writer; idempotent per (kind, mail, reason); TRUE only for the first press of that link. Definer doors only.';
+
 -- Records one press of a mailed link: the address (hashed here, never stored) against the queue row
 -- that carried the link. Idempotent per (kind, mail, reason); answers whether this press was the first.
 CREATE OR REPLACE FUNCTION comms.fn_record_invite_mail_opt_out(
@@ -2186,17 +2218,11 @@ VOLATILE
 SECURITY DEFINER
 SET search_path = ''
 AS $$
-DECLARE
-    v_id uuid;
 BEGIN
     IF COALESCE(pg_catalog.btrim(p_email), '') = '' OR p_mail_id IS NULL THEN
         RAISE EXCEPTION 'An opt-out needs the address and the mail it came from.' USING ERRCODE = '22023';
     END IF;
-    INSERT INTO comms.invite_mail_opt_outs (email_hash, reason, mail_kind, mail_id)
-    VALUES (comms.fn_invite_mail_hash(p_email), p_reason, p_kind, p_mail_id)
-    ON CONFLICT (mail_kind, mail_id, reason) DO NOTHING
-    RETURNING id INTO v_id;
-    RETURN v_id IS NOT NULL;
+    RETURN comms.fn_record_invite_mail_opt_out_hash(comms.fn_invite_mail_hash(p_email), p_reason, p_kind, p_mail_id);
 END;
 $$;
 

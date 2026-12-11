@@ -1,13 +1,16 @@
 -- =============================================================================================
 -- Probe: a buyer sends their seat link to an address (USER_FLOWS MK-61's email half, Decision #752;
--- projects.mail_cohort_seat_link, claim_seat_link_mail and finish_seat_link_mail, 00001155 region 9),
--- on PROJECTS NO1's pattern and behind a ⚖️ switch of its own, `session_seat_mail_enabled`.
+-- projects.mail_cohort_seat_link, claim_seat_link_mail, finish_seat_link_mail and act_on_seat_link_mail,
+-- 00001155 region 9), on PROJECTS NO1's pattern and behind the ⚖️ switch every invitation email shares,
+-- `project_invite_mail_enabled`, with #753's stop and wrong-recipient links (PJ-17).
 --
 -- What is asserted, as the buyer unless named:
---   1. Grants: the door is `authenticated` only; the queue's claim and finish are the service role's;
---      the switch's read is internal; no client reads or writes projects.cohort_seat_mail.
---   2. The switch is seeded off: the door refuses `mail_off`, get_my_cohort_seats says
---      `can_email: false`, and the claim answers nothing.
+--   1. Grants: the door is `authenticated` only; the queue's claim and finish and the links' door are
+--      the service role's; the switch's read and the opt-out writer are internal; no client reads or
+--      writes projects.cohort_seat_mail.
+--   2. The switch is invitation mail's, seeded on (#753), and seat links have none of their own. Turned
+--      off, the door refuses `mail_off`, get_my_cohort_seats says `can_email: false`, and the claim
+--      answers nothing.
 --   3. With it on, the door refuses a guest, a stranger's call on the buyer's seat, a one-seat booking,
 --      a malformed address and the buyer's own address; a link whose first sitting has started.
 --   4. A new address is queued one mail, held lower-cased beside its hash, and the link is opened; the
@@ -23,6 +26,12 @@
 --      A queued mail whose address stops invitation mail before it goes is dropped by the claim.
 --   9. A mail whose link was revoked before it went is dropped by the claim, unsent, its address
 --      cleared; with the switch off again, the claim answers nothing and what waits stays queued.
+--  10. The links (#753): an unknown row, a mail not yet sent and an in-app notice answer `gone`; any
+--      other action is refused 22023. `stop` puts the address's hash on comms.invite_mail_opt_outs
+--      (seat_share), drops the seat-link mail still waiting for it, leaves the link open, and invitation
+--      mail may no longer reach the address; `wrong_recipient` also turns the buyer's open link off and
+--      tells the buyer once (`session.seat_link_wrong_recipient`); a report on a link already off tells
+--      nobody. Pressing either again changes nothing; the buyer may share again on a new link.
 --
 -- Rollback-safe: one transaction, ends in ROLLBACK, writes nothing. Run against a migrated, seeded DB:
 --   docker exec -i supabase_db_Projective psql -U postgres -d postgres -X -q -v ON_ERROR_STOP=1 \
@@ -88,7 +97,7 @@ END $$;
 -- Turn the ⚖️ switch, as postgres, inside this transaction only.
 CREATE FUNCTION pg_temp.switch(p_on boolean) RETURNS void LANGUAGE sql AS $$
     INSERT INTO security.platform_params (key, value, description)
-    VALUES ('session_seat_mail_enabled', pg_catalog.to_jsonb(p_on), 'probe')
+    VALUES ('project_invite_mail_enabled', pg_catalog.to_jsonb(p_on), 'probe')
     ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value;
 $$;
 
@@ -121,6 +130,25 @@ BEGIN
     PERFORM projects.finish_seat_link_mail(p_mail, p_sent);
     RESET ROLE;
 END $$;
+
+-- One press of a mailed link, as the service role: the door's answer, or the refusal's SQLSTATE.
+CREATE FUNCTION pg_temp.press(p_mail uuid, p_action text) RETURNS text LANGUAGE plpgsql AS $$
+DECLARE v text;
+BEGIN
+    SET LOCAL ROLE service_role;
+    BEGIN
+        v := projects.act_on_seat_link_mail(p_mail, p_action);
+    EXCEPTION WHEN OTHERS THEN
+        v := SQLSTATE;
+    END;
+    RESET ROLE;
+    RETURN v;
+END $$;
+
+CREATE FUNCTION pg_temp.told(p_uid uuid) RETURNS integer LANGUAGE sql AS $$
+    SELECT pg_catalog.count(*)::integer FROM comms.notifications n
+     WHERE n.user_id = p_uid AND n.type = 'session.seat_link_wrong_recipient';
+$$;
 
 GRANT EXECUTE ON FUNCTION pg_temp.ok(boolean, text), pg_temp.u(text), pg_temp.s(text), pg_temp.put(text, text),
     pg_temp.act(uuid) TO authenticated, service_role;
@@ -222,8 +250,17 @@ BEGIN
             '1 ' || r || ' neither claims, finishes nor touches the queue');
     END LOOP;
     PERFORM pg_temp.ok(has_function_privilege('service_role', 'projects.claim_seat_link_mail(integer)', 'EXECUTE')
-        AND has_function_privilege('service_role', 'projects.finish_seat_link_mail(uuid, boolean)', 'EXECUTE'),
-        '1 the service role claims and finishes');
+        AND has_function_privilege('service_role', 'projects.finish_seat_link_mail(uuid, boolean)', 'EXECUTE')
+        AND has_function_privilege('service_role', 'projects.act_on_seat_link_mail(uuid, text)', 'EXECUTE'),
+        '1 the service role claims, finishes and acts on a pressed link');
+    FOREACH r IN ARRAY ARRAY['anon', 'authenticated'] LOOP
+        PERFORM pg_temp.ok(NOT has_function_privilege(r, 'projects.act_on_seat_link_mail(uuid, text)', 'EXECUTE'),
+            '1 ' || r || ' does not press a link''s door');
+    END LOOP;
+    FOREACH r IN ARRAY ARRAY['anon', 'authenticated', 'service_role'] LOOP
+        PERFORM pg_temp.ok(NOT has_function_privilege(r, 'comms.fn_record_invite_mail_opt_out_hash(text, text, text, uuid)', 'EXECUTE'),
+            '1 ' || r || ' does not write the opt-out list');
+    END LOOP;
     FOREACH r IN ARRAY ARRAY['anon', 'authenticated', 'service_role'] LOOP
         PERFORM pg_temp.ok(NOT has_function_privilege(r, 'projects.fn_seat_mail_enabled()', 'EXECUTE'),
             '1 ' || r || ' does not run the switch''s read');
@@ -231,12 +268,14 @@ BEGIN
 END $$;
 -- #endregion
 
--- #region 2. The switch, seeded off
+-- #region 2. The switch: invitation mail's, seeded on; turned off here
 DO $$
 BEGIN
     PERFORM pg_temp.ok(COALESCE((SELECT (pp.value #>> '{}')::boolean FROM security.platform_params pp
-                                  WHERE pp.key = 'session_seat_mail_enabled'), false) = false,
-        '2 session_seat_mail_enabled is seeded off');
+                                  WHERE pp.key = 'project_invite_mail_enabled'), false)
+        AND NOT EXISTS (SELECT 1 FROM security.platform_params pp WHERE pp.key = 'session_seat_mail_enabled'),
+        '2 seat links follow project_invite_mail_enabled, seeded on (#753), with no switch of their own');
+    PERFORM pg_temp.switch(false);
     PERFORM pg_temp.ok(pg_temp.mail(pg_temp.u('buyer'), pg_temp.u('seat'), pg_temp.s('new')) = 'Seat refused: mail_off',
         '2 with it off the door refuses mail_off');
     PERFORM pg_temp.ok((pg_temp.my_seats(pg_temp.u('buyer'), pg_temp.u('cohort')) ->> 'can_email')::boolean = false
@@ -289,6 +328,8 @@ BEGIN
     PERFORM pg_temp.ok(v_row.channel = 'email' AND v_row.email = pg_temp.s('new') AND v_row.sent_at IS NULL
         AND v_row.cohort_id = pg_temp.u('cohort'),
         '4 one mail is queued, its address held lower-cased and trimmed beside its hash');
+    PERFORM pg_temp.ok(v_row.email_hash = comms.fn_invite_mail_hash(pg_temp.s('new')),
+        '4 the hash is comms.fn_invite_mail_hash''s, the form the opt-out list keeps');
     PERFORM pg_temp.ok(EXISTS (SELECT 1 FROM security.audit_logs a
                                 WHERE a.action = 'session.seat_link_mailed' AND a.user_id = pg_temp.u('buyer')
                                   AND a.entity_id = v_row.invite_id AND a.metadata::text NOT LIKE '%@%'),
@@ -414,6 +455,102 @@ BEGIN
         AND (SELECT pg_catalog.count(*) FROM projects.cohort_seat_mail m
               WHERE m.channel = 'email' AND m.failed_at IS NOT NULL AND m.sent_at IS NULL) = 7,
         '9 it is dropped unsent, its address cleared');
+END $$;
+-- #endregion
+
+-- #region 10. The links every invitation mail carries (Decision #753)
+-- A sent mail to a fresh address on a new link; then a mail left waiting for the first address, so a
+-- stop has something to drop.
+DO $$
+DECLARE
+    v_wrong text := 'wrong.' || pg_temp.s('tag') || '@example.com';
+    v_mail uuid;
+BEGIN
+    PERFORM pg_temp.ok(pg_temp.mail(pg_temp.u('buyer'), pg_temp.u('seat'), v_wrong) LIKE '{%',
+        '10 the buyer mails a fresh address, on a new link');
+    PERFORM pg_temp.put('code2', (SELECT i.code FROM projects.cohort_seat_invites i
+                                   WHERE i.membership_id = pg_temp.u('seat') AND i.status = 'open'));
+    PERFORM pg_temp.ok(pg_temp.claim(6) = 1, '10 the claim hands out its one mail');
+    SELECT c.mail_id INTO v_mail FROM probe_claimed c WHERE c.round = 6;
+    PERFORM pg_temp.finish(v_mail, true);
+    PERFORM pg_temp.put('wrong_mail', v_mail::text);
+    PERFORM pg_temp.put('wrong', v_wrong);
+END $$;
+
+DO $$
+DECLARE
+    v_sent uuid := (SELECT c.mail_id FROM probe_claimed c WHERE c.round = 1 AND c.email = pg_temp.s('new'));
+    v_inv uuid := (SELECT i.id FROM projects.cohort_seat_invites i WHERE i.code = pg_temp.s('code2'));
+    v_wait uuid;
+    v_answer text;
+BEGIN
+    INSERT INTO projects.cohort_seat_mail (invite_id, cohort_id, channel, email, email_hash)
+    VALUES (v_inv, pg_temp.u('cohort'), 'email', pg_temp.s('new'), comms.fn_invite_mail_hash(pg_temp.s('new')))
+    RETURNING id INTO v_wait;
+
+    PERFORM pg_temp.ok(pg_temp.press(gen_random_uuid(), 'stop') = 'gone'
+        AND pg_temp.press(v_wait, 'stop') = 'gone'
+        AND pg_temp.press((SELECT m.id FROM projects.cohort_seat_mail m
+                            WHERE m.email_hash = pg_temp.hash(pg_temp.s('holder_email'))), 'stop') = 'gone',
+        '10 an unknown row, a mail not yet sent and an in-app notice answer gone');
+    PERFORM pg_temp.ok(pg_temp.press(v_sent, 'unsubscribe') = '22023' AND pg_temp.press(v_sent, NULL) = '22023',
+        '10 any action but stop or wrong_recipient is refused 22023');
+    PERFORM pg_temp.ok(NOT comms.fn_invite_mail_blocked(pg_temp.s('new')),
+        '10 before a press, invitation mail may reach the address');
+
+    PERFORM pg_temp.ok(pg_temp.press(v_sent, 'stop') = 'done', '10 stop answers done');
+    PERFORM pg_temp.ok((SELECT pg_catalog.count(*) FROM comms.invite_mail_opt_outs o
+                         WHERE o.mail_kind = 'seat_share' AND o.mail_id = v_sent AND o.reason = 'stop'
+                           AND o.email_hash = comms.fn_invite_mail_hash(pg_temp.s('new'))) = 1
+        AND comms.fn_invite_mail_blocked(pg_temp.s('new')),
+        '10 the address''s hash is on the opt-out list, and invitation mail may no longer reach it');
+    PERFORM pg_temp.ok((SELECT m.failed_at IS NOT NULL AND m.email IS NULL AND m.sent_at IS NULL
+                          FROM projects.cohort_seat_mail m WHERE m.id = v_wait),
+        '10 the seat-link mail still waiting for it is dropped unsent, its address cleared');
+    PERFORM pg_temp.ok((SELECT i.status = 'open' FROM projects.cohort_seat_invites i WHERE i.id = v_inv),
+        '10 stopping the mail leaves the link open');
+    -- Each press is made before its assertion reads: a subquery in the same expression may run first.
+    v_answer := pg_temp.press(v_sent, 'stop');
+    PERFORM pg_temp.ok(v_answer = 'done'
+        AND (SELECT pg_catalog.count(*) FROM comms.invite_mail_opt_outs o WHERE o.mail_id = v_sent) = 1,
+        '10 a second stop answers alike and writes nothing');
+
+    v_answer := pg_temp.press(v_sent, 'wrong_recipient');
+    PERFORM pg_temp.ok(v_answer = 'done'
+        AND (SELECT pg_catalog.count(*) FROM comms.invite_mail_opt_outs o WHERE o.mail_id = v_sent) = 2
+        AND pg_temp.told(pg_temp.u('buyer')) = 0,
+        '10 a report on a link already off (region 9) is recorded and tells nobody');
+END $$;
+
+DO $$
+DECLARE
+    v_mail uuid := pg_temp.u('wrong_mail');
+    v_inv uuid := (SELECT i.id FROM projects.cohort_seat_invites i WHERE i.code = pg_temp.s('code2'));
+    v_answer text;
+BEGIN
+    PERFORM pg_temp.ok(pg_temp.press(v_mail, 'wrong_recipient') = 'done', '10 wrong_recipient answers done');
+    PERFORM pg_temp.ok((SELECT i.status = 'revoked' AND i.revoked_at IS NOT NULL
+                          FROM projects.cohort_seat_invites i WHERE i.id = v_inv),
+        '10 the buyer''s open link is turned off');
+    PERFORM pg_temp.ok(pg_temp.told(pg_temp.u('buyer')) = 1
+        AND EXISTS (SELECT 1 FROM comms.notifications n
+                     WHERE n.user_id = pg_temp.u('buyer') AND n.type = 'session.seat_link_wrong_recipient'
+                       AND n.title = 'Your seat link reached the wrong person'),
+        '10 the buyer is told once, session.seat_link_wrong_recipient');
+    PERFORM pg_temp.ok(comms.fn_invite_mail_blocked(pg_temp.s('wrong'))
+        AND EXISTS (SELECT 1 FROM comms.invite_mail_opt_outs o
+                     WHERE o.mail_id = v_mail AND o.reason = 'wrong_recipient' AND o.mail_kind = 'seat_share'),
+        '10 the address is on the opt-out list as a wrong recipient');
+    v_answer := pg_temp.press(v_mail, 'wrong_recipient');
+    PERFORM pg_temp.ok(v_answer = 'done'
+        AND pg_temp.told(pg_temp.u('buyer')) = 1
+        AND (SELECT pg_catalog.count(*) FROM comms.invite_mail_opt_outs o WHERE o.mail_id = v_mail) = 1,
+        '10 a second report changes nothing and tells nobody again');
+    v_answer := pg_temp.mail(pg_temp.u('buyer'), pg_temp.u('seat'), 'later.' || pg_temp.s('tag') || '@example.com');
+    PERFORM pg_temp.ok(v_answer LIKE '{%'
+        AND EXISTS (SELECT 1 FROM projects.cohort_seat_invites i
+                     WHERE i.membership_id = pg_temp.u('seat') AND i.status = 'open' AND i.code <> pg_temp.s('code2')),
+        '10 the buyer can share again, on a new link');
 END $$;
 -- #endregion
 
