@@ -17,7 +17,7 @@ import {
 } from "@projective/types/legal";
 import { CommitAcceptanceDialog } from "@features/legal/components/CommitAcceptanceDialog.tsx";
 import { FundingConversion } from "@features/payments/components/FundingConversion.tsx";
-import { rateMoved } from "@features/payments/core/funding-charge.ts";
+import { fundingMethods, rateMoved } from "@features/payments/core/funding-charge.ts";
 import { StripeElementPanel } from "@features/payments/components/StripeElementPanel.tsx";
 import { PaymentsService } from "@features/payments/core/PaymentsService.ts";
 import type { PaidRevisionRaised } from "../types/projects-types.ts";
@@ -25,13 +25,15 @@ import { SettlementService } from "../core/SettlementService.ts";
 
 /**
  * PaidRevisionPayDialog — how the client pays for a raised paid revision round (Decision #199):
- * **Pay from wallet** holds the round's escrow from the Available balance at once, **Pay by card**
- * mounts the Payment Element and waits for the signed webhook to hold it, and **Add to basket** hands
- * the round to Buy Now as a `paid_revision` line (Decision #167). The work goes back to the freelancer
- * only once the escrow is held, so the dialog reports success only after that. When the payer's billing
- * currency differs (Decision #436), it reads the round's charge in it on open, with what the round is
- * listed at, the rate and the margin beneath; the press locks its quote at exactly that figure (Decision
- * #730), and a rate that moved in between is refused, re-read and restated for a second press.
+ * **Pay from wallet** holds the round's escrow from the Available balance at once, offered only when
+ * the quote's `walletCovers` says that balance covers the charge (O·WP6, L-20; else **Pay by card**
+ * is the primary), **Pay by card** mounts the Payment Element and waits for the signed webhook to
+ * hold it, and **Add to basket** hands the round to Buy Now as a `paid_revision` line (Decision
+ * #167). The work goes back to the freelancer only once the escrow is held, so the dialog reports
+ * success only after that. When the payer's billing currency differs (Decision #436), it reads the
+ * round's charge in it on open, with what the round is listed at, the rate and the margin beneath;
+ * the press locks its quote at exactly that figure (Decision #730), and a rate that moved in between
+ * is refused, re-read and restated for a second press.
  */
 export interface PaidRevisionPayDialogProps {
 	/** Visibility, owned by the caller (the shared overlay contract is signal-first). */
@@ -99,7 +101,10 @@ export function PaidRevisionPayDialog(props: PaidRevisionPayDialogProps): JSX.El
 	const busy = step.value === "starting" || step.value === "settling" || reading.value;
 
 	/** A payer's first funding is asked for the Escrow Terms (LG3); Accept pays again carrying them. */
-	async function pay(chosen: PaidRevisionFundingMethod, legalAcceptance?: LegalCommitStamp): Promise<void> {
+	async function pay(
+		chosen: PaidRevisionFundingMethod,
+		legalAcceptance?: LegalCommitStamp,
+	): Promise<void> {
 		if (!round || !stageId || !submissionId || busy) return;
 		method.value = chosen;
 		step.value = "starting";
@@ -162,10 +167,29 @@ export function PaidRevisionPayDialog(props: PaidRevisionPayDialogProps): JSX.El
 	}
 
 	const card = step.value === "card" ? handoff.value : null;
+	// The wallet only on the server's walletCovers (O·WP6, L-20); the primary is the first offered.
+	const [primary, ...others] = fundingMethods(funding.value);
+	const methodButton = (m: PaidRevisionFundingMethod, isPrimary: boolean) => {
+		const shared = {
+			label: m === "wallet" ? "Pay from wallet" : "Pay by card",
+			disabled: busy,
+			loading: step.value === "starting" && method.value === m,
+			onClick: () => void pay(m),
+		};
+		return isPrimary
+			? <Button key={m} {...shared} variant="filled" severity="accent" rounded />
+			: <Button key={m} {...shared} variant="outlined" />;
+	};
 	const footer = step.value === "card" || step.value === "settling" || step.value === "waiting"
 		? (
 			<div class="subm-modal__actions">
-				<Button label="Close" variant="text" severity="secondary" disabled={busy} onClick={onClose} />
+				<Button
+					label="Close"
+					variant="text"
+					severity="secondary"
+					disabled={busy}
+					onClick={onClose}
+				/>
 			</div>
 		)
 		: (
@@ -177,22 +201,8 @@ export function PaidRevisionPayDialog(props: PaidRevisionPayDialogProps): JSX.El
 					disabled={busy}
 					onClick={onAddToBasket}
 				/>
-				<Button
-					label="Pay by card"
-					variant="outlined"
-					disabled={busy}
-					loading={step.value === "starting" && method.value === "card"}
-					onClick={() => void pay("card")}
-				/>
-				<Button
-					label="Pay from wallet"
-					variant="filled"
-					severity="accent"
-					rounded
-					disabled={busy}
-					loading={step.value === "starting" && method.value === "wallet"}
-					onClick={() => void pay("wallet")}
-				/>
+				{others.map((m) => methodButton(m, false))}
+				{methodButton(primary, true)}
 			</div>
 		);
 

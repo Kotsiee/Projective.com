@@ -1,6 +1,6 @@
 import { assertEquals } from "@std/assert";
 import type { CheckoutFxQuote, FundingCharge, MoneyView } from "@projective/types/finance";
-import { fundingConversionOf, rateMoved } from "./funding-charge.ts";
+import { fundingConversionOf, fundingMethods, rateMoved } from "./funding-charge.ts";
 import { stageFundingPlan } from "./stage-funding.ts";
 
 const money = (minor: number, currency: string, display: string): MoneyView => ({
@@ -111,6 +111,48 @@ Deno.test("#436/#730: a converted stage offers the wallet on the server's wallet
 		["card"],
 	);
 	assertEquals(stageFundingPlan(stage, listed()).methods, ["card"]);
+});
+
+Deno.test("O·WP6 L-20: a paid revision whose round costs more than the wallet holds is not offered the wallet", () => {
+	// A €90.00 round against a €20.00 Available: the server says the wallet is short.
+	const short = listed();
+	assertEquals([short.walletAvailableMinor < short.charge.minor, short.walletCovers], [
+		true,
+		false,
+	]);
+	assertEquals(fundingMethods(short), ["card"]);
+});
+
+Deno.test("O·WP6 L-20: the paid revision's wallet follows the server's walletCovers in both directions", () => {
+	assertEquals(fundingMethods(converted()), ["wallet", "card"]);
+	assertEquals(fundingMethods(converted({ walletCovers: false })), ["card"]);
+	// The server's answer wins over the figures beside it: the island never compares them itself.
+	assertEquals(fundingMethods(converted({ walletAvailableMinor: 0, walletCovers: true })), [
+		"wallet",
+		"card",
+	]);
+	assertEquals(fundingMethods(converted({ walletAvailableMinor: 50_000, walletCovers: false })), [
+		"card",
+	]);
+	// No charge read (a failed or unfinished quote) offers the card alone: it fails closed.
+	assertEquals(fundingMethods(null), ["card"]);
+	assertEquals(
+		fundingMethods({ ...converted(), walletCovers: undefined } as unknown as FundingCharge),
+		["card"],
+	);
+});
+
+Deno.test("O·WP6 L-20: a paid revision is judged in the charge's currency, not the one it is shown in", () => {
+	// A €90.00 round paid in USD at $98.00: the $95.00 Available reads as covering it beside the
+	// round's €90.00, but the charge is $98.00, so the server says it does not.
+	const usd = converted({
+		charge: { ...money(9_800, "USD", "$98.00"), quote: { ...QUOTE, fromCurrency: "USD" } },
+		payIn: { selected: "USD", billing: "USD", order: "EUR", conversion: true, reason: null },
+		walletAvailableMinor: 9_500,
+		walletCovers: false,
+	});
+	assertEquals(usd.walletAvailableMinor >= usd.listed.minor, true);
+	assertEquals(fundingMethods(usd), ["card"]);
 });
 
 Deno.test("#730: only a price_changed refusal restates the figure", () => {

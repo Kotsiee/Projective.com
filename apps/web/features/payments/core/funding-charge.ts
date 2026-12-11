@@ -28,6 +28,20 @@ export function rateMoved(details: unknown): boolean {
 		(details as { reason?: unknown }).reason === "price_changed";
 }
 
+/** How a funding dialog may pay: from the payer's wallet, or by card. */
+export type FundingMethod = "wallet" | "card";
+
+/**
+ * The methods a funding dialog offers, the primary first (`PaidRevisionPayDialog`). The wallet only
+ * when the server's `walletCovers` says its Available covers the charge, judged in the charge's own
+ * currency (O·WP6, audit L-20; Decision #338 P5 (e)); the card always, since a card payment tops the
+ * same wallet up. With no charge read, or no flag on it, the wallet is not offered: it fails closed,
+ * and the funding door asks the wallet again at commit either way.
+ */
+export function fundingMethods(funding: FundingCharge | null): FundingMethod[] {
+	return funding?.walletCovers === true ? ["wallet", "card"] : ["card"];
+}
+
 /** The conversion lines for one funding: none when it is charged in the project's own currency. */
 export function fundingConversionOf(funding: FundingCharge): FundingConversion {
 	const quote = funding.charge.quote;

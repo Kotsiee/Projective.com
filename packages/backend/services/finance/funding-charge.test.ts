@@ -186,6 +186,28 @@ Deno.test("O·WP6 L-20: whether the wallet covers the charge is judged in the ch
 	assertEquals((await chargeIn({}, { payIn: "eur" })).funding.walletCovers, false);
 });
 
+Deno.test("O·WP6 L-20: a paid revision's quote decides walletCovers in the charge's currency", async () => {
+	// As RevisionPurchaseBackendService.quote asks it: a round, with no Available read beforehand.
+	const round = { refTable: "revisions" as const, listedAvailableMinor: undefined };
+	const inGbp = (gbp: number, eur = 0) =>
+		chargeIn({ wallets: new Map([["GBP", gbp], ["EUR", eur]]) }, round);
+	assertEquals((await inGbp(7_807)).funding.walletCovers, true);
+	assertEquals((await inGbp(7_806)).funding.walletCovers, false);
+	// The EUR wallet covers the €90.00 round in its own currency, but the charge is £78.07.
+	const mixed = await inGbp(7_806, 50_000);
+	assertEquals(
+		[mixed.funding.charge.currency, mixed.funding.walletAvailableMinor, mixed.funding.walletCovers],
+		["GBP", 7_806, false],
+	);
+	// A payer billed in the round's own currency is judged against that wallet.
+	const eur = (minor: number) =>
+		chargeIn({ billing: "EUR", wallets: new Map([["EUR", minor]]) }, round);
+	assertEquals((await eur(9_000)).funding.walletCovers, true);
+	assertEquals((await eur(8_999)).funding.walletCovers, false);
+	// A caller who may not pay for the round reads no wallet, so the wallet is never offered.
+	assertEquals((await chargeIn({ owner: null }, round)).funding.walletCovers, false);
+});
+
 Deno.test("#436: paying in the stage's currency instead keeps the conversion on offer", async () => {
 	const { funding, previews, locks } = await chargeIn({}, { payIn: "eur" });
 	assertEquals([funding.charge.currency, funding.charge.quote], ["EUR", null]);

@@ -1795,8 +1795,9 @@ other commits in tier 2 — was Decision #157 flag (j), and the owner ruled it t
   core-workflow commit, so it stays teal `--primary`;
 - `CancelProjectDialog`'s **Settle and cancel** — only when the cancel moves money (a refund or a
   Fair Exit settlement, Decision #467); one that moves nothing is a plain `danger` confirm;
-- `PaidRevisionPayDialog`'s **Pay from wallet** (the card path's own commit is the
-  `StripeElementPanel` Pay) and `BuyNowModal`'s **Buy now · €X** (Decisions #404, #430);
+- `PaidRevisionPayDialog`'s **Pay from wallet**, or **Pay by card** when the quote's `walletCovers`
+  withholds the wallet (O·WP6; the card path's own commit is the `StripeElementPanel` Pay), and
+  `BuyNowModal`'s **Buy now · €X** (Decisions #404, #430);
 - the DM context drawer's **Fund escrow & confirm seat** — both the `fund_escrow` link and the
   `confirm_seat` Button;
 - the project board footer's **Checkout N** pill (`.brd-rig__action--accent`, a feature-local
@@ -4408,7 +4409,11 @@ round is raised: `open`, `round` (`PaidRevisionRaised`), the route address (`pro
 with the `subm-modal` classes (no CSS of its own). The note states the price and that it is held in
 escrow until the revised work is approved. Footer: **Add to basket** (text) · **Pay by card**
 (outlined) · **Pay from wallet** (tier 1, `severity="accent" rounded`, Decision #404), one in flight at a time and the dialog not dismissable
-while one is. Card mounts `StripeElementPanel` ("Pay {price}") and polls `waitForLock`: `locked` →
+while one is. **Pay from wallet** is offered only when the quote's `walletCovers` is `true`: the
+server's answer, judged in the charge's own currency (O·WP6, audit L-20). Otherwise **Pay by card**
+is the only method and takes the tier-1 accent; with no quote read, or no flag on it, the wallet
+is withheld (`fundingMethods`, `features/payments/core/funding-charge.ts`). The fund door still
+refuses a wallet that does not cover the round. Card mounts `StripeElementPanel` ("Pay {price}") and polls `waitForLock`: `locked` →
 `onFunded`; declined or lock-failed → back to the choice with the reason; slow → a status line saying
 the round opens when the payment clears. On open it reads what the round charges
 (`SettlementService.paidRevisionQuote`, Decision #436), and every button waits for that read. When
