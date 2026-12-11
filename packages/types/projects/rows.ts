@@ -326,6 +326,30 @@ export const InvitationMailRowSchema = z.object({
 export type InvitationMailRow = z.infer<typeof InvitationMailRowSchema>;
 // #endregion
 
+// #region projects.cohort_seat_mail
+/**
+ * A row of `projects.cohort_seat_mail` (MK-61, Decision #752): one address a buyer sent their seat link
+ * to. `channel` `email` is a mail owed to an address no verified account holds, which holds the
+ * address only until it is sent or fails; `in_app` is an account holder told in-app (`sentAt`), or one
+ * who could not claim and was told nothing (`failedAt`). `emailHash` (SHA-256 of the lower-cased
+ * address) is what the once-per-14-days rule and the ten-a-link cap count.
+ */
+export const CohortSeatMailRowSchema = z.object({
+	id: uuid,
+	inviteId: uuid,
+	cohortId: uuid,
+	channel: z.enum(["email", "in_app"]),
+	email: z.string().max(160).nullable(),
+	emailHash: z.string().regex(/^[0-9a-f]{64}$/),
+	attempts: z.number().int().nonnegative(),
+	claimedAt: timestamp.nullable(),
+	sentAt: timestamp.nullable(),
+	failedAt: timestamp.nullable(),
+	createdAt: timestamp,
+});
+export type CohortSeatMailRow = z.infer<typeof CohortSeatMailRowSchema>;
+// #endregion
+
 // #region projects.fair_exit_windows
 /** The tiers a Fair Exit settles at: the freelancer's share of each held escrow, in percent. */
 export const FAIR_EXIT_TIERS = [0, 25, 50, 75, 100] as const;

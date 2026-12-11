@@ -13,12 +13,20 @@ import {
 	DEFAULT_SESSION_TERMS,
 	type SeatCancelTerms,
 	seatCount,
+	type SessionAnswer,
+	type SessionBooking,
 	type SessionJoin,
 	type SessionSitting,
 	type SessionTerms,
 	type SessionWorkspace,
 	sittingPhase,
 } from "@projective/types/projects";
+import {
+	IntakeAnswerSchema,
+	intakeAnswerText,
+	type IntakeField,
+	IntakeFieldSchema,
+} from "@projective/types/services";
 
 /**
  * workspace-model — the pure mapping from the two session reads in
@@ -436,8 +444,10 @@ export function toSessionWorkspace(raw: RawWorkspace, now: number): SessionWorks
 			? sittings.find((s) => s.id === raw.room_wanted_sitting_id) ?? null
 			: null,
 		disputes: disputesOf(raw.disputes),
-		// The live read adds a host's forfeits from finance (SessionBackendService.workspace).
+		// The live read adds a host's forfeits from finance and the bookings' answers
+		// (SessionBackendService.workspace).
 		forfeits: [],
+		bookings: [],
 	};
 }
 
@@ -459,6 +469,125 @@ function disputesOf(raw: RawDisputeSummary[] | null | undefined): DisputeSummary
 		});
 	}
 	return out.slice(0, 200);
+}
+// #endregion
+
+// #region The host's read of the answers
+/** `projects.get_session_answers`' answer (MK-55, Decision #752), as the definer writes it. */
+export interface RawSessionAnswers {
+	questions: unknown;
+	bookings: RawSessionBooking[] | null;
+}
+
+/** One seat-holder's entry in {@link RawSessionAnswers}. */
+export interface RawSessionBooking {
+	membership_id: string;
+	cohort_id: string;
+	name: string | null;
+	handle: string | null;
+	seats: number;
+	status: string;
+	booked_at: string;
+	sponsor_membership_id: string | null;
+	withheld: boolean;
+	answers: Record<string, unknown> | null;
+}
+
+/**
+ * One booking's answers as the host reads them: each question the listing asks, in its order, with the
+ * answer in words. The definer has already masked every word a buyer wrote; this turns what is left into
+ * sentences, and a file question's files into names and the inspector addresses `fileHrefs` holds for
+ * the ones the host may open. An answer whose shape the question no longer takes is passed over.
+ */
+function sessionAnswersOf(
+	fields: readonly IntakeField[],
+	answers: Record<string, unknown> | null,
+	fileHrefs: ReadonlyMap<string, string>,
+): SessionAnswer[] {
+	if (!answers) return [];
+	const out: SessionAnswer[] = [];
+	for (const field of fields) {
+		const answer = answers[field.id];
+		if (field.kind === "file") {
+			if (!Array.isArray(answer)) continue;
+			const files = answer.flatMap((entry) => {
+				const e = entry as { fileId?: unknown; name?: unknown } | null;
+				if (!e || typeof e.name !== "string" || e.name === "") return [];
+				const href = typeof e.fileId === "string" ? fileHrefs.get(e.fileId) ?? null : null;
+				return [{ name: e.name.slice(0, 200), href }];
+			}).slice(0, 5);
+			if (files.length === 0) continue;
+			out.push({
+				label: field.label,
+				value: files.map((f) => f.name).join(", ").slice(0, 2000),
+				files,
+			});
+			continue;
+		}
+		const parsed = IntakeAnswerSchema.safeParse(answer);
+		if (!parsed.success || parsed.data === null) continue;
+		const value = intakeAnswerText(field, parsed.data).slice(0, 2000);
+		if (value.trim() === "") continue;
+		out.push({ label: field.label, value });
+	}
+	return out.slice(0, 12);
+}
+
+/**
+ * Map `projects.get_session_answers` onto the host's booking list, in booking order. A seat claimed
+ * through a seat link names the buyer whose answers stand for it; an entry whose status this build does
+ * not know is dropped.
+ */
+export function toSessionBookings(
+	raw: RawSessionAnswers | null,
+	fileHrefs: ReadonlyMap<string, string> = new Map(),
+): SessionBooking[] {
+	if (!raw) return [];
+	// Question by question, so one the schema no longer reads costs only its own answer.
+	const questions = (Array.isArray(raw.questions) ? raw.questions : []).flatMap((q) => {
+		const parsed = IntakeFieldSchema.safeParse(q);
+		return parsed.success ? [parsed.data] : [];
+	});
+	const rows = raw.bookings ?? [];
+	const nameOf = (row: RawSessionBooking) =>
+		(row.name?.trim() || (row.handle ? `@${row.handle}` : "A buyer")).slice(0, 120);
+	const byId = new Map(rows.map((row) => [row.membership_id, row]));
+	const out: SessionBooking[] = [];
+	for (const row of rows) {
+		if (row.status !== "active" && row.status !== "completed") continue;
+		const bookedAt = isoOf(row.booked_at);
+		if (!bookedAt) continue;
+		const sponsor = row.sponsor_membership_id ? byId.get(row.sponsor_membership_id) : undefined;
+		out.push({
+			membershipId: row.membership_id,
+			name: nameOf(row),
+			handle: row.handle ? row.handle.slice(0, 64) : null,
+			seats: Math.min(Math.max(Math.trunc(Number(row.seats) || 1), 1), 500),
+			status: row.status,
+			bookedAt,
+			sharedBy: row.sponsor_membership_id ? (sponsor ? nameOf(sponsor) : "Another buyer") : null,
+			withheld: !!row.withheld,
+			answers: row.withheld || row.sponsor_membership_id
+				? []
+				: sessionAnswersOf(questions, row.answers, fileHrefs),
+		});
+	}
+	return out.slice(0, 500);
+}
+
+/** Every file id the bookings' answers carry, for the service to resolve under the host's RLS. */
+export function sessionAnswerFileIds(raw: RawSessionAnswers | null): string[] {
+	const ids: string[] = [];
+	for (const row of raw?.bookings ?? []) {
+		for (const value of Object.values(row.answers ?? {})) {
+			if (!Array.isArray(value)) continue;
+			for (const entry of value) {
+				const id = (entry as { fileId?: unknown } | null)?.fileId;
+				if (typeof id === "string") ids.push(id);
+			}
+		}
+	}
+	return [...new Set(ids)];
 }
 // #endregion
 

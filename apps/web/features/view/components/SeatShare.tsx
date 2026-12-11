@@ -17,11 +17,16 @@ export interface SeatShareProps {
  * SeatShare — the buyer's own place on a group session (Decision #522): how many seats they hold, who
  * claimed the ones they shared, and, for a paid booking of more than one seat on a cohort that has not
  * started, one link that hands the spare seats out first come first served. Copy, then turn the link
- * off when everyone has theirs; seats already claimed stay claimed. Unboxed rows inside the lane body.
+ * off when everyone has theirs; seats already claimed stay claimed. While the ⚖️ switch is on
+ * (`canEmail`; MK-61, Decision #752) the buyer may also send the link to an address, one at a time;
+ * the answer is the same whatever becomes of the address. Unboxed rows inside the lane body.
  */
 export function SeatShare({ seat, title }: SeatShareProps): JSX.Element {
 	const code = useSignal<string | null>(seat.code);
-	const busy = useSignal<"share" | "revoke" | null>(null);
+	const busy = useSignal<"share" | "revoke" | "email" | null>(null);
+	const address = useSignal("");
+	/** The last send's confirmation, shown under the field (the live region below also reads it). */
+	const sent = useSignal<string | null>(null);
 	const status = useSignal("");
 	const error = useSignal<string | null>(null);
 	if (seat.code !== null && code.peek() === null && busy.peek() === null) code.value = seat.code;
@@ -43,6 +48,32 @@ export function SeatShare({ seat, title }: SeatShareProps): JSX.Element {
 		status.value = res.data.confirmation;
 		const offer = currentOffer.peek();
 		if (offer?.seat) currentOffer.value = { ...offer, seat: { ...offer.seat, code: res.data.code } };
+	}
+
+	async function send(): Promise<void> {
+		const email = address.value.trim();
+		if (busy.value || email === "") return;
+		busy.value = "email";
+		error.value = null;
+		sent.value = null;
+		const res = await SeatLinkService.act({
+			action: "email",
+			membershipId: seat.membershipId,
+			email,
+		});
+		busy.value = null;
+		if (!res.ok || !res.data) {
+			error.value = res.message ?? "That didn't go through. Try again.";
+			return;
+		}
+		address.value = "";
+		code.value = res.data.code;
+		status.value = res.data.confirmation;
+		sent.value = res.data.confirmation;
+		const offer = currentOffer.peek();
+		if (offer?.seat) {
+			currentOffer.value = { ...offer, seat: { ...offer.seat, code: res.data.code } };
+		}
 	}
 
 	async function copy(): Promise<void> {
@@ -112,6 +143,35 @@ export function SeatShare({ seat, title }: SeatShareProps): JSX.Element {
 					</p>
 				</div>
 			)}
+			{seat.canEmail && (
+				<form
+					class="evp-seatshare__mail"
+					onSubmit={(e) => {
+						e.preventDefault();
+						void send();
+					}}
+				>
+					<InputText
+						type="email"
+						value={address}
+						placeholder="Their email address"
+						aria-label={`Email a seat on ${title} to`}
+						autoComplete="off"
+						maxLength={160}
+						enterKeyHint="send"
+						fluid
+					/>
+					<Button
+						type="submit"
+						label="Send"
+						size="sm"
+						severity="neutral"
+						variant="outlined"
+						aria-busy={busy.value === "email"}
+					/>
+				</form>
+			)}
+			{sent.value && <p class="evp-seatshare__meta">{sent.value}</p>}
 			{error.value && <p class="evp-seatshare__error" role="alert">{error.value}</p>}
 			<p class="ui-visually-hidden" role="status" aria-live="polite">{status.value}</p>
 		</section>

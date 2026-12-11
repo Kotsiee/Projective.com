@@ -139,6 +139,15 @@ CREATE INDEX IF NOT EXISTS idx_cohort_memberships_sponsor
 -- One open seat link per membership.
 CREATE UNIQUE INDEX IF NOT EXISTS uq_cohort_seat_invites_open
     ON projects.cohort_seat_invites (membership_id) WHERE status = 'open';
+
+-- A seat link's mail (MK-61, Decision #752): the 14-day rule asks for one (cohort, address), the cap for
+-- one link's count, and the sender's claim for what is still to go.
+CREATE INDEX IF NOT EXISTS idx_cohort_seat_mail_address
+    ON projects.cohort_seat_mail (cohort_id, email_hash, created_at);
+CREATE INDEX IF NOT EXISTS idx_cohort_seat_mail_invite
+    ON projects.cohort_seat_mail (invite_id);
+CREATE INDEX IF NOT EXISTS idx_cohort_seat_mail_due
+    ON projects.cohort_seat_mail (created_at) WHERE channel = 'email' AND sent_at IS NULL AND failed_at IS NULL;
 -- One live reservation per buyer per cohort: reserve_seat renews it instead of stacking a second, and
 -- this is what makes that a rule rather than a habit.
 CREATE UNIQUE INDEX IF NOT EXISTS uq_cohort_seat_holds_live

@@ -1210,6 +1210,11 @@ projects.session_events FROM anon, authenticated;
 -- table has no client policy and no client role holds any privilege on it.
 REVOKE ALL ON TABLE projects.cohort_seat_invites FROM anon, authenticated;
 
+-- The addresses a seat link was sent to (MK-61, Decision #752) are written and read only by the 00001155
+-- doors (mail_cohort_seat_link, claim_seat_link_mail, finish_seat_link_mail), so no client role holds
+-- any privilege on them.
+REVOKE ALL ON TABLE projects.cohort_seat_mail FROM anon, authenticated;
+
 -- A reveal (MARKETPLACE SC12, Decision #638 (2)) is written by projects.reveal_session_files and read
 -- through projects.session_files and the file door, so no client role holds any privilege on it.
 REVOKE ALL ON TABLE projects.session_file_reveals FROM anon, authenticated;

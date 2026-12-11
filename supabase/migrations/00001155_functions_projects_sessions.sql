@@ -26,6 +26,8 @@
 --  12. Auto-release        finance.auto_release_session_escrow (scheduled in 00005060) — every session
 --                          escrow, per sitting on a 1-1 (Decision #211)
 --  13. Workspace read      get_session_workspace — one definer read behind the session sidebars
+-- 13b. Host's answers      get_session_answers — each booking's intake answers for whoever delivers it,
+--                          masked as counterparty text (MK-55, Decision #752)
 --  15. Waitlist            join_waitlist · fn_waitlist_dispatch (scheduled in 00005060) · the buyer's
 --                          and the seller's reads — invited in order, a held seat, converted or expired
 --                          (Decision #455)
@@ -3414,6 +3416,145 @@ END;
 $$;
 -- #endregion
 
+-- #region 13b. The host's read of the buyers' answers (MK-55, Decision #752)
+-- A buyer's answers to a session listing's own questions are kept on their order line
+-- (`finance.order_lines.intake_answers`, Decision #453), which RLS shows to the buyer alone. This is the
+-- other side's read: the people who deliver the engagement (fn_is_session_host: its owner, or an active
+-- member of the team that owns it) read every booking's answers, one entry per seat-holder:
+--   * a booking (a 1-1, a block, or group seats bought) carries its own order line's answers;
+--   * a seat claimed through a buyer's seat link (Decision #522) answered nothing of its own: it is
+--     listed with `sponsor_membership_id`, and its answers are the buyer's, read on the buyer's entry;
+--   * a booking with no order line (a seeded or pre-#453 seat) reads `{}`.
+-- Only live and finished seats (`active`, `completed`): a cancelled booking's answers are no longer
+-- the host's to read. Every answer is read as Tier 2 masks the text one side writes for the other
+-- (comms.fn_surface_mask_scope on the engagement, the buyer its author; Decision #742 and its (a)):
+-- projects.fn_host_session_answers below. A file answer names the file by id: the seller already holds
+-- a viewer grant on it (files.fn_answer_files_trigger, Decision #639), and the service links it only
+-- where RLS lets the reader open it. A seat-holder who reads as under 18 now has their answers withheld
+-- (`withheld`): every door that seats someone asserts an adult (reserve_seat, fn_book_session_slot,
+-- claim_cohort_seat, place_wallet_order), so only a date of birth corrected since the booking can do
+-- it, and the read never widens what a minor's account shares (org.fn_is_minor fails closed). NULL for
+-- anyone else, and for a project that is not a session.
+
+-- Internal: one booking's answers as its host reads them, against the listing's questions `p_fields`,
+-- masked as `p_scope` says (comms.fn_surface_mask_scope). A number, a yes/no and a choice among the
+-- seller's own options are the seller's own words back and pass as given; free text, a choice outside
+-- those options and an answer to a question the listing no longer asks are masked whole
+-- (comms.fn_mask_jsonb, never reading a question's id as an identifier: the seller names the
+-- questions); a file keeps a well-formed id and has its name masked as a file name, extension kept
+-- (comms.fn_mask_file_name).
+CREATE OR REPLACE FUNCTION projects.fn_host_session_answers(p_fields jsonb, p_answers jsonb, p_scope text)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SET search_path = ''
+AS $$
+DECLARE
+    a record;
+    v_kind text;
+    v_choices text[];
+    v_value jsonb;
+    v_out jsonb := '{}'::jsonb;
+BEGIN
+    IF pg_catalog.jsonb_typeof(p_answers) IS DISTINCT FROM 'object' THEN
+        RETURN v_out;
+    END IF;
+    FOR a IN SELECT e.key, e.value FROM pg_catalog.jsonb_each(p_answers) AS e LOOP
+        v_kind := NULL;
+        v_choices := '{}';
+        SELECT f ->> 'kind',
+               ARRAY(SELECT CASE WHEN pg_catalog.jsonb_typeof(o) = 'object' THEN o ->> 'value' ELSE o #>> '{}' END
+                       FROM pg_catalog.jsonb_array_elements(
+                                CASE WHEN pg_catalog.jsonb_typeof(f -> 'options') = 'array'
+                                     THEN f -> 'options' ELSE '[]'::jsonb END) AS o)
+          INTO v_kind, v_choices
+          FROM pg_catalog.jsonb_array_elements(
+                   CASE WHEN pg_catalog.jsonb_typeof(p_fields) = 'array' THEN p_fields ELSE '[]'::jsonb END) AS f
+         WHERE f ->> 'id' = a.key
+         LIMIT 1;
+
+        v_value := CASE
+            WHEN pg_catalog.jsonb_typeof(a.value) IN ('number', 'boolean', 'null') THEN a.value
+            WHEN v_kind = 'file' AND pg_catalog.jsonb_typeof(a.value) = 'array' THEN (
+                SELECT COALESCE(pg_catalog.jsonb_agg(CASE
+                           WHEN pg_catalog.jsonb_typeof(e.value) = 'object' THEN pg_catalog.jsonb_build_object(
+                               'fileId', CASE WHEN (e.value ->> 'fileId')
+                                                   ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+                                              THEN e.value ->> 'fileId' END,
+                               'name', comms.fn_mask_file_name(COALESCE(e.value ->> 'name', ''), p_scope))
+                           ELSE comms.fn_mask_jsonb(e.value, NULL, p_scope) END ORDER BY e.n), '[]'::jsonb)
+                  FROM pg_catalog.jsonb_array_elements(a.value) WITH ORDINALITY AS e (value, n))
+            WHEN v_kind IN ('select', 'multiselect', 'radio', 'pills', 'checkboxes')
+                 AND pg_catalog.jsonb_typeof(a.value) = 'string' AND (a.value #>> '{}') = ANY (v_choices) THEN a.value
+            WHEN v_kind IN ('select', 'multiselect', 'radio', 'pills', 'checkboxes')
+                 AND pg_catalog.jsonb_typeof(a.value) = 'array' THEN (
+                SELECT COALESCE(pg_catalog.jsonb_agg(CASE
+                           WHEN pg_catalog.jsonb_typeof(e.value) = 'string' AND (e.value #>> '{}') = ANY (v_choices)
+                           THEN e.value
+                           ELSE comms.fn_mask_jsonb(e.value, NULL, p_scope) END ORDER BY e.n), '[]'::jsonb)
+                  FROM pg_catalog.jsonb_array_elements(a.value) WITH ORDINALITY AS e (value, n))
+            ELSE comms.fn_mask_jsonb(a.value, NULL, p_scope)
+        END;
+        v_out := v_out || pg_catalog.jsonb_build_object(a.key, v_value);
+    END LOOP;
+    RETURN v_out;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION projects.get_session_answers(p_project_id uuid)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_uid uuid := auth.uid();
+    v_project projects.projects;
+    v_fields jsonb;
+BEGIN
+    SELECT * INTO v_project FROM projects.projects WHERE id = p_project_id;
+    IF NOT FOUND OR v_project.format <> 'session' OR v_uid IS NULL
+       OR NOT projects.fn_is_session_host(v_project.id, v_uid) THEN
+        RETURN NULL;
+    END IF;
+    SELECT CASE WHEN pg_catalog.jsonb_typeof(sb.intake_fields) = 'array' THEN sb.intake_fields END
+      INTO v_fields
+      FROM marketplace.service_blueprints sb WHERE sb.id = v_project.source_blueprint_id;
+    v_fields := COALESCE(v_fields, '[]'::jsonb);
+
+    RETURN pg_catalog.jsonb_build_object(
+        'questions', v_fields,
+        'bookings', COALESCE((
+            SELECT pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
+                'membership_id', m.id,
+                'cohort_id', m.cohort_id,
+                'name', COALESCE(marketplace.fn_quote_party_name(m.user_id), 'A buyer'),
+                'handle', u.username,
+                'seats', m.seats,
+                'status', m.status,
+                'booked_at', m.joined_at,
+                'sponsor_membership_id', m.sponsor_membership_id,
+                'withheld', org.fn_is_minor(m.user_id),
+                'answers', CASE WHEN m.sponsor_membership_id IS NOT NULL OR org.fn_is_minor(m.user_id)
+                                THEN '{}'::jsonb
+                                ELSE projects.fn_host_session_answers(v_fields, l.intake_answers,
+                                         comms.fn_surface_mask_scope(v_project.id, NULL, m.user_id)) END
+            ) ORDER BY m.joined_at, m.id)
+              FROM projects.cohort_memberships m
+              JOIN projects.cohorts c ON c.id = m.cohort_id AND c.project_id = v_project.id
+              LEFT JOIN org.users_public u ON u.user_id = m.user_id
+              LEFT JOIN finance.order_lines l ON l.id = m.order_line_id
+             WHERE m.status IN ('active', 'completed')
+        ), '[]'::jsonb)
+    );
+END;
+$$;
+
+COMMENT ON FUNCTION projects.get_session_answers(uuid) IS
+'The host''s read of every live or finished booking''s intake answers on a session engagement (MK-55, Decision #752): the listing''s questions and, per seat-holder, their order line''s answers masked as Tier 2 masks counterparty text (comms.fn_surface_mask_scope), a claimed seat listed under its buyer, a holder who reads as a minor withheld. NULL unless the caller hosts the engagement (projects.fn_is_session_host).';
+-- #endregion
+
 -- #region 12. Auto-release — negative consent
 -- The scheduled sweep (every 15 minutes, below). PRODUCT_SPEC §Session-Based C: "Payout Release,
 -- T + 24h, Automatic Release (Negative Consent)" — for EVERY session escrow, not only cohort seats
@@ -3429,8 +3570,49 @@ $$;
 --       released to the provider once its sitting ended `session_payout_hours` (24) ago — a 1-1
 --       sitting's escrow after ITS sitting, a cohort seat's after the cohort's LAST sitting. A seat with
 --       nothing left held becomes `completed`.
--- A cohort whose sittings have all ended becomes `completed`. Idempotent: every money move is guarded
--- on the escrow still being `held`. Returns the counts it moved.
+--   (d) a sitting with no evidence asks each person holding money on it, then opens a case for an
+--       operator on their silence (Decision #383);
+--   (e) a cohort whose run is over becomes `completed` (projects.fn_complete_cohorts, below).
+-- Idempotent: every money move is guarded on the escrow still being `held`, and only an `enrolling` or
+-- `active` cohort completes. Returns the counts it moved.
+
+-- A cohort's run is over (MK-58, Decision #752; #498 flag (a)): `enrolling` / `active → completed` once at
+-- least one of its sittings was HELD (`completed`, and ended by p_now) and none is still `scheduled`.
+--   * A sitting in progress is still `scheduled`, and so is one a reschedule MOVED (the calendar mirror
+--     carries the sitting, trg_sitting_follows_calendar): the cohort waits for its new end.
+--   * A CANCELLED sitting counts for neither side. A cohort whose every sitting was cancelled is never
+--     completed here: the doors that cancel them cancel the cohort too (cancel_cohort, a 1-1's
+--     cancel_cohort_membership, fn_unwind_consultation).
+--   * A HELD escrow or an open DISPUTE holds nothing back: they settle the seat, not the run. Step (c2)
+--     releases a seat by its cohort's last sitting whatever the cohort reads, a disputed seat stays
+--     `active` until its case resolves, and a seat is `completed` only when its money is paid out.
+-- Run as the sweep's last step, after step (a) completed every sitting ended by the same instant, so a
+-- cohort completes on the sweep after its last sitting ends. Idempotent: only an `enrolling` or `active`
+-- cohort changes, and a completed one is never reopened. Returns how many it completed. Internal.
+CREATE OR REPLACE FUNCTION projects.fn_complete_cohorts(p_now timestamptz DEFAULT pg_catalog.now())
+RETURNS integer
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_count integer;
+BEGIN
+    UPDATE projects.cohorts c SET status = 'completed'::projects.cohort_status
+     WHERE c.status IN ('enrolling'::projects.cohort_status, 'active'::projects.cohort_status)
+       AND EXISTS (SELECT 1 FROM projects.session_events se
+                    WHERE se.cohort_id = c.id AND se.status = 'completed' AND se.end_time <= p_now)
+       AND NOT EXISTS (SELECT 1 FROM projects.session_events se
+                        WHERE se.cohort_id = c.id AND se.status = 'scheduled');
+    GET DIAGNOSTICS v_count = ROW_COUNT;
+    RETURN v_count;
+END;
+$$;
+
+COMMENT ON FUNCTION projects.fn_complete_cohorts(timestamptz) IS
+'A cohort''s run is over (MK-58, Decision #752): enrolling / active → completed once a sitting was held and none is still scheduled (a sitting in progress or moved later is scheduled; a cancelled one counts for neither side; held escrows and open disputes settle the seat, not the run). The last step of finance.auto_release_session_escrow. Idempotent; returns how many it completed.';
+
 CREATE OR REPLACE FUNCTION finance.auto_release_session_escrow(p_now timestamptz DEFAULT now())
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -3446,6 +3628,7 @@ DECLARE
     v_released integer := 0;
     v_asked integer := 0;
     v_opened integer := 0;
+    v_cohorts integer := 0;
     v_dispute uuid;
     v_sittings uuid[] := '{}';
     r record;
@@ -3575,14 +3758,12 @@ BEGIN
     END LOOP;
     UPDATE projects.session_events SET review_asked_at = p_now WHERE id = ANY (v_sittings);
 
-    UPDATE projects.cohorts c SET status = 'completed'
-     WHERE c.status IN ('enrolling', 'active')
-       AND EXISTS (SELECT 1 FROM projects.session_events se WHERE se.cohort_id = c.id AND se.status = 'completed')
-       AND NOT EXISTS (SELECT 1 FROM projects.session_events se WHERE se.cohort_id = c.id AND se.status = 'scheduled');
+    -- (e) The runs that are over.
+    v_cohorts := projects.fn_complete_cohorts(p_now);
 
     RETURN pg_catalog.jsonb_build_object(
         'completed_sittings', v_completed, 'refunded', v_refunded, 'released', v_released,
-        'review_asked', v_asked, 'review_cases', v_opened
+        'review_asked', v_asked, 'review_cases', v_opened, 'completed_cohorts', v_cohorts
     );
 END;
 $$;
@@ -3591,7 +3772,8 @@ COMMENT ON FUNCTION finance.auto_release_session_escrow(timestamptz) IS
 'The session negative-consent sweep (Decision #211): completes ended sittings, refunds the escrow behind
 any tracked sitting with a provider no-show (a 1-1 sitting''s own, or every held seat on a cohort), and
 releases each session escrow with no open dispute (finance.fn_escrow_has_open_dispute)
-session_payout_hours after its sitting ended — a 1-1 sitting''s own end, a cohort seat''s last sitting.';
+session_payout_hours after its sitting ended — a 1-1 sitting''s own end, a cohort seat''s last sitting —
+and completes each cohort whose run is over (projects.fn_complete_cohorts).';
 
 -- Scheduled every 15 minutes as `auto-release-session-escrow` by the job registry
 -- (`ops.scheduled_jobs`, 00005060).
@@ -4193,6 +4375,10 @@ BEGIN
         'seats', v_m.seats,
         'sponsored', v_m.sponsor_membership_id IS NOT NULL,
         'can_share', v_m.sponsor_membership_id IS NULL AND v_m.seats > 1 AND projects.fn_cohort_claimable(p_cohort_id),
+        -- Whether mail_cohort_seat_link would take an address now: a link the buyer may share, and the ⚖️
+        -- switch on (MK-61, Decision #752).
+        'can_email', v_m.sponsor_membership_id IS NULL AND v_m.seats > 1 AND projects.fn_cohort_claimable(p_cohort_id)
+                     AND projects.fn_seat_mail_enabled(),
         'claimed', COALESCE((
             SELECT pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
                 'name', marketplace.fn_quote_party_name(s.user_id), 'handle', u.username, 'joined_at', s.joined_at
@@ -4432,6 +4618,218 @@ COMMENT ON FUNCTION projects.claim_cohort_seat(text) IS
 'Claim one seat through a buyer''s seat link (Decision #522): first come first served under a row lock on the buyer''s membership, until the first sitting starts. Moves one seat to a membership sponsored by the buyer''s; charges nothing. Refusals ''Seat refused: <code>''.';
 COMMENT ON FUNCTION projects.share_cohort_seats(uuid) IS
 'Open (or return) the seat link of the caller''s own paid membership of more than one seat (Decision #522).';
+
+-- ── The link by email (MK-61's email half, Decision #752) ───────────────────────────────────────────
+-- A buyer may send their seat link to an address, on PROJECTS NO1's pattern and behind a ⚖️ switch of
+-- its own, `session_seat_mail_enabled` (seeded off until counsel confirms the lawful basis for mail a
+-- buyer sends a stranger through the platform; kept apart from `project_invite_mail_enabled`, so the
+-- owner's ruling on invitations, PJ-17, does not switch it on). Nothing about the address's outcome reaches the buyer:
+-- the door answers alike whether it was mailed, told in-app, skipped for the 14-day rule, suppressed or
+-- held by someone who cannot take a seat. Caps: ten addresses a link (`projects.cohort_seat_mail`),
+-- once per (cohort, address) in 14 days, never an address invitation mail may not reach
+-- (comms.fn_invite_mail_blocked: a hard bounce, PJ-17's stop or wrong-recipient report, a calendar guest's
+-- opt-out; Decision #753), at the send and again at the claim, and the service's outbound ceiling, the
+-- Hire flow's ten in ten minutes (`hireLimiter`).
+
+-- Whether seat links may be sent by email: the ⚖️ switch. Internal.
+CREATE OR REPLACE FUNCTION projects.fn_seat_mail_enabled()
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT COALESCE((SELECT (pp.value #>> '{}')::boolean FROM security.platform_params pp
+                      WHERE pp.key = 'session_seat_mail_enabled'), false);
+$$;
+
+-- Send the caller's seat link to one address. The caller holds the paid membership of more than one
+-- seat on a cohort that still takes claims; the link is opened if it is not. An address that a verified
+-- account holds is told in-app (`session.seat_offered`, linked to the link), unless that person is the
+-- session's host, already seated or under 18, who could not claim it and is told nothing; any other is
+-- queued one mail. Every address sent to is recorded, so the ten a link counts each. The caller's own
+-- address is refused. Audited without the address. Refusals 'Seat refused: <code>':
+-- not_signed_in · not_found · nothing_to_share · started · mail_off · bad_address · own_address · mail_cap.
+CREATE OR REPLACE FUNCTION projects.mail_cohort_seat_link(p_membership_id uuid, p_email text)
+RETURNS jsonb
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_uid uuid := auth.uid();
+    v_email text := pg_catalog.lower(pg_catalog.btrim(COALESCE(p_email, '')));
+    v_hash text;
+    v_m projects.cohort_memberships;
+    v_c projects.cohorts;
+    v_i projects.cohort_seat_invites;
+    v_holder uuid;
+BEGIN
+    IF v_uid IS NULL THEN
+        RAISE EXCEPTION 'Seat refused: not_signed_in' USING ERRCODE = 'check_violation';
+    END IF;
+    PERFORM org.fn_assert_adult(v_uid);
+    SELECT * INTO v_m FROM projects.cohort_memberships WHERE id = p_membership_id FOR UPDATE;
+    IF NOT FOUND OR v_m.user_id <> v_uid OR v_m.status <> 'active' THEN
+        RAISE EXCEPTION 'Seat refused: not_found' USING ERRCODE = 'check_violation';
+    END IF;
+    IF v_m.sponsor_membership_id IS NOT NULL OR v_m.seats < 2 THEN
+        RAISE EXCEPTION 'Seat refused: nothing_to_share' USING ERRCODE = 'check_violation';
+    END IF;
+    IF NOT projects.fn_cohort_claimable(v_m.cohort_id) THEN
+        RAISE EXCEPTION 'Seat refused: started' USING ERRCODE = 'check_violation';
+    END IF;
+    IF NOT projects.fn_seat_mail_enabled() THEN
+        RAISE EXCEPTION 'Seat refused: mail_off' USING ERRCODE = 'check_violation';
+    END IF;
+    IF v_email !~ '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$' OR pg_catalog.length(v_email) > 160 THEN
+        RAISE EXCEPTION 'Seat refused: bad_address' USING ERRCODE = 'check_violation';
+    END IF;
+    IF EXISTS (SELECT 1 FROM org.user_emails e WHERE e.user_id = v_uid AND pg_catalog.lower(e.email) = v_email) THEN
+        RAISE EXCEPTION 'Seat refused: own_address' USING ERRCODE = 'check_violation';
+    END IF;
+    SELECT * INTO v_c FROM projects.cohorts WHERE id = v_m.cohort_id;
+
+    SELECT * INTO v_i FROM projects.cohort_seat_invites WHERE membership_id = v_m.id AND status = 'open';
+    IF NOT FOUND THEN
+        INSERT INTO projects.cohort_seat_invites (membership_id, code)
+        VALUES (v_m.id, projects.fn_seat_code())
+        RETURNING * INTO v_i;
+    END IF;
+    IF (SELECT pg_catalog.count(*) FROM projects.cohort_seat_mail x WHERE x.invite_id = v_i.id) >= 10 THEN
+        RAISE EXCEPTION 'Seat refused: mail_cap' USING ERRCODE = 'check_violation';
+    END IF;
+
+    INSERT INTO security.audit_logs (user_id, action, entity_table, entity_id, metadata)
+    VALUES (v_uid, 'session.seat_link_mailed', 'projects.cohort_seat_invites', v_i.id,
+            pg_catalog.jsonb_build_object('membership_id', v_m.id, 'cohort_id', v_c.id));
+
+    v_hash := pg_catalog.encode(extensions.digest(v_email, 'sha256'), 'hex');
+    IF EXISTS (SELECT 1 FROM projects.cohort_seat_mail x
+                WHERE x.cohort_id = v_c.id AND x.email_hash = v_hash
+                  AND x.created_at > pg_catalog.now() - interval '14 days')
+       OR comms.fn_invite_mail_blocked(v_email) THEN
+        RETURN pg_catalog.jsonb_build_object('code', v_i.code, 'seats_left', v_m.seats - 1);
+    END IF;
+
+    SELECT e.user_id INTO v_holder
+      FROM org.user_emails e
+     WHERE pg_catalog.lower(e.email) = v_email AND e.verified_at IS NOT NULL AND e.user_id <> v_uid
+     ORDER BY e.is_primary DESC, e.verified_at
+     LIMIT 1;
+
+    IF v_holder IS NULL THEN
+        INSERT INTO projects.cohort_seat_mail (invite_id, cohort_id, channel, email, email_hash)
+        VALUES (v_i.id, v_c.id, 'email', v_email, v_hash);
+    ELSIF org.fn_is_minor(v_holder)
+          OR projects.fn_is_session_host(v_c.project_id, v_holder)
+          OR EXISTS (SELECT 1 FROM projects.cohort_memberships cm
+                      WHERE cm.cohort_id = v_c.id AND cm.user_id = v_holder AND cm.status = 'active') THEN
+        -- Told nothing, but counted: the address is one of the link's ten either way.
+        INSERT INTO projects.cohort_seat_mail (invite_id, cohort_id, channel, email_hash, failed_at)
+        VALUES (v_i.id, v_c.id, 'in_app', v_hash, pg_catalog.now());
+    ELSE
+        INSERT INTO projects.cohort_seat_mail (invite_id, cohort_id, channel, email_hash, sent_at)
+        VALUES (v_i.id, v_c.id, 'in_app', v_hash, pg_catalog.now());
+        PERFORM comms.fn_notify(
+            v_holder, 'session.seat_offered', 'A seat was shared with you',
+            marketplace.fn_quote_party_name(v_uid) || ' shared a seat on ' || v_c.name
+                || ' with you. Claim it before the first session starts.',
+            'projects.cohorts', v_c.id, '{}'::jsonb, v_uid,
+            'project', v_c.project_id, NULL, '/invite/' || v_i.code
+        );
+    END IF;
+    RETURN pg_catalog.jsonb_build_object('code', v_i.code, 'seats_left', v_m.seats - 1);
+END;
+$$;
+
+-- Service role: leases up to `p_limit` queued seat-link mails (five minutes, so a sender that died is
+-- retried) and answers what each one says. Nothing while the ⚖️ switch is off; what waits stays queued.
+-- A mail whose link can no longer take a claim (turned off, the buyer's seat ended or down to their own,
+-- the first session started) or whose address has been suppressed since is dropped unsent, its address
+-- cleared. Every name a person wrote goes through scheduling.fn_guest_safe_text, because this leaves
+-- under Projective's name for an inbox that never asked for it.
+CREATE OR REPLACE FUNCTION projects.claim_seat_link_mail(p_limit integer DEFAULT 25)
+RETURNS TABLE (
+    mail_id uuid, email text, code text, sponsor_name text, cohort_name text, listing_title text,
+    first_start timestamptz
+)
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    m projects.cohort_seat_mail;
+    v_i projects.cohort_seat_invites;
+    v_m projects.cohort_memberships;
+BEGIN
+    IF NOT projects.fn_seat_mail_enabled() THEN
+        RETURN;
+    END IF;
+
+    FOR m IN
+        UPDATE projects.cohort_seat_mail u
+           SET claimed_at = pg_catalog.now(), attempts = u.attempts + 1
+         WHERE u.id IN (
+             SELECT x.id FROM projects.cohort_seat_mail x
+              WHERE x.channel = 'email' AND x.sent_at IS NULL AND x.failed_at IS NULL
+                AND (x.claimed_at IS NULL OR x.claimed_at < pg_catalog.now() - interval '5 minutes')
+              ORDER BY x.created_at
+              LIMIT GREATEST(COALESCE(p_limit, 25), 1)
+                FOR UPDATE SKIP LOCKED
+         )
+        RETURNING u.*
+    LOOP
+        SELECT * INTO v_i FROM projects.cohort_seat_invites x WHERE x.id = m.invite_id;
+        SELECT * INTO v_m FROM projects.cohort_memberships x WHERE x.id = v_i.membership_id;
+        IF v_i.status <> 'open' OR v_m.status <> 'active' OR v_m.seats < 2
+           OR NOT projects.fn_cohort_claimable(m.cohort_id)
+           OR comms.fn_invite_mail_blocked(m.email) THEN
+            UPDATE projects.cohort_seat_mail x SET failed_at = pg_catalog.now(), email = NULL WHERE x.id = m.id;
+            CONTINUE;
+        END IF;
+
+        mail_id := m.id;
+        email := m.email;
+        code := v_i.code;
+        sponsor_name := scheduling.fn_guest_safe_text(marketplace.fn_quote_party_name(v_m.user_id));
+        SELECT scheduling.fn_guest_safe_text(COALESCE(NULLIF(c.name, ''), 'A group session')),
+               scheduling.fn_guest_safe_text(sb.title)
+          INTO cohort_name, listing_title
+          FROM projects.cohorts c
+          JOIN projects.projects p ON p.id = c.project_id
+          LEFT JOIN marketplace.service_blueprints sb ON sb.id = p.source_blueprint_id
+         WHERE c.id = m.cohort_id;
+        first_start := projects.fn_cohort_first_start(m.cohort_id);
+        RETURN NEXT;
+    END LOOP;
+END;
+$$;
+
+-- Service role: how a claimed seat-link mail went. Sent, or refused for the fifth time in a row, and its
+-- address is cleared; a refusal before that leaves it for the next claim.
+CREATE OR REPLACE FUNCTION projects.finish_seat_link_mail(p_mail uuid, p_sent boolean)
+RETURNS void
+LANGUAGE sql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    UPDATE projects.cohort_seat_mail m
+       SET sent_at = CASE WHEN p_sent THEN pg_catalog.now() END,
+           failed_at = CASE WHEN NOT p_sent AND m.attempts >= 5 THEN pg_catalog.now() END,
+           email = CASE WHEN p_sent OR m.attempts >= 5 THEN NULL ELSE m.email END
+     WHERE m.id = p_mail AND m.channel = 'email' AND m.sent_at IS NULL AND m.failed_at IS NULL;
+$$;
+
+COMMENT ON FUNCTION projects.mail_cohort_seat_link(uuid, text) IS
+'Send the caller''s seat link to one address (MK-61, Decision #752), behind session_seat_mail_enabled: a verified holder who could claim is told in-app (session.seat_offered), any other address is queued one mail (projects.cohort_seat_mail); ten addresses a link, once per (cohort, address) in 14 days, never a suppressed address. Answers alike whatever became of the address. Refusals ''Seat refused: <code>''.';
+COMMENT ON FUNCTION projects.claim_seat_link_mail(integer) IS
+'Service role: leases queued seat-link mail (five minutes) and answers the address, the link''s code, the buyer, the cohort, the listing and the first sitting; nothing while session_seat_mail_enabled is off. Drops, unsent, a mail whose link can no longer take a claim or whose address is now suppressed (MK-61, Decision #752).';
+COMMENT ON FUNCTION projects.finish_seat_link_mail(uuid, boolean) IS
+'Service role: records a claimed seat-link mail as sent, or as failed after its fifth refused attempt, and clears its address (MK-61, Decision #752).';
 -- #endregion
 
 -- #region 10. Rolling weekly templates — a generator of ordinary cohorts (SC11)

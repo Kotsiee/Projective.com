@@ -193,6 +193,7 @@ export function emptyWorkspace(detail: ProjectDetail, kind: "normal" | "group"):
 		roomWanted: null,
 		disputes: [],
 		forfeits: [],
+		bookings: [],
 	};
 }
 // #endregion

@@ -131,6 +131,7 @@ export const KNOWN_NOTIFICATION_TYPES = [
 	"waitlist.invite_expired",
 	"waitlist.cohort_cancelled",
 	"session.seat_claimed",
+	"session.seat_offered",
 	// discovery
 	"catalogue.listing_published",
 	"catalogue.listing_paused",

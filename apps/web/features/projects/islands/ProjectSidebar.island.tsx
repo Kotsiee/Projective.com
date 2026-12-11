@@ -10,6 +10,7 @@ import { NormalSessionPanel } from "../components/NormalSessionPanel.tsx";
 import { GroupSessionPanel } from "../components/GroupSessionPanel.tsx";
 import { SessionDisputes } from "../components/SessionDisputes.tsx";
 import { SessionForfeits } from "../components/SessionForfeits.tsx";
+import { SessionAnswers } from "../components/SessionAnswers.tsx";
 import { SessionSeatCancel } from "../components/SessionSeatCancel.tsx";
 import { previewSeatCancel } from "../core/seat-cancel-view.ts";
 import { SessionSittings } from "../components/SessionSittings.tsx";
@@ -676,6 +677,7 @@ export default function ProjectSidebar(props: ProjectSidebarProps): JSX.Element 
 									onNotice={(message, severity) =>
 										notify(severity === "error" ? "danger" : "success", message)}
 								/>
+								<SessionAnswers workspace={disputeWorkspace} />
 								<SessionFiles
 									workspace={disputeWorkspace}
 									preview={seam.value?.sessionFiles}

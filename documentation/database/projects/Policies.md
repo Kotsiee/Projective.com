@@ -398,6 +398,13 @@ writes it and the service role's `claim_invitation_mail` / `finish_invitation_ma
 all definers. A client role reads zero rows. The queue names an invitation and copies neither its
 address nor its token.
 
+### `projects.cohort_seat_mail`
+
+RLS on (`00002001`), **no policy at all** and no client privilege (`00002520` revokes every one from
+`anon` and `authenticated`; MK-61, Decision #752): `projects.mail_cohort_seat_link` writes it and the
+service role's `claim_seat_link_mail` / `finish_seat_link_mail` read and settle it, all definers. A client
+role reads zero rows. The queue keeps an address only while its mail waits.
+
 ### `projects.service_instantiations`
 
 | Policy                                     | Command  | Rule                          |
@@ -559,8 +566,8 @@ and at least one policy in `00002011`; none is RLS-off and none is RLS-on with z
 
 Tables whose only writes are definer functions (no client write policy, by design): `ticket_history`,
 `project_applications`, `project_application_targets`, `stage_open_seat_skills`,
-`project_status_history`, `stage_invite_links`, `session_attendance`. `invitation_mail` and `fair_exit_windows`
-(PM-WP4a, Decision #594) have no policy of any kind, read or write, and no client grant (`00002520`): both
+`project_status_history`, `stage_invite_links`, `session_attendance`. `invitation_mail`, `cohort_seat_mail` (MK-61,
+Decision #752) and `fair_exit_windows` (PM-WP4a, Decision #594) have no policy of any kind, read or write, and no client grant (`00002520`): both
 sides read a Fair Exit window through `projects.ticket_fair_exit_state`, and only the projects definers write it.
 
 `ip_transfer_deeds` (LEGAL LG4, Decision #643) has one policy, `Parties read their issued transfer records`

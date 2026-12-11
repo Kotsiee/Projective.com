@@ -121,6 +121,8 @@ VALUES
 ('waitlist.invite_expired',  '{}',                'schedule',  'medium',   ARRAY['in_app']::comms.notification_channel[],                false, false, true,  false, NULL,              NULL,                                        NULL, 'A held waitlist seat lapsed unused and passed to the next person in the queue.'),
 -- A buyer's shared seat was claimed through their seat link (Decision #522); links the engagement.
 ('session.seat_claimed',     '{}',                'schedule',  'medium',   ARRAY['in_app']::comms.notification_channel[],                false, false, true,  false, NULL,              NULL,                                        NULL, 'Someone claimed one of the seats a buyer shared through their seat link.'),
+-- A buyer sent their seat link to an address an account holds (Decision #752); links `/invite/{code}`.
+('session.seat_offered',     '{}',                'schedule',  'medium',   ARRAY['in_app','email']::comms.notification_channel[],        false, false, false, false, NULL,              NULL,                                        NULL, 'A buyer shared a seat on a group session with you through their seat link; claim it before the first session starts.'),
 ('waitlist.cohort_cancelled', '{}',              'schedule',  'medium',   ARRAY['in_app','email']::comms.notification_channel[],        false, false, true,  false, NULL,              NULL,                                        NULL, 'A cohort of a group session the person is waiting for was cancelled before it started; they keep their place (Decision #498).'),
 -- ── discovery ─────────────────────────────────────────────────────────────────────────────────
 -- Tells the owning party's followers of a listing's first publish (Decision #494 (C)): one notice per

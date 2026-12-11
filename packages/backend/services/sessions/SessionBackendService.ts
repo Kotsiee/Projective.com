@@ -13,6 +13,7 @@ import { fixtureRoadAllowed, refuseFixtures } from "../../core/fixture-road.ts";
 import {
 	type CohortOffer,
 	DEFAULT_WAITLIST_INVITE_HOLD_HOURS,
+	HIRE_RATE_LIMIT_MESSAGE,
 	type PresenceEvent,
 	type PresenceOutcome,
 	type RetitleSittingInput,
@@ -36,11 +37,17 @@ import type { DisputeStatus } from "@projective/types/finance";
 import type { ReadActor } from "../read-actor.ts";
 import {
 	type RawCohortOffer,
+	type RawSessionAnswers,
 	type RawWorkspace,
+	sessionAnswerFileIds,
 	toCohortOffer,
+	toSessionBookings,
 	toSessionWorkspace,
 } from "./workspace-model.ts";
-import { fixtureCohortOffer, fixtureWorkspace } from "./session-fixtures.ts";
+import { intakeFileHrefs } from "../files/intake-answers.ts";
+import { hireLimiter } from "../projects/ProjectBackendService.ts";
+import { writeOwnerOf } from "../projects/write-store.ts";
+import { fixtureCohortOffer, fixtureSessionAnswers, fixtureWorkspace } from "./session-fixtures.ts";
 import type { RevealSessionFilesResult, SessionFiles } from "@projective/types/projects";
 import type { DeliveryRequest } from "../catalogue/delivery.ts";
 import type { StreamedAsset } from "../media/stream.ts";
@@ -154,6 +161,20 @@ const SEAT_REFUSALS: Record<string, { status: number; message: string }> = {
 	own: { status: 422, message: "This is your own booking." },
 	seated: { status: 409, message: "You already have a seat in this cohort." },
 	full: { status: 409, message: "Every shared seat on this link has been claimed." },
+	mail_off: {
+		status: 409,
+		message: "Seat links can't be sent by email yet. Copy the link and send it yourself.",
+	},
+	bad_address: { status: 422, message: "Enter an email address." },
+	own_address: {
+		status: 422,
+		message: "That's your own address. Send the link to the person taking the seat.",
+	},
+	mail_cap: {
+		status: 429,
+		message:
+			"This link has been sent to ten addresses, the most it can be. Copy the link to share it further.",
+	},
 };
 
 function seatRefusal<T>(error: { code?: string; message?: string; details?: string | null }): ServiceResult<T> {
@@ -168,6 +189,8 @@ interface RawViewerSeat {
 	seats: number;
 	sponsored: boolean;
 	can_share: boolean;
+	/** The link may also be sent to an address (MK-61, Decision #752); absent on an older read. */
+	can_email?: boolean;
 	claimed: { name: string; handle: string; joined_at: string }[] | null;
 	code: string | null;
 }
@@ -369,6 +392,7 @@ export class SessionBackendService {
 				seats: raw.seats,
 				sponsored: raw.sponsored,
 				canShare: raw.can_share,
+				canEmail: raw.can_email === true,
 				claimed: (raw.claimed ?? []).map((c) => ({
 					name: c.name || `@${c.handle}`,
 					handle: c.handle,
@@ -409,6 +433,46 @@ export class SessionBackendService {
 			confirmation: row.seats_left === 1
 				? "Link ready. The first person to open it claims your spare seat."
 				: `Link ready. The first ${row.seats_left} people to open it each claim a seat.`,
+		});
+	}
+
+	/**
+	 * Send the caller's seat link to one address (`projects.mail_cohort_seat_link`; MK-61, Decision
+	 * #752), behind the ⚖️ switch the door reads. The door answers alike whatever becomes of the address
+	 * (mailed, told in-app, or held back by the 14-day rule, a suppression or a holder who cannot claim),
+	 * so the sentence here never says which. Counted against the caller's outbound ceiling, the Hire
+	 * flow's ten in ten minutes (`hireLimiter`, PJ-17): peeked before the door, taken once it accepts.
+	 */
+	static async mailSeatLink(
+		membershipId: string,
+		email: string,
+		actor: ReadActor,
+	): Promise<ServiceResult<SeatLinkResult>> {
+		if (!actor.accessToken || !actor.userId) return signedOut();
+		if (!isProjectsBackendLive()) {
+			return fail(503, { message: "Seat links need the live database." });
+		}
+		const owner = writeOwnerOf(actor);
+		const ceiling = hireLimiter.peek(owner);
+		if (!ceiling.allowed) {
+			return fail(429, {
+				message: HIRE_RATE_LIMIT_MESSAGE,
+				errors: { form: "rate_limited" },
+				details: { retryAt: new Date(Date.now() + ceiling.retryAfterMs).toISOString() },
+			});
+		}
+		const { data, error } = await getUserClient(actor.accessToken).schema("projects").rpc(
+			"mail_cohort_seat_link",
+			{ p_membership_id: membershipId, p_email: email.trim() },
+		);
+		if (error) return seatRefusal(error);
+		hireLimiter.take(owner);
+		const row = data as { code: string; seats_left: number };
+		return ok({
+			code: row.code,
+			seatsLeft: Math.max(0, row.seats_left),
+			projectSlug: null,
+			confirmation: "Sent. If they can take the seat, they'll get your link.",
 		});
 	}
 
@@ -476,7 +540,10 @@ export class SessionBackendService {
 				fixture.viewerIsClient ? "attendee" : "host",
 				Date.now(),
 			);
-			return ok({ workspace: toSessionWorkspace(raw, Date.now()) });
+			const workspace = toSessionWorkspace(raw, Date.now());
+			if (workspace.role !== "host") return ok({ workspace });
+			const answers = fixtureSessionAnswers(slug, fixture.kind, Date.now());
+			return ok({ workspace: { ...workspace, bookings: toSessionBookings(answers) } });
 		}
 		if (!actor.accessToken) return ok({ workspace: null });
 		const db = getUserClient(actor.accessToken);
@@ -491,12 +558,22 @@ export class SessionBackendService {
 		if (!data) return ok({ workspace: null });
 		const workspace = toSessionWorkspace(data as RawWorkspace, Date.now());
 		if (workspace.role !== "host") return ok({ workspace });
-		// The host's forfeits they may give back (FBP DB21), read from finance as the caller.
-		const forfeits = await db.schema("finance").rpc("session_forfeits", { p_project_id: projectId });
-		if (forfeits.error) return fail(502, { message: "This session couldn't be read just now." });
+		// The host's forfeits they may give back (FBP DB21), read from finance as the caller, and every
+		// booking's intake answers (MK-55, Decision #752), the definer deciding who hosts and masking.
+		const [forfeits, answers] = await Promise.all([
+			db.schema("finance").rpc("session_forfeits", { p_project_id: projectId }),
+			db.schema("projects").rpc("get_session_answers", { p_project_id: projectId }),
+		]);
+		if (forfeits.error || answers.error) {
+			return fail(502, { message: "This session couldn't be read just now." });
+		}
+		const rawAnswers = (answers.data ?? null) as RawSessionAnswers | null;
+		// A file answer opens only where the host's own RLS lets it (the seller's grant, Decision #639).
+		const fileHrefs = await intakeFileHrefs(actor.accessToken, sessionAnswerFileIds(rawAnswers));
 		return ok({
 			workspace: {
 				...workspace,
+				bookings: toSessionBookings(rawAnswers, fileHrefs),
 				forfeits: ((forfeits.data ?? []) as { escrow_id: string; title: string; amount_minor: number; currency: string }[])
 					.slice(0, 200)
 					.map((f) => ({

@@ -1,4 +1,4 @@
-import type { RawCohortOffer, RawWorkspace } from "./workspace-model.ts";
+import type { RawCohortOffer, RawSessionAnswers, RawWorkspace } from "./workspace-model.ts";
 
 /**
  * session-fixtures — the fixture world's session data, for `deno task dev:mock` (no database). It is
@@ -130,6 +130,77 @@ export function fixtureWorkspace(
 			}
 			: null,
 		reschedule: null,
+	};
+}
+
+/**
+ * A fixture engagement's bookings and their answers, as `projects.get_session_answers` writes them
+ * (MK-55, Decision #752): already masked, a seat claimed through a link on a group session, no files.
+ */
+export function fixtureSessionAnswers(
+	slug: string,
+	kind: "normal" | "group",
+	now: number,
+): RawSessionAnswers {
+	const cohort = fid(slug, 1);
+	const at = (daysAgo: number) => new Date(now - daysAgo * DAY).toISOString();
+	const questions = [
+		{
+			id: "goal",
+			kind: "textarea",
+			label: "What do you want to get out of it?",
+			required: true,
+			options: [],
+		},
+		{
+			id: "level",
+			kind: "select",
+			label: "Where are you starting from?",
+			required: false,
+			options: [{ value: "new", label: "New to it" }, { value: "practising", label: "Practising" }],
+		},
+	];
+	const first = {
+		membership_id: fid(slug, 600),
+		cohort_id: cohort,
+		name: "Ana Ruiz",
+		handle: "ana-ruiz",
+		seats: kind === "group" ? 2 : 1,
+		status: "active",
+		booked_at: at(12),
+		sponsor_membership_id: null,
+		withheld: false,
+		answers: {
+			goal:
+				"A portfolio review before I apply in spring. Reach me on [email hidden] if anything changes.",
+			level: "practising",
+		},
+	};
+	if (kind !== "group") return { questions, bookings: [first] };
+	return {
+		questions,
+		bookings: [
+			first,
+			{
+				...first,
+				membership_id: fid(slug, 601),
+				name: "Ben Ode",
+				handle: "ben-ode",
+				seats: 1,
+				booked_at: at(10),
+				sponsor_membership_id: first.membership_id,
+				answers: first.answers,
+			},
+			{
+				...first,
+				membership_id: fid(slug, 602),
+				name: "Chloe Park",
+				handle: "chloe-park",
+				seats: 1,
+				booked_at: at(4),
+				answers: { goal: "Get unstuck on colour.", level: "new" },
+			},
+		],
 	};
 }
 

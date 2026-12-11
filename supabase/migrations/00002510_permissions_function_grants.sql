@@ -3315,6 +3315,15 @@ GRANT EXECUTE ON FUNCTION projects.fn_cohort_first_start (uuid) TO service_role;
 REVOKE ALL ON FUNCTION projects.fn_cohort_claimable (uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION projects.fn_cohort_claimable (uuid) TO service_role;
 REVOKE ALL ON FUNCTION projects.tg_cohort_sponsored_seats () FROM PUBLIC, anon, authenticated, service_role;
+-- A seat link by email (Decision #752): the buyer's door; the mail queue's claim and finish are the
+-- sender's (service role) only; the counsel switch's read is internal.
+REVOKE ALL ON FUNCTION projects.mail_cohort_seat_link (uuid, text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION projects.mail_cohort_seat_link (uuid, text) TO authenticated;
+REVOKE ALL ON FUNCTION projects.claim_seat_link_mail (integer) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION projects.claim_seat_link_mail (integer) TO service_role;
+REVOKE ALL ON FUNCTION projects.finish_seat_link_mail (uuid, boolean) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION projects.finish_seat_link_mail (uuid, boolean) TO service_role;
+REVOKE ALL ON FUNCTION projects.fn_seat_mail_enabled () FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION projects.cancel_cohort_membership (uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION projects.cancel_cohort_membership (uuid) TO authenticated;
 -- The waitlist (Decision #455): joining, the buyer's own place, and the seller's queue (which asks
@@ -3335,11 +3344,18 @@ REVOKE ALL ON FUNCTION projects.complete_lesson (uuid, boolean) FROM PUBLIC, ano
 GRANT EXECUTE ON FUNCTION projects.complete_lesson (uuid, boolean) TO authenticated;
 REVOKE ALL ON FUNCTION projects.get_session_workspace (uuid) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION projects.get_session_workspace (uuid) TO authenticated;
+-- The host's read of each booking's answers (Decision #752): the door asks fn_is_session_host itself;
+-- its projection helper is internal.
+REVOKE ALL ON FUNCTION projects.get_session_answers (uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION projects.get_session_answers (uuid) TO authenticated;
+REVOKE ALL ON FUNCTION projects.fn_host_session_answers (jsonb, jsonb, text) FROM PUBLIC, anon, authenticated, service_role;
 REVOKE ALL ON FUNCTION projects.set_sitting_link (uuid, text) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION projects.set_sitting_link (uuid, text) TO authenticated;
 -- The sweep pg_cron runs (as its owner); the service role may run it by hand.
 REVOKE ALL ON FUNCTION finance.auto_release_session_escrow (timestamptz) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION finance.auto_release_session_escrow (timestamptz) TO service_role;
+REVOKE ALL ON FUNCTION projects.fn_complete_cohorts (timestamptz) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION projects.fn_complete_cohorts (timestamptz) TO service_role;
 -- 1-1 sessions (Decision #211). fn_book_session_slot mints an engagement, a seat and per-sitting escrows
 -- and debits whichever wallet it is handed, so only place_wallet_order reaches it; the helpers and the
 -- trigger functions are internal; the handshake sweep is pg_cron's, and the service role's by hand.

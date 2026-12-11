@@ -9,6 +9,7 @@ import type { z } from "zod";
 import { columnDrift, readRepoFile, tableColumns } from "../core/table-contract.ts";
 import { TicketStatus } from "./board.ts";
 import {
+	CohortSeatMailRowSchema,
 	FAIR_EXIT_TIERS,
 	FairExitFloorBasis,
 	FairExitKind,
@@ -143,6 +144,44 @@ Deno.test("projects.invitation_mail ⇄ InvitationMailRowSchema: zero drift", ()
 		Object.keys(InvitationMailRowSchema.shape),
 	);
 	assertEquals(drift, { missingKeys: [], extraKeys: [], staleAllowlist: [] });
+});
+
+Deno.test("projects.cohort_seat_mail ⇄ CohortSeatMailRowSchema: zero drift", () => {
+	const drift = columnDrift(
+		tableColumns(TABLES_SQL, "projects.cohort_seat_mail"),
+		Object.keys(CohortSeatMailRowSchema.shape),
+	);
+	assertEquals(drift, { missingKeys: [], extraKeys: [], staleAllowlist: [] });
+});
+
+Deno.test("projects.cohort_seat_mail.channel speaks CohortSeatMailRowSchema.channel", () => {
+	assertEquals(
+		literalsAfter(TABLES_SQL, "CONSTRAINT ck_cohort_seat_mail_channel CHECK (channel IN ("),
+		[
+			...CohortSeatMailRowSchema.shape.channel.options,
+		],
+	);
+});
+
+Deno.test("the seat-link mail sender answers every field the mailer reads", () => {
+	const fns = readRepoFile("supabase/migrations/00001155_functions_projects_sessions.sql")
+		.replaceAll("\r\n", "\n");
+	const at = fns.indexOf("CREATE OR REPLACE FUNCTION projects.claim_seat_link_mail(");
+	assert(at >= 0, "claim_seat_link_mail is defined in 00001155");
+	const returns = fns.slice(
+		fns.indexOf("RETURNS TABLE (", at) + 15,
+		fns.indexOf(")\nLANGUAGE", at),
+	);
+	const columns = [...returns.matchAll(/(\w+)\s+(?:uuid|text|timestamptz)/g)].map((m) => m[1]);
+	assertEquals(columns, [
+		"mail_id",
+		"email",
+		"code",
+		"sponsor_name",
+		"cohort_name",
+		"listing_title",
+		"first_start",
+	]);
 });
 
 Deno.test("the invitation mail sender answers every field the mailer reads", () => {

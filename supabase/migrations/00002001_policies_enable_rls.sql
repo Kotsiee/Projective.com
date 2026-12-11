@@ -183,6 +183,7 @@ ALTER TABLE projects.cohort_seat_holds ENABLE ROW LEVEL SECURITY;
 
 -- A seat link's code is a capability (Decision #522): no client policy, the doors in 00001155 only.
 ALTER TABLE projects.cohort_seat_invites ENABLE ROW LEVEL SECURITY;
+ALTER TABLE projects.cohort_seat_mail ENABLE ROW LEVEL SECURITY;
 
 ALTER TABLE projects.curriculum_modules ENABLE ROW LEVEL SECURITY;
 

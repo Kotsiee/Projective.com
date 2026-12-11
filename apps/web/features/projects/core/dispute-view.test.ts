@@ -112,6 +112,7 @@ function workspace(role: SessionWorkspace["role"]): SessionWorkspace {
 		roomWanted: null,
 		disputes: [summary()],
 		forfeits: [],
+		bookings: [],
 	};
 }
 // #endregion

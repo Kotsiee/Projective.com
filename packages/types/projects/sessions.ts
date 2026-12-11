@@ -257,7 +257,8 @@ export const SeatLinkCodeSchema = z.string().regex(/^s-[A-Za-z0-9_-]{24}$/);
 /**
  * The viewer's own seats on a cohort (`projects.get_my_cohort_seats`): how many they hold, who claimed
  * the ones they shared, and their open link. `canShare` only for a paid membership of more than one
- * seat on a cohort that has not started.
+ * seat on a cohort that has not started; `canEmail` when, on top, the link may be sent to an address
+ * (the ⚖️ switch `session_seat_mail_enabled`; MK-61, Decision #752).
  */
 export const ViewerSeatSchema = z.object({
 	membershipId: uuid,
@@ -265,6 +266,7 @@ export const ViewerSeatSchema = z.object({
 	/** This seat was claimed through someone else's link. */
 	sponsored: z.boolean(),
 	canShare: z.boolean(),
+	canEmail: z.boolean(),
 	claimed: z.array(z.object({
 		name: z.string().min(1).max(120),
 		handle: z.string().min(1).max(64),
@@ -291,10 +293,19 @@ export const SeatInviteViewSchema = z.object({
 });
 export type SeatInviteView = z.infer<typeof SeatInviteViewSchema>;
 
-/** `POST /api/services/seats`: open or close the buyer's link, or claim a seat through one. */
+/** An address a buyer sends their seat link to (MK-61, Decision #752): trimmed, at most 160 characters. */
+export const SeatLinkEmailSchema = z.string().trim().min(3).max(160).email(
+	"Enter an email address.",
+);
+
+/**
+ * `POST /api/services/seats`: open or close the buyer's link, send it to an address, or claim a seat
+ * through one.
+ */
 export const SeatLinkActionSchema = z.discriminatedUnion("action", [
 	z.object({ action: z.literal("share"), membershipId: uuid }),
 	z.object({ action: z.literal("revoke"), membershipId: uuid }),
+	z.object({ action: z.literal("email"), membershipId: uuid, email: SeatLinkEmailSchema }),
 	z.object({ action: z.literal("claim"), code: SeatLinkCodeSchema }),
 ]);
 export type SeatLinkAction = z.infer<typeof SeatLinkActionSchema>;
@@ -495,6 +506,45 @@ export const SessionForfeitSchema = z.object({
 });
 export type SessionForfeit = z.infer<typeof SessionForfeitSchema>;
 
+/** One file a file question's answer carries: its name, and where the host opens it, if they may. */
+const SessionAnswerFileSchema = z.object({
+	name: z.string().max(200),
+	href: z.string().max(300).nullable(),
+});
+
+/**
+ * One answer a buyer gave to the listing's questions, as the session's host reads it (MK-55, Decision
+ * #752): the question and the answer in words, masked as Tier 2 masks text one side writes for the
+ * other (Decision #742); a file question's files with their inspector address where the host may open
+ * them, else `null`.
+ */
+export const SessionAnswerSchema = z.object({
+	label: z.string().min(1).max(200),
+	value: z.string().max(2000),
+	files: z.array(SessionAnswerFileSchema).max(5).optional(),
+});
+export type SessionAnswer = z.infer<typeof SessionAnswerSchema>;
+
+/**
+ * One seat-holder's booking on a session engagement and what they answered, for whoever delivers it
+ * (`projects.get_session_answers`; MK-55, Decision #752). A seat claimed through a buyer's seat link
+ * answered nothing of its own: it names the buyer whose answers stand for it. A holder who reads as
+ * under 18 has their answers withheld.
+ */
+export const SessionBookingSchema = z.object({
+	membershipId: uuid,
+	name: z.string().min(1).max(120),
+	handle: z.string().min(1).max(64).nullable(),
+	seats: z.number().int().min(1).max(500),
+	status: z.enum(["active", "completed"]),
+	bookedAt: iso,
+	/** The buyer whose seat link this seat was claimed through; `null` on a seat its holder booked. */
+	sharedBy: z.string().min(1).max(120).nullable(),
+	withheld: z.boolean(),
+	answers: z.array(SessionAnswerSchema).max(12),
+});
+export type SessionBooking = z.infer<typeof SessionBookingSchema>;
+
 export const SessionWorkspaceSchema = z.object({
 	projectId: uuid,
 	slug: z.string().min(1).max(120),
@@ -540,6 +590,11 @@ export const SessionWorkspaceSchema = z.object({
 	 * else, and once each is given back.
 	 */
 	forfeits: z.array(SessionForfeitSchema).max(200),
+	/**
+	 * Every live or finished booking and its intake answers, in booking order, for the host
+	 * (`projects.get_session_answers`; MK-55, Decision #752). Empty for anyone else.
+	 */
+	bookings: z.array(SessionBookingSchema).max(500),
 });
 export type SessionWorkspace = z.infer<typeof SessionWorkspaceSchema>;
 

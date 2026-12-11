@@ -564,6 +564,19 @@ INSERT INTO security.platform_params (key, value, description) VALUES
 ON CONFLICT (key) DO NOTHING;
 -- #endregion
 
+-- #region [sessions] Mailing a buyer's seat link to an address (MK-61's email half, Decision #752 ⚖️)
+-- A buyer of several seats on a group session may send their seat link (Decision #522) to an address.
+-- An address no verified account holds is mailed once (projects.mail_cohort_seat_link queues it,
+-- projects.claim_seat_link_mail sends it). Held OFF until counsel confirms the lawful basis for mail a
+-- buyer sends a stranger through the platform: while off, the door refuses `mail_off` and the claim
+-- hands nothing out. Apart from project_invite_mail_enabled, so a ruling on invitations does not turn it
+-- on. Never switched on by a build; the owner turns it on per environment once counsel has answered.
+INSERT INTO security.platform_params (key, value, description) VALUES
+    ('session_seat_mail_enabled', 'false'::jsonb,
+        'When true, a buyer may email their group-session seat link to an address: one mail to an address no verified account holds, an in-app notice to one that does (projects.mail_cohort_seat_link, projects.claim_seat_link_mail; MK-61). Off until counsel confirms the lawful basis; the owner switches it on per environment.')
+ON CONFLICT (key) DO NOTHING;
+-- #endregion
+
 -- #region [org] The adult-proxy model for contributors aged 13 to 17 (IDENTITY MIN2; Decision #336, ruling I4 ⚖️)
 -- OFF in every seed and every environment until counsel signs the model off: while it is off the
 -- database refuses every minor as a member of a team, business or enterprise. Probes switch it on

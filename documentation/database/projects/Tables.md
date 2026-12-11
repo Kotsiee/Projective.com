@@ -1171,6 +1171,37 @@ open link per membership (`uq_cohort_seat_invites_open`); `code` is `s-` + 24 ba
 client policy: the code is a capability, written and read only through the doors in `00001155` §16, and
 no client role holds any privilege on the table (`00002520` revokes them all).
 
+### `projects.cohort_seat_mail`
+
+**Decision #752** (MK-61's email half). Each address a buyer sent their seat link to, on PROJECTS NO1's
+pattern (`projects.invitation_mail`). Written only by `projects.mail_cohort_seat_link`, while
+`security.platform_params.session_seat_mail_enabled` is on (seeded off ⚖️, a switch apart from NO1's).
+One row per address the link was sent to, so the cap of ten a link counts each: `email` is a mail
+waiting for the sender (an address no verified account holds); `in_app` an address whose verified holder
+was told in-app (`sent_at`), or told nothing because they host the session, hold a seat on the cohort
+already or read as under 18 (`failed_at`). An address that was sent the cohort's link in the last 14
+days, or is suppressed, writes no row. The address itself is kept only while its mail waits
+(`ck_cohort_seat_mail_held`) and cleared when it is sent, refused a fifth time or dropped;
+`email_hash` (SHA-256 of the lower-cased address) carries the 14-day rule without it. Sent by the
+service role: `projects.claim_seat_link_mail` leases rows and drops, unsent, any whose link can no longer
+take a claim or whose address is now suppressed; `projects.finish_seat_link_mail` records the outcome.
+RLS is on with no policy, and `00002520` revokes every privilege from `anon` and `authenticated`: only
+the definer doors read or write it. Never deleted. Zod: `CohortSeatMailRowSchema`.
+
+| Column       | Type        | Notes                                                                                         |
+| :----------- | :---------- | :-------------------------------------------------------------------------------------------- |
+| `id`         | uuid PK     | `gen_random_uuid()`.                                                                          |
+| `invite_id`  | uuid        | NOT NULL. FK → `projects.cohort_seat_invites.id`. The link sent (`idx_cohort_seat_mail_invite`). |
+| `cohort_id`  | uuid        | NOT NULL. FK → `projects.cohorts.id`. The 14-day rule is per cohort and address (`idx_cohort_seat_mail_address`). |
+| `channel`    | text        | NOT NULL. `email` · `in_app` (`ck_cohort_seat_mail_channel`).                                 |
+| `email`      | text        | Lower-cased and trimmed, at most 160 characters. Set exactly while an `email` row waits to be sent (`ck_cohort_seat_mail_held`). |
+| `email_hash` | text        | NOT NULL. 64 lower-case hex characters (`ck_cohort_seat_mail_hash`).                          |
+| `attempts`   | smallint    | NOT NULL, default 0, ≥ 0. Claims taken.                                                       |
+| `claimed_at` | timestamptz | The sender's lease; a claim older than five minutes is taken again.                           |
+| `sent_at`    | timestamptz | Mailed (or, in development, logged), or the holder told in-app.                               |
+| `failed_at`  | timestamptz | Not sent: refused a fifth time, dropped at its claim, or an address told nothing.             |
+| `created_at` | timestamptz | NOT NULL, default `now()`. The 14-day window counts from it.                                  |
+
 ### `projects.session_events`
 
 One scheduled sitting of a cohort. Written by definers only: `fn_book_session_slot` (a 1-1's

@@ -1131,6 +1131,47 @@ CREATE TABLE projects.cohort_seat_invites (
 );
 
 
+-- Each address a buyer sent their seat link to (MK-61, Decision #752), written by
+-- `projects.mail_cohort_seat_link` only while the ⚖️ switch `session_seat_mail_enabled` is on, seeded off
+-- until counsel confirms the lawful basis for mail a buyer sends a stranger through the platform (kept
+-- apart from PROJECTS NO1's `project_invite_mail_enabled`, so a ruling on invitations does not turn it
+-- on). The holder of a VERIFIED address is
+-- told in-app (`channel = 'in_app'`, sent at once, no address kept); any other address is mailed by the
+-- service role (`claim_seat_link_mail`, then `finish_seat_link_mail`). The address is kept only until
+-- its mail is finished (sent, refused five times, or dropped because the link or the address can no
+-- longer take it), then cleared; `email_hash` (sha-256 of the lower-cased address) carries the 14-day
+-- rule, once per (cohort, address), and the cap of ten per link, without it. RLS on with no policy
+-- (00002001): only the definer doors read or write it.
+CREATE TABLE projects.cohort_seat_mail (
+	id uuid NOT NULL DEFAULT gen_random_uuid(),
+	invite_id uuid NOT NULL,
+	cohort_id uuid NOT NULL,
+	channel text NOT NULL,
+	email text,
+	email_hash text NOT NULL,
+	attempts smallint NOT NULL DEFAULT 0,
+	-- A claim's lease: one older than five minutes is taken again, so a sender that died mid-send does
+	-- not strand the message.
+	claimed_at timestamp with time zone,
+	sent_at timestamp with time zone,
+	-- It will not be sent: refused five times in a row, or dropped at its claim.
+	failed_at timestamp with time zone,
+	created_at timestamp with time zone NOT NULL DEFAULT now(),
+
+	CONSTRAINT cohort_seat_mail_pkey PRIMARY KEY (id),
+	CONSTRAINT cohort_seat_mail_invite_fkey FOREIGN KEY (invite_id) REFERENCES projects.cohort_seat_invites(id),
+	CONSTRAINT cohort_seat_mail_cohort_fkey FOREIGN KEY (cohort_id) REFERENCES projects.cohorts(id),
+	CONSTRAINT ck_cohort_seat_mail_channel CHECK (channel IN ('email', 'in_app')),
+	CONSTRAINT ck_cohort_seat_mail_attempts CHECK (attempts >= 0),
+	CONSTRAINT ck_cohort_seat_mail_hash CHECK (email_hash ~ '^[0-9a-f]{64}$'),
+	CONSTRAINT ck_cohort_seat_mail_email CHECK (email IS NULL OR (email = lower(btrim(email)) AND length(email) <= 160)),
+	-- An address is held only while its mail is still to go, and an in-app notice never holds one.
+	CONSTRAINT ck_cohort_seat_mail_held CHECK (
+		(email IS NOT NULL) = (channel = 'email' AND sent_at IS NULL AND failed_at IS NULL)
+	)
+);
+
+
 -- A seat reserved while the buyer pays (Decision #171). `projects.reserve_seat` writes it under a row
 -- lock on the cohort, so two buyers racing for the last seat cannot both get one; `fn_confirm_seat`
 -- turns it into a membership when the order settles. A hold past `expires_at` stops counting toward

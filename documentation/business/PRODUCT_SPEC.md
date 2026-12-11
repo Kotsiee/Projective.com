@@ -240,7 +240,7 @@ released after its last.
    (Decision #411). A session is booked in the same dialog wherever it is bought — its listing page
    or the seller's profile — and the Client answers the seller's own intake questions for every
    session format, a group seat included; the answers travel with the booking onto its order line,
-   where the receipt keeps them. Checkout names a block by how much of it is timed ("2 of 6 sittings
+   where the receipt keeps them. The seller reads them in the session's sidebar, each booking under its buyer's name, with contact and payment details hidden as in any message while the engagement is protected. A seat claimed through a link is covered by its buyer's answers, and the answers of an account under 18 are not shown (Decision #752). Checkout names a block by how much of it is timed ("2 of 6 sittings
    scheduled") and lists each chosen time, never the first sitting alone (Decision #453). A
    listing sold by the hour prices each sitting at its own length, and checkout, the booking dialog
    and the card show the hourly rate with each sitting's price ([§Why Sessions are
@@ -970,7 +970,7 @@ session starts. A claimed seat is already paid for, so the claimer pays nothing 
 in their own name. The buyer sees who claimed each seat and can turn the link off, which stops new
 claims and leaves claimed seats seated. The seats a buyer gave away end with the buyer's own: if
 they cancel, or their seat completes, so do the seats they shared; a claimer who gives a seat up
-returns it to the buyer, who may share it again.
+returns it to the buyer, who may share it again. The buyer can also send the link to an email address from the same place, ten addresses a link. Someone who already has a verified account with that address is told in the app instead, nobody is sent the same cohort's link twice in 14 days, and the buyer is never told which of these happened. ⚖️ This email is held off (`session_seat_mail_enabled`) until counsel confirms the lawful basis, on a switch of its own, so the ruling on invitation email (PJ-17) does not turn it on (Decision #752).
 
 **A waitlist is served in order, and an invite holds a seat (Decision #455).** When a cohort opens or
 a seat frees, the people waiting are invited first in, first out — one invite per free seat — and
@@ -998,7 +998,7 @@ seller may cancel a cohort any time before its first session, whatever its size:
 in full (the provider-cancel rule above), the sessions leave everyone's calendar, and the seat-holders and
 the people waiting are told. The waitlist keeps its order: an invite on a cancelled cohort goes back to
 its place, and a refunded buyer who came through the waitlist is put back where they stood, first for
-the next cohort. A seller who leaves an under-filled cohort alone runs it. The listing's "let people join
+the next cohort. A seller who leaves an under-filled cohort alone runs it. A cohort is over, and reads completed, once at least one of its sessions has been held and none is still to come: a session in progress or moved later keeps it running, a cancelled one counts for nothing, and a seat still being paid out or disputed settles on its own (Decision #752). The listing's "let people join
 a cohort that has started" setting has no effect yet: every cohort's enrolment closes by its first
 session.
 

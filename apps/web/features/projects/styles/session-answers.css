@@ -1,0 +1,112 @@
+/*
+ * session-answers — the host's read of each booking's intake answers in a session engagement's sidebar
+ * (SessionAnswers; MK-55, Decision #752). Token-only, strict BEM. Static text, never a boxed card
+ * (§3 gate 6): one hairline above the section, spacing between bookings, the answers as a definition
+ * list whose question sits in the meta register above its answer in the body register.
+ */
+
+/* #region Section */
+.sess-answers {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+	padding-block-start: var(--space-3);
+	border-block-start: var(--hairline);
+}
+
+.sess-answers__label {
+	margin: 0;
+	font-size: var(--text-xs);
+	font-weight: var(--fw-semibold);
+	letter-spacing: var(--tracking-wide);
+	text-transform: uppercase;
+	color: var(--text-secondary);
+}
+
+.sess-answers__meta {
+	margin: 0;
+	font-size: var(--text-xs);
+	line-height: var(--leading-normal);
+	color: var(--text-secondary);
+	font-variant-numeric: tabular-nums;
+}
+
+.sess-answers__list {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+/* #endregion */
+
+/* #region One booking */
+.sess-answers__booking {
+	margin: 0;
+}
+
+.sess-answers__who {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+	cursor: pointer;
+	list-style: none;
+}
+
+.sess-answers__who::-webkit-details-marker {
+	display: none;
+}
+
+.sess-answers__name {
+	font-size: var(--text-sm);
+	font-weight: var(--fw-medium);
+	color: var(--on-surface);
+}
+
+.sess-answers__booking[open] > .sess-answers__who {
+	margin-block-end: var(--space-2);
+}
+/* #endregion */
+
+/* #region The answers */
+.sess-answers__answers {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-2);
+	margin: 0;
+}
+
+.sess-answers__answer {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+}
+
+.sess-answers__question {
+	font-size: var(--text-xs);
+	color: var(--text-secondary);
+}
+
+.sess-answers__value {
+	margin: 0;
+	font-size: var(--text-sm);
+	line-height: var(--leading-normal);
+	color: var(--on-surface);
+	white-space: pre-line;
+	overflow-wrap: anywhere;
+}
+
+.sess-answers__files {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.sess-answers__file {
+	color: var(--primary);
+}
+/* #endregion */
