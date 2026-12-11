@@ -19,6 +19,10 @@
  *     tint are solved for when there is no cascade to read — are the token sheet's own.
  *   - **Credit and attention (FA D8).** Each ink keeps 4.5:1 where it sets words, and 3:1 where it
  *     only inks a glyph on its own tint.
+ *   - **The sheets' own gates (FA D8, D9, D11).** Across every wallet sheet: a `transparent` mix
+ *     operand only in the licensed glass, glow, shadow and veil declarations; `opacity` only on
+ *     marks and the hero's drawn layers, so no text dims; and every reduced-motion rule has its
+ *     `data-motion` twin, rule for rule.
  */
 import { assert, assertEquals } from "@std/assert";
 import { buildScheme } from "@ui/system/core/theme-engine.ts";
@@ -452,8 +456,8 @@ for (const state of STATES) {
 	});
 
 	/*
-	 * The meter, its detail popover and the capital bar are drawn on the sheet's `--surface`; a row
-	 * that tints on hover steps to `--surface-1`. Those are the fund marks' regions.
+	 * The meter and the release pips are drawn in a board tile (`--surface-1`, wallet-board.css) and
+	 * the meter's detail popover on `--surface`. Those are the fund marks' regions.
 	 */
 	Deno.test(`reserved funds and every fund mark keep 3:1 on their regions — ${state}`, () => {
 		for (const mark of ["--wlt-fund-available", "--wlt-fund-escrow", "--wlt-fund-reserved"]) {
@@ -611,6 +615,130 @@ Deno.test("with no blur, every glass control is opaque and keeps the hero's inks
 			for (const ink of ["--wlt-hero-ink", "--wlt-hero-ink-soft"]) {
 				const r = over(token(state, ink), opaque(fill));
 				assert(r >= 4.5, `${ink} on ${name}: ${r.toFixed(2)}:1`);
+			}
+		}
+	}
+});
+// #endregion
+
+// #region The sheets' gates
+const SHEETS_DIR = new URL("../styles/", import.meta.url);
+const SHEETS: Record<string, string> = Object.fromEntries(
+	[...Deno.readDirSync(SHEETS_DIR)]
+		.filter((e) => e.isFile && e.name.endsWith(".css"))
+		.map((e) => [e.name, stripComments(Deno.readTextFileSync(new URL(e.name, SHEETS_DIR)))]),
+);
+
+/** One style rule: its sheet, the innermost at-rule around it, its selectors and declarations. */
+interface StyleRule {
+	sheet: string;
+	context: string;
+	selectors: string[];
+	decls: Decls;
+}
+
+function styleRules(sheet: string, css: string, context = ""): StyleRule[] {
+	return blocks(css).flatMap((b) =>
+		b.prelude.startsWith("@") ? styleRules(sheet, b.body, b.prelude) : [{
+			sheet,
+			context,
+			selectors: splitTop(b.prelude, ","),
+			decls: declarations(b.body),
+		}]
+	);
+}
+
+const RULES = Object.entries(SHEETS).flatMap(([name, css]) => styleRules(name, css));
+
+/**
+ * The declarations licensed to mix toward `transparent` (DESIGN_SYSTEM's Wallet exception): the
+ * hero's three glows, the hero glass's soft ink, fills, rims and bubble, the shadows, and the ledger
+ * link's underline veil. Every other tint is an opaque mix or a §B.4.2 `*-tint` token.
+ */
+const LICENSED_TRANSPARENT = new Set([
+	"wallet-hero.css --wlt-hero-glow",
+	"wallet-hero.css --wlt-hero-bridge",
+	"wallet-hero.css --wlt-hero-shade",
+	"wallet-tokens.css --wlt-hero-ink-soft",
+	"wallet-tokens.css --wlt-glass-fill",
+	"wallet-tokens.css --wlt-glass-fill-hover",
+	"wallet-tokens.css --wlt-glass-edge",
+	"wallet-tokens.css --wlt-glass-edge-hover",
+	"wallet-tokens.css --wlt-glass-bubble",
+	"wallet-tokens.css --wlt-pill-lift",
+	"wallet-tokens.css --wlt-sheet-shadow",
+	"wallet-ledger.css text-decoration-color",
+]);
+
+Deno.test("a `transparent` mix operand appears only in the licensed glass, glow, shadow and veil declarations (FA D8)", () => {
+	const operand = /\btransparent\s*\)|color-mix\(\s*in [\w-]+\s*,\s*transparent\b/;
+	for (const r of RULES) {
+		for (const [prop, value] of Object.entries(r.decls)) {
+			if (!operand.test(value)) continue;
+			const where = `${r.sheet} ${prop}`;
+			assert(
+				LICENSED_TRANSPARENT.has(where),
+				`${where} (${r.selectors.join(", ")}) mixes toward transparent`,
+			);
+		}
+	}
+});
+
+/** The subject of a selector: what follows its last top-level combinator. */
+function subjectOf(selector: string): string {
+	let depth = 0;
+	let from = 0;
+	for (let i = 0; i < selector.length; i++) {
+		const ch = selector[i];
+		if (ch === "(" || ch === "[") depth += 1;
+		else if (ch === ")" || ch === "]") depth -= 1;
+		else if (depth === 0 && /[\s>+~]/.test(ch)) from = i + 1;
+	}
+	return selector.slice(from);
+}
+
+/**
+ * What may take `opacity`: the marks (a ledger line's category disc, the meter's segments, the bars and
+ * the release pips), the hero's drawn layers (the live canvas's fade-in, the weave), and the hero's
+ * swipe slide, which fades only while a finger carries it off (`--wlt-swipe-p`), never at rest.
+ */
+const DIMMABLE = new Set([
+	"wlt-lrow__mark",
+	"wlt-alloc__seg",
+	"wlt-bars__fill",
+	"wlt-rel__pip",
+	"wlt-rel__mark",
+	"wlt-hero__canvas",
+	"wlt-hero__weave",
+	"wlt-hero__slide",
+]);
+
+Deno.test("only marks and the hero's drawn layers take opacity, so no text dims (FA D9)", () => {
+	for (const r of RULES) {
+		if (!("opacity" in r.decls)) continue;
+		for (const selector of r.selectors) {
+			const classes = [...subjectOf(selector).matchAll(/\.([\w-]+)/g)].map((m) => m[1]);
+			assert(
+				classes.length > 0 && classes.every((c) => DIMMABLE.has(c)),
+				`${r.sheet}: ${selector} sets opacity on ${classes.join(", ") || "an unclassed subject"}`,
+			);
+		}
+	}
+});
+
+Deno.test("every reduced-motion rule has its data-motion twin, rule for rule (FA D11)", () => {
+	const reduced = ':root[data-motion="reduced"]';
+	for (const sheet of Object.keys(SHEETS)) {
+		const rules = RULES.filter((r) => r.sheet === sheet);
+		const twins = new Map<string, Decls>();
+		for (const r of rules) {
+			for (const s of r.selectors) {
+				if (s.startsWith(`${reduced} `)) twins.set(s.slice(reduced.length + 1), r.decls);
+			}
+		}
+		for (const r of rules.filter((r) => r.context === "@media (prefers-reduced-motion: reduce)")) {
+			for (const s of r.selectors) {
+				assertEquals(twins.get(s), r.decls, `${sheet}: ${s} has no identical twin`);
 			}
 		}
 	}

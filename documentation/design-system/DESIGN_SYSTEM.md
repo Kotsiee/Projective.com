@@ -1206,13 +1206,22 @@ containing block for the overlays it renders.
 > same 12% (hover 16%) of white laid over the deep charcoal instead of over the live backdrop, opaque.
 > The controls read their fill through `--wlt-glass-surface`, so no state restates the swap.
 >
+> **Marks dim, words never (FA D9).** While figures reload, or while one meter segment is pointed at,
+> only marks quiet, to `--wlt-mark-dim`: a ledger line's category disc, the meter's segments, the
+> analytics bars and release pips. Every word and figure keeps its full ink, and `aria-busy` says the
+> rest. The only other opacity on `/wallet` is the hero's own drawing: the live canvas's fade-in, the
+> weave, and the swipe's slide while a finger carries it off. `core/wallet-contrast.test.ts` fails on
+> any other opacity, on a `transparent` mix outside the licensed glass, glow, shadow and veil tokens,
+> and on a reduced-motion rule without its identical `data-motion` twin.
+>
 > **Reserved funds: the one aurora hue off the hero (Decision #337, ruling E3 FA (l)).** At the
 > owner's direction `--wlt-fund-reserved` keeps the old aurora's violet (`--wlt-fund-reserved-hue`,
 > #8b5cf6) rather than a ramp role — the one violet Decision #680 left in place, because it is a mark
-> on the sheet, never the hero's ground: it marks money set aside while a case is open, on the allocation meter and
-> its detail popover. Light and dark draw the violet itself (4.23:1 and 4.22:1 on the
-> sheet's `--surface`); high contrast steps it 85% toward `--on-surface` in OKLab, which widens it in
-> either mode (6.12:1 light, 5.46:1 dark). It is a mark, never ink — the legend's words stay in text
+> on the sheet, never the hero's ground: it marks money set aside while a case is open, on the allocation meter
+> (in a board tile, `--surface-1`) and its detail popover (`--surface`). Light and dark draw the
+> violet itself (4.04:1 and 4.05:1 on the tile, 4.23:1 and 4.22:1 on the popover); high contrast steps
+> it 85% toward `--on-surface` in OKLab, which widens it in either mode (5.84:1 light, 5.25:1 dark on
+> the tile). It is a mark, never ink — the legend's words stay in text
 > tokens — and it keeps ≥ 3:1 against `--surface` and `--surface-1` in all four states
 > (`core/wallet-contrast.test.ts`). No other aurora colour, and no gradient, leaves the hero.
 >

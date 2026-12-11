@@ -311,14 +311,15 @@
  * #region A re-read over the lines on screen
  *
  * A first page read again over lines already drawn (a filter, a window, a currency, or a cached page
- * being revalidated) keeps them, receded one step, until the answer lands; the next page's read
- * never recedes them. The recede is a static opacity on the loading token, so a frozen or
- * reduced-motion clock still draws it; only its arrival is animated, on a duration token that
- * reduced motion zeroes.
+ * being revalidated) keeps them until the answer lands, their category marks quieted to
+ * `--wlt-mark-dim`; the next page's read never quiets them. Only the marks quiet: every word and
+ * figure keeps its full ink (FA D9), and `aria-busy` says the rest. The quiet is a static opacity,
+ * so a frozen or reduced-motion clock still draws it; only its arrival is animated, on a duration
+ * token that reduced motion zeroes.
  */
-.wlt-feed--static[aria-busy="true"],
-.wlt-feedbox[aria-busy="true"] > .wlt-feed {
-	opacity: var(--fld-loading-alpha);
+.wlt-feed--static[aria-busy="true"] .wlt-lrow__mark,
+.wlt-feedbox[aria-busy="true"] > .wlt-feed .wlt-lrow__mark {
+	opacity: var(--wlt-mark-dim);
 	transition: opacity var(--dur-fast) var(--ease-standard);
 }
 /* #endregion */
