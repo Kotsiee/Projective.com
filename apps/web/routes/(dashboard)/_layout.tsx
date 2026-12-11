@@ -249,11 +249,12 @@ async function laneFor(
 		return await catalogueLaneFor(url, context, actor, req);
 	}
 
-	// The Wallet (`/wallet*`): its pages, verification gate and money actions. It registers no header or
-	// footer band: the scope and currency selector and the Settings button sit in the hero, and each
-	// card reads its own window in its own header (Decision #681).
+	// The Wallet (`/wallet*`): its pages, verification gate and money actions, painted from the read the
+	// page's handler kept on `state`. It registers no header or footer band: the scope and currency
+	// selector and the Settings button sit in the hero, and each card reads its own window in its own
+	// header (Decision #681).
 	if (url.pathname === "/wallet" || url.pathname.startsWith("/wallet/")) {
-		return await walletLaneFor(url, context, actor);
+		return walletLaneFor(url, context, state);
 	}
 
 	// The multi-member entity console (`/teams`, `/businesses`) hosts either the entity roster or, inside

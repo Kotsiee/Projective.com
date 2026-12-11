@@ -7,6 +7,7 @@ import type { A11yOverlays } from "@web/utils/a11y-context.ts";
 import type { CurrencySource } from "@web/utils/currency-resolution.ts";
 import type { PageMeta } from "@features/marketing/core/seo.ts";
 import type { PricingBand } from "@features/pricing/core/pricing-view.ts";
+import type { WalletLaneSeed } from "@features/wallet/core/wallet-ssr.ts";
 import type {
 	ProjectAccess,
 	ProjectNavActivity,
@@ -148,6 +149,12 @@ export interface State {
 	 * so the Overview's arrival highlight and the lane's marks answer from the same instant.
 	 */
 	projectNavActivity?: { slug: string; activity: ProjectNavActivity };
+	/**
+	 * What a `/wallet*` page's handler read for the lane beside it (`resolveWalletHome`), so the layout's
+	 * lane paints the same wallet without resolving its context again (Decision #341, ruling E1 Q13).
+	 * Absent on every other route.
+	 */
+	walletLane?: WalletLaneSeed;
 	/**
 	 * How an `/api/explore/*` handler ordered its discovery content (Decision #179), for
 	 * `routes/api/explore/_middleware.ts` to report in development. Absent = heuristic.

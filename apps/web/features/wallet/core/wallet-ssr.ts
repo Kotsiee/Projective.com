@@ -7,9 +7,15 @@ import {
 } from "@projective/types/finance";
 import type { ReadActor } from "@server/services/read-actor.ts";
 import type { ServiceResult } from "@server/services/ServiceResult.ts";
-import { WalletBackendService } from "@server/services/finance/WalletBackendService.ts";
+import {
+	WalletBackendService,
+	type WalletHome,
+	type WalletReads,
+} from "@server/services/finance/WalletBackendService.ts";
 import { FeeTaxBackendService } from "@server/services/finance/FeeTaxBackendService.ts";
+import type { State } from "@web/utils/state.ts";
 import { type FeeStatementLink, feeStatementLinks } from "./fee-statements.ts";
+import type { WalletSchedules } from "./wallet-state.ts";
 import {
 	defaultPeriodFor,
 	type FlowPeriod,
@@ -32,6 +38,7 @@ import type {
 	SpendApprovalView,
 	TransactionPage,
 	WalletOverview,
+	WalletRef,
 	WalletSwitcher,
 } from "../types/wallet-types.ts";
 
@@ -76,6 +83,28 @@ export interface WalletHomeData {
 	display: string;
 }
 
+/**
+ * What the lane beside a wallet page paints first, as the page's own read left it (kept on
+ * `ctx.state.walletLane`), so the lane draws the same wallet without resolving it again. A part the
+ * read could not produce is `null`, and the lane draws it as a failed read.
+ */
+export interface WalletLaneSeed {
+	/** The request address the read answered; the lane takes the seed only for that address. */
+	href: string;
+	overview: WalletOverview | null;
+	/** The wallet the read resolved; `null` when the overview could not be read. */
+	active: WalletRef | null;
+	/** Its standing schedules; `null` when neither could be read (and always on the rollup). */
+	schedules: WalletSchedules | null;
+}
+
+/** How {@link resolveWalletHome} keeps the lane's seed, and the reads it runs (live unless a test's). */
+export interface WalletHomeOptions {
+	/** The request's state: the page's handler passes `ctx.state` so the layout's lane reuses the read. */
+	state?: Pick<State, "walletLane">;
+	reads?: WalletReads;
+}
+
 const FALLBACK = "We couldn't reach your wallet just now. Try again in a moment.";
 
 function toRead<T, U>(res: ServiceResult<T>, pick: (data: T) => U): WalletRead<U> {
@@ -83,19 +112,41 @@ function toRead<T, U>(res: ServiceResult<T>, pick: (data: T) => U): WalletRead<U
 	return { ok: false, message: res.message ?? FALLBACK };
 }
 
-function vaultScope(param: string | null | undefined): boolean {
-	return !!param && /^(team|business|enterprise):/.test(param);
-}
-
 /** The page's own path carrying a redirect's query. */
 function pageAt(url: URL, search: string): string {
 	return `${url.pathname}${search ? `?${search}` : ""}`;
 }
 
+/** The lane's seed from a page's read: what it shows when a part failed, exactly as its own read would. */
+function laneSeedOf(url: URL, home: WalletHome | null): WalletLaneSeed {
+	const main = home?.overview;
+	const funding = home?.funding;
+	const payouts = home?.payouts;
+	const rules = funding?.ok && funding.data ? funding.data.funding.rules : null;
+	const schedule = payouts?.ok && payouts.data ? payouts.data.payouts.schedule : null;
+	return {
+		href: url.href,
+		overview: main?.ok && main.data ? main.data.overview : null,
+		active: main?.ok && main.data ? main.data.switcher.active : null,
+		schedules: funding?.ok || payouts?.ok ? { rules, schedule } : null,
+	};
+}
+
 /**
- * Resolves a wallet page's first paint as the signed-in viewer, running every read in parallel. Every
- * page reads the payment data its dialogs need, because the lane's actions open those dialogs on any
- * wallet page. Fails as a whole only when the overview itself cannot be read.
+ * The lane's first paint for `url`: the seed its page's handler kept on `state`, else an empty seed (a
+ * lane on a `/wallet*` address no handler read). Reads nothing.
+ */
+export function walletLaneSeedFor(url: URL, state: Pick<State, "walletLane">): WalletLaneSeed {
+	const kept = state.walletLane;
+	return kept && kept.href === url.href ? kept : laneSeedOf(url, null);
+}
+
+/**
+ * Resolves a wallet page's first paint as the signed-in viewer: ONE {@link WalletBackendService.home}
+ * read (one wallet context, every projection over it in parallel), beside the fee-statement switch on
+ * the invoices page. Every page reads the payment data its dialogs need, because the lane's actions
+ * open those dialogs on any wallet page. Fails as a whole only when the overview itself cannot be read.
+ * With `options.state`, the lane's seed is kept there for the layout ({@link walletLaneSeedFor}).
  *
  * The address is honest before anything paints ({@link walletPageRedirect}): a query the page must
  * correct redirects to its canonical form before any read (Audit R3), and a `?w=` the viewer cannot
@@ -106,6 +157,7 @@ export async function resolveWalletHome(
 	url: URL,
 	actor: ReadActor,
 	view: WalletView = "overview",
+	options: WalletHomeOptions = {},
 ): Promise<WalletPage> {
 	const canonical = walletPageRedirect(url.searchParams);
 	if (canonical !== null) return { redirect: pageAt(url, canonical) };
@@ -118,20 +170,22 @@ export async function resolveWalletHome(
 		? { ...ledgerParamsOf(filters), limit: LEDGER_PAGE }
 		: { limit: LEDGER_PAGE };
 	const aggregate = query.wallet === "aggregate";
-	const vault = vaultScope(query.wallet);
 
-	const [main, ledger, activity, funding, payouts, methods, access, invoices, feeTax] = await Promise.all([
-		WalletBackendService.overviewWithSwitcher(query, actor),
-		WalletBackendService.transactions(query, ledgerParams, actor),
-		WalletBackendService.activity(query, periodRange(period), actor, flows),
-		aggregate ? null : WalletBackendService.funding(query, actor),
-		aggregate ? null : WalletBackendService.payouts(query, actor),
-		aggregate ? null : WalletBackendService.methods(query, actor),
-		vault ? WalletBackendService.access(query, actor) : null,
-		view === "invoices" && !aggregate ? WalletBackendService.invoices(query, actor) : null,
+	const [home, feeTax] = await Promise.all([
+		WalletBackendService.home(
+			query,
+			view,
+			{ ledger: ledgerParams, range: periodRange(period), flows },
+			actor,
+			options.reads,
+		),
 		view === "invoices" && !aggregate ? FeeTaxBackendService.enabled(actor) : false,
 	]);
+	const reads = home.ok && home.data ? home.data : null;
+	if (options.state) options.state.walletLane = laneSeedOf(url, reads);
 
+	if (!reads) return { ok: false, message: home.message ?? FALLBACK };
+	const { overview: main, ledger, activity, funding, payouts, methods, access, invoices } = reads;
 	if (!main.ok || !main.data) return { ok: false, message: main.message ?? FALLBACK };
 	const { overview, switcher } = main.data;
 	const currency = overview.currencies.find((entry) => entry.selected)?.currency ?? null;

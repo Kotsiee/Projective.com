@@ -1,4 +1,5 @@
 import type {
+	FxRateTable,
 	KycStatus,
 	MoneyAggregate,
 	VaultRole,
@@ -6,10 +7,10 @@ import type {
 	WalletRef,
 	WalletScope,
 } from "@projective/types/finance";
-import { VaultCapability } from "@projective/types/finance";
+import { PLATFORM_BASE_CURRENCY, VaultCapability } from "@projective/types/finance";
 import { getUserClient } from "../../core/supabase.ts";
 import { canReadLive, type ReadActor } from "../read-actor.ts";
-import { type HeldAmount, type MoneyProjector, moneyProjector } from "./commerce-money.ts";
+import { type HeldAmount, type MoneyProjector, projectorFor } from "./commerce-money.ts";
 import { listOwners, type ResolvedOwner } from "./commerce-owner.ts";
 import { FxService } from "./FxService.ts";
 import { safeTimeZone } from "./wallet-ledger.ts";
@@ -71,6 +72,21 @@ export interface WalletViewer {
 	hasPayoutAccount: boolean;
 }
 
+/**
+ * What one resolution reads before it is pointed at a wallet: the viewer, every wallet they can see and
+ * the rate table. Pointing it ({@link contextOver}) reads nothing more.
+ */
+export interface WalletReadBase {
+	actor: ReadActor & { accessToken: string };
+	viewer: WalletViewer;
+	/** Every wallet the viewer can see, personal first. */
+	accounts: WalletAccount[];
+	/** The rate table every projector over this resolution converts with. */
+	rates: FxRateTable;
+	/** The zone on the viewer's profile; `null` when unset, or not read because the request named one. */
+	profileZone: string | null;
+}
+
 /** Everything a wallet read resolves once and hands down. */
 export interface WalletContext {
 	actor: ReadActor & { accessToken: string };
@@ -94,6 +110,10 @@ export interface WalletContext {
 	 * own zone (the browser's) first, then the viewer's profile, then UTC.
 	 */
 	timezone: string;
+	/** The query this context answers. */
+	query: WalletQuery;
+	/** The resolution it points into, which {@link wholeAccountOf} re-points without reading again. */
+	base: WalletReadBase;
 }
 // #endregion
 
@@ -181,16 +201,73 @@ function activeKey(actor: ReadActor): string {
 /**
  * Resolve a wallet read: the viewer, every wallet they can see, the target, and a money projector in
  * the display currency. `null` when the caller cannot be identified — every wallet surface is a
- * signed-in surface.
- *
- * The display currency is an explicit `?display=` first, then the currency wallet the read is narrowed
- * to (so its figures are stated exactly), then the viewer's preference, then the target wallet's own
- * currency — each narrowed to one the FX engine can price.
+ * signed-in surface. {@link readWalletBase} then {@link contextOver}.
  */
 export async function resolveWalletContext(
 	query: WalletQuery,
 	actor: ReadActor,
 ): Promise<WalletContext | null> {
+	const base = await readWalletBase(query, actor);
+	return base ? contextOver(base, query) : null;
+}
+
+/**
+ * The context a read about the whole account takes — its payouts, funding, methods, invoices and
+ * access, which a `?currency=` view never narrows: this one when it is not narrowed, else the same
+ * resolution pointed at every currency. Exactly what resolving `{ ...query, currency: null }` gives,
+ * without reading anything again.
+ */
+export function wholeAccountOf(ctx: WalletContext): WalletContext {
+	if (ctx.currency === null) return ctx;
+	return contextOver(ctx.base, { ...ctx.query, currency: null }) ?? ctx;
+}
+
+/**
+ * Point a resolution at the wallet `query` names: the target, its currency narrowing, the display
+ * currency, the projector and the calendar zone. Pure; `null` when there is no wallet to fall back to.
+ *
+ * The display currency is an explicit `?display=` first, then the currency wallet the read is narrowed
+ * to (so its figures are stated exactly), then the viewer's preference, then the target wallet's own
+ * currency — each narrowed to one the FX engine can price.
+ */
+export function contextOver(base: WalletReadBase, query: WalletQuery): WalletContext | null {
+	const { target, requested, resolved } = resolveTarget(
+		base.accounts,
+		query.wallet?.trim() || activeKey(base.actor),
+	);
+	if (target === null) return null;
+	const narrowed = target === "aggregate" ? null : narrowToCurrency(target, query.currency);
+
+	const ownCurrency = target === "aggregate" ? null : primaryCurrency(target);
+	const display = FxService.supportedCurrency(
+		query.display || narrowed?.rows[0]?.currency || query.viewerCurrency || ownCurrency || null,
+	);
+
+	return {
+		actor: base.actor,
+		viewer: base.viewer,
+		money: projectorFor(display, base.rates, query.locale),
+		accounts: base.accounts,
+		target: narrowed ?? target,
+		currency: narrowed?.rows[0]?.currency.toUpperCase() ?? null,
+		requested,
+		resolved,
+		// A profile zone that cannot be read is no reason to fail the wallet: the calendar falls back to UTC.
+		timezone: safeTimeZone(query.timezone) ?? safeTimeZone(base.profileZone) ?? "UTC",
+		query,
+		base,
+	};
+}
+
+/**
+ * Read what a wallet resolution needs, as the viewer: their owners, wallet rows, vault permissions,
+ * seller profile, payout account and (unless the request names a zone) profile zone, then the rate
+ * table. `null` when the caller cannot be identified.
+ */
+export async function readWalletBase(
+	query: WalletQuery,
+	actor: ReadActor,
+): Promise<WalletReadBase | null> {
 	if (!canReadLive(actor)) return null;
 	const db = getUserClient(actor.accessToken);
 
@@ -264,17 +341,6 @@ export async function resolveWalletContext(
 	}
 	accounts.sort((a, b) => (a.scope === "personal" ? -1 : b.scope === "personal" ? 1 : 0));
 
-	const { target, requested, resolved } = resolveTarget(
-		accounts,
-		query.wallet?.trim() || activeKey(actor),
-	);
-	if (target === null) return null;
-	const narrowed = target === "aggregate" ? null : narrowToCurrency(target, query.currency);
-
-	const ownCurrency = target === "aggregate" ? null : primaryCurrency(target);
-	const display = FxService.supportedCurrency(
-		query.display || narrowed?.rows[0]?.currency || query.viewerCurrency || ownCurrency || null,
-	);
 	const profile = profileRes.data as
 		| { kyc_status: string | null; kyc_tier: number | null; payout_ready: boolean | null }
 		| null;
@@ -289,15 +355,9 @@ export async function resolveWalletContext(
 			payoutReady: profile?.payout_ready === true,
 			hasPayoutAccount: (payoutRes.data ?? []).length > 0,
 		},
-		money: await moneyProjector(display, query.locale),
 		accounts,
-		target: narrowed ?? target,
-		currency: narrowed?.rows[0]?.currency.toUpperCase() ?? null,
-		requested,
-		resolved,
-		// A profile zone that cannot be read is no reason to fail the wallet: the calendar falls back to UTC.
-		timezone: safeTimeZone(query.timezone) ??
-			safeTimeZone((personRes.data as { timezone: string | null } | null)?.timezone) ?? "UTC",
+		rates: await FxService.rates(PLATFORM_BASE_CURRENCY),
+		profileZone: (personRes.data as { timezone: string | null } | null)?.timezone ?? null,
 	};
 }
 // #endregion

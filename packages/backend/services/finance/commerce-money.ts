@@ -112,7 +112,10 @@ export async function moneyProjector(
 	return projectorFor(code(display) || PLATFORM_BASE_CURRENCY, table, locale);
 }
 
-/** The synchronous projector over an already-resolved table. Exported for tests. */
+/**
+ * The synchronous projector over an already-resolved table: what a read that holds the table builds
+ * each of its projectors with (a wallet resolution's views, `wallet-scope.ts`), and what tests use.
+ */
 export function projectorFor(
 	display: string,
 	table: FxRateTable,

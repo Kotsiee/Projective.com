@@ -14,7 +14,9 @@ import { WalletBody, walletStamp } from "@features/wallet/components/WalletBody.
 export const handler = define.handlers({
 	async GET(ctx) {
 		const context = asAuthenticatedContext(ctx.state.userContext);
-		const home = await resolveWalletHome(context, ctx.url, readActor(ctx));
+		const home = await resolveWalletHome(context, ctx.url, readActor(ctx), "overview", {
+			state: ctx.state,
+		});
 		if ("redirect" in home) {
 			return new Response(null, { status: 303, headers: { location: home.redirect } });
 		}

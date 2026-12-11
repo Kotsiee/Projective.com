@@ -6,8 +6,8 @@
 > its §4 remediation map, and §2's questions Q1–Q17, formerly ADC) under the owner's rulings on
 > Decision #341 (E1–E3).
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 12 open, 1 partly done, 9 done (§0 ledger).
-> Runnable now: WP13, WP5a.
+> **Verified against code 2026-11-23 at `f2e25929`.** 11 open, 2 partly done, 9 done (§0 ledger).
+> Runnable now: WP13, WP5a, WP11 (P0).
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -50,7 +50,7 @@ Fixed outside any prompt: U-09's shared scope picker (`ScopeSelect`, `21309eeb`)
 
 | Phase                               | Prompts                           | Why this order                                                                                                                                                                                            |
 | :---------------------------------- | :-------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **2 — Read paths**                  | WP2 → WP11; WP13                  | WP2 memoises the wallet context and runs the Q13 check that sets WP11's priority (**P0** if a shown figure comes from the 1,000-row window). WP13 reads Q9's claims (its badge step is COMMS NT6, #726).  |
+| **2 — Read paths**                  | WP2 → WP11; WP13                  | WP2 memoised the wallet context (`WP2SHA`); its Q13 check found two shown figures from the 1,000-row window, so WP11 is **P0**. WP2's step 5 waits for WP5a. WP13 reads Q9's claims (its badge step is COMMS NT6, #726).  |
 | **3 — Shared rules & server flags** | WP5a → WP5b → WP6; Q15            | WP5b and WP6 write the projects function files, so they follow PM-WP6. Q15 follows WP2 (the wallet DTO) and F·UI3/UI4 (the wallet literals).                                                              |
 | **4 — UI & design system**          | WP4 → WP16; WP7; WP8 → WP9        | WP4 and WP7 follow the finance UI prompts that edit the same files. WP8 lands the stylesheet gate that WP9 drives to zero. WP16's last step follows WP4, which edits both of its modal files.             |
 | **Last**                            | Z1                                | Docs sweep and the audit's status column.                                                                                                                                                                 |
@@ -64,7 +64,7 @@ Fixed outside any prompt: U-09's shared scope picker (`ScopeSelect`, `21309eeb`)
 | WP7                    | F·UI5, S·S5 (and F·UI3, which edits `WalletDialogs.tsx`)                      | Open: on 2026-12-11 F·UI3 and F·UI5 had not started; S5 is done (`44fdc428`), and WP7 leaves `PlanBlock.tsx`. Its 🧑 is ruled (#727). |
 | WP13                   | COMMS MS3 (the ETag long-poll)                                                | Moot: MS3's long-poll serves chats only; the badge went to COMMS NT6 (#726).          |
 | WP5b, WP6              | PM-WP6 (`00001110` / `00001140` and the board files)                          | Met: PM-WP6 landed (`4be0dc3e`), with L-03 (§0.3).                                   |
-| Q15                    | WP2; F·UI3, F·UI4 (`wallet-home.ts`, `AnalyticsView.tsx`)                     | Open.                                                                                 |
+| Q15                    | WP2; F·UI3, F·UI4 (`wallet-home.ts`, `AnalyticsView.tsx`)                     | Open: WP2's `home()` landed (`WP2SHA`); F·UI3 and F·UI4 are open.                     |
 | WP8                    | F·UI1 (the wallet sheets, `wlt-account`)                                      | Met: F·UI1 landed (the sheets; `wlt-account` itself left with #438).                  |
 | WP9, WP16              | PM-WP8 and PM-WP9, while they are open on the modal files                     | Met: PM-WP8 (#601) and PM-WP9 (#604) have landed.                                     |
 
@@ -81,8 +81,8 @@ These cannot run in parallel because they edit the same files:
 
 **Hot files (§B.0).**
 
-- `live-wallet.ts` / `wallet-scope.ts`: WP2, then WP11, then Q15. One O writer at a time (F·SV5
-  merged, #588).
+- `live-wallet.ts` / `wallet-scope.ts`: WP11 (P0), WP2's step 5 and Q15. One O writer at a time
+  (F·SV5 merged, #588).
 - `00002510` (grants): WP11, WP6, and WP5b if it grants. One writer across all tracks.
 - `features/devtools` + `apps/web/utils/dev-seam.ts`: no O prompt writes them. Q9 kept the
   `layoutDirection` override winning over the new claim without an edit there (Settings yields
@@ -260,68 +260,45 @@ commit as the work:
 
 ### WP2 — `/wallet` resolves its wallet context once
 
+> **Status 2026-12-11:** steps 1–4 landed in `WP2SHA`. `WalletBackendService.home()` resolves the
+> wallet context once and runs every projection on it; each handler keeps the lane's part on
+> `ctx.state.walletLane`, so the lane reads nothing. Counting tests: one resolution for `/wallet`,
+> `/wallet/transactions`, `/wallet/analytics` and `/wallet/invoices`, lane included (before: 6 a
+> page, 7–8 with a vault's access or invoices, and 3 more for the lane). The Q13 check found two
+> shown figures folded from the 1,000-row window, so WP11 is P0 (the table is in that commit's
+> message and the audit's D-03 row). Step 5 waits on WP5a.
+
 ```text
 PROMPT WP2: /wallet resolves its wallet context once per request, and the Q13 check runs
 
-ROLE: Backend engineer (fat services + SSR). Code only. You are the only writer of the §B.0 hot file
-live-wallet.ts / wallet-scope.ts while this runs.
+ROLE: Backend engineer. Code only. You are the only writer of the §B.0 hot file live-wallet.ts
+while this runs.
 
-CONTEXT: One /wallet render resolves the wallet context 7 times: 6 in wallet-ssr's Promise.all,
-each through WalletBackendService.read() → resolveWalletContext (6 PostgREST reads plus FX), and a
-7th, with a second overviewOf, in the layout lane (D-01, D-02; QW-4). That is about 45 duplicate
-reads on the TVL-critical surface. Ruled: memoise the wallet context, then SQL aggregates; P0 if
-any displayed figure comes from the 1,000-row window (Decision #341, ruling E1 Q13). This prompt is
-the memoisation and the verification; WP11 is the aggregates.
+CONTEXT: The overview's held amounts build their ticket link by hand (live-wallet.ts :1181,
+`/projects/${slug}/board?tkv=`). WP5a gives that link one home, ticketHref(), and leaves this hot
+file to WP2.
 
-WAITS: none: F·SV5 merged (#588). Its totals are MoneyAggregates; keep their marks.
+WAITS: WP5a merged (ticketHref()).
 
 FILES:
-  - packages/backend/services/finance/WalletBackendService.ts (read() :70-79; a new home())
-  - packages/backend/services/finance/wallet-scope.ts (resolveWalletContext :149-172)
-  - packages/backend/services/finance/live-wallet.ts (the projections take a resolved context)
-  - apps/web/features/wallet/core/wallet-ssr.ts (the fan-out :92-101) and wallet-lane-slot.tsx
-    (:29); the handlers behind apps/web/routes/(dashboard)/wallet/{index,transactions,analytics,
-    invoices,[section]}.tsx (they put the result on ctx.state)
-  - tests (new): packages/backend/services/finance/WalletBackendService.test.ts,
-    apps/web/features/wallet/core/wallet-ssr.test.ts
+  - packages/backend/services/finance/live-wallet.ts (:1181)
 
 STEPS:
-  1. Reproduce: a unit test with a counting stub of resolveWalletContext shows 6 calls for a
-     personal /wallet read, and 7 with the lane.
-  2. WalletBackendService.home(query, view, params, actor): resolve the context once, then run
-     overview + switcher, transactions, activity, funding, payouts, methods, access and invoices
-     against it in one Promise.all. Keep each existing method as a thin wrapper (resolve, then
-     project) for the API routes that need one projection. Same ServiceResult shapes and errors.
-  3. wallet-ssr.ts calls home() once. The handler puts the result on ctx.state (the
-     projectWorkspace / projectNavActivity pattern); wallet-lane-slot.tsx reads ctx.state and
-     never re-runs overviewWithSwitcher.
-  4. The Q13 verification. For each figure below, record whether it is rendered, and whether it
-     comes from LEDGER_WINDOW (1,000 rows) rather than a balance column or an SQL aggregate. A
-     read-only pre-scan (2026-10-30) found these candidates; confirm or refute each:
-       - overviewOf / aggregateOverview: `lifetime` and balances.lifetimeCents (live-wallet.ts
-         :867, :1010; no wallet component rendered it on 2026-10-30, so check every surface that
-         reads the overview DTO), and the overview `flow` series (flowSeries over the window);
-       - activityOf: the per-project "moved" attribution (:1245-1265; byProject in the DTO, with
-         no rendering component found on 2026-10-30);
-       - payoutsOf → smootherState (:423): the first-earning date that decides eligibility and the
-         weeks to go, and `projected`;
-       - invoicesOf: statement figures over a 200-day window (:1688);
-       - the CSV export, capped by EXPORT_LIMIT = LEDGER_WINDOW (:1081).
-     Write the table into the commit message and into the D-03 row of
-     PROJECTIVE_REDUNDANCY_AND_OPTIMIZATION_AUDIT.md (one line: "Q13 check: …"). If any rendered
-     figure is window-derived, say "WP11 is P0" in the commit message's first line.
-  5. If WP5a has landed ticketHref(), adopt it at live-wallet.ts:889 (WP5a leaves this hot file to
+  5. If WP5a has landed ticketHref(), adopt it at live-wallet.ts:1181 (WP5a leaves this hot file to
      you).
 
-ACCEPTANCE:
-  - The counting tests show exactly 1 context resolution for /wallet, /wallet/transactions,
-    /wallet/analytics and /wallet/invoices, lane included.
-  - The rendered HTML for a seeded persona is identical before and after (mask now()-derived
-    figures).
-  - The Q13 table is in the commit message and the audit row.
+ACCEPTANCE: the held amounts' links are unchanged for a seeded persona.
 ```
 
 ### WP11 — Wallet figures from SQL aggregates
+
+> **Status 2026-12-11:** **P0**, runnable. WP2's Q13 check (`WP2SHA`) found two rendered figures
+> folded from the 1,000-row window: Analytics' per-project "Moved" (`activityOf` →
+> `topProjects[].moved`) and the invoices panel's month-to-date totals (`invoicesOf`'s accruing
+> statement, read from the 1st of the month). `lifetime`, the overview `flow`, `spentThisMonth`
+> and `byProject` are window-derived but not rendered; `recent` is exact; the smoother's
+> eligibility (the first earning) reads the window and gates a shown action, with no figure; the
+> CSV export stops at 1,000 rows.
 
 ```text
 PROMPT WP11: Wallet figures come from SQL aggregates, never a 1,000-row JS fold
@@ -332,10 +309,10 @@ CONTEXT: overviewOf, activityOf and payoutsOf each pull up to 1,000 finance.tran
 fold them in JS (D-03). The ledger filters run after the keyset page, so pages come back short or
 empty while hasMore is true (D-20). Ruled: SQL aggregates after the memoised context, P0 if any
 displayed figure is window-derived (Decision #341, ruling E1 Q13); fetch less rather than cache
-more (ruling E1 Q11, option C). WP2's commit message holds the verification table.
+more (ruling E1 Q11, option C). WP2's commit message (`WP2SHA`) holds the verification table.
 
-WAITS: WP2 merged (F·SV5 has, #588). Not while F·DB3 runs (00001210) or any session writes
-00002510.
+WAITS: none: WP2's steps 1–4 merged (`WP2SHA`), and so has F·SV5 (#588). Not while any session
+writes 00001210 or 00002510.
 
 FILES:
   - supabase/migrations/00001210_functions_finance_kyc_wallet.sql (finance.list_ledger :3199,
@@ -478,7 +455,7 @@ FILES (each helper lands with a unit test asserting parity with every copy it re
     :753, write-store.ts :1234, ProjectBackendService.ts :711, types/projects/{board.ts :825,
     setup.ts :457}, services/explore/stored.ts :52, apps/web/features/catalogue/core/offer-model.ts
     :120)
-  - NOT here, because other prompts own those files: live-wallet.ts :889 (WP2); the wallet and
+  - NOT here, because other prompts own those files: live-wallet.ts :1181 (WP2); the wallet and
     checkout formatter sites (WP7 adopts fxRateLabel and formatPercentBp there); the landing demos
     (Q15). packages/backend/services/scheduling/live-calendar.ts (:1046, :1382) only if no C step is
     open on it.
@@ -614,8 +591,8 @@ team split (L-19). Ruled: a runtime DTO for product constants (pendingReleaseDay
 parity test on the landing (Decision #341, ruling E1 Q15; ADC Q15: A for product surfaces, B for
 the landing, whose performance budget is #280's).
 
-WAITS: WP2 merged (the wallet DTO; hot file live-wallet.ts); WP5a merged (evenSplit); F·UI3 and
-F·UI4 merged (they edit wallet-home.ts and AnalyticsView.tsx).
+WAITS: WP2's home() merged (met, `WP2SHA`; hot file live-wallet.ts); WP5a merged (evenSplit);
+F·UI3 and F·UI4 merged (they edit wallet-home.ts and AnalyticsView.tsx).
 
 FILES:
   - packages/types/finance/wallet.ts (pendingReleaseDays on the wallet DTO) + the wallet read

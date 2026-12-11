@@ -1,6 +1,15 @@
-import { assertEquals } from "@std/assert";
+import { assert, assertEquals, assertStrictEquals } from "@std/assert";
+import type { FxRateTable, WalletQuery } from "@projective/types/finance";
 import { currenciesOf } from "./live-wallet.ts";
-import { narrowToCurrency, resolveTarget, type WalletAccount } from "./wallet-scope.ts";
+import {
+	contextOver,
+	narrowToCurrency,
+	resolveTarget,
+	type WalletAccount,
+	type WalletContext,
+	type WalletReadBase,
+	wholeAccountOf,
+} from "./wallet-scope.ts";
 
 const TEAM_ID = "0b5e3a52-3d0c-4c2e-9f61-2a7c1d9e8f00";
 const FOREIGN_ID = "7c2d9e8f-1a2b-4c3d-8e9f-0a1b2c3d4e5f";
@@ -88,3 +97,93 @@ Deno.test("#435: every currency wallet is listed in its own currency, the narrow
 		false,
 	);
 });
+
+// #region One resolution, every view of it (WP2)
+const RATES: FxRateTable = {
+	base: "GBP",
+	rates: { GBP: 1, USD: 1.27, EUR: 1.17 },
+	asOf: "2026-12-01T00:00:00.000Z",
+	provider: "stripe",
+	stale: false,
+};
+
+const ACTOR = {
+	userId: "u1",
+	accessToken: "token",
+	contextType: "personal",
+	contextId: "u1",
+} as WalletReadBase["actor"];
+
+function baseOf(accounts: WalletAccount[]): WalletReadBase {
+	return {
+		actor: ACTOR,
+		viewer: {
+			userId: "u1",
+			isFreelancer: true,
+			kycStatus: null,
+			kycTier: null,
+			payoutReady: false,
+			hasPayoutAccount: false,
+		},
+		accounts,
+		rates: RATES,
+		profileZone: "Europe/London",
+	};
+}
+
+const IN_EUR: WalletQuery = {
+	wallet: "personal",
+	currency: "EUR",
+	display: null,
+	viewerCurrency: "USD",
+	locale: null,
+	timezone: null,
+};
+
+/** What a projection reads off a context, with the projector reduced to what it draws. */
+function viewOf(ctx: WalletContext) {
+	return {
+		target: ctx.target,
+		currency: ctx.currency,
+		requested: ctx.requested,
+		resolved: ctx.resolved,
+		timezone: ctx.timezone,
+		accounts: ctx.accounts,
+		viewer: ctx.viewer,
+		display: ctx.money.display,
+		locale: ctx.money.locale,
+		figure: ctx.money.price(12_345, "EUR"),
+	};
+}
+
+Deno.test("WP2: a narrowed context's whole-account view is exactly what resolving the whole account gives", () => {
+	const base = baseOf([HOLDING, TEAM]);
+	const narrowed = contextOver(base, IN_EUR);
+	assert(narrowed);
+	assertEquals([narrowed.currency, narrowed.money.display], ["EUR", "EUR"]);
+	const whole = wholeAccountOf(narrowed);
+	const alone = contextOver(base, { ...IN_EUR, currency: null });
+	assert(alone);
+	assertEquals(viewOf(whole), viewOf(alone));
+	// The whole account is drawn in the viewer's currency, not the narrowed wallet's.
+	assertEquals([whole.currency, whole.money.display, whole.target], [null, "USD", HOLDING]);
+	assertStrictEquals(whole.base, narrowed.base);
+});
+
+Deno.test("WP2: a context no currency narrows is its own whole-account view", () => {
+	const plain = contextOver(baseOf([HOLDING]), { ...IN_EUR, currency: null });
+	assert(plain);
+	assertStrictEquals(wholeAccountOf(plain), plain);
+	// A currency the account holds no wallet in narrows nothing (#435): the page shows them all.
+	const unheld = contextOver(baseOf([HOLDING]), { ...IN_EUR, currency: "JPY" });
+	assert(unheld);
+	assertStrictEquals(wholeAccountOf(unheld), unheld);
+});
+
+Deno.test("WP2: pointing a resolution reads the request's zone first, then the profile's, then UTC", () => {
+	const base = baseOf([HOLDING]);
+	assertEquals(contextOver(base, { ...IN_EUR, timezone: "Asia/Tokyo" })?.timezone, "Asia/Tokyo");
+	assertEquals(contextOver(base, IN_EUR)?.timezone, "Europe/London");
+	assertEquals(contextOver({ ...base, profileZone: "Not/AZone" }, IN_EUR)?.timezone, "UTC");
+});
+// #endregion
