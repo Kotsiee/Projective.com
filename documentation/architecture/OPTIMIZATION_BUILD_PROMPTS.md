@@ -58,7 +58,7 @@ Fixed outside any prompt: U-09's shared scope picker (`ScopeSelect`, `21309eeb`)
 | :--------------------- | :---------------------------------------------------------------------------- | :------------------------------------------------------------------------------------ |
 | WP2, WP11              | F·SV5 (`live-wallet.ts` / `wallet-scope.ts`)                                  | Met: F·SV5 merged (#588); its flag (a) asks WP11 for a newest-rate-per-quote view.    |
 | WP4                    | F·UI2, F·UI3, F·UI5                                                           | Open: F·UI2 done (#584); F·UI3 and F·UI5 not started.                                 |
-| WP7                    | F·UI5, S·S5 (and F·UI3, which edits `WalletDialogs.tsx`)                      | Open. S5 fixes `PlanBlock.tsx`; WP7 leaves it.                                        |
+| WP7                    | F·UI5, S·S5 (and F·UI3, which edits `WalletDialogs.tsx`)                      | Open: on 2026-12-11 F·UI3 and F·UI5 had not started; S5 is done (`44fdc428`), and WP7 leaves `PlanBlock.tsx`. Its 🧑 is ruled (#727). |
 | WP13                   | COMMS MS3 (the ETag long-poll)                                                | Moot: MS3's long-poll serves chats only; the badge went to COMMS NT6 (#726).          |
 | WP5b, WP6              | PM-WP6 (`00001110` / `00001140` and the board files)                          | Met: PM-WP6 landed (`4be0dc3e`), with L-03 (§0.3).                                   |
 | WP10b (FxService step) | F·SV5, which edits `FxService.ts` (FBP DB17's feed landed there, #539) | Met: F·SV5 merged (#588; FxService reads one row per quote, cached only when whole).  |
@@ -118,11 +118,6 @@ These cannot run in parallel because they edit the same files:
 
 - **🧑 Q12:** the in-isolate catalogue budget's value. The prompt measures first, then stops.
   Recommendation: a serialised-size budget plus a reload-latency budget, whichever trips first.
-- **🧑 WP7: money strings on commit buttons** (Decision #344 (c), unruled). The ticked E2 text in
-  `FOUNDER_QUESTIONNAIRE.md` and the #341 row say money strings appear "only in aria and sentences".
-  ADC Q16 option A, which the ⭐ points at, also allows "commit-button labels in the charge
-  currency". Recommendation: the strict reading, with `MoneyView` pinned to the charge currency
-  inside commit buttons, because a string label escapes the screen-share mask (DESIGN_SYSTEM §B.14).
 - **🧑 Roadmap, no prompt: E3 Q3, the keyboard focus ring.** Accepted in principle; the owner is
   still choosing the design (Decision #341, ruling E3 Q3). Until then #245 (a)'s no-ring rule and
   the FA D20 allocation-ring exception stand, and no prompt here adds a ring. When the owner rules,
@@ -194,7 +189,8 @@ Hard rules (merge gates; reject your own diff if any of these fails):
     caches it.
   Money (Decision #341, ruling E2)
   - Integer minor units. Every visible figure renders through MoneyView (@projective/ui/display).
-    Strings appear only in aria-labels and sentences (WP7 settles commit-button labels).
+    Strings appear only in aria-labels and sentences. A commit button's figure is a MoneyView
+    pinned to the charge currency (Decision #727).
   SSOT & architecture
   - Migrations are consolidated and EDITED IN PLACE (supabase/migrations/vvvvtooo_type_purpose.sql).
     Never an ALTER patch or a new "fix" file. Each statement goes in its category file: 0 tables ·
@@ -911,12 +907,10 @@ WAITS: F·UI5 and S·S5 merged (S5 fixes PlanBlock.tsx: leave it); F·UI3 merged
 (WalletDialogs.tsx). Not beside WP4 or WP6, nor while P·WP6/WP9 are open on the ticket
 components or ProjectBoard.island.tsx.
 
-🧑 DECISION — STOP before step 4 and put this to me. The ticked E2 text says "strings only in aria
-and sentences"; ADC Q16 option A, which the ⭐ points at, also allows "commit-button labels in the
-charge currency". Options: (a) strict: a commit button that shows a figure renders MoneyView pinned
-to the charge currency (no conversion), so the screen-share mask (DESIGN_SYSTEM §B.14) covers it;
-(b) ADC A: a commit-button label may be a charge-currency string, marked in the gate.
-Recommendation: (a). It satisfies both texts, and a string label escapes the screen-share mask.
+RULED (Decision #727; #344 (c), option (a)): a commit button that shows a figure renders a verb
+plus MoneyView exact from {minor, currency} in the charge currency, never converted, so the
+screen-share mask (DESIGN_SYSTEM §B.14) covers it. No commit-button label is a formatted string,
+and the gate has no commit marker.
 
 FILES:
   - apps/web/features/workspaces/components/PolicyAmount.tsx (:38);
@@ -944,7 +938,10 @@ STEPS:
   2. Visible figures → MoneyView from {minor, currency}, with its origin disclosure.
   3. Aria and sentence strings stay, each marked on its line or the line above:
      // money-string: aria|sentence|not-money — <why>.
-  4. Commit buttons, per the ruling.
+  4. Commit buttons (#727): StripeElementPanel's submitLabel: string gains a figure slot (the verb
+     plus {minor, currency}), and its busy label stays a string. Its five callers (BuyNowOutcome,
+     CheckoutPaymentScreen.island, FundStageDialog, PaidRevisionPayDialog, WalletDialogs) pass the
+     charge figure, never a formatted string, and the two checkout labels drop useMaskFigures().
   5. The gate scans apps/web/**/*.{ts,tsx} (landing and marketing/about excluded) for formatMoney(,
      Intl.NumberFormat and formatTicketMoney(. A hit passes only with a money-string marker on the
      same or the preceding line. It prints file:line for each offence.
