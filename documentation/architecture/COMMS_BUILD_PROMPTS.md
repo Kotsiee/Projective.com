@@ -153,8 +153,8 @@ These cannot run in parallel because they edit the same files:
 
 **Cross-track waits** (⏳ = waits for):
 
-- O·RED WP13 (D-08, the chrome endpoint) is the optimisation track's and waits on O·Q9. Its badge
-  step moved here as NT6 (#726), because MS3's long-poll serves chats only.
+- O·RED WP13 (D-08, the chrome endpoint) is the optimisation track's; its O·Q9 wait is met (`Q9SHA`).
+  Its badge step moved here as NT6 (#726), because MS3's long-poll serves chats only.
 - NT6 never runs beside IDENTITY MIN1, which also edits `00001310`.
 - CD2 ⏳ NT5, and a hosted staging project (the staging slice of PRD-G8, ❌ today).
 

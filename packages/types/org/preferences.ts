@@ -279,9 +279,15 @@ export const APPEARANCE_KEYS = ["theme", "contrast", "font", "cvd", "motion"] as
 
 /**
  * The preference keys the access-token hook stamps into `active_context` (`displayCurrency`,
- * `locale`, `dateFormat`) — a save that changes one needs a re-minted token to take effect.
+ * `locale`, `dateFormat`, `layoutDirection`; Decision #341, ruling E1 Q9) — a save that changes one
+ * needs a re-minted token to take effect, because the account chrome reads them from the token.
  */
-export const CLAIM_PREFERENCE_KEYS = ["locale", "preferredDisplayCurrency", "dateFormat"] as const;
+export const CLAIM_PREFERENCE_KEYS = [
+	"locale",
+	"preferredDisplayCurrency",
+	"dateFormat",
+	"layoutDirection",
+] as const;
 
 /** Whether a preferences patch changes anything the access token carries. */
 export function touchesTokenClaims(patch: UserPreferencesUpdate): boolean {

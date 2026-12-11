@@ -16,12 +16,14 @@ import { handler as refreshRoute } from "../routes/api/auth/refresh.ts";
 import { handler as switchRoute } from "../routes/api/context/switch.ts";
 import { handler as freelancerRoute } from "../routes/api/user/freelancer.ts";
 import { handler as preferencesRoute } from "../routes/api/user/preferences.ts";
+import { handler as meRoute } from "../routes/api/user/me.ts";
 import { handler as handleRoute } from "../routes/api/user/handle.ts";
 import { handler as lifecycleRoute } from "../routes/api/user/lifecycle.ts";
 import { handler as joinRoute } from "../routes/api/auth/join.ts";
 import { LegalAcceptanceBackendService } from "@server/services/legal/LegalAcceptanceBackendService.ts";
 import dashboardGuard from "../routes/(dashboard)/_middleware.ts";
 import { ensureSession } from "./session.ts";
+import { resolveTokenContext } from "./user-context.ts";
 import type { State } from "./state.ts";
 
 /**
@@ -451,7 +453,14 @@ const LIFECYCLE: { lifecycle: AccountLifecycle } = {
 };
 
 Deno.test("preferences: a claim-bearing field re-issues the session", async () => {
-	for (const patch of [{ locale: "fr-FR" }, { preferredDisplayCurrency: "EUR" }, { dateFormat: null }]) {
+	for (
+		const patch of [
+			{ locale: "fr-FR" },
+			{ preferredDisplayCurrency: "EUR" },
+			{ dateFormat: null },
+			{ layoutDirection: "rtl" },
+		]
+	) {
 		const service = stub(
 			SettingsBackendService,
 			"updatePreferences",
@@ -470,6 +479,81 @@ Deno.test("preferences: a claim-bearing field re-issues the session", async () =
 	}
 });
 
+/** A JWT-shaped token whose `active_context` is `active` (the hook's claim; unsigned — the test vouches). */
+function claimToken(active: Record<string, unknown>): string {
+	const b64 = (value: unknown) =>
+		btoa(JSON.stringify(value)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+	const claims = {
+		sub: "u-alice",
+		app_metadata: { active_context: { type: "personal", ...active } },
+	};
+	return `${b64({ alg: "ES256", typ: "JWT" })}.${b64(claims)}.c2ln`;
+}
+
+Deno.test("preferences: after a direction save, the next /api/user/me reads it from the token, not the row", async () => {
+	// The token GoTrue mints on the re-issue: the access-token hook stamped the saved direction.
+	const minted = claimToken({
+		handle: "alice",
+		displayCurrency: "EUR",
+		locale: "ar-EG",
+		dateFormat: "ymd",
+		layoutDirection: "rtl",
+		timezone: "Africa/Cairo",
+	});
+	const renewed: ServiceResult<AuthPayload> = ok({}, {
+		session: { accessToken: minted, refreshToken: "new-refresh", expiresIn: 3600 },
+	});
+	const save = stub(
+		SettingsBackendService,
+		"updatePreferences",
+		() => Promise.resolve(ok(PREFERENCES_SAVED)),
+	);
+	// The one road to the preferences row: counted, and never expected to run.
+	const rowReads = stub(
+		UserBackendService as unknown as Record<string, () => Promise<null>>,
+		"livePreferences",
+		() => Promise.resolve(null),
+	);
+	try {
+		const patched = await withRefresh(
+			renewed,
+			() =>
+				call(
+					preferencesRoute,
+					"/api/user/preferences",
+					{ layoutDirection: "rtl" },
+					undefined,
+					"PATCH",
+				),
+		);
+		assertEquals(patched.body?.claimsStale, false);
+		const cookie = patched.cookies.find((c) => c.startsWith("sb-access-token="))?.split(";")[0];
+		assertEquals(cookie, `sb-access-token=${encodeURIComponent(minted)}`);
+
+		// The next request carries the renewed cookie; the global middleware verified it and resolved
+		// the chrome context from its claims, exactly as it does for every request.
+		const url = new URL("https://app.example.test/api/user/me");
+		const req = new Request(url, { headers: { cookie: cookie! } });
+		const res = await (meRoute as unknown as Record<string, Handler>).GET({
+			req,
+			url,
+			params: {},
+			state: { isAuthenticated: true, userContext: resolveTokenContext(minted) },
+		});
+		const body = await res.json();
+		assertEquals(body.user.preferences, {
+			displayCurrency: "EUR",
+			locale: "ar-EG",
+			layoutDirection: "rtl",
+			dateFormat: "ymd",
+		});
+		assertEquals(rowReads.calls.length, 0, "preferences row reads");
+	} finally {
+		save.restore();
+		rowReads.restore();
+	}
+});
+
 Deno.test("preferences: a field the token does not carry leaves the session alone", async () => {
 	const service = stub(
 		SettingsBackendService,
@@ -481,7 +565,7 @@ Deno.test("preferences: a field the token does not carry leaves the session alon
 			const res = await call(
 				preferencesRoute,
 				"/api/user/preferences",
-				{ layoutDirection: "rtl" },
+				{ theme: "dark", contrast: "high" },
 				undefined,
 				"PATCH",
 			);

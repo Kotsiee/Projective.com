@@ -1,6 +1,6 @@
 import { dsConfig, setThemePreference, themePreference, updateConfig } from "@projective/ui/system";
 import type { AppearancePreferences } from "@projective/types/org";
-import { type LayoutDirection, resolveLayoutDirection } from "@projective/types/org";
+import type { LayoutDirection } from "@projective/types/org";
 import {
 	A11Y_COOKIE,
 	A11Y_COOKIE_MAX_AGE,
@@ -9,6 +9,8 @@ import {
 	serializeA11y,
 } from "@web/utils/a11y-context.ts";
 import { LocalKeys, writeStored } from "@web/utils/storage-keys.ts";
+import { readDevSeam } from "@web/utils/dev-seam.ts";
+import { paintedDirection } from "./direction.ts";
 import { type SettingsResult, SettingsService } from "./SettingsService.ts";
 
 /**
@@ -112,12 +114,17 @@ export async function commitAppearance(
  * Apply a document direction on this device at once and remember it in the device copy, so the next
  * server render lays the page out the same way (`<html dir>` from the cookie). `auto` follows the
  * language: a right-to-left `locale` sets `dir="rtl"`, a left-to-right one removes the attribute.
+ * While a Dev Context Switcher override is on, its direction axis owns `dir` and this paints nothing
+ * ({@link paintedDirection}); the device copy is still remembered.
  */
 export function applyDirection(dir: LayoutDirection, locale: string): void {
 	if (typeof document !== "undefined") {
-		const resolved = resolveLayoutDirection(dir, locale);
-		if (dir === "auto" && resolved === "ltr") document.documentElement.removeAttribute("dir");
-		else document.documentElement.dir = resolved;
+		const resolved = paintedDirection(dir, locale, readDevSeam());
+		if (resolved === null) {
+			// The simulated direction stays painted.
+		} else if (dir === "auto" && resolved === "ltr") {
+			document.documentElement.removeAttribute("dir");
+		} else document.documentElement.dir = resolved;
 	}
 	persistOverlaysOnDevice({ dir });
 }

@@ -19,8 +19,9 @@ import type { ServiceResult } from "@server/services/ServiceResult.ts";
  * adds is the `pj.a11y` cookie: a save that touched the appearance answers with `Set-Cookie`, so the
  * next request is server-rendered in the new overlays (Decision #150). The other is the session: a
  * save that changed a claim the token carries ({@link touchesTokenClaims} — locale, display
- * currency, date format) re-issues it on the same response, `claimsStale: true` when it could not
- * (Decision #193).
+ * currency, date format, layout direction) re-issues it on the same response, `claimsStale: true`
+ * when it could not (Decision #193). The renewed token is what the next `/api/user/me` reads its
+ * preferences from, with no database read (Decision #341, ruling E1 Q9).
  *
  * **`PATCH`, not `POST`** — the body is a genuine partial (see `UserPreferencesUpdateSchema`), and a
  * caller changing only their currency must not have to resend a locale it never intended to touch.

@@ -1,6 +1,7 @@
+import { decode } from "djwt";
 import { fail, ok, type ServiceResult } from "../ServiceResult.ts";
 import { getAnonClient, getUserClient, isAuthBackendLive } from "../../core/supabase.ts";
-import type { UserContext } from "@projective/types/auth";
+import type { AccessTokenClaims, UserContext } from "@projective/types/auth";
 import {
 	type AccountSetup,
 	type CurrentUser,
@@ -47,20 +48,27 @@ import { ShellIdentityMemo } from "./shell-identity-memo.ts";
  * It answers "who am I" for the authenticated header's account popover: the actor's real display name,
  * avatar, email, role badge, live status, and active workspace. This is the account/self domain —
  * distinct from {@link ProfileBackendService} (a public profile *by handle*) and {@link
- * AuthBackendService} (session lifecycle) — so it composes both worlds: the chrome-only {@link
- * UserContext} (resolved from the session JWT) for the structural role + workspace, and the live
- * Supabase `auth.users` record for the identity's name/email/avatar.
+ * AuthBackendService} (session lifecycle) — so it composes the chrome-only {@link UserContext}
+ * (resolved from the session JWT) for the structural role + workspace with the identity's
+ * name/email/avatar and the display preferences, both read from that same verified token's claims
+ * (Decision #341, ruling E1 Q9).
  *
  * Thin route `apps/web/routes/api/user/me.ts` does only cookie/context resolution, then delegates here
  * and maps the {@link ServiceResult} to a `Response`. Islands never reach this — they `fetch` the
  * route via the client `AccountService`. Returns a derived read projection; there is no `current_user`
  * table, so no migration is coupled to it.
  *
- * **Graceful degradation.** When live (`AUTH_BACKEND_LIVE=true`) and an access token is present, the
- * identity is enriched from GoTrue (`auth.getUser`). If that read is unavailable — stub mode, a
- * missing token, or a token that fails verification — the projection is composed from the chrome
- * context alone (name from the handle, no email, initials avatar) rather than failing, so the popover
- * always renders something truthful. Only a genuine guest (no `userId`) is rejected with a 401.
+ * **Claims, not round trips.** The token the middleware verified already carries the identity
+ * (`email`, `user_metadata`) and the presentation preferences (`app_metadata.active_context`:
+ * currency, locale, date order, direction, zone), so a hydration makes no GoTrue `getUser` call and
+ * no `org.user_preferences` select. Only a token minted before the presentation claims existed
+ * selects the preferences row, once. Nothing here reads a role or capability to decide a write, a
+ * charge or an access: those stay with RLS and the doors.
+ *
+ * **Graceful degradation.** Without a verified live session — stub mode, a missing token, or one the
+ * caller does not vouch for — the projection is composed from the chrome context alone (name from the
+ * handle, no email, initials avatar) rather than failing, so the popover always renders something
+ * truthful. Only a genuine guest (no `userId`) is rejected with a 401.
  */
 
 // #region Metadata helpers
@@ -71,7 +79,7 @@ function str(value: unknown): string | undefined {
 	return trimmed.length > 0 ? trimmed : undefined;
 }
 
-/** The identity fields lifted from a GoTrue user's metadata + column set. */
+/** The identity display fields lifted from a verified access token's claims. */
 interface LiveIdentity {
 	name?: string;
 	email?: string;
@@ -85,16 +93,69 @@ function nameFromMeta(meta: Record<string, unknown>): string | undefined {
 	const composed = [str(meta.first_name), str(meta.last_name)].filter(Boolean).join(" ").trim();
 	return composed.length > 0 ? composed : str(meta.username);
 }
+
+/**
+ * The claims of an access token the caller vouches for: `verified` must be true only for a token the
+ * middleware verified (signature, expiry, a session's claims) or one GoTrue minted on this request's
+ * renewal. Anything else — stub mode, where a session is trusted by presence, no token, or a token
+ * nobody vouched for — reads nothing, because an unverified decode is chrome and must never name
+ * anyone. Never throws.
+ */
+function verifiedClaims(
+	input: { accessToken?: string; verified?: boolean },
+): AccessTokenClaims | null {
+	if (input.verified !== true || !input.accessToken || !isAuthBackendLive()) return null;
+	try {
+		const [, payload] = decode(input.accessToken);
+		return payload && typeof payload === "object" ? payload as AccessTokenClaims : null;
+	} catch {
+		return null;
+	}
+}
+
+/**
+ * The identity a verified token names (D-07): GoTrue stamps `email` on every token and carries the
+ * provider's `user_metadata`, so the account popover needs no `auth.getUser` round trip. The avatar
+ * is allowlisted (`oauthAvatarFromMetadata` → `safeOAuthAvatarUrl`): user metadata is writable by its
+ * own user.
+ */
+function identityFromClaims(claims: AccessTokenClaims | null): LiveIdentity {
+	if (!claims) return {};
+	const meta = (claims.user_metadata ?? {}) as Record<string, unknown>;
+	return {
+		name: nameFromMeta(meta),
+		email: str(claims.email) ?? str(meta.email),
+		avatar: oauthAvatarFromMetadata(meta),
+	};
+}
 // #endregion
 
 // #region Display preferences
+/** The `org.user_preferences` columns the display preferences resolve from, read in one select. */
+const PREFERENCE_COLUMNS = "locale,preferred_display_currency,layout_direction,date_format";
+
 /** One row of `org.user_preferences`, as PostgREST returns it. */
 interface PreferencesRow {
 	locale: string | null;
 	preferred_display_currency: string | null;
 	layout_direction: string | null;
-	/** Read in its own statement (see {@link UserBackendService.liveDateFormat}); absent when unread. */
-	date_format?: string | null;
+	date_format: string | null;
+}
+
+/**
+ * The RESOLVED {@link DisplayPreferences} the token's presentation claim carries (D-10), or `null`
+ * when the token predates it. The access-token hook stamps `layoutDirection` at every mint (`auto`
+ * with no row), so its presence on the context says the whole set — currency, locale, date order,
+ * direction — was stamped from the row at the last mint, which a preferences save re-issues.
+ */
+function preferencesFromClaims(context: UserContext): DisplayPreferences | null {
+	if (!context.layoutDirection) return null;
+	return {
+		displayCurrency: toDisplayCurrency(context.displayCurrency),
+		locale: str(context.locale) ?? DEFAULT_USER_LOCALE,
+		layoutDirection: context.layoutDirection,
+		dateFormat: context.dateFormat ?? null,
+	};
 }
 
 /**
@@ -252,8 +313,10 @@ export class UserBackendService {
 
 	/**
 	 * Resolve the acting user's {@link CurrentUser} projection. Composes the chrome {@link UserContext}
-	 * (role badge + workspace) with the live identity (name/email/avatar) when available. A guest (no
-	 * resolved `userId`) is rejected 401; everything else resolves to a truthful projection.
+	 * (role badge + workspace) with the identity (name/email/avatar) of the verified token's claims and
+	 * the preferences its presentation claim carries; `verified` vouches for the token (see
+	 * {@link verifiedClaims}). A guest (no resolved `userId`) is rejected 401; everything else resolves
+	 * to a truthful projection.
 	 */
 	static async me(
 		input: { context: UserContext; accessToken?: string; verified?: boolean },
@@ -263,13 +326,12 @@ export class UserBackendService {
 			return fail(401, { message: "You need to be signed in to view your account." });
 		}
 
-		const [live, card, prefs, entityName] = await Promise.all([
-			UserBackendService.liveIdentity(input.accessToken),
+		const live = identityFromClaims(verifiedClaims(input));
+		const [card, preferences, entityName] = await Promise.all([
 			UserBackendService.profileCard(context.userId, input.accessToken),
-			UserBackendService.livePreferences(context.userId, input.accessToken),
+			UserBackendService.displayPreferences(context, input.accessToken),
 			UserBackendService.entityName(context, input.accessToken),
 		]);
-		const preferences = resolvePreferences(prefs, context);
 
 		const badge = resolveAccountRole(context);
 		const handle = context.handle;
@@ -311,8 +373,9 @@ export class UserBackendService {
 	 * How far the acting PERSON's own profile is set up — the popover's ring and next step, plus the
 	 * verification stamp, the published hours its presence pip is derived from and the earned rung.
 	 *
-	 * Composed from the reads every other surface already trusts: the person's handle from their party
-	 * card (so a session acting as a team still reads the PERSON, not the team's slug), the progress
+	 * Composed from the reads every other surface already trusts: the person's handle — in a personal
+	 * context the token's own claim (D-11), otherwise their party card, so a session acting as a team
+	 * still reads the PERSON, not the team's slug — the progress
 	 * from `org.fn_compute_profile_setup_progress` ({@link getSetupProgress}'s read), and the stamp,
 	 * hours and standing from `org.get_profile_view` — the same document `/[handle]` renders. Beside
 	 * them, the ACTING seller's Discovery Score summary (Decision #675) — the person's own in a
@@ -334,8 +397,7 @@ export class UserBackendService {
 		if (!isAuthBackendLive() || !canReadLive(actor)) return ok({ setup: null });
 
 		try {
-			const cards = await fetchPartyCards(getUserClient(actor.accessToken), [context.userId]);
-			const handle = cards.get(context.userId)?.username?.trim();
+			const handle = await UserBackendService.personHandle(context, actor.accessToken);
 			if (!handle) return ok({ setup: null });
 
 			const [profile, progress, discovery, workload] = await Promise.all([
@@ -428,18 +490,18 @@ export class UserBackendService {
 	 * formatted with, and the document direction.
 	 *
 	 * Separate from {@link me} because it is read on a different cadence: `me` answers the account
-	 * popover once per hydration, while this is re-read after a currency switch to confirm what
-	 * actually persisted. A guest gets the platform defaults with a 200, not a 401 — a signed-out
-	 * visitor still browses prices and still deserves them in a sensible currency.
+	 * popover once per hydration, while this answers Settings → Language and the currency switcher.
+	 * Both read the token's presentation claim first (a preferences save re-issues the session, so the
+	 * claim is what persisted), and select the row once only for a token that predates the claim. A
+	 * guest gets the platform defaults with a 200, not a 401 — a signed-out visitor still browses
+	 * prices and still deserves them in a sensible currency.
 	 */
 	static async preferences(
 		input: { context: UserContext; accessToken?: string },
 	): Promise<ServiceResult<{ preferences: DisplayPreferences }>> {
-		const { context } = input;
-		const row = context.userId
-			? await UserBackendService.livePreferences(context.userId, input.accessToken)
-			: null;
-		return ok({ preferences: resolvePreferences(row, context) });
+		return ok({
+			preferences: await UserBackendService.displayPreferences(input.context, input.accessToken),
+		});
 	}
 
 	/**
@@ -479,10 +541,7 @@ export class UserBackendService {
 		// durability it did not get.
 		if (stored) return ok({ preferences: resolvePreferences(stored, context) });
 
-		const base = resolvePreferences(
-			await UserBackendService.livePreferences(context.userId, input.accessToken),
-			context,
-		);
+		const base = await UserBackendService.displayPreferences(context, input.accessToken);
 		return ok({
 			preferences: {
 				displayCurrency: patch.preferredDisplayCurrency !== undefined
@@ -632,9 +691,27 @@ export class UserBackendService {
 	}
 
 	/**
-	 * Best-effort read of the caller's own `org.user_preferences` row. Only attempts it when live + a
-	 * token is present; every failure (unconfigured, no row yet, RLS, network) resolves to `null` so
-	 * the caller falls back to the chrome-context projection. Never throws.
+	 * The acting user's RESOLVED display preferences: the token's presentation claim when it carries
+	 * one ({@link preferencesFromClaims}, no read), else the preferences row in one select, else the
+	 * chrome context's defaults. Never throws.
+	 */
+	private static async displayPreferences(
+		context: UserContext,
+		accessToken?: string,
+	): Promise<DisplayPreferences> {
+		const claimed = preferencesFromClaims(context);
+		if (claimed) return claimed;
+		const row = context.userId
+			? await UserBackendService.livePreferences(context.userId, accessToken)
+			: null;
+		return resolvePreferences(row, context);
+	}
+
+	/**
+	 * Best-effort read of the caller's own `org.user_preferences` row, every display column in one
+	 * select. Only attempts it when live + a token is present; every failure (unconfigured, no row yet,
+	 * RLS, network) resolves to `null` so the caller falls back to the chrome-context projection.
+	 * Never throws.
 	 */
 	private static async livePreferences(
 		userId: string,
@@ -645,30 +722,30 @@ export class UserBackendService {
 			const { data, error } = await getUserClient(accessToken)
 				.schema("org")
 				.from("user_preferences")
-				.select("locale,preferred_display_currency,layout_direction")
+				.select(PREFERENCE_COLUMNS)
 				.eq("user_id", userId)
 				.maybeSingle();
-			if (error || !data) return null;
-			const dateFormat = await UserBackendService.liveDateFormat(userId, accessToken);
-			return { ...(data as PreferencesRow), date_format: dateFormat };
+			return error || !data ? null : data as PreferencesRow;
 		} catch {
 			return null;
 		}
 	}
 
 	/**
-	 * The `date_format` column, read in its own statement so a database that predates it degrades to
-	 * "follow the locale" instead of failing the currency and locale read beside it (the Decision #151
-	 * appearance precedent). `null` on any failure.
+	 * The person's own handle for the setup read: the token's claim in a personal context (where the
+	 * access-token hook stamps the person's username, and a handle change re-issues the session), else
+	 * their party card — in an entity context the claim names the team or business, never the person.
+	 * `undefined` when neither answers.
 	 */
-	private static async liveDateFormat(userId: string, accessToken: string): Promise<string | null> {
-		const { data, error } = await getUserClient(accessToken)
-			.schema("org")
-			.from("user_preferences")
-			.select("date_format")
-			.eq("user_id", userId)
-			.maybeSingle();
-		return error ? null : ((data as { date_format?: string | null } | null)?.date_format ?? null);
+	private static async personHandle(
+		context: UserContext,
+		accessToken: string,
+	): Promise<string | undefined> {
+		const claimed = context.contextType === "personal" ? str(context.handle) : undefined;
+		if (claimed) return claimed;
+		if (!context.userId) return undefined;
+		const cards = await fetchPartyCards(getUserClient(accessToken), [context.userId]);
+		return str(cards.get(context.userId)?.username);
 	}
 
 	/**
@@ -684,26 +761,14 @@ export class UserBackendService {
 		columns: Record<string, unknown>,
 	): Promise<PreferencesRow | null> {
 		if (!isAuthBackendLive() || !accessToken) return null;
-		const { date_format: dateFormat, ...display } = columns;
 		try {
-			const client = getUserClient(accessToken).schema("org").from("user_preferences");
-			if (dateFormat !== undefined) {
-				const res = await client
-					.upsert({ user_id: userId, date_format: dateFormat }, { onConflict: "user_id" });
-				if (res.error) return null;
-			}
-			if (Object.keys(display).length === 0) {
-				return await UserBackendService.livePreferences(userId, accessToken);
-			}
 			const { data, error } = await getUserClient(accessToken)
 				.schema("org")
 				.from("user_preferences")
-				.upsert({ user_id: userId, ...display }, { onConflict: "user_id" })
-				.select("locale,preferred_display_currency,layout_direction")
+				.upsert({ user_id: userId, ...columns }, { onConflict: "user_id" })
+				.select(PREFERENCE_COLUMNS)
 				.maybeSingle();
-			if (error || !data) return null;
-			const stored = await UserBackendService.liveDateFormat(userId, accessToken);
-			return { ...(data as PreferencesRow), date_format: stored };
+			return error || !data ? null : data as PreferencesRow;
 		} catch {
 			return null;
 		}
@@ -756,30 +821,6 @@ export class UserBackendService {
 			return str((data as Record<string, unknown>).name) ?? null;
 		} catch {
 			return null;
-		}
-	}
-
-	/**
-	 * Best-effort live identity enrichment from GoTrue. Only attempts the read when live + a token is
-	 * present; every failure (unconfigured, network, an unverifiable token) resolves to an empty
-	 * identity so the caller falls back to the chrome projection. Never throws.
-	 */
-	private static async liveIdentity(accessToken?: string): Promise<LiveIdentity> {
-		if (!isAuthBackendLive() || !accessToken) return {};
-		try {
-			const { data, error } = await getAnonClient().auth.getUser(accessToken);
-			const authUser = data?.user;
-			if (error || !authUser) return {};
-			const meta = (authUser.user_metadata ?? {}) as Record<string, unknown>;
-			return {
-				name: nameFromMeta(meta),
-				email: str(authUser.email) ?? str(meta.email),
-				// Allowlisted: user metadata is writable by its own user.
-				avatar: oauthAvatarFromMetadata(meta),
-			};
-		} catch {
-			// Non-blocking: an unavailable identity read degrades to the chrome projection.
-			return {};
 		}
 	}
 }

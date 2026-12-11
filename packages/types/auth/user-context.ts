@@ -5,7 +5,8 @@ import {
 	PLATFORM_BASE_CURRENCY,
 	toDisplayCurrency,
 } from "../finance/fx.ts";
-import { DateFormat } from "../org/preferences.ts";
+import { DateFormat, LayoutDirection } from "../org/preferences.ts";
+import { ianaTimezone } from "../scheduling/rows.ts";
 import { AssuranceLevel } from "./mfa.ts";
 
 /**
@@ -158,6 +159,24 @@ export const UserContextSchema = z.object({
 	 */
 	dateFormat: DateFormat.nullable().optional(),
 	/**
+	 * `org.user_preferences.layout_direction` — the document direction the person chose; `auto`
+	 * follows {@link locale} (Decision #341, ruling E1 Q9). The access-token hook stamps it at every
+	 * mint, `auto` when there is no preferences row, so **its presence says the token carries the whole
+	 * presentation set** (currency, locale, date order, direction, zone) and the account chrome needs no
+	 * preferences read. ABSENT means a token minted before the claim existed (or a stub session's
+	 * hand-made one): the reader then selects the row once.
+	 *
+	 * Presentation only. The device's `pj.a11y` cookie still paints `<html dir>` in the first byte
+	 * (Decision #150), and the Dev Context Switcher's direction axis wins over both in development.
+	 */
+	layoutDirection: LayoutDirection.optional(),
+	/**
+	 * `org.users_public.timezone` — the IANA zone the person's profile states, `null` when it states
+	 * none (Decision #341, ruling E1 Q9). ABSENT when the token did not say. Presentation only: which
+	 * clock a time is drawn in, never which slot a booking door accepts.
+	 */
+	timezone: ianaTimezone.nullable().optional(),
+	/**
 	 * The currency of the person's confirmed country (`org.user_preferences.country` through
 	 * {@link currencyForCountry}; the platform base when none): what a create form pre-selects for a
 	 * project or listing they make. Never the display currency (Decision #337, ruling M5 (b)).
@@ -241,6 +260,13 @@ export interface ActiveContextClaim {
 	dateFormat?: string | null;
 	/** `org.user_preferences.country` — the confirmed country (alpha-2), or `null` when none. */
 	country?: string | null;
+	/**
+	 * `org.user_preferences.layout_direction` — `ltr` · `rtl` · `auto` (`auto` with no row). Present on
+	 * every token minted since Decision #341 ruling E1 Q9 — see {@link UserContextSchema.shape.layoutDirection}.
+	 */
+	layoutDirection?: string;
+	/** `org.users_public.timezone` — the profile's IANA zone, or `null` when it states none. */
+	timezone?: string | null;
 }
 // #endregion
 
@@ -389,6 +415,12 @@ export function resolveUserContext(claims: AccessTokenClaims | null | undefined)
 	const locale = str(active.locale) ?? str(user.locale) ?? DEFAULT_LOCALE;
 	const dateFormat = DateFormat.safeParse(active.dateFormat).data ?? null;
 	const homeCurrency = currencyForCountry(str(active.country));
+	// Carried only when the hook said, so "an old token" stays distinguishable from "auto" / "no zone":
+	// an unrecognised direction is treated as not said, an unreadable zone as no zone.
+	const layoutDirection = LayoutDirection.safeParse(active.layoutDirection).data;
+	const timezone = "timezone" in active
+		? ianaTimezone.safeParse(str(active.timezone)).data ?? null
+		: undefined;
 	// GoTrue's own claim, top-level beside `sub`; an unknown level is left out, never guessed.
 	const aal = AssuranceLevel.safeParse(claims.aal).data;
 
@@ -412,6 +444,8 @@ export function resolveUserContext(claims: AccessTokenClaims | null | undefined)
 		displayCurrency,
 		locale,
 		dateFormat,
+		...(layoutDirection ? { layoutDirection } : {}),
+		...(timezone !== undefined ? { timezone } : {}),
 		homeCurrency,
 	};
 }

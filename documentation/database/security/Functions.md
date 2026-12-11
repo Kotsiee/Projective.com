@@ -88,7 +88,7 @@ the token's claims:
 1. **Raw top-level claims** — `active_profile_type`, `active_profile_id`, `active_team_id`,
    `active_enterprise_id` — the exact keys `security.current_context()` reads for RLS.
 2. **`app_metadata.active_context`** — the resolved presentation object
-   `{ type, id, role, handle, isClient, isFreelancer, isOperator, onboarded, isRestricted, termsDue, belongsToTeam, belongsToBusiness, businessHeadroom, twoStep, displayCurrency, locale, dateFormat }` the web
+   `{ type, id, role, handle, isClient, isFreelancer, isOperator, onboarded, isRestricted, termsDue, belongsToTeam, belongsToBusiness, businessHeadroom, twoStep, displayCurrency, locale, dateFormat, country, layoutDirection, timezone }` the web
    app decodes for chrome (`@projective/types/auth` `ActiveContextClaim` / `resolveUserContext`).
    `type` is the four-context matrix (`personal` | `team` | `business` | `enterprise`); `role`
    is `admin` for the owner and admin presets (the member row's derived `role`, maintained by
@@ -103,7 +103,16 @@ the token's claims:
    (`preferred_display_currency` / `locale`, defaulting to `GBP` / `en-GB` when no preferences row
    exists yet) so the very first SSR byte formats every money figure in the viewer's own currency —
    they ride this claim rather than a second one because a figure that paints in one currency and
-   corrects itself after hydration is a worse failure than a stale symbol.
+   corrects itself after hydration is a worse failure than a stale symbol. `layoutDirection`
+   (`org.user_preferences.layout_direction`, `auto` with no row) and `timezone`
+   (`org.users_public.timezone`, JSON `null` when blank or unset) complete the presentation set
+   (Decision #341, ruling E1 Q9): the account chrome (`UserBackendService.me` / `.preferences`)
+   reads currency, locale, date order and direction from the token and selects the preferences row
+   only for a token that lacks `layoutDirection` (one minted before the claim). A
+   `PATCH /api/user/preferences` that changes any of the four re-issues the session
+   (`touchesTokenClaims`). None of the presentation keys grants anything, and the claim carries no
+   key beyond this list (`supabase/probes/access_token_claims.sql` pins the set and that the largest
+   seeded token still fits the `sb-access-token` cookie).
 
 > **`onboarded` — the profile-existence claim.** `true` when `org.users_public` holds a row for the
 > user, `false` when the hook looked and found none. It exists because a federated sign-up is

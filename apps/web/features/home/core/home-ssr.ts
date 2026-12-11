@@ -218,14 +218,22 @@ interface EntityScope {
 	money: boolean;
 }
 
+/**
+ * Start the header's reads. `verified` vouches that `accessToken` is the token the `(dashboard)`
+ * guard verified (or minted on renewal) AND that `context` is that token's own, so the account read
+ * may name the person from its claims (Decision #341, ruling E1 Q9) and refresh the shell snapshot.
+ * The entity console passes `false`: its context is the console's entity, not the one the viewer acts
+ * in, so nothing it reads may be remembered under that context's key.
+ */
 function startHeaderReads(
 	home: HomeContext,
 	context: UserContext,
 	actor: ReadActor,
 	accessToken: string | undefined,
+	verified: boolean,
 	scope: EntityScope | null = null,
 ): HeaderSources {
-	const session = { context, accessToken };
+	const session = { context, accessToken, verified };
 	const entityKind = home.kind === "team" ? "team" : home.kind === "business" &&
 			context.contextType === "business"
 		? "business"
@@ -892,7 +900,13 @@ export async function loadHomeData(ctx: HomeRequest, activeTab: HomeTab): Promis
 	const actor = readActor(ctx);
 	const { accessToken } = readUserSession(ctx);
 	const now = Date.now();
-	const sources = startHeaderReads(home, context, actor, accessToken);
+	const sources = startHeaderReads(
+		home,
+		context,
+		actor,
+		accessToken,
+		ctx.state.isAuthenticated === true,
+	);
 	// The restriction the request resolved (a development build's age override included) is the one
 	// the Create menu filters by, so the header never offers what the guard would refuse.
 	const headerPromise = buildHeader(home, { ...context, restricted }, actor, sources, now);
@@ -933,7 +947,10 @@ export async function loadEntityHomeData(
 	const { accessToken } = readUserSession(ctx);
 	const now = Date.now();
 	const money = canOpenFinance(workspace.kind, workspace.viewerCapabilities);
-	const sources = startHeaderReads(home, context, actor, accessToken, { detail: workspace, money });
+	const sources = startHeaderReads(home, context, actor, accessToken, false, {
+		detail: workspace,
+		money,
+	});
 	const headerPromise = buildHeader(home, context, actor, sources, now);
 	return await tabOf(ctx, activeTab, {
 		home,

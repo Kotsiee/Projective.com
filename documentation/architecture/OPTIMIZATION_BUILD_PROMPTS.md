@@ -6,8 +6,8 @@
 > its §4 remediation map, and §2's questions Q1–Q17, formerly ADC) under the owner's rulings on
 > Decision #341 (E1–E3).
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 14 open, 1 partly done, 7 done (§0 ledger).
-> Runnable now: Q9, WP5a. Q12's 🧑 step 3 is with the owner (§0.2).
+> **Verified against code 2026-11-23 at `f2e25929`.** 13 open, 1 partly done, 8 done (§0 ledger).
+> Runnable now: WP13, WP5a. Q12's 🧑 step 3 is with the owner (§0.2).
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -37,6 +37,7 @@ these with their `O·` prefix (Decision #412).
 | WP3b      | `invalidateCatalog()` bumps `["cache","v","catalogue"]`; other isolates refresh through SWR; a 5 min TTL                            | `0c1e474f` (merge `7e476d6e`) | `f2e25929` |
 | WP17      | SA §Caching Strategy: four tiers and their rules, Q11's placement table, version keys; `cachedGlobal` replaces `withCache`          | `568d2d22`                    | `568d2d22^` |
 | WP10b     | FX memory → KV → DB under `["fx"]`; guest profile and similar-rail caches; a 1 h reference memo; the lane's seats in one entry      | `f17bad74`                    | `f17bad74^` |
+| Q9        | Hook stamps `layoutDirection` and `timezone`; `me` and `setup` read identity, preferences and a personal handle from the token      | `Q9SHA`                       | `Q9SHA^`   |
 | RED WP3   | D-09 keyset paging past `max_rows`, articles without `body`, SWR on expiry, parallel `byIds`, QW-8, QW-9                            | `92c7941f` (merge `b91de658`) | — (Wave 0) |
 | RED WP15  | QW-10's registry glyphs and one brand-marks module; QW-11's dead CSS (its search half went to RED WP14)                             | `e30b4111` (merge `8c825070`) | — (Wave 0) |
 | QW-1–QW-3 | `formatTicketMoney` takes a currency and its exponent; no sheet uses the four undefined tokens; `QuoteRequestModal` on `MoneyInput` | `660c9658`                    | — (Wave 0) |
@@ -48,7 +49,7 @@ Fixed outside any prompt: U-09's shared scope picker (`ScopeSelect`, `21309eeb`)
 
 | Phase                               | Prompts                           | Why this order                                                                                                                                                                                            |
 | :---------------------------------- | :-------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **2 — Read paths**                  | WP2 → WP11; Q12; Q9 → WP13        | WP2 memoises the wallet context and runs the Q13 check that sets WP11's priority (**P0** if a shown figure comes from the 1,000-row window). WP13 needs Q9's claims (its badge step is COMMS NT6, #726).  |
+| **2 — Read paths**                  | WP2 → WP11; Q12; WP13             | WP2 memoises the wallet context and runs the Q13 check that sets WP11's priority (**P0** if a shown figure comes from the 1,000-row window). WP13 reads Q9's claims (its badge step is COMMS NT6, #726).  |
 | **3 — Shared rules & server flags** | WP5a → WP5b → WP6; Q15            | WP5b and WP6 write the projects function files, so they follow PM-WP6. Q15 follows WP2 (the wallet DTO) and F·UI3/UI4 (the wallet literals).                                                              |
 | **4 — UI & design system**          | WP4; WP7; WP8 → WP9 → WP16        | WP4 and WP7 follow the finance UI prompts that edit the same files. WP8 lands the stylesheet gate that WP9 drives to zero. WP16 goes last because it touches the ten modal files that track P also edits. |
 | **Last**                            | Z1                                | Docs sweep and the audit's status column.                                                                                                                                                                 |
@@ -70,20 +71,20 @@ These cannot run in parallel because they edit the same files:
 
 - WP2 / WP11 / Q15 (`live-wallet.ts`, `WalletBackendService.ts`, the wallet DTO) (F·SV5 merged,
   #588)
-- Q9 / WP13 (`UserBackendService.ts`, `apps/web/routes/api/user/*`)
 - WP5a / WP5b / WP6 (`packages/types/projects/*`; `00001110`, `00001140`)
 - WP6 / WP7 (`stage-funding.ts`); WP4 / WP7 (`ConsultationModal.tsx`, `ScopeBriefModal.island.tsx`,
   the wallet components); WP4 / WP16 (`TicketView.tsx`)
 - WP8 / WP9 (the gate, its baseline, DESIGN_SYSTEM §B); WP9 / WP16 (the modal sheets)
-- SQL: WP11, WP5b, WP6 and Q9. At most two at once, never two on `00002510`
+- SQL: WP11, WP5b and WP6. At most two at once, never two on `00002510`
 
 **Hot files (§B.0).**
 
 - `live-wallet.ts` / `wallet-scope.ts`: WP2, then WP11, then Q15. One O writer at a time (F·SV5
   merged, #588).
 - `00002510` (grants): WP11, WP6, and WP5b if it grants. One writer across all tracks.
-- `features/devtools` + `apps/web/utils/dev-seam.ts`: no O prompt plans to write them. Q9 writes
-  them only if the existing `layoutDirection` override stops winning over the new claim.
+- `features/devtools` + `apps/web/utils/dev-seam.ts`: no O prompt writes them. Q9 kept the
+  `layoutDirection` override winning over the new claim without an edit there (Settings yields
+  `dir` to it, `features/settings/core/direction.ts`).
 - `00001240`, `00005060`, `00001155`, `00001020`, `00001060`, `00001300`, `stripe-webhook.ts` +
   `00001230`: no O prompt writes them.
 - Shared but not in §B.0: `FxService.ts` (F); the wallet and checkout components and sheets (the F
@@ -109,7 +110,6 @@ These cannot run in parallel because they edit the same files:
 | WP11  | DB-2 (D-03, D-20)                                                          | #341 E1 Q13                 |
 | WP13  | DB-5 (D-08)                                                                | #341 E1 Q9; #339 N2         |
 | WP16  | SC-10 (G-1)                                                                | #341 E3 Q17                 |
-| Q9    | QW-6 (D-07, D-10, D-11)                                                    | #341 E1 Q9                  |
 | Q12   | DB-4's measured switch                                                     | #341 E1 Q12                 |
 | Q15   | L-15, L-18, L-19                                                           | #341 E1 Q15                 |
 
@@ -422,77 +422,13 @@ ACCEPTANCE: the warning fires once past the budget and not again that day; SA na
 the trigger.
 ```
 
-### Q9 — Chrome reads come from the token's presentation claims
-
-```text
-PROMPT Q9: Chrome reads come from the token's presentation claims
-
-ROLE: Postgres + backend engineer. SQL prompt.
-
-CONTEXT: Every hydration makes a GoTrue HTTP auth.getUser for identity (D-07), reads
-user_preferences twice (D-10; liveDateFormat guards a schema state consolidated migrations make
-impossible) and calls get_party_cards only for the handle (D-11). The access-token hook already
-stamps displayCurrency, locale, dateFormat, the handle and the context (00001700). Ruled: JWT
-claims drive presentation only, adding layout_direction and timezone, never role or capability
-(Decision #341, ruling E1 Q9). ADC Q9 A adds: refresh the session after a preference write.
-
-WAITS: none in this track. Do not run beside an identity step that edits
-00001700_functions_access_token_hook.sql (I3's session guard may): check git log for that file.
-
-FILES:
-  - supabase/migrations/00001700_functions_access_token_hook.sql, edited in place (the
-    presentation claim :223-258)
-  - packages/types/auth/user-context.ts (AccessTokenClaims :142; resolveUserContext :293) +
-    user-context.test.ts
-  - apps/web/utils/user-context.ts (decodeAccessClaims :32)
-  - packages/backend/services/user/UserBackendService.ts (getUser :240; livePreferences and
-    liveDateFormat :437-470; setup :204-211)
-  - apps/web/routes/api/user/preferences.ts (re-issue the session after a write, through the
-    renewal path apps/web/utils/auth-cookies.ts already uses)
-  - documentation/database/org/Functions.md (or the file that documents custom_access_token_hook:
-    grep documentation/database); SYSTEM_ARCHITECTURE.md where the claims are listed
-  - supabase/probes/access_token_claims.sql (new)
-
-SQL RULES (§B.0): there is one local Supabase DB. Run probes with `deno task test:probes`. At most
-2 SQL sessions at once, on disjoint migration files; announce each `deno task db:reset` to the other
-sessions before you run it. Finish with your own clean `deno task test:probes:fresh`.
-
-STEPS:
-  1. Reproduce: a unit test with a stubbed GoTrue client counts one getUser per /api/user/me; a
-     probe calls the hook for a seeded user and shows layoutDirection and timezone absent.
-  2. The hook adds layoutDirection (org.user_preferences.layout_direction) and timezone
-     (org.users_public.timezone) to the same presentation claim as displayCurrency, locale and
-     dateFormat. Nothing about role, capability, team or vault rights is added or newly trusted.
-  3. AccessTokenClaims and resolveUserContext carry the two fields (Zod in the same change).
-  4. UserBackendService: identity display (email; user_metadata name and avatar, the avatar still
-     through safeOAuthAvatarUrl) comes from the claims of the access token the middleware has
-     already verified, never from an unverified decode. Preferences come from the claim, with one
-     select only when the claim is absent (an old token). Delete liveDateFormat. setup takes the
-     handle from context.handle in a personal context and keeps its one progress RPC.
-  5. PATCH /api/user/preferences re-issues the session after a successful write, so the next
-     request carries the new claims; the response sets the renewed cookies as the refresh path does.
-  6. List in the commit message every server-side decision that reads a role or capability claim.
-     A write, money or authorisation decision taken from a claim is a finding: flag it there and in
-     the audit; do not widen this prompt.
-  7. The Dev Context Switcher's existing layoutDirection axis must still win over the claim under
-     the dev seam (assert it in a test). No new axis. If the seam needs an edit, you become a writer
-     of the §B.0 hot file features/devtools + dev-seam.ts: check no other session holds it.
-
-ACCEPTANCE:
-  - access_token_claims.sql: the claim carries layoutDirection and timezone for a seeded user; a
-    user with no preferences row gets 'auto' and null.
-  - The counting test shows no getUser call and at most one preferences read per /api/user/me (none
-    when the claim is present).
-  - After PATCH /api/user/preferences, the next /api/user/me shows the new value without a DB read.
-  - The token still fits the auth cookie (check auth-cookies.ts's size handling).
-  - `deno task test:probes:fresh` is clean.
-```
-
 ### WP13 — One cached chrome read per navigation
 
-> **Status 2026-12-11:** open and waiting for Q9, which was running in its own session with nothing
-> on disk. Step 4 is ruled (Decision #726): the badge's long-poll is COMMS NT6's, because MS3's
-> long-poll serves chats only.
+> **Status 2026-12-11:** open and runnable. Q9 landed (`Q9SHA`): `me` and `setup` already read
+> the identity, the preferences and a personal context's handle from the verified token, and a
+> preferences save re-issues the session, so step 2's projection starts from those. Step 4 is
+> ruled (Decision #726): the badge's long-poll is COMMS NT6's, because MS3's long-poll serves chats
+> only.
 
 ```text
 PROMPT WP13: One cached chrome read per navigation
@@ -506,7 +442,7 @@ token after Q9 (Decision #341, ruling E1 Q9), cached per tenant and invalidated 
 keys (Decision #339, ruling N2). The 30 s summary poll is not this prompt's: MS3's long-poll serves
 chats only, and the badge's long-poll is COMMS NT6 (Decision #726).
 
-WAITS: Q9 merged.
+WAITS: Q9 merged (met, `Q9SHA`).
 
 FILES:
   - apps/web/routes/api/user/me.ts (carries the setup projection too); apps/web/routes/api/user/

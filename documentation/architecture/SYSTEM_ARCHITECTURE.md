@@ -2532,8 +2532,8 @@ is left to the command palette.
   - **Claim-changing mutations re-issue the session themselves.** `POST /api/context/switch`,
     `POST /api/user/freelancer`, `POST /api/user/handle`, a freelancer-profile `POST`/`DELETE
     /api/user/lifecycle`, and a `PATCH /api/user/preferences` touching locale · display currency ·
-    date format (`touchesTokenClaims`) change what the access-token hook stamps, so after a
-    successful mutation the route renews the session server-side (`session.ts`
+    date format · layout direction (`touchesTokenClaims`) change what the access-token hook stamps,
+    so after a successful mutation the route renews the session server-side (`session.ts`
     `respondWithReissuedSession`, over `renewSession`) and mints the rotated cookies onto the same
     response. A failed renewal keeps the old cookies and answers `claimsStale: true`. The clients
     never call `/api/auth/refresh` themselves: `useContextSwitch` and `partner-service` report a
@@ -2577,9 +2577,11 @@ is left to the command palette.
   public/protected source of truth (threaded `protectedRoute` → `UserShell` → `UserActions`, set
   only by the `(dashboard)` layout). The account popover binds **live account data** via
   `GET /api/user/me` (thin) → fat `services/user/UserBackendService.me({ context, accessToken })`,
-  which composes the chrome `UserContext` (role badge + active workspace) with the live Supabase
-  `auth.users` identity (name / email / avatar via `auth.getUser`), degrading to the context
-  projection when the live read is unavailable (it only 401s a genuine guest). Shape: the Zod SSOT
+  which composes the chrome `UserContext` (role badge + active workspace) with the identity (name /
+  email / avatar) and the display preferences read from the claims of the token the middleware
+  verified: no `auth.getUser` round trip, and no `org.user_preferences` select unless the token
+  predates the presentation claim (Decision #341, ruling E1 Q9). Without a verified live session it
+  degrades to the context projection (it only 401s a genuine guest). Shape: the Zod SSOT
   **`@projective/types/user`** (`CurrentUser`, `resolveAccountRole`). The thin client
   `AccountService.current()` is chrome-safe — a failed load resolves to `null` (→ the SSR-hydrated
   context fallback), never a sign-in redirect. In an entity context `workspace.name` is the entity's
@@ -2587,7 +2589,8 @@ is left to the command palette.
   caller holds an active seat in — an RLS read could not see `org.business_profiles`, which has no
   client SELECT policy, so a business showed its slug; Decision #150), falling back to its slug. A second read, `GET /api/user/setup` → `UserBackendService.setup`, returns the
   PERSON's `AccountSetup`: the setup PROGRESS, the verification stamp, the published working hours
-  and the Standing rung, composed from `org.get_party_cards` → `org.get_profile_view` (stamp · hours
+  and the Standing rung, composed from the person's handle (the token's claim in a personal context,
+  else `org.get_party_cards`) → `org.get_profile_view` (stamp · hours
   · standing) and `UserBackendService.getSetupProgress` (`services/user/setup-progress.ts`) →
   `org.fn_compute_profile_setup_progress`. **The completeness rule lives in that SQL function
   alone** (Decision #155, reversing #149(A)'s TypeScript rule): weights account 20 · email 10 ·

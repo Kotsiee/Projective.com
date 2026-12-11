@@ -75,6 +75,12 @@ DECLARE
   v_display_currency text;
   v_locale text;
   v_date_format text;
+  -- The document direction the person chose (org.user_preferences.layout_direction), and the IANA
+  -- zone their profile states (org.users_public.timezone). Presentation only, like the three above:
+  -- they decide how the page is laid out and which clock a time is drawn in (Decision #341, ruling
+  -- E1 Q9), never who may read or write anything.
+  v_layout_direction text;
+  v_timezone text;
   -- The person's confirmed country (org.user_preferences.country): what a create form pre-selects as
   -- the currency of what they make (ruling M5 (b)). NULL until they confirm one.
   v_country text;
@@ -92,8 +98,9 @@ BEGIN
   v_app_meta := COALESCE(v_claims->'app_metadata', '{}'::jsonb);
 
   -- Profile-level inputs (may be absent for a pre-onboarding / OAuth-landing account).
-  SELECT up.username, COALESCE(up.is_freelancer, false), COALESCE(up.is_operator, false)
-    INTO v_username, v_is_freelancer, v_is_operator
+  SELECT up.username, COALESCE(up.is_freelancer, false), COALESCE(up.is_operator, false),
+         NULLIF(TRIM(up.timezone), '')
+    INTO v_username, v_is_freelancer, v_is_operator, v_timezone
   FROM org.users_public up
   WHERE up.user_id = v_user_id;
 
@@ -127,15 +134,16 @@ BEGIN
   WHERE sc.user_id = v_user_id;
 
   -- Presentation preferences. A row may not exist yet (the seed trigger runs AFTER INSERT on
-  -- org.users_public), so both fall back to the platform defaults rather than a NULL claim.
+  -- org.users_public), so each falls back to the column's default rather than a NULL claim.
   SELECT UPPER(NULLIF(TRIM(pr.preferred_display_currency), '')), NULLIF(TRIM(pr.locale), ''),
-         pr.date_format, pr.country
-    INTO v_display_currency, v_locale, v_date_format, v_country
+         pr.date_format, pr.country, pr.layout_direction::text
+    INTO v_display_currency, v_locale, v_date_format, v_country, v_layout_direction
   FROM org.user_preferences pr
   WHERE pr.user_id = v_user_id;
 
   v_display_currency := COALESCE(v_display_currency, 'GBP');
   v_locale := COALESCE(v_locale, 'en-GB');
+  v_layout_direction := COALESCE(v_layout_direction, 'auto');
 
   -- A stored context is only a PREFERENCE: it is honoured while the membership it names still holds,
   -- and dropped (back to personal, raw claims included) the moment it does not — a member removed
@@ -242,6 +250,12 @@ BEGIN
   -- nothing — a tampered claim only changes the symbol the tamperer's own browser draws, while every
   -- stored amount keeps its origin currency and every settlement uses the snapshot on its own row.
   --
+  -- `layoutDirection` and `timezone` complete the presentation set (Decision #341, ruling E1 Q9), so
+  -- the account chrome reads currency, locale, date order, direction and zone from the token rather
+  -- than from org.user_preferences on every hydration. A preferences save re-issues the session, which
+  -- is all the invalidation they need. Nothing about role, capability, team or vault rights is newly
+  -- trusted because of them.
+  --
   -- `onboarded` rides it for the same reason and one more: the consumer reads it in a middleware,
   -- and the whole point of putting it here is that resolving it any other way costs a query on every
   -- authenticated request. It is stamped false ONLY when this function positively looked and found
@@ -273,7 +287,9 @@ BEGIN
       'displayCurrency', v_display_currency,
       'locale', v_locale,
       'dateFormat', v_date_format,
-      'country', v_country
+      'country', v_country,
+      'layoutDirection', v_layout_direction,
+      'timezone', v_timezone
     ),
     true
   );

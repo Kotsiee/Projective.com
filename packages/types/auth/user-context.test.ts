@@ -153,3 +153,52 @@ Deno.test("user-context: the token's aal and the twoStep fact pass through; unkn
 	assertEquals("aal" in plain, false);
 	assertEquals("twoStep" in plain, false);
 });
+
+// #region Presentation claims — direction and zone ride the token (Decision #341, ruling E1 Q9)
+Deno.test("the hook's layoutDirection and timezone pass through", () => {
+	const ctx = resolveUserContext(claims({ layoutDirection: "rtl", timezone: "Asia/Tokyo" }));
+	assertEquals([ctx.layoutDirection, ctx.timezone], ["rtl", "Asia/Tokyo"]);
+});
+
+Deno.test("a stamped `auto` and a stamped null zone are said, not absent", () => {
+	const ctx = resolveUserContext(claims({ layoutDirection: "auto", timezone: null }));
+	assertEquals(ctx.layoutDirection, "auto");
+	assertEquals("timezone" in ctx, true);
+	assertEquals(ctx.timezone, null);
+});
+
+Deno.test("a token minted before the claims leaves both out, so the reader knows to read the row", () => {
+	for (const token of [claims({ displayCurrency: "EUR" }), claims(undefined), { sub: "u-1" }]) {
+		const ctx = resolveUserContext(token);
+		assertEquals("layoutDirection" in ctx, false);
+		assertEquals("timezone" in ctx, false);
+	}
+	assertEquals("layoutDirection" in GUEST_CONTEXT, false);
+	assertEquals("layoutDirection" in PERSONAL_MEMBER_CONTEXT, false);
+});
+
+Deno.test("an unknown direction is not said; an unreadable zone is no zone", () => {
+	const ctx = resolveUserContext(claims({ layoutDirection: "sideways", timezone: "x".repeat(80) }));
+	assertEquals("layoutDirection" in ctx, false);
+	assertEquals(ctx.timezone, null);
+	assertEquals(resolveUserContext(claims({ timezone: 42 })).timezone, null);
+});
+
+Deno.test("no presentation claim moves a role or capability", () => {
+	const base = claims({ type: "team", role: "member", isClient: false, isFreelancer: true });
+	const withClaims = claims({
+		type: "team",
+		role: "member",
+		isClient: false,
+		isFreelancer: true,
+		layoutDirection: "rtl",
+		timezone: "Europe/Paris",
+	});
+	const a = resolveUserContext(base);
+	const b = resolveUserContext(withClaims);
+	assertEquals(
+		[b.role, b.isClient, b.isFreelancer, b.isOperator, b.contextType],
+		[a.role, a.isClient, a.isFreelancer, a.isOperator, a.contextType],
+	);
+});
+// #endregion

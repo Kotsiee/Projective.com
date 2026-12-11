@@ -6,6 +6,7 @@ Deno.test("touchesTokenClaims — the keys the access-token hook stamps", () => 
 	assertEquals(touchesTokenClaims({ preferredDisplayCurrency: "EUR" }), true);
 	assertEquals(touchesTokenClaims({ preferredDisplayCurrency: null }), true);
 	assertEquals(touchesTokenClaims({ dateFormat: null }), true);
-	assertEquals(touchesTokenClaims({ theme: "dark", layoutDirection: "rtl" }), false);
+	assertEquals(touchesTokenClaims({ layoutDirection: "rtl" }), true);
+	assertEquals(touchesTokenClaims({ theme: "dark", contrast: "high", motion: "reduced" }), false);
 	assertEquals(touchesTokenClaims({}), false);
 });
