@@ -166,8 +166,12 @@ say.
   predicates and the capacity verdict `check_ticket_capacity` now returns. The board and each
   stage carry the server's `fundingAsk`, summed per currency. The stage-funding quote carries
   `walletCovers` in the charge currency (L-06, L-08, L-20, SC-4, Q14).
+- **2026-12-11:** WP16's step 3 (`522960a5`) moved `TicketView` and `SubmissionReviewModal` onto
+  `useAppModal()`, so all ten app modals use it (Q17, G-1, SC-10). Its walk found that a press on
+  the scrim of `DriveBrowser` or `ShareDialog` reached the page: both centre their panel in a
+  `pointer-events: none` root. An open `Backdrop` now takes the pointer itself (`ae5d83c8`).
 - **Still open:** the inbox N+1 (D-04–D-06, track M), the chrome
-  endpoint (D-08) and every SC row but SC-6, SC-9 and SC-11 (SC-4 and SC-10 in part). §4 maps each.
+  endpoint (D-08) and every SC row but SC-6, SC-9, SC-10 and SC-11 (SC-4 in part). §4 maps each.
 
 ### 1.1 The numbers (as measured 2026-10-29)
 
@@ -243,7 +247,7 @@ carries a **Ruled:** line, and its status is the last column of §2.1. Finding I
 | Q14 | (n)  | Client mirrors vs server capability flags            | **A for pure rules, B for state-dependent ones**                                    | P5 ⭐ (e)                                                                                                                                  | #338 P5 (e); #341 (n) | L-03, L-06, L-08, L-20, SC-4 | Fixed: the move matrix (PM-WP6, `4be0dc3e`); the other flags (O·WP6, `fd93578f`)                                            |
 | Q15 | (o)  | Platform constants on product and marketing surfaces | **A for product (DTO), B for landing (parity test)**                                | E1 ⭐ Q15                                                                                                                                  | #341                  | L-15, L-19                   | Open → O·Q15 (the server read is in: FBP SV2, `d4c4a194`)                                          |
 | Q16 | (p)  | When may money be a string?                          | **A + C.** `MoneyView` for every visible figure; lint `formatMoney`                 | E2 ⭐: strings "only in aria and sentences"                                                                                                | #341; FCA N10         | L-11, L-13, SC-5             | Open → WP7; commit-button labels ruled (#344 (c) → #727)                                           |
-| Q17 | (q)  | The unused, non-compliant `Overlay` export           | **B.** Delete it and extract a `useAppModal()` composite hook                       | E3 Yes                                                                                                                                     | #341                  | G-1, SC-10                   | Partly fixed (WP16, `f1500f46`); two modals → WP16 step 3, after WP4                                |
+| Q17 | (q)  | The unused, non-compliant `Overlay` export           | **B.** Delete it and extract a `useAppModal()` composite hook                       | E3 Yes                                                                                                                                     | #341                  | G-1, SC-10                   | Fixed (WP16, `f1500f46`, `522960a5`)                                                                |
 
 ### 2.2 ADC Part A: discrepancies between document rules and the implementation
 
@@ -734,8 +738,8 @@ dismiss and z-stack. It renders through `Portal`, not `BodyPortal`, which fails 
 
 **Ruled:** E3 Q17 = B (Decision #341), superseding the option A that G-1 and SC-10 propose (§6). The
 modal and overlay inventory is MOD's (§7).
-Built (WP16, `f1500f46`): `Overlay` is deleted, and `useAppModal()` composes the six (G-1's five
-plus `usePresence`). Eight modals use it; `TicketView` and `SubmissionReviewModal` follow WP4.
+Built (WP16, `f1500f46` and `522960a5`): `Overlay` is deleted, and `useAppModal()` composes the six
+(G-1's five plus `usePresence`). All ten app modals use it.
 
 ---
 
@@ -861,7 +865,7 @@ M2.
 
 | ID  | Gap                                                                                 | Evidence                                                                                                                                                                                                   | Proposal                                                                   | Status                                                             |
 | :-- | :---------------------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :------------------------------------------------------------------------- | :----------------------------------------------------------------- |
-| G-1 | No frame-aware workspace-modal shell                                                | The 10 app modals each hand-assemble `BodyPortal` + `Backdrop` + `useFocusTrap` + `useDismiss` + `useOverlayStack`. The exported `Overlay` renders through `Portal` (failing §B.10.4) and has 0 consumers. | Q17: fix `Overlay` onto `BodyPortal` and promote it as the app-modal shell | Ruled → E3 Q17 = B (supersedes this proposal); partly fixed (WP16, `f1500f46`): eight of the ten on `useAppModal()`; two → WP16 step 3 |
+| G-1 | No frame-aware workspace-modal shell                                                | The 10 app modals each hand-assemble `BodyPortal` + `Backdrop` + `useFocusTrap` + `useDismiss` + `useOverlayStack`. The exported `Overlay` renders through `Portal` (failing §B.10.4) and has 0 consumers. | Q17: fix `Overlay` onto `BodyPortal` and promote it as the app-modal shell | Ruled → E3 Q17 = B (supersedes this proposal); fixed (WP16, `f1500f46`, `522960a5`): all ten on `useAppModal()`                        |
 | G-2 | No one-time-code input                                                              | `auth/components/OtpField.tsx` fills it                                                                                                                                                                    | `OtpInput` in `@projective/ui/fields`                                      | Open (no prompt)                                                   |
 | G-3 | No draggable bottom sheet                                                           | `InspectorSheet` builds its own (sanctioned)                                                                                                                                                               | `Drawer` snap points                                                       | Open (no prompt)                                                   |
 | G-4 | `Listbox` has no row template                                                       | `ContactList` needs avatar + reason + recency rows                                                                                                                                                         | An `optionTemplate` slot on `Listbox`                                      | Open (no prompt); blocks U-15's `ContactList`                      |
@@ -925,7 +929,7 @@ rows) and track M's (COMMS). The fix text lives in the finding rows of §3.
 | SC-7  | **Anti-tagification and solid states:** `MetaLine` for the 8 metadata families; solid fills for the 26 translucent region backgrounds; remove the static-fact boxes                                                                                                                                                               | U-23, U-24                                           | M      | —                      | 5        | WP9                                                   | Open → WP9                                                                                                                         |
 | SC-8  | **Active-state fills.** Replace the `--primary` washes; resolve the 10 package components by ruling                                                                                                                                                                                                                               | U-25                                                 | S–M    | Q4                     | 5        | WP9                                                   | Ruled → E3 Q4; Open → WP9                                                                                                          |
 | SC-9  | **A shared request memo** (`apps/web/utils/request-memo.ts`) replacing the 6 copies; single-flight in `ArcCache.through`                                                                                                                                                                                                          | D-23                                                 | S      | Q10                    | 5        | WP10a                                                 | Fixed (`7f6b43d5`)                                                                                                                 |
-| SC-10 | **An app-modal shell:** fix `Overlay` onto `BodyPortal` and collapse the six-hook assembly in the 10 app modals                                                                                                                                                                                                                   | G-1                                                  | L      | Q17                    | 5        | WP16                                                  | Ruled → E3 Q17 = B: delete `Overlay` and extract `useAppModal()` (this row's "fix `Overlay`" is option A, superseded); partly fixed (WP16, `f1500f46`); two modals → WP16 step 3 |
+| SC-10 | **An app-modal shell:** fix `Overlay` onto `BodyPortal` and collapse the six-hook assembly in the 10 app modals                                                                                                                                                                                                                   | G-1                                                  | L      | Q17                    | 5        | WP16                                                  | Ruled → E3 Q17 = B: delete `Overlay` and extract `useAppModal()` (this row's "fix `Overlay`" is option A, superseded); fixed (WP16, `f1500f46`, `522960a5`)                      |
 | SC-11 | **A lint gate** for undefined custom properties, literal radii, durations and shadows, and `color-mix(var(--primary) …, transparent)` on state selectors, in `deno task lint`                                                                                                                                                     | U-01, U-25, U-28                                     | S–M    | Q6                     | 5        | WP8                                                   | Ruled → E3 Q6; Fixed (WP8, `ec1ead02`: a `*.gate.test.ts` in `deno task test:unit`)                                                                                                          |
 
 ### 4.3 Database and caching optimisations
@@ -1057,7 +1061,7 @@ touching their open findings. New since 2026-11-10, and package-compliant: `Dele
 combobox, the third over `useContactSearch` beside `InviteBar` and `UserSearchPopover` (no prompt).
 Of "the ten" below, `LightboxDialog` assembles no `Backdrop`. **2026-12-11:** O·WP16 (`f1500f46`)
 deleted `Overlay` and moved eight of the ten onto `useAppModal()`; `TicketView` and
-`SubmissionReviewModal` follow WP4.
+`SubmissionReviewModal` followed in its step 3 (`522960a5`).
 
 ### 9.1 Method and headline
 
@@ -1074,8 +1078,8 @@ deleted `Overlay` and moved eight of the ten onto `useAppModal()`; `TicketView` 
   `useFocusTrap` + `useDismiss` + `useOverlayStack` by hand. `@projective/ui/overlay` also exports
   `Overlay`, which renders through `Portal`, not `BodyPortal` (failing §B.10.4), and has 0
   consumers, so it is no instance above. Ruled E3 Q17 (#341): delete it and extract one
-  `useAppModal()`. O·WP16 did both (`f1500f46`); `TicketView` and `SubmissionReviewModal` move onto
-  it after WP4 (O·WP16 step 3). The export question itself stays in RED.
+  `useAppModal()`. O·WP16 did both (`f1500f46`), and its step 3 moved `TicketView` and
+  `SubmissionReviewModal` onto it (`522960a5`). The export question itself stays in RED.
 - **Radius: token-only** (`--overlay-radius-lg` / `--overlay-radius-sm`). The one exception is the
   landing demo dialog, which uses the landing ramp (`--lp-r-lg`).
 - **Width: mostly raw.** Only about a dozen overlays read `--overlay-w-*`; the rest pass raw rem or
@@ -1187,7 +1191,7 @@ FA (h): an optional Expand opens one Dialog, with no `/inspect` → FBP UI4.
 | `SettingsModalHost`, `HelpSearch`, `FeedbackBoard`, `SignInPrompt`, `RemovalDialog`, `OfflineBridge`, `FeatureDemoDialog` | MODAL             | `SignInPrompt` draws two fills while SSO is open; `FeedbackBoard` intro; `OfflineBridge`'s outlined Stay | ◻                                                                                           |
 | `ShortcutSheet`                                                                                                           | POPOVER candidate | —                                                                                                        | ◻                                                                                           |
 | `ConfirmDialog`, `DynamicDialog`, `Dialog`, `Popover` (primitives)                                                        | —                 | `ConfirmDialog` has no `rounded` / `structural` pass-through                                             | ◻ (#404 i)                                                                                  |
-| `Overlay` (primitive export, 0 consumers)                                                                                 | —                 | Renders through `Portal`, not `BodyPortal` (§B.10.4) (ADC Q17; RED SC-10)                                | ✅ deleted, and `useAppModal()` in eight of the ten (O·WP16, `f1500f46`, E3 Q17, #341); ◻ `TicketView`, `SubmissionReviewModal` → O·WP16 step 3 |
+| `Overlay` (primitive export, 0 consumers)                                                                                 | —                 | Renders through `Portal`, not `BodyPortal` (§B.10.4) (ADC Q17; RED SC-10)                                | ✅ deleted, and `useAppModal()` in all ten (O·WP16, `f1500f46`, `522960a5`, E3 Q17, #341)                                                       |
 
 ---
 

@@ -6,8 +6,8 @@
 > its §4 remediation map, and §2's questions Q1–Q17, formerly ADC) under the owner's rulings on
 > Decision #341 (E1–E3).
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 4 open, 2 partly done, 16 done (§0 ledger).
-> Runnable now: WP2 (step 5), WP16 (step 3).
+> **Verified against code 2026-11-23 at `f2e25929`.** 4 open, 1 partly done, 17 done (§0 ledger).
+> Runnable now: WP2 (step 5).
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -46,6 +46,7 @@ these with their `O·` prefix (Decision #412).
 | WP5b      | SQL `fn_is_work_status`, `fn_is_work_locked_status`, `fn_is_held_status`; 00001140 reads them; one probe matrix, two runners        | `df23f51a`                    | `df23f51a^` |
 | WP11      | `finance.ledger_totals` and `ledger_project_flow` (INVOKER); `list_ledger` filters before its LIMIT; every wallet figure from SQL, `LEDGER_WINDOW` deleted; the CSV pages to the end | `e52b1a0e`                    | `e52b1a0e^` |
 | WP6       | Each card's `claimable` from `projects.get_claimable_ticket_ids` (the claim's predicates, one capacity verdict); the server's `fundingAsk` per board and stage; `walletCovers` on the quote | `fd93578f`                    | `fd93578f^` |
+| WP16      | `Overlay` deleted; `useAppModal()` assembles all ten app modals (presence, portal, scrim press, trap, Escape, modal band); an open `Backdrop` takes the pointer | `f1500f46`, `522960a5`, `ae5d83c8` | `f1500f46^` |
 | RED WP3   | D-09 keyset paging past `max_rows`, articles without `body`, SWR on expiry, parallel `byIds`, QW-8, QW-9                            | `92c7941f` (merge `b91de658`) | — (Wave 0) |
 | RED WP15  | QW-10's registry glyphs and one brand-marks module; QW-11's dead CSS (its search half went to RED WP14)                             | `e30b4111` (merge `8c825070`) | — (Wave 0) |
 | QW-1–QW-3 | `formatTicketMoney` takes a currency and its exponent; no sheet uses the four undefined tokens; `QuoteRequestModal` on `MoneyInput` | `660c9658`                    | — (Wave 0) |
@@ -62,7 +63,7 @@ read (`271a2c06`).
 | :---------------------------------- | :-------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **2 — Read paths**                  | WP2; ✅ WP11; ✅ WP13              | WP2 memoised the wallet context (`e43fab18`); its Q13 check found two shown figures from the 1,000-row window, and WP11 put every wallet figure on SQL aggregates (`e52b1a0e`). WP2's step 5 is runnable: WP5a landed ticketHref() (`7598b916`). WP13 landed (`3ae0cf84`); its badge step is COMMS NT6 (#726). |
 | **3 — Shared rules & server flags** | ✅ WP5b → ✅ WP6; Q15             | WP5b landed the status-set predicates (`df23f51a`); WP6 put Claim, the funding ask and the wallet's cover on server flags (`fd93578f`). Q15 follows WP2 (the wallet DTO) and F·UI3/UI4 (the wallet literals). |
-| **4 — UI & design system**          | WP16; WP7; ✅ WP8 → WP9            | WP7 follows the finance UI prompts that edit the same files. WP8 landed the stylesheet gate (`ec1ead02`) that WP9 drives to zero. WP16's last step is ready: WP4 has landed.                                            |
+| **4 — UI & design system**          | ✅ WP16; WP7; ✅ WP8 → WP9          | WP7 follows the finance UI prompts that edit the same files. WP8 landed the stylesheet gate (`ec1ead02`) that WP9 drives to zero. WP16 put all ten app modals on `useAppModal()` (`f1500f46`, `522960a5`).              |
 | **Last**                            | Z1                                | Docs sweep and the audit's status column.                                                                                                                                                                 |
 
 **Cross-track waits.** A prompt waits on the named step because both write the same file.
@@ -72,12 +73,11 @@ read (`271a2c06`).
 | WP2                    | F·SV5 (`live-wallet.ts` / `wallet-scope.ts`)                                  | Met: F·SV5 merged (#588). Its flag (a), the newest-rate-per-quote view, landed outside a prompt (`271a2c06`). |
 | WP7                    | F·UI5, S·S5 (and F·UI3, which edits `WalletDialogs.tsx`)                      | Open: on 2026-12-11 F·UI3 and F·UI5 had not started; S5 is done (`44fdc428`), and WP7 leaves `PlanBlock.tsx`. Its 🧑 is ruled (#727). |
 | Q15                    | WP2; F·UI3, F·UI4 (`wallet-home.ts`, `AnalyticsView.tsx`)                     | Open: WP2's `home()` landed (`e43fab18`); F·UI3 and F·UI4 are open.                     |
-| WP9, WP16              | PM-WP8 and PM-WP9, while they are open on the modal files                     | Met: PM-WP8 (#601) and PM-WP9 (#604) have landed.                                     |
+| WP9                    | PM-WP8 and PM-WP9, while they are open on the modal files                     | Met: PM-WP8 (#601) and PM-WP9 (#604) have landed.                                     |
 
 These cannot run in parallel because they edit the same files:
 
 - WP2 / Q15 (`live-wallet.ts`, `WalletBackendService.ts`, the wallet DTO) (F·SV5 merged, #588)
-- WP9 / WP16 (the modal sheets)
 - SQL: no open O prompt writes SQL (WP6, the last, landed `fd93578f`). Never two sessions on
   `00002510`
 
@@ -106,7 +106,6 @@ These cannot run in parallel because they edit the same files:
 | WP2   | DB-1, QW-4 (D-01, D-02)                                                    | #341 E1 Q13                 |
 | WP7   | SC-5 (L-11, L-13), FDD N10, L-01's locale half                             | #341 E2                     |
 | WP9   | SC-7, SC-8 (U-23, U-24, U-25, U-27), the split panes                       | #341 E3 Q4, Q5              |
-| WP16  | SC-10 (G-1)                                                                | #341 E3 Q17                 |
 | Q15   | L-15, L-18, L-19                                                           | #341 E1 Q15                 |
 
 ### 0.2 Open decisions in this file
@@ -487,42 +486,6 @@ ACCEPTANCE: WP8's rule (d) count is 0, and its translucent-region count fell for
 touched; the contrast gate passes in all four mode and contrast states; screenshots of each touched
 surface (checkout summary, project sidebar, the ticket and event modals, explore cards) at 1440 and
 390 in light, dark and high contrast.
-```
-
-### WP16 — Delete `Overlay`; one `useAppModal()` for the ten app modals
-
-> **Status 2026-12-11:** Partly done (`f1500f46`). `Overlay` is deleted, `useAppModal` and its test
-> are in `packages/ui/overlay/hooks/`, eight of the ten modals use it, and DESIGN_SYSTEM §C.1 and
-> §B.10.1 record both. Step 3 remains for `TicketView` and `SubmissionReviewModal`, which WP4 also
-> edited: on 2026-12-11 the owner ruled to build the rest without them and finish these two after
-> WP4, which has landed (`a93dc688`). Step 3 is ready.
-
-```text
-PROMPT WP16: Move TicketView and SubmissionReviewModal onto useAppModal
-
-ROLE: Design-system engineer (Preact hooks). Code + docs.
-
-CONTEXT: useAppModal (packages/ui/overlay/hooks/useAppModal.ts) composes usePresence, BodyPortal,
-the Backdrop props, useFocusTrap, useDismiss and a modal-band useOverlayStack claim, with no
-layout (Decision #341, ruling E3 Q17; ADC Q17 B; SC-10). Overlay is deleted and eight app modals
-use the hook (f1500f46). Two still assemble the pieces by hand because WP4 edited them: TicketView
-(its TicketMenu, now an ActionMenu) and SubmissionReviewModal (U-16: its notes are Textarea).
-
-WAITS: met. WP4 has merged (a93dc688). WP9 edits only their stylesheets, which this step leaves
-alone.
-
-FILES:
-  - projects/components/ticket/TicketView.tsx; projects/components/SubmissionReviewModal.tsx
-  - DESIGN_SYSTEM.md §B.10.1 (the sentence that names the two as assembled by hand)
-
-STEPS:
-  3. Migrate the two modals one at a time, as the eight were: const modal = useAppModal({...}),
-     <modal.Portal>, <Backdrop {...modal.backdrop} />, <div {...modal.panel}>. Each keeps its own
-     layout and CSS, and its behaviour is unchanged: Escape order through the overlay stack, scrim
-     press through useBackdropPress, focus return. Then drop the two from §B.10.1's sentence.
-
-ACCEPTANCE: both modals open, trap focus, close on Escape and on a scrim press, and return focus;
-a Dialog opened inside TicketView still closes innermost first.
 ```
 
 ---
