@@ -8,6 +8,14 @@
 --   3. Somebody outside the thread is refused (42501); an unknown kind raises 22023.
 --   4. authenticated may execute it; PUBLIC and anon may not.
 --
+-- Guards: no explicit or suggestive media reaches a 13–17-year-old through a DM, an entity channel or
+-- a project room, because the send door's minor question answers true wherever one is a party.
+--
+-- Order-independent: every fixture is picked from the seed before anything moves, and each section
+-- puts back the birthdays it moved before the next one runs. Seeded ids change on every build, so the
+-- "room of adults" in 2 may hold section 1's or the entity channel's person; with their birthdays
+-- restored it is still a room of adults.
+--
 -- Rollback-safe: one transaction, ends in ROLLBACK, writes nothing (the birthdays are moved inside
 -- it). Run against a migrated local DB:
 --   docker exec -i supabase_db_Projective psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
@@ -31,6 +39,7 @@ DECLARE
     v_room uuid;
     v_room_a uuid;
     v_room_b uuid;
+    v_dob date;
     v_got boolean;
 BEGIN
     -- #region Fixtures: seeded conversations of two adults, read rather than named.
@@ -75,6 +84,7 @@ BEGIN
     RESET ROLE;
     IF v_got THEN RAISE EXCEPTION 'TEST FAIL 1: two adults answered true'; END IF;
 
+    SELECT u.dob INTO v_dob FROM org.users_public u WHERE u.user_id = v_b;
     UPDATE org.users_public SET dob = v_teen WHERE user_id = v_b;
     SET LOCAL ROLE authenticated;
     v_got := comms.fn_send_reaches_minor('thread', v_thread);
@@ -86,16 +96,19 @@ BEGIN
     v_got := comms.fn_send_reaches_minor('thread', v_thread);
     RESET ROLE;
     IF NOT v_got THEN RAISE EXCEPTION 'TEST FAIL 1: a minor sender answered false'; END IF;
+    UPDATE org.users_public SET dob = v_dob WHERE user_id = v_b;
     RAISE NOTICE 'PASS 1 a DM thread: adults false, a minor recipient or sender true';
     -- #endregion
 
     -- #region 2. An entity channel and a project room
+    SELECT u.dob INTO v_dob FROM org.users_public u WHERE u.user_id = v_entity_b;
     UPDATE org.users_public SET dob = v_teen WHERE user_id = v_entity_b;
     PERFORM pg_catalog.set_config('request.jwt.claims', pg_catalog.json_build_object('sub', v_entity_a, 'role', 'authenticated')::text, true);
     SET LOCAL ROLE authenticated;
     v_got := comms.fn_send_reaches_minor('thread', v_entity);
     RESET ROLE;
     IF NOT v_got THEN RAISE EXCEPTION 'TEST FAIL 2: an entity channel with a minor answered false'; END IF;
+    UPDATE org.users_public SET dob = v_dob WHERE user_id = v_entity_b;
 
     PERFORM pg_catalog.set_config('request.jwt.claims', pg_catalog.json_build_object('sub', v_room_a, 'role', 'authenticated')::text, true);
     SET LOCAL ROLE authenticated;
@@ -103,11 +116,13 @@ BEGIN
     RESET ROLE;
     IF v_got THEN RAISE EXCEPTION 'TEST FAIL 2: a room of adults answered true'; END IF;
 
+    SELECT u.dob INTO v_dob FROM org.users_public u WHERE u.user_id = v_room_b;
     UPDATE org.users_public SET dob = v_teen WHERE user_id = v_room_b;
     SET LOCAL ROLE authenticated;
     v_got := comms.fn_send_reaches_minor('room', v_room);
     RESET ROLE;
     IF NOT v_got THEN RAISE EXCEPTION 'TEST FAIL 2: a room with a minor answered false'; END IF;
+    UPDATE org.users_public SET dob = v_dob WHERE user_id = v_room_b;
     RAISE NOTICE 'PASS 2 an entity channel and a project room with a minor answer true';
     -- #endregion
 
