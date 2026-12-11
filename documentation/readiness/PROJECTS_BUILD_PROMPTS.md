@@ -581,7 +581,8 @@ when the library has one; the library lists an added file where it was filed (it
 before); and the person who added it can take it out again with Remove from Library, which leaves
 the file in Drive and touches no quota (walked on a seeded mount at 1440 and 390). By the owner's
 ruling, a workspace's owners and admins may take out a file any member added, and nobody may in an
-archived workspace (`files.unmount_items`, probe-proven). Step 5 is left,
+archived workspace (`files.unmount_items`; probe-proven, and walked as a team admin on a seeded
+fixture mount). Step 5 is left,
 and it needs you; it now also walks the folder choice.
 
 ```text
