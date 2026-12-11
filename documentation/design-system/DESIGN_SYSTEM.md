@@ -2187,9 +2187,10 @@ alpha) for the same job; `draggable-popover.css` used **both, in one component**
 reads `--measure` (§A.4); without it a 48rem dialog rendered body prose at ~76ch.
 
 **The app modals share one assembly, `useAppModal`** (Decision #341, ruling E3 Q17). An app modal
-is a workspace-tier panel with a layout of its own rather than a `Dialog`: the event, asset-picker,
-drive, share, pre-submit, project-create, preview and lightbox modals. Each keeps its markup and
-its stylesheet. `useAppModal({ open, onClose, label | labelledBy, initialFocus?, returnFocus? })`
+is a workspace-tier panel with a layout of its own rather than a `Dialog`: the ticket,
+submission-review, event, asset-picker, drive, share, pre-submit, project-create, preview and
+lightbox modals. Each keeps its markup and its stylesheet.
+`useAppModal({ open, onClose, label | labelledBy, initialFocus?, returnFocus? })`
 supplies the plumbing they used to assemble by hand: `usePresence`, `BodyPortal` (§B.10.4), the
 `Backdrop` props (the press is `useBackdropPress`, §B.10.2), `useFocusTrap`, `useDismiss` and a
 `useOverlayStack` claim. It returns the mount flag, the presence state, the stack claim (its
@@ -2198,9 +2199,8 @@ supplies the plumbing they used to assemble by hand: `usePresence`, `BodyPortal`
 modal band (§B.10.3), so Escape closes the innermost layer first; and a pointer outside the panel
 never dismisses, only a whole press on the scrim does. `dismissOnBackdrop: false` turns the scrim
 press off for a modal holding unsaved work (an event being created, a picker with a selection),
-and `presence: false` mounts a modal that has no transition. The lightbox draws no scrim, so it
-spreads no backdrop props. `TicketView` and `SubmissionReviewModal` still assemble the pieces by
-hand; they move onto the hook in O·WP16's last step, after O·WP4.
+and `presence: false` mounts a modal that has no transition (the ticket, whose host mounts it
+only while it is open). The lightbox draws no scrim, so it spreads no backdrop props.
 
 **B.10.2 The scrim is one recipe, and it is not the caller's choice.** `--scrim` (the darkest
 neutral in **both** themes) at a per-theme `--scrim-tint`, `--on-scrim` for anything drawn on top,

@@ -4,13 +4,12 @@ import { useEffect, useMemo, useRef } from "preact/hooks";
 import { Splitter, SplitterPanel } from "@projective/ui/layout";
 import {
 	Backdrop,
-	BodyPortal,
 	createModalStack,
 	type ModalStack,
+	useAppModal,
 	useFrameState,
-	usePresence,
 } from "@projective/ui/overlay";
-import { useDismiss, useFocusTrap, useOverlayStack } from "@projective/ui/hooks";
+import { styleVars } from "@ui/core/style.ts";
 import { ProgressiveImage } from "@projective/ui/display/image";
 import { MetaLine } from "@projective/ui/display";
 import { ConfirmPopup, Tooltip } from "@projective/ui/feedback";
@@ -53,9 +52,10 @@ import { FormControl, Textarea, useFieldValidation } from "@projective/ui/fields
  * **Request Revision** is blocked until at least one text annotation OR global guideline has been
  * provided.
  *
- * Mounted through {@link BodyPortal} (NOT the in-tree Portal) so its `position: fixed` never re-bases
- * onto the transformed/blurred shell chrome (the glass-blur trap). Rendered by the SubmissionExplorer
- * island; the tree navigation is shared with the explorer (selecting a node re-scopes `files`).
+ * Assembled by `useAppModal`, whose `BodyPortal` root (NOT the in-tree Portal) keeps its
+ * `position: fixed` from re-basing onto the transformed/blurred shell chrome (the glass-blur trap).
+ * Rendered by the SubmissionExplorer island; the tree navigation is shared with the explorer
+ * (selecting a node re-scopes `files`).
  */
 export interface SubmissionReviewModalProps {
 	open: boolean;
@@ -152,16 +152,10 @@ export function SubmissionReviewModal(props: SubmissionReviewModalProps): JSX.El
 		onOpenFile,
 	} = props;
 
-	const { mounted, state } = usePresence(open);
-	const stack = useOverlayStack({ active: mounted, lockScroll: true, layer: "modal" });
-	const panelRef = useRef<HTMLDivElement>(null);
-	useFocusTrap({ active: mounted, containerRef: panelRef });
-	useDismiss({
-		open: mounted,
-		enabled: stack.isTop,
-		onDismiss: onClose,
-		panelRef,
-		closeOnOutside: false,
+	const modal = useAppModal({
+		open,
+		onClose,
+		label: review ? `Review: ${review.unit.name}` : undefined,
 	});
 
 	// #region Review state
@@ -213,7 +207,7 @@ export function SubmissionReviewModal(props: SubmissionReviewModalProps): JSX.El
 	}, [groupKey]);
 	// #endregion
 
-	if (!mounted || !review) return null;
+	if (!modal.mounted || !review) return null;
 
 	const unit = review.unit;
 	const selected = files.find((f) => f.id === selectedFileId.value) ?? files[0] ?? null;
@@ -270,18 +264,14 @@ export function SubmissionReviewModal(props: SubmissionReviewModalProps): JSX.El
 	// #endregion
 
 	return (
-		<BodyPortal>
-			<div class="subm-review" data-state={state} style={`--z-portal:${stack.zIndex}`}>
-				<Backdrop visible={state === "open"} onClick={onClose} />
-				<div
-					ref={panelRef}
-					class="subm-review__panel"
-					data-state={state}
-					role="dialog"
-					aria-modal="true"
-					aria-label={`Review: ${unit.name}`}
-					tabIndex={-1}
-				>
+		<modal.Portal>
+			<div
+				class="subm-review"
+				data-state={modal.state}
+				style={styleVars({ "--z-portal": String(modal.stack.zIndex) })}
+			>
+				<Backdrop {...modal.backdrop} />
+				<div {...modal.panel} class="subm-review__panel" data-state={modal.state}>
 					{/* Top bar — unit identity + close */}
 					<header class="subm-review__top">
 						<div class="subm-review__ident">
@@ -718,6 +708,6 @@ export function SubmissionReviewModal(props: SubmissionReviewModalProps): JSX.El
 					</footer>
 				</div>
 			</div>
-		</BodyPortal>
+		</modal.Portal>
 	);
 }

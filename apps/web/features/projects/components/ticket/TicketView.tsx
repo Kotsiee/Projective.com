@@ -16,8 +16,9 @@ import { useEffect, useRef } from "preact/hooks";
  */
 import "../../styles/ticket-view.css";
 import { useSignal } from "@preact/signals";
-import { Backdrop, BodyPortal, useFrameScroll, useFrameState } from "@projective/ui/overlay";
-import { useDismiss, useFocusTrap, useMediaQuery, useOverlayStack } from "@projective/ui/hooks";
+import { Backdrop, useAppModal, useFrameScroll, useFrameState } from "@projective/ui/overlay";
+import { useMediaQuery } from "@projective/ui/hooks";
+import { styleVars } from "@ui/core/style.ts";
 import { Splitter, SplitterPanel } from "@projective/ui/layout";
 import { Button, InlineEdit, InputText } from "@projective/ui/fields";
 import { ConfirmDialog, Tooltip } from "@projective/ui/feedback";
@@ -137,10 +138,10 @@ import { ticketDeleteLabel, type TicketDeleteMode } from "../../core/ticket-dele
  * half-typed brief is never something a freelancer can read, and Discard is always a real option.
  * Escape, the scrim and the close control ask before throwing unsaved work away.
  *
- * Mounted through {@link BodyPortal} so its `position: fixed` resolves against the viewport rather
- * than the glass-blurred shell that opened it. Its live UI state — working copy, tab, panel, scroll,
- * submission path — is held in the {@link ticketStack} frame's cache, so opening a review and coming
- * back restores the surface the viewer left, unsaved edits included.
+ * Assembled by `useAppModal`, whose `BodyPortal` root lets its `position: fixed` resolve against the
+ * viewport rather than the glass-blurred shell that opened it. Its live UI state — working copy, tab,
+ * panel, scroll, submission path — is held in the {@link ticketStack} frame's cache, so opening a
+ * review and coming back restores the surface the viewer left, unsaved edits included.
  */
 export interface TicketViewProps {
 	/** The frame's identity in the modal stack — the key its cached state hangs off. */
@@ -258,10 +259,6 @@ export function TicketView(props: TicketViewProps): JSX.Element {
 	const { uid, mode, stages, canEdit, isClient, isFreelancer, onClose } = props;
 	const creating = mode === "create";
 
-	// `layer: "modal"` is not cosmetic — the default `"popover"` band (1100) put the ticket modal
-	// BELOW any sibling that correctly declared itself a modal (1300).
-	const stack = useOverlayStack({ active: true, lockScroll: true, layer: "modal" });
-	const panelRef = useRef<HTMLDivElement>(null);
 	const bodyRef = useRef<HTMLDivElement>(null);
 	const tablistRef = useRef<HTMLDivElement>(null);
 	const wide = !useMediaQuery("(max-width: 900px)");
@@ -279,26 +276,6 @@ export function TicketView(props: TicketViewProps): JSX.Element {
 			forcedReport.value = seam?.workloadReport;
 			forcedProposal.value = seam?.dueDateProposal;
 		}), []);
-	useFocusTrap({ active: true, containerRef: panelRef });
-	// The backdrop is the only outside-click channel (§B.10.6 #4), so a press there can only ever
-	// belong to this modal; it and Escape both go through the unsaved-work guard.
-	useDismiss({
-		open: true,
-		enabled: stack.isTop,
-		onDismiss: () => requestClose(),
-		panelRef,
-		closeOnOutside: false,
-	});
-
-	// The title is the required field and the first thing to write, so on a new ticket the caret is
-	// already in it. The focus trap parks focus on the panel first, so this runs after it. A frame
-	// restored with a focus-return trigger (back from the picker or a preview) leaves focus to it.
-	const restoring = useRef(ticketStack.read<string | null>(uid, FILE_FRAME_TRIGGER, null) !== null)
-		.current;
-	useEffect(() => {
-		if (!creating || restoring) return;
-		panelRef.current?.querySelector<HTMLInputElement>(".tkv__titlefield input")?.focus();
-	}, [creating]);
 
 	/*
 	 * Everything below survives being replaced by a review and restored — that is the whole point of
@@ -332,6 +309,30 @@ export function TicketView(props: TicketViewProps): JSX.Element {
 	}, [props.card]);
 
 	const card = draft.value;
+
+	// #region Modal assembly
+	// The host mounts the ticket only while it is open, so the hook plays no presence. The working
+	// copy names the dialog, which is why the assembly follows it. Escape and the scrim both go
+	// through the unsaved-work guard.
+	const modal = useAppModal({
+		open: true,
+		presence: false,
+		onClose: () => requestClose(),
+		label: creating ? "New ticket" : `Ticket: ${card.title}`,
+	});
+	const panelRef = modal.panelRef;
+
+	// The title is the required field and the first thing to write, so on a new ticket the caret is
+	// already in it. The focus trap parks focus on the panel first, so this runs after it. A frame
+	// restored with a focus-return trigger (back from the picker or a preview) leaves focus to it.
+	const restoring = useRef(ticketStack.read<string | null>(uid, FILE_FRAME_TRIGGER, null) !== null)
+		.current;
+	useEffect(() => {
+		if (!creating || restoring) return;
+		panelRef.current?.querySelector<HTMLInputElement>(".tkv__titlefield input")?.focus();
+	}, [creating]);
+	// #endregion
+
 	const hasTimeline = props.hasTimeline !== false;
 	const tabs = ticketTabs(card, mode, hasTimeline, wide);
 	const current: TicketTab = tabs.some((t) => t.key === tab.value) ? tab.value : "details";
@@ -349,7 +350,7 @@ export function TicketView(props: TicketViewProps): JSX.Element {
 	const intensityFixed = stageViews.length > 0 &&
 		stageViews.every((v) => stageIntensityLocked(v.stage));
 	useTicketShortcuts({
-		active: stack.isTop,
+		active: modal.stack.isTop,
 		tabs,
 		current,
 		onTab: (key) => (tab.value = key),
@@ -566,7 +567,9 @@ export function TicketView(props: TicketViewProps): JSX.Element {
 	}
 
 	function priceStages(): void {
-		globalThis.location.assign(`/projects/${encodeURIComponent(props.projectId)}/details#psu-stages`);
+		globalThis.location.assign(
+			`/projects/${encodeURIComponent(props.projectId)}/details#psu-stages`,
+		);
 	}
 
 	function selectStage(stageId: string): void {
@@ -837,19 +840,14 @@ export function TicketView(props: TicketViewProps): JSX.Element {
 	}
 
 	return (
-		<BodyPortal>
-			<div class="tkv" data-state="open" style={`--z-portal:${stack.zIndex}`}>
-				<Backdrop visible onClick={() => requestClose()} />
-				<div
-					ref={panelRef}
-					class="tkv__panel"
-					data-state="open"
-					data-mode={mode}
-					role="dialog"
-					aria-modal="true"
-					aria-label={creating ? "New ticket" : `Ticket: ${card.title}`}
-					tabIndex={-1}
-				>
+		<modal.Portal>
+			<div
+				class="tkv"
+				data-state={modal.state}
+				style={styleVars({ "--z-portal": String(modal.stack.zIndex) })}
+			>
+				<Backdrop {...modal.backdrop} />
+				<div {...modal.panel} class="tkv__panel" data-state={modal.state} data-mode={mode}>
 					{/* #region Header — identity, who is on it, and the two controls */}
 					<header class="tkv__top">
 						<div class="tkv__ident">
@@ -1308,7 +1306,7 @@ export function TicketView(props: TicketViewProps): JSX.Element {
 					/>
 				)
 				: null}
-		</BodyPortal>
+		</modal.Portal>
 	);
 }
 
