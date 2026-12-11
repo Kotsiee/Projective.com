@@ -40,11 +40,7 @@ function dial(key: string): string | null {
 Deno.test("canFileWorkloadReport is file_workload_report's precondition: the assignee, work under way, none open", () => {
 	const door = body("file_workload_report");
 	assert(door.includes("t.current_assignee_id = auth.uid()"));
-	assert(
-		door.includes(
-			"v_status NOT IN ('claimed'::public.ticket_status, 'in_progress'::public.ticket_status)",
-		),
-	);
+	assert(door.includes("NOT projects.fn_is_work_locked_status(v_status)"), "the work-locked set");
 	assert(door.includes("wr.status = 'open'::projects.workload_report_status"));
 	const statuses = [
 		"backlog",

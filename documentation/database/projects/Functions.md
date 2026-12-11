@@ -1122,6 +1122,42 @@ because the invoker batch calls it as the caller.
 
 ## Tickets
 
+### The named ticket-status sets (`00001110`, O·WP5b; Decision #338, ruling P5 (e))
+
+Three `IMMUTABLE` `LANGUAGE sql` predicates over `public.ticket_status`, the one SQL list of each set.
+`packages/types/projects/work-status.ts` and `board.ts` hold their TypeScript twins.
+
+- **`projects.fn_is_work_status(p_status public.ticket_status) → boolean`**: `claimed` ·
+  `in_progress` · `in_review` (`WORK_STATUSES`). Read by `fn_ticket_escrow_sync`'s work-start and
+  claim gates (Decisions #165, #466) and by `fn_ticket_insert_work_gate`.
+- **`projects.fn_is_work_locked_status(p_status public.ticket_status) → boolean`**: `claimed` ·
+  `in_progress`, somebody working the ticket right now (`WORK_LOCKED_STATUSES`, `ticketWorkLocked`).
+  Read by `fn_assert_ticket_move` (the client's move waits for the hand-back, #94),
+  `fn_enforce_ticket_checkout_desc`, `fn_open_workload_report` and `file_workload_report` (#290).
+- **`projects.fn_is_held_status(p_status public.ticket_status) → boolean`**: in work plus
+  `reported_hidden` (`HELD_TICKET_STATUSES`), what a person holds. Every $W_i$ sum in `00001140`
+  reads it: `check_ticket_capacity`, `fn_sync_workload_intensity`, `get_workload_capacity`,
+  `get_my_workload_capacity`, `auto_assign_round_robin` and `assign_parallel_stream`.
+
+A NULL status answers NULL, as the inline `IN (…)` lists they replaced did, so `NOT fn_is_…(OLD.status)`
+keeps its shape. They carry no `SET` clause on purpose: the planner inlines an `IMMUTABLE` SQL
+invoker without one, so `WHERE projects.fn_is_held_status(t.status)` is planned as the list itself and
+keeps any index on `tickets.status`. Every name in them is schema-qualified. `EXECUTE`:
+`authenticated`, `service_role` (INVOKER triggers and `file_workload_report` read them); not `anon`.
+
+Still listed inline, because they are other sets: the assignee's columns (`todo` · `claimed` ·
+`in_progress` · `in_review`, `ASSIGNEE_MOVE_STATUSES`) and the door-only statuses, which are PM-WP6's
+move matrix (probe `ticket_move_matrix.sql`); and the open-to-hand-out pair `backlog` · `todo` in
+`fn_assert_ticket_assignable` and the two routers. Outside `00001110` / `00001140` the three sets are
+still restated inline (`00001020`, `00001030`, `00001100`, `00001120`, `00001130`, `00001150`,
+`00001210`, `00001260`, `00001400`, `00003001`).
+
+Probe: [`supabase/probes/work_status_parity.sql`](../../../supabase/probes/work_status_parity.sql)
+holds the one truth table (every status × the three sets) and checks the predicates against it, their
+NULL answer, the nesting work-locked ⊂ in work ⊂ held, that they inline, and who executes them.
+`packages/types/projects/work-status.parity.test.ts` reads the same rows and checks the TypeScript
+sets, so a status added to one side only fails one of the two.
+
 ### `projects.move_ticket(p_ticket_id uuid, p_to_status ticket_status, p_to_stage_id uuid DEFAULT NULL, p_sort_order integer DEFAULT NULL, p_expected_updated_at timestamptz DEFAULT NULL, p_clear_stage boolean DEFAULT false) → jsonb`
 
 The guarded column transition the board calls. Returns the updated ticket row as `jsonb`. A move that
@@ -1867,10 +1903,11 @@ first reports `scope: 'global'`, of the second `scope: 'stage'` (was `'project'`
 
 **`reported_hidden` counts (audit X4, DL W7).** A suspended ticket is still the reporter's — payee,
 escrow and all — so leaving it out let a freelancer free their own capacity by filing a workload
-report and claim more during the window. Every other $W_i$ sum uses the same four statuses: the
-profile counter (`fn_sync_workload_intensity`), the gauge (`get_workload_capacity`), the routing load
-(`auto_assign_round_robin` / `assign_parallel_stream`), the workspace and team roster sums
-(`00001020`), the business view (`00003001`) and the team search row (`00001400`).
+report and claim more during the window. Every $W_i$ sum in `00001140` reads the same predicate,
+`projects.fn_is_held_status` (O·WP5b): the profile counter (`fn_sync_workload_intensity`), the gauge
+(`get_workload_capacity`), the routing load (`auto_assign_round_robin` / `assign_parallel_stream`).
+The workspace and team roster sums (`00001020`), the business view (`00003001`) and the team search
+row (`00001400`) still list the same four statuses inline.
 
 **Serialised per user.** `VOLATILE` (was `STABLE`): it takes `pg_advisory_xact_lock` on
 `'projects.check_ticket_capacity:' || p_user_id` before summing, then locks the user's other held

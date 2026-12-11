@@ -1908,6 +1908,16 @@ REVOKE ALL ON FUNCTION projects.fn_archive_stage (uuid, uuid) FROM PUBLIC, anon,
 REVOKE ALL ON FUNCTION projects.fn_payment_status_fundable (public.payment_status) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION projects.fn_payment_status_fundable (public.payment_status) TO authenticated, service_role;
 
+-- The named ticket-status sets (O·WP5b): pure, and read inside INVOKER triggers a client's write fires
+-- and inside projects.file_workload_report (an invoker), so the writers hold them, as they hold the
+-- fundable-payment test above. A guest never reaches one.
+REVOKE ALL ON FUNCTION projects.fn_is_work_status (public.ticket_status) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION projects.fn_is_work_status (public.ticket_status) TO authenticated, service_role;
+REVOKE ALL ON FUNCTION projects.fn_is_work_locked_status (public.ticket_status) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION projects.fn_is_work_locked_status (public.ticket_status) TO authenticated, service_role;
+REVOKE ALL ON FUNCTION projects.fn_is_held_status (public.ticket_status) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION projects.fn_is_held_status (public.ticket_status) TO authenticated, service_role;
+
 -- Cancelling an engagement (Decisions #456, #467): the previews and the doors check review authority
 -- themselves; the settle-first helper, the held-ticket read and the blocked read are theirs alone, and
 -- the two escrow triggers are never called.

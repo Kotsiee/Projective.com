@@ -82,6 +82,49 @@ AS $$
                         'refunded'::public.payment_status, 'partially_released'::public.payment_status);
 $$;
 
+-- The named ticket-status sets (O·WP5b; Decision #338, ruling P5 (e) = Decision #341 flag (n); audit
+-- L-09): the ONE SQL list of each. TypeScript mirrors them (`packages/types/projects/work-status.ts`:
+-- WORK_STATUSES, WORK_LOCKED_STATUSES; `board.ts`: HELD_TICKET_STATUSES), and one truth table,
+-- supabase/probes/work_status_parity.sql, holds both sides to every status, so a status added to one
+-- side only fails it. Each answers NULL for a NULL status, as the inline `IN (…)` lists it replaced did.
+-- No SET clause, on purpose: the planner inlines an IMMUTABLE SQL invoker without one, so
+-- `WHERE projects.fn_is_held_status(t.status)` is planned as the list itself and keeps any index on
+-- `tickets.status`. Every name in them is schema-qualified, and an invoker runs with its caller's rights.
+--   • In work: claimed · in_progress · in_review. Entering one from outside them needs a held escrow and
+--     a claimant (fn_ticket_escrow_sync, #165, #466); no ticket is inserted into one
+--     (fn_ticket_insert_work_gate).
+--   • Work-locked: claimed · in_progress, somebody working the ticket right now. The client's move waits
+--     for the hand-back (fn_assert_ticket_move, #94), a workload report is filed only then (#290), and
+--     entering one needs a description (fn_enforce_ticket_checkout_desc).
+--   • Held: in work plus reported_hidden, what a person holds, whose W_i counts against their caps
+--     (projects.check_ticket_capacity and every W_i sum in 00001140, DL W7). A suspended ticket keeps
+--     its payee and escrow, so it is held, but it is not work: keep the two apart.
+CREATE OR REPLACE FUNCTION projects.fn_is_work_status(p_status public.ticket_status)
+RETURNS boolean
+LANGUAGE sql
+IMMUTABLE
+AS $$
+    SELECT p_status IN ('claimed'::public.ticket_status, 'in_progress'::public.ticket_status,
+                        'in_review'::public.ticket_status);
+$$;
+
+CREATE OR REPLACE FUNCTION projects.fn_is_work_locked_status(p_status public.ticket_status)
+RETURNS boolean
+LANGUAGE sql
+IMMUTABLE
+AS $$
+    SELECT p_status IN ('claimed'::public.ticket_status, 'in_progress'::public.ticket_status);
+$$;
+
+CREATE OR REPLACE FUNCTION projects.fn_is_held_status(p_status public.ticket_status)
+RETURNS boolean
+LANGUAGE sql
+IMMUTABLE
+AS $$
+    SELECT p_status IN ('claimed'::public.ticket_status, 'in_progress'::public.ticket_status,
+                        'in_review'::public.ticket_status, 'reported_hidden'::public.ticket_status);
+$$;
+
 -- Creation with only a title is allowed; a purchase/checkout transition requires a description.
 CREATE OR REPLACE FUNCTION projects.fn_enforce_ticket_checkout_desc()
 RETURNS TRIGGER AS $$
@@ -91,8 +134,8 @@ BEGIN
     v_entering_checkout :=
         (NEW.payment_status = 'escrow_funded'::public.payment_status
             AND projects.fn_payment_status_fundable(OLD.payment_status))
-        OR (NEW.status IN ('claimed'::public.ticket_status, 'in_progress'::public.ticket_status)
-            AND OLD.status NOT IN ('claimed'::public.ticket_status, 'in_progress'::public.ticket_status));
+        OR (projects.fn_is_work_locked_status(NEW.status)
+            AND NOT projects.fn_is_work_locked_status(OLD.status));
 
     IF v_entering_checkout THEN
         IF (NEW.text_description IS NULL OR btrim(NEW.text_description) = '')
@@ -234,7 +277,7 @@ BEGIN
                 || 'move is the client''s.';
     END IF;
 
-    IF p_from_status IN ('claimed'::ticket_status, 'in_progress'::ticket_status) THEN
+    IF projects.fn_is_work_locked_status(p_from_status) THEN
         RAISE EXCEPTION USING
             ERRCODE = '42501',
             MESSAGE = 'A freelancer is working this ticket — it can be moved once the work is '
@@ -579,8 +622,8 @@ BEGIN
 
     -- Entering work from outside it needs a held escrow. Moves between work states (in_review back to
     -- in_progress on a revision) are not an entry, and keep whatever is held.
-    IF NEW.status IN ('claimed'::ticket_status, 'in_progress'::ticket_status, 'in_review'::ticket_status)
-        AND OLD.status NOT IN ('claimed'::ticket_status, 'in_progress'::ticket_status, 'in_review'::ticket_status)
+    IF projects.fn_is_work_status(NEW.status)
+        AND NOT projects.fn_is_work_status(OLD.status)
         AND NOT EXISTS (SELECT 1 FROM finance.escrows e WHERE e.ticket_id = NEW.id AND e.status = 'held') THEN
         RAISE EXCEPTION USING
             ERRCODE = 'PF402',
@@ -592,8 +635,8 @@ BEGIN
     -- with no payee, and an escrow nobody claimed earned nothing, so it can't be moved into work: the
     -- claim (claim_ticket, or an assignment) is the way in, and it binds the payee. Same entry rule and
     -- code as the funding gate above; the sentence is the board's (UNCLAIMED_WORK_MESSAGE).
-    IF NEW.status IN ('claimed'::ticket_status, 'in_progress'::ticket_status, 'in_review'::ticket_status)
-        AND OLD.status NOT IN ('claimed'::ticket_status, 'in_progress'::ticket_status, 'in_review'::ticket_status)
+    IF projects.fn_is_work_status(NEW.status)
+        AND NOT projects.fn_is_work_status(OLD.status)
         AND NEW.current_assignee_id IS NULL THEN
         RAISE EXCEPTION USING
             ERRCODE = 'PF402',
@@ -652,9 +695,8 @@ SECURITY DEFINER
 SET search_path = ''
 AS $$
 BEGIN
-    IF NEW.status NOT IN ('claimed'::public.ticket_status, 'in_progress'::public.ticket_status,
-                          'in_review'::public.ticket_status, 'completed'::public.ticket_status,
-                          'reported_hidden'::public.ticket_status)
+    IF NOT (projects.fn_is_work_status(NEW.status)
+            OR NEW.status IN ('completed'::public.ticket_status, 'reported_hidden'::public.ticket_status))
         OR projects.fn_is_personal_project(NEW.project_id) THEN
         RETURN NEW;
     END IF;

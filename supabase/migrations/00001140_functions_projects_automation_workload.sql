@@ -231,7 +231,7 @@ DECLARE
     v_until timestamptz;
 BEGIN
     SELECT t.status INTO v_status FROM projects.tickets t WHERE t.id = NEW.ticket_id FOR UPDATE;
-    IF v_status IS NULL OR v_status NOT IN ('claimed'::public.ticket_status, 'in_progress'::public.ticket_status) THEN
+    IF v_status IS NULL OR NOT projects.fn_is_work_locked_status(v_status) THEN
         RAISE EXCEPTION 'A workload report is filed against work under way; this ticket is %.',
             COALESCE(v_status::text, 'missing')
             USING ERRCODE = 'object_not_in_prerequisite_state';
@@ -488,7 +488,7 @@ BEGIN
             SELECT ROUND(SUM(t.workload_intensity))
             FROM projects.tickets t
             WHERE t.current_assignee_id = v_old
-              AND t.status IN ('claimed'::ticket_status, 'in_progress'::ticket_status, 'in_review'::ticket_status, 'reported_hidden'::ticket_status)
+              AND projects.fn_is_held_status(t.status)
         ), 0)
         WHERE fp.user_id = v_old;
     END IF;
@@ -499,7 +499,7 @@ BEGIN
             SELECT ROUND(SUM(t.workload_intensity))
             FROM projects.tickets t
             WHERE t.current_assignee_id = v_new
-              AND t.status IN ('claimed'::ticket_status, 'in_progress'::ticket_status, 'in_review'::ticket_status, 'reported_hidden'::ticket_status)
+              AND projects.fn_is_held_status(t.status)
         ), 0)
         WHERE fp.user_id = v_new;
     END IF;
@@ -522,11 +522,12 @@ $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, projects, org;
 -- Excludes the ticket itself from the "current" sums so re-checking an already-held ticket is a
 -- no-op rather than double-counting. Enforced by fn_assign_ticket_core on every claim/assignment.
 --
--- "Held" is claimed · in_progress · in_review · reported_hidden (audit X4, DL W7). A suspended ticket
--- is still the reporter's — payee, escrow and all — so leaving it out let a freelancer free their own
--- capacity by filing a report and claim more during the window (PRODUCT_SPEC: W_i is a sum over the
--- tickets HELD). Every other W_i sum (the profile counter, the gauge, the routing load, the
--- workspace and team rosters, the team search row) uses the same four statuses.
+-- "Held" is claimed · in_progress · in_review · reported_hidden (audit X4, DL W7), named once by
+-- projects.fn_is_held_status (00001110, O·WP5b). A suspended ticket is still the reporter's — payee,
+-- escrow and all — so leaving it out let a freelancer free their own capacity by filing a report and
+-- claim more during the window (PRODUCT_SPEC: W_i is a sum over the tickets HELD). Every W_i sum in
+-- this file (the profile counter, the gauge, the routing load) reads the same predicate; the
+-- workspace and team rosters and the team search row use the same four statuses.
 --
 -- VOLATILE and serialised per user: two claims by one person on different tickets used to read the
 -- same unlocked sum and could both pass, together breaking the cap. The per-user transaction lock is
@@ -560,7 +561,7 @@ BEGIN
     PERFORM 1 FROM projects.tickets t
     WHERE t.current_assignee_id = p_user_id
       AND t.id <> p_ticket_id
-      AND t.status IN ('claimed'::ticket_status, 'in_progress'::ticket_status, 'in_review'::ticket_status, 'reported_hidden'::ticket_status)
+      AND projects.fn_is_held_status(t.status)
     FOR UPDATE;
 
     SELECT (value #>> '{}')::numeric INTO v_default_global
@@ -575,7 +576,7 @@ BEGIN
     FROM projects.tickets
     WHERE current_assignee_id = p_user_id
       AND id <> p_ticket_id
-      AND status IN ('claimed'::ticket_status, 'in_progress'::ticket_status, 'in_review'::ticket_status, 'reported_hidden'::ticket_status);
+      AND projects.fn_is_held_status(status);
     v_proj_global := v_cur_global + v_ticket_wi;
 
     IF v_stage_id IS NOT NULL THEN
@@ -587,7 +588,7 @@ BEGIN
         WHERE t.current_assignee_id = p_user_id
           AND t.current_stage_id = v_stage_id
           AND t.id <> p_ticket_id
-          AND t.status IN ('claimed'::ticket_status, 'in_progress'::ticket_status, 'in_review'::ticket_status, 'reported_hidden'::ticket_status);
+          AND projects.fn_is_held_status(t.status);
         v_proj_stage := v_cur_stage + v_ticket_wi;
     END IF;
 
@@ -647,14 +648,14 @@ BEGIN
     INTO v_cur, v_ticket_count
     FROM projects.tickets
     WHERE current_assignee_id = p_user_id
-      AND status IN ('claimed'::ticket_status, 'in_progress'::ticket_status, 'in_review'::ticket_status, 'reported_hidden'::ticket_status);
+      AND projects.fn_is_held_status(status);
 
     IF p_project_id IS NOT NULL THEN
         SELECT COALESCE(SUM(workload_intensity), 0) INTO v_cur_project
         FROM projects.tickets
         WHERE current_assignee_id = p_user_id
           AND project_id = p_project_id
-          AND status IN ('claimed'::ticket_status, 'in_progress'::ticket_status, 'in_review'::ticket_status, 'reported_hidden'::ticket_status);
+          AND projects.fn_is_held_status(status);
     END IF;
 
     RETURN jsonb_build_object(
@@ -685,8 +686,7 @@ RETURNS jsonb AS $$
                 FROM projects.tickets t
                 WHERE t.current_assignee_id = auth.uid()
                   AND t.current_stage_id IS NOT NULL
-                  AND t.status IN ('claimed'::public.ticket_status, 'in_progress'::public.ticket_status,
-                                   'in_review'::public.ticket_status, 'reported_hidden'::public.ticket_status)
+                  AND projects.fn_is_held_status(t.status)
                 GROUP BY t.current_stage_id
             ) s
         ), '[]'::jsonb));
@@ -1015,7 +1015,7 @@ BEGIN
             SELECT COALESCE(SUM(t.workload_intensity), 0) AS wi
             FROM projects.tickets t
             WHERE t.current_assignee_id = r.profile_id
-              AND t.status IN ('claimed'::ticket_status, 'in_progress'::ticket_status, 'in_review'::ticket_status, 'reported_hidden'::ticket_status)
+              AND projects.fn_is_held_status(t.status)
         ) load ON true
         ORDER BY load.wi ASC, r.profile_id
     LOOP
@@ -1071,7 +1071,7 @@ BEGIN
                 SELECT COALESCE(SUM(tk.workload_intensity), 0) AS wi
                 FROM projects.tickets tk
                 WHERE tk.current_assignee_id = r.profile_id
-                  AND tk.status IN ('claimed'::ticket_status, 'in_progress'::ticket_status, 'in_review'::ticket_status, 'reported_hidden'::ticket_status)
+                  AND projects.fn_is_held_status(tk.status)
             ) load ON true
             ORDER BY load.wi ASC, r.profile_id
         LOOP
@@ -1325,7 +1325,7 @@ BEGIN
         RAISE EXCEPTION 'This ticket already has an open workload report; the client answers it first.'
             USING ERRCODE = '55000';
     END IF;
-    IF v_status NOT IN ('claimed'::public.ticket_status, 'in_progress'::public.ticket_status) THEN
+    IF NOT projects.fn_is_work_locked_status(v_status) THEN
         RAISE EXCEPTION 'A workload report is filed against work under way; this ticket is %.', v_status
             USING ERRCODE = '55000';
     END IF;

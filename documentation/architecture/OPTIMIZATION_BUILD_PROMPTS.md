@@ -6,8 +6,8 @@
 > its §4 remediation map, and §2's questions Q1–Q17, formerly ADC) under the owner's rulings on
 > Decision #341 (E1–E3).
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 7 open, 2 partly done, 13 done (§0 ledger).
-> Runnable now: WP5b, WP2 (step 5), WP11 (P0), WP16 (step 3).
+> **Verified against code 2026-11-23 at `f2e25929`.** 6 open, 2 partly done, 14 done (§0 ledger).
+> Runnable now: WP6, WP2 (step 5), WP11 (P0), WP16 (step 3).
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -43,6 +43,7 @@ these with their `O·` prefix (Decision #412).
 | Q12       | Every catalogue load measured; `CATALOG_BUDGET` (32 MiB of JSON or a 1 s p95 reload, #740) warns the ops log once a day             | `ec0b5f3d`, `be8c80f8`        | `ec0b5f3d^` |
 | WP5a      | Parity-tested homes: pipeline range, IQR floor, even split, work sets, Chain Reaction default, `ticketHref`, money/rate/% text      | `7598b916`                    | `7598b916^` |
 | WP4       | 13 menus on `ActionMenu` (a locked row reads its reason); money radios on `SelectButton`; `Select`, `CurrencySelect`, `TabStrip`, `AutoComplete`, `Textarea`; the header's Escape on the shared stack; U-26 | `a93dc688` | `a93dc688^` |
+| WP5b      | SQL `fn_is_work_status`, `fn_is_work_locked_status`, `fn_is_held_status`; 00001140 reads them; one probe matrix, two runners        | `WP5B_SHA`                    | `WP5B_SHA^` |
 | RED WP3   | D-09 keyset paging past `max_rows`, articles without `body`, SWR on expiry, parallel `byIds`, QW-8, QW-9                            | `92c7941f` (merge `b91de658`) | — (Wave 0) |
 | RED WP15  | QW-10's registry glyphs and one brand-marks module; QW-11's dead CSS (its search half went to RED WP14)                             | `e30b4111` (merge `8c825070`) | — (Wave 0) |
 | QW-1–QW-3 | `formatTicketMoney` takes a currency and its exponent; no sheet uses the four undefined tokens; `QuoteRequestModal` on `MoneyInput` | `660c9658`                    | — (Wave 0) |
@@ -55,7 +56,7 @@ Fixed outside any prompt: U-09's shared scope picker (`ScopeSelect`, `21309eeb`)
 | Phase                               | Prompts                           | Why this order                                                                                                                                                                                            |
 | :---------------------------------- | :-------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **2 — Read paths**                  | WP2 → WP11; ✅ WP13                | WP2 memoised the wallet context (`e43fab18`); its Q13 check found two shown figures from the 1,000-row window, so WP11 is **P0**. WP2's step 5 is runnable: WP5a landed ticketHref() (`7598b916`). WP13 landed (`3ae0cf84`); its badge step is COMMS NT6 (#726). |
-| **3 — Shared rules & server flags** | WP5b → WP6; Q15                   | WP5b and WP6 write the projects function files, so they follow PM-WP6. Q15 follows WP2 (the wallet DTO) and F·UI3/UI4 (the wallet literals).                                                              |
+| **3 — Shared rules & server flags** | ✅ WP5b → WP6; Q15                | WP5b landed the status-set predicates (`WP5B_SHA`); WP6 follows it on the projects function files. Q15 follows WP2 (the wallet DTO) and F·UI3/UI4 (the wallet literals).                                  |
 | **4 — UI & design system**          | WP16; WP7; ✅ WP8 → WP9            | WP7 follows the finance UI prompts that edit the same files. WP8 landed the stylesheet gate (`ec1ead02`) that WP9 drives to zero. WP16's last step is ready: WP4 has landed.                                            |
 | **Last**                            | Z1                                | Docs sweep and the audit's status column.                                                                                                                                                                 |
 
@@ -65,7 +66,7 @@ Fixed outside any prompt: U-09's shared scope picker (`ScopeSelect`, `21309eeb`)
 | :--------------------- | :---------------------------------------------------------------------------- | :------------------------------------------------------------------------------------ |
 | WP2, WP11              | F·SV5 (`live-wallet.ts` / `wallet-scope.ts`)                                  | Met: F·SV5 merged (#588); its flag (a) asks WP11 for a newest-rate-per-quote view.    |
 | WP7                    | F·UI5, S·S5 (and F·UI3, which edits `WalletDialogs.tsx`)                      | Open: on 2026-12-11 F·UI3 and F·UI5 had not started; S5 is done (`44fdc428`), and WP7 leaves `PlanBlock.tsx`. Its 🧑 is ruled (#727). |
-| WP5b, WP6              | PM-WP6 (`00001110` / `00001140` and the board files)                          | Met: PM-WP6 landed (`4be0dc3e`), with L-03 (§0.3).                                   |
+| WP6                    | PM-WP6 (`00001110` / `00001140` and the board files)                          | Met: PM-WP6 landed (`4be0dc3e`), with L-03 (§0.3).                                   |
 | Q15                    | WP2; F·UI3, F·UI4 (`wallet-home.ts`, `AnalyticsView.tsx`)                     | Open: WP2's `home()` landed (`e43fab18`); F·UI3 and F·UI4 are open.                     |
 | WP9, WP16              | PM-WP8 and PM-WP9, while they are open on the modal files                     | Met: PM-WP8 (#601) and PM-WP9 (#604) have landed.                                     |
 
@@ -73,16 +74,15 @@ These cannot run in parallel because they edit the same files:
 
 - WP2 / WP11 / Q15 (`live-wallet.ts`, `WalletBackendService.ts`, the wallet DTO) (F·SV5 merged,
   #588)
-- WP5b / WP6 (`packages/types/projects/*`; `00001110`, `00001140`)
 - WP6 / WP7 (`stage-funding.ts`)
 - WP9 / WP16 (the modal sheets)
-- SQL: WP11, WP5b and WP6. At most two at once, never two on `00002510`
+- SQL: WP11 and WP6. At most two at once, never two on `00002510`
 
 **Hot files (§B.0).**
 
 - `live-wallet.ts` / `wallet-scope.ts`: WP11 (P0), WP2's step 5 and Q15. One O writer at a time
   (F·SV5 merged, #588).
-- `00002510` (grants): WP11, WP6, and WP5b if it grants. One writer across all tracks.
+- `00002510` (grants): WP11 and WP6. One writer across all tracks.
 - `features/devtools` + `apps/web/utils/dev-seam.ts`: no O prompt writes them. Q9 kept the
   `layoutDirection` override winning over the new claim without an edit there (Settings yields
   `dir` to it, `features/settings/core/direction.ts`).
@@ -101,7 +101,6 @@ These cannot run in parallel because they edit the same files:
 | ID    | Audit rows                                                                 | Ruling                      |
 | :---- | :------------------------------------------------------------------------- | :-------------------------- |
 | WP2   | DB-1, QW-4 (D-01, D-02)                                                    | #341 E1 Q13                 |
-| WP5b  | SC-3 (L-09 SQL half)                                                       | #338 P5 (e) = #341 flag (n) |
 | WP6   | SC-4 (L-06, L-08, L-20)                                                    | #338 P5 (e) = #341 flag (n) |
 | WP7   | SC-5 (L-11, L-13), FDD N10, L-01's locale half                             | #341 E2                     |
 | WP9   | SC-7, SC-8 (U-23, U-24, U-25, U-27), the split panes                       | #341 E3 Q4, Q5              |
@@ -355,51 +354,6 @@ ACCEPTANCE:
 
 ## 5. Phase 3 — Shared rules & server flags
 
-### WP5b — One SQL definition of each status set
-
-```text
-PROMPT WP5b: One SQL definition of each named ticket-status set
-
-ROLE: Postgres engineer. SQL prompt.
-
-CONTEXT: The "in work" set {claimed, in_progress, in_review} is restated in about 10 inline SQL
-lists in 00001140 and at F1110 :372; the "work-locked" set at F1110 :154 (L-09, SQL half). Wave 0's
-PM-WP2 added a "held" set with reported_hidden for capacity (Zod HELD_TICKET_STATUSES). Ruled: pure
-rules mirrored, with a SQL parity test (Decision #338, ruling P5 (e) = Decision #341 flag (n)).
-
-WAITS: P·WP6 merged (P·WP1, WP4, WP5 and WP6 edit 00001110 and 00001140). WP5a merged (met,
-`7598b916`): the TS sets and predicates are packages/types/projects/work-status.ts, and
-work-status.test.ts holds their matrix over every ticket status.
-
-FILES:
-  - supabase/migrations/00001110_functions_projects_ticket_guards.sql, edited in place: one
-    IMMUTABLE predicate per named set the TS exports (in work, work-locked, held), beside the
-    guards (:154, :372)
-  - supabase/migrations/00001140_functions_projects_automation_workload.sql, edited in place: the
-    inline lists (for example get_workload_capacity :360-372)
-  - supabase/migrations/00002510_permissions_function_grants.sql, only if a caller needs EXECUTE
-  - supabase/probes/work_status_parity.sql (new);
-    packages/types/projects/work-status.parity.test.ts (new)
-  - documentation/database/projects/Functions.md
-
-SQL RULES (§B.0): there is one local Supabase DB. Run probes with `deno task test:probes`. At most
-2 SQL sessions at once, on disjoint migration files; announce each `deno task db:reset` to the other
-sessions before you run it. Finish with your own clean `deno task test:probes:fresh`.
-
-STEPS:
-  1. The probe holds the full matrix as one VALUES list (every ticket_status × in work /
-     work-locked / held) and asserts each predicate row by row.
-  2. Replace each inline list with the matching predicate. A list that includes reported_hidden is
-     the held set (capacity), not the in-work set: keep the two apart.
-  3. The TS parity test reads the probe file, parses its VALUES list and asserts WORK_STATUSES,
-     ticketWorkLocked and HELD_TICKET_STATUSES row by row: one matrix, two runners.
-  4. Functions.md in the same change.
-
-ACCEPTANCE: work_status_parity.sql passes; the TS test passes, and fails when a status is added to
-one side only (verify, then revert); no inline status list is left in 00001140;
-`deno task test:probes:fresh` is clean.
-```
-
 ### WP6 — State-dependent rules arrive as server flags
 
 ```text
@@ -415,7 +369,8 @@ and a permissive client is never acceptable on a money path (Decision #338, ruli
 Decision #341 flag (n); ADC Q14 B). The move matrix (L-03, canMove / canDrag) is PM-WP6's.
 
 WAITS: P·WP6 merged (it owns the move matrix and edits live-board.ts, types/projects/{board,
-workspace}.ts and 00001140). WP5a merged (met, `7598b916`) and WP5b merged. Not beside WP7
+workspace}.ts and 00001140). WP5a merged (met, `7598b916`) and WP5b merged (met, `WP5B_SHA`:
+your SQL reads projects.fn_is_held_status / fn_is_work_status, never a list). Not beside WP7
 (stage-funding.ts) or another 00002510 writer.
 
 FILES:
