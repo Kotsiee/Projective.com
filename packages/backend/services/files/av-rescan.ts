@@ -107,6 +107,24 @@ export const ORIGINAL_BUCKETS = [
 ] as const;
 // #endregion
 
+// #region The node's signature database
+/**
+ * The clamd signature database a `GET /healthz` answer names, `null` when clamd is not up (PRD-D22).
+ * Since contract 0.5.0 (TRUST N7) `/healthz` is a `503` while any engine is down, and its body still
+ * carries `details`: which engines answered, and clamd's database while clamd does. A Presidio outage
+ * leaves clamd scanning, so a `503` whose `details.engines.clamd` is up still names the database; the
+ * run stops only when clamd itself is down or its block is absent.
+ */
+export function clamdDbVersion(status: number, body: unknown): string | null {
+	if (status !== 200 && status !== 503) return null;
+	const health = SafetyNodeHealthSchema.safeParse(body);
+	if (!health.success) return null;
+	const details = health.data.details;
+	if (!details?.engines.clamd || !details.clamd) return null;
+	return details.clamd.db_version;
+}
+// #endregion
+
 // #region Live seams
 const ROW_COLUMNS = "id, bucket_id, storage_path, metadata";
 
@@ -119,9 +137,8 @@ const LIVE: AvRescanDeps = {
 			path: "/healthz",
 			timeoutMs: SAFETY_NODE_TIMEOUT_MS.health,
 		});
-		if (!response || response.status !== 200) return null;
-		const health = SafetyNodeHealthSchema.safeParse(await response.json().catch(() => null));
-		return health.success ? health.data.details?.clamd?.db_version ?? null : null;
+		if (!response) return null;
+		return clamdDbVersion(response.status, await response.json().catch(() => null));
 	},
 	rescanDays: async () => {
 		const { data } = await getServiceClient().schema("security").from("platform_params")

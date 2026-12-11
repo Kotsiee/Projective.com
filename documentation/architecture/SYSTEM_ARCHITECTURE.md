@@ -2814,8 +2814,9 @@ viruses.
    (Decision #621 (A)). The daily `files-av-rescan` job rescans originals scanned within
    `av_rescan_days` under an older signature database, and `deno task files:av-backfill` scans those
    admitted before the scan existed (AV-3); a hit tells the file's owner, once, with the mandatory
-   `file.quarantined` notice (`files.quarantine_rescanned_file`; PRD-D16, Decision #732). Signatures
-   older than 48 h write one
+   `file.quarantined` notice (`files.quarantine_rescanned_file`; PRD-D16, Decision #732). Both read
+   the node's current database from `/healthz`'s `details.clamd`, from a `503` too while only a
+   Presidio service is down (contract 0.5.0, PRD-D22). Signatures older than 48 h write one
    `files.malware_scan` warn row an hour (Decision #345).
    **One admission contract (T&S SN2, Decision #637; #339 (m)).** The three pipelines run one
    sequence, `services/files/admission.ts` `admitUpload`: sniff (the leading magic, then the

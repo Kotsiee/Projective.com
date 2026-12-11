@@ -45,7 +45,7 @@ a gap here updates the row (status + evidence), recomputes the scoreboard below,
 | :--------------- | ------: | -----------: | --: | -: | -: | ----------: |
 | **Investor MVP** | **100%** |           14 |  14 |  0 |  0 |           0 |
 | **UAT**          | **90%** |           74 |  61 | 10 |  3 |           0 |
-| **Production**   | **74%** |          180 | 113 | 36 | 31 |           4 |
+| **Production**   | **75%** |          180 | 114 | 36 | 30 |           4 |
 
 One ⏸ row (PRD-F18) is excluded.
 
@@ -54,7 +54,7 @@ One ⏸ row (PRD-F18) is excluded.
 | A. Product surfaces & navigation   |   10 |  7 |  1 |  2 |   78% |
 | B. Live data paths & feature flags |    9 |  8 |  0 |  1 |   93% |
 | C. Security & access control       |   43 | 37 |  4 |  2 |   92% |
-| D. Trust, safety & moderation      |   22 | 11 |  5 |  6 |   67% |
+| D. Trust, safety & moderation      |   22 | 12 |  5 |  5 |   70% |
 | E. Communications & delivery       |   21 | 13 |  7 |  1 |   76% |
 | F. Money, ledger & reconciliation  |   25 | 17 |  6 |  2 |   80% |
 | G. Scheduled jobs & operations     |   10 |  6 |  2 |  2 |   68% |
@@ -189,7 +189,7 @@ Work orders for every open row, with the run order:
 | PRD-D19 | A calendar entry on someone's own schedule is screened when its host invites a counterparty | ❌     | Normal   | PROD | Found by T&S P2c (#742 flag (b)): an entry on a person's own schedule names no engagement, so its title and agenda are stored as written even when its host invites the other side of a protected engagement to it (`scheduling.invite_to_event`), and the invitee reads them. Needs the entry asked about through its invitees' engagements, or the invite refused while the pair is protected | — |
 | PRD-D20 | Financial details on the protected surfaces after the Unlock             | ❌     | Normal   | PROD | Found by T&S P2c (#742 flag (a)): chat masks a financial detail in every phase (#683), but a ticket, a submission and its review, a revision request, a calendar entry, a group's name and a shared file's name are masked inside the protected phase only, as the work order set it, so after the Unlock they may carry an IBAN or a payment link. 🧑 Whether #683 reaches them; recommended yes, with Tier 1 refusing a financial detail there in every phase | 🧑 #742 (a) |
 | PRD-D21 | Engagement text the protected surfaces do not cover                       | ❌     | Normal   | PROD | Found by T&S P2c (#742 flag (c)): text one side of an engagement writes for the other outside SEC L7's list is neither masked inside the phase nor floored as public copy: a stage's name, description and default checklist (`projects.project_stages`), a cohort's name, an open seat's description of need, a staffing role's title, a workload report's reason, a status change's reason and a service's intake answers. Each needs `comms.tg_mask_protected_surface` (or, where public, the P2a floor) and its writer's Tier 1 | — |
-| PRD-D22 | The app reads the node's answers as contract 0.5.0 gives them | ❌ | Normal | PROD | Found by TRUST N7 (`Projective-Safety` `14547cf`). The app's copies of the contract lag it twice. `SafetyNodeErrorSchema` (`packages/types/files/malware.ts`) has no `busy`, so the node's busy 503 is logged "(untyped)"; the upload still stays pending and is retried, as for any 503. And the rescan job reads clamd's `db_version` only from a 200 `/healthz` (`services/files/av-rescan.ts`), which since N7 is a 503 while either Presidio service is down, so a Presidio outage fails the day's rescan and backfill with "The safety node did not answer" although clamd is up and the 503 body names its `db_version`. Needs `busy` in the enum, and `details.clamd` read from a 503 too | — |
+| PRD-D22 | The app reads the node's answers as contract 0.5.0 gives them | ✅ | Normal | PROD | Built (contract 0.5.0, TRUST N7): `SafetyNodeErrorSchema` (`packages/types/files/malware.ts`) knows `busy`, so the node's busy 503 is logged typed and the upload stays pending for its retry, as for any 503; `SafetyNodeHealthSchema` copies 0.5.0's `Health` with `details.engines`. The rescan and the backfill read clamd's `db_version` from a 503 `/healthz` too (`clamdDbVersion`, `services/files/av-rescan.ts`): they run while clamd reports up and stop only when clamd is down or its block is absent. `malware-scan.ts`'s 48 h age check reads `/scan/file`'s `version.db_time`, unchanged in 0.5.0. Tests: `av-rescan.test.ts`, `malware-scan.test.ts` | — |
 
 ## E. Communications & delivery
 
@@ -612,3 +612,4 @@ Work orders for every open row, with the run order:
 | 2026-12-11 | PRD-C43 ❌ → ✅ (#743, `cddbd47c`: an erasure by a person without an authenticator asks the current password, or a fresh Google sign-in for a Google-only account, and the erasure door refuses a session that has not signed in within 10 minutes) | 100% | 90% |  74% |
 | 2026-12-11 | T&S H1 (#731, `7eb8b371`): PRD-D14 ❌ → 🟡 (known illegal imagery is hash-matched in both zones behind `HASH_MATCH_LIVE`, off pending counsel; a match is never promoted but held for preservation in the server-only `files.item_holds`, which every byte-deleting sweep respects, and its uploader sees the generic refusal) | 100% | 90% | 74% |
 | 2026-12-11 | PRD-D16 (#732): ❌ → ✅ (a rescan that quarantines a stored file tells its owner, once, with the mandatory `file.quarantined` notice naming the file and never the signature) | 100% | 90% | 74% |
+| 2026-12-11 | PRD-D22: ❌ → ✅ (the app reads the safety node's answers as contract 0.5.0 gives them: a busy 503 is typed, and a Presidio outage no longer stops the day's rescan while clamd is up) | 100% | 90% | 75% |

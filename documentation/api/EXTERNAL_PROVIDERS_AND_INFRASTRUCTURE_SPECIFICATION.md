@@ -672,8 +672,9 @@ The full behaviour is in the SSOT. In outline:
 > `POST /scan/large` (a file sold as a product, up to 2147483645 bytes, one at a time; #659),
 > `POST /screen/image`, `POST /screen/video`, `POST /presidio/analyzer/analyze`, and the
 > `POST /remux/video` its N3 adds. Where this section's examples say `/v1/…`, the contract wins.
-> Every verdict carries `{verdict, scores, model, version, ms}`; an engine failure is a typed `503`
-> and a missing or wrong bearer a typed `401`, never a verdict. That repo's `compose.yaml`,
+> Every verdict carries `{verdict, scores, model, version, ms}`; an engine failure is a typed `503`,
+> as is a route whose slots are all taken (`busy`, retryable; contract 0.5.0, TRUST N7), and a
+> missing or wrong bearer a typed `401`, never a verdict. That repo's `compose.yaml`,
 > `gateway/Caddyfile`, `clamav/clamd.conf` and `safety-api/Dockerfile` are the node's
 > configuration; §6.1 keeps the design and does not restate them. The app side is
 > `TRUST_SAFETY_BUILD_PROMPTS.md` (Decision #340).
@@ -997,7 +998,9 @@ is turned on.
 > `FILES_CRON_SECRET`) rescans originals scanned within `av_rescan_days` (`00005001`, 7) under an
 > older signature database, and `deno task files:av-backfill` scans those admitted before the scan
 > existed (AV-3); a hit tells the file's owner with the mandatory `file.quarantined` notice, once
-> per file (PRD-D16, Decision #732). SN2 folded the three hooks into one admission sequence (`services/files/admission.ts`,
+> per file (PRD-D16, Decision #732). Both read the node's current database from `/healthz`'s
+> `details.clamd`, from a `503` too while only a Presidio service is down (contract 0.5.0,
+> PRD-D22). SN2 folded the three hooks into one admission sequence (`services/files/admission.ts`,
 > #637), where the scan has its one call site.
 
 **Hook points:**

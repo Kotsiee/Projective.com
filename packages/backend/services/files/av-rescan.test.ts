@@ -3,6 +3,7 @@ import type { MalwareScanRecord } from "@projective/types/files";
 import {
 	type AvRescanDeps,
 	backfillUnscanned,
+	clamdDbVersion,
 	rescanRecentOriginals,
 	type RescanRow,
 } from "./av-rescan.ts";
@@ -137,6 +138,82 @@ Deno.test("rescan — gate off scans nothing; a node that does not answer is a 5
 		"the run stops where the node stopped answering",
 	);
 });
+
+// #region The node's signature database (PRD-D22, contract 0.5.0)
+/** `details.clamd` as the contract's `Health` gives it. */
+const CLAMD = {
+	clamav: "1.5.4",
+	db_version: "27900",
+	db_time: "2026-11-30T03:12:00Z",
+	db_age_s: 31_680,
+};
+const ENGINES_UP = { clamd: true, presidio_analyzer: true, presidio_anonymizer: true };
+
+Deno.test("clamdDbVersion — a 200, or a 503 with only Presidio down, names clamd's database", () => {
+	assertEquals(
+		clamdDbVersion(200, { ok: true, details: { engines: ENGINES_UP, clamd: CLAMD } }),
+		"27900",
+	);
+	for (const down of ["presidio_analyzer", "presidio_anonymizer"]) {
+		const body = {
+			ok: false,
+			details: { engines: { ...ENGINES_UP, [down]: false }, clamd: CLAMD },
+		};
+		assertEquals(clamdDbVersion(503, body), "27900", `${down} down leaves clamd scanning`);
+	}
+});
+
+Deno.test("clamdDbVersion — clamd down or absent, no details, a typed error or a broken body is null", () => {
+	const clamdDown = { ok: false, details: { engines: { ...ENGINES_UP, clamd: false } } };
+	assertEquals(clamdDbVersion(503, clamdDown), null);
+	assertEquals(
+		clamdDbVersion(503, {
+			ok: false,
+			details: { engines: { ...ENGINES_UP, clamd: false }, clamd: CLAMD },
+		}),
+		null,
+		"the engines' own answer wins over a stale block",
+	);
+	assertEquals(clamdDbVersion(503, { ok: false, details: { engines: ENGINES_UP } }), null);
+	assertEquals(clamdDbVersion(503, { ok: false }), null, "no bearer, no details");
+	assertEquals(clamdDbVersion(200, { ok: true }), null);
+	assertEquals(clamdDbVersion(503, { error: "busy", message: "Busy.", retryable: true }), null);
+	assertEquals(
+		clamdDbVersion(401, { error: "unauthorized", message: "No.", retryable: false }),
+		null,
+	);
+	assertEquals(clamdDbVersion(200, null), null);
+});
+
+Deno.test("rescan — a Presidio outage still rescans against clamd's database (PRD-D22)", async () => {
+	const presidioDown = {
+		ok: false,
+		details: {
+			engines: { clamd: true, presidio_analyzer: false, presidio_anonymizer: false },
+			clamd: CLAMD,
+		},
+	};
+	const h = harness(
+		{ a: { kind: "clean", record: record("clean") } },
+		{ currentDbVersion: () => Promise.resolve(clamdDbVersion(503, presidioDown)) },
+	);
+	const result = await rescanRecentOriginals(50, h.deps);
+	assertEquals(result.ok, true, "not 'The safety node did not answer'");
+	assertEquals(result.data?.dbVersion, "27900");
+	assertEquals(h.listed[0].dbVersion, "27900");
+	assertEquals(h.updates.map((u) => u.id), ["a"]);
+
+	const clamdDown = {
+		ok: false,
+		details: { engines: { ...presidioDown.details.engines, clamd: false } },
+	};
+	const stopped = await rescanRecentOriginals(
+		50,
+		harness({}, { currentDbVersion: () => Promise.resolve(clamdDbVersion(503, clamdDown)) }).deps,
+	);
+	assertEquals(stopped.ok ? 200 : stopped.status, 503, "clamd itself down still stops the run");
+});
+// #endregion
 
 Deno.test("backfill — walks on by cursor and says when another batch may follow", async () => {
 	const h = harness({ a: { kind: "clean", record: record("clean") }, b: "missing" });
