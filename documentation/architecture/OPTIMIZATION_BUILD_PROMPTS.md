@@ -40,7 +40,7 @@ these with their `O·` prefix (Decision #412).
 | Q9        | Hook stamps `layoutDirection` and `timezone`; `me` and `setup` read identity, preferences and a personal handle from the token      | `cdda7adb`                    | `cdda7adb^`   |
 | WP13      | `/api/user/me` is the chrome in one read: `chrome()` serves `{user, setup}` from one tenant entry the person's writes re-key        | `3ae0cf84`                    | `3ae0cf84^`   |
 | Q12       | Every catalogue load measured; `CATALOG_BUDGET` (32 MiB of JSON or a 1 s p95 reload, #740) warns the ops log once a day             | `ec0b5f3d`, `be8c80f8`        | `ec0b5f3d^` |
-| WP5a      | Parity-tested homes: pipeline range, IQR floor, even split, work sets, Chain Reaction default, `ticketHref`, money/rate/% text      | `WP5A_SHA`                    | `WP5A_SHA^` |
+| WP5a      | Parity-tested homes: pipeline range, IQR floor, even split, work sets, Chain Reaction default, `ticketHref`, money/rate/% text      | `7598b916`                    | `7598b916^` |
 | RED WP3   | D-09 keyset paging past `max_rows`, articles without `body`, SWR on expiry, parallel `byIds`, QW-8, QW-9                            | `92c7941f` (merge `b91de658`) | — (Wave 0) |
 | RED WP15  | QW-10's registry glyphs and one brand-marks module; QW-11's dead CSS (its search half went to RED WP14)                             | `e30b4111` (merge `8c825070`) | — (Wave 0) |
 | QW-1–QW-3 | `formatTicketMoney` takes a currency and its exponent; no sheet uses the four undefined tokens; `QuoteRequestModal` on `MoneyInput` | `660c9658`                    | — (Wave 0) |
@@ -52,7 +52,7 @@ Fixed outside any prompt: U-09's shared scope picker (`ScopeSelect`, `21309eeb`)
 
 | Phase                               | Prompts                           | Why this order                                                                                                                                                                                            |
 | :---------------------------------- | :-------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **2 — Read paths**                  | WP2 → WP11; ✅ WP13                | WP2 memoised the wallet context (`e43fab18`); its Q13 check found two shown figures from the 1,000-row window, so WP11 is **P0**. WP2's step 5 is runnable: WP5a landed ticketHref() (`WP5A_SHA`). WP13 landed (`3ae0cf84`); its badge step is COMMS NT6 (#726). |
+| **2 — Read paths**                  | WP2 → WP11; ✅ WP13                | WP2 memoised the wallet context (`e43fab18`); its Q13 check found two shown figures from the 1,000-row window, so WP11 is **P0**. WP2's step 5 is runnable: WP5a landed ticketHref() (`7598b916`). WP13 landed (`3ae0cf84`); its badge step is COMMS NT6 (#726). |
 | **3 — Shared rules & server flags** | WP5b → WP6; Q15                   | WP5b and WP6 write the projects function files, so they follow PM-WP6. Q15 follows WP2 (the wallet DTO) and F·UI3/UI4 (the wallet literals).                                                              |
 | **4 — UI & design system**          | WP4 → WP16; WP7; WP8 → WP9        | WP4 and WP7 follow the finance UI prompts that edit the same files. WP8 lands the stylesheet gate that WP9 drives to zero. WP16's last step follows WP4, which edits both of its modal files.             |
 | **Last**                            | Z1                                | Docs sweep and the audit's status column.                                                                                                                                                                 |
@@ -265,7 +265,7 @@ commit as the work:
 > `/wallet/transactions`, `/wallet/analytics` and `/wallet/invoices`, lane included (before: 6 a
 > page, 7–8 with a vault's access or invoices, and 3 more for the lane). The Q13 check found two
 > shown figures folded from the 1,000-row window, so WP11 is P0 (the table is in that commit's
-> message and the audit's D-03 row). Step 5's wait is met: WP5a landed ticketHref() in `WP5A_SHA`.
+> message and the audit's D-03 row). Step 5's wait is met: WP5a landed ticketHref() in `7598b916`.
 
 ```text
 PROMPT WP2: /wallet resolves its wallet context once per request, and the Q13 check runs
@@ -277,7 +277,7 @@ CONTEXT: The overview's held amounts build their ticket link by hand (live-walle
 `/projects/${slug}/board?tkv=`). WP5a gives that link one home, ticketHref(), and leaves this hot
 file to WP2.
 
-WAITS: WP5a merged (met, `WP5A_SHA`: ticketHref() in @projective/types/projects).
+WAITS: WP5a merged (met, `7598b916`: ticketHref() in @projective/types/projects).
 
 FILES:
   - packages/backend/services/finance/live-wallet.ts (:1181)
@@ -372,7 +372,7 @@ PM-WP2 added a "held" set with reported_hidden for capacity (Zod HELD_TICKET_STA
 rules mirrored, with a SQL parity test (Decision #338, ruling P5 (e) = Decision #341 flag (n)).
 
 WAITS: P·WP6 merged (P·WP1, WP4, WP5 and WP6 edit 00001110 and 00001140). WP5a merged (met,
-`WP5A_SHA`): the TS sets and predicates are packages/types/projects/work-status.ts, and
+`7598b916`): the TS sets and predicates are packages/types/projects/work-status.ts, and
 work-status.test.ts holds their matrix over every ticket status.
 
 FILES:
@@ -419,7 +419,7 @@ and a permissive client is never acceptable on a money path (Decision #338, ruli
 Decision #341 flag (n); ADC Q14 B). The move matrix (L-03, canMove / canDrag) is PM-WP6's.
 
 WAITS: P·WP6 merged (it owns the move matrix and edits live-board.ts, types/projects/{board,
-workspace}.ts and 00001140). WP5a merged (met, `WP5A_SHA`) and WP5b merged. Not beside WP7
+workspace}.ts and 00001140). WP5a merged (met, `7598b916`) and WP5b merged. Not beside WP7
 (stage-funding.ts) or another 00002510 writer.
 
 FILES:
@@ -473,7 +473,7 @@ parity test on the landing (Decision #341, ruling E1 Q15; ADC Q15: A for product
 the landing, whose performance budget is #280's).
 
 WAITS: WP2's home() merged (met, `e43fab18`; hot file live-wallet.ts); WP5a merged (met,
-`WP5A_SHA`: evenSplit in @projective/types/workspace); F·UI3 and F·UI4 merged (they edit
+`7598b916`: evenSplit in @projective/types/workspace); F·UI3 and F·UI4 merged (they edit
 wallet-home.ts and AnalyticsView.tsx).
 
 FILES:
@@ -625,7 +625,7 @@ FILES:
     projects/core/{ticket-model,ticket-view}.ts, projects/islands/ProjectBoard.island.tsx; then
     packages/types/projects/board.ts (:157) keeps formatTicketMoney for aria only, or deletes it
   - WP5a's fxRateLabel (@projective/ui/display/money) and formatPercentBp
-    (@projective/types/finance/format), landed in `WP5A_SHA`: adopt them in the wallet and checkout
+    (@projective/types/finance/format), landed in `7598b916`: adopt them in the wallet and checkout
     files
   - apps/web/utils/money-strings.gate.test.ts (new; the house *.gate.test.ts pattern)
   - DESIGN_SYSTEM.md: the money-string policy where MoneyView is specified, and its §C.1 row
