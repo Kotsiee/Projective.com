@@ -6,8 +6,8 @@
 > its §4 remediation map, and §2's questions Q1–Q17, formerly ADC) under the owner's rulings on
 > Decision #341 (E1–E3).
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 5 open, 2 partly done, 15 done (§0 ledger).
-> Runnable now: WP6, WP2 (step 5), WP16 (step 3).
+> **Verified against code 2026-11-23 at `f2e25929`.** 4 open, 2 partly done, 16 done (§0 ledger).
+> Runnable now: WP2 (step 5), WP16 (step 3).
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -45,6 +45,7 @@ these with their `O·` prefix (Decision #412).
 | WP4       | 13 menus on `ActionMenu` (a locked row reads its reason); money radios on `SelectButton`; `Select`, `CurrencySelect`, `TabStrip`, `AutoComplete`, `Textarea`; the header's Escape on the shared stack; U-26 | `a93dc688` | `a93dc688^` |
 | WP5b      | SQL `fn_is_work_status`, `fn_is_work_locked_status`, `fn_is_held_status`; 00001140 reads them; one probe matrix, two runners        | `df23f51a`                    | `df23f51a^` |
 | WP11      | `finance.ledger_totals` and `ledger_project_flow` (INVOKER); `list_ledger` filters before its LIMIT; every wallet figure from SQL, `LEDGER_WINDOW` deleted; the CSV pages to the end | `e52b1a0e`                    | `e52b1a0e^` |
+| WP6       | Each card's `claimable` from `projects.get_claimable_ticket_ids` (the claim's predicates, one capacity verdict); the server's `fundingAsk` per board and stage; `walletCovers` on the quote | `fd93578f`                    | `fd93578f^` |
 | RED WP3   | D-09 keyset paging past `max_rows`, articles without `body`, SWR on expiry, parallel `byIds`, QW-8, QW-9                            | `92c7941f` (merge `b91de658`) | — (Wave 0) |
 | RED WP15  | QW-10's registry glyphs and one brand-marks module; QW-11's dead CSS (its search half went to RED WP14)                             | `e30b4111` (merge `8c825070`) | — (Wave 0) |
 | QW-1–QW-3 | `formatTicketMoney` takes a currency and its exponent; no sheet uses the four undefined tokens; `QuoteRequestModal` on `MoneyInput` | `660c9658`                    | — (Wave 0) |
@@ -57,7 +58,7 @@ Fixed outside any prompt: U-09's shared scope picker (`ScopeSelect`, `21309eeb`)
 | Phase                               | Prompts                           | Why this order                                                                                                                                                                                            |
 | :---------------------------------- | :-------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **2 — Read paths**                  | WP2; ✅ WP11; ✅ WP13              | WP2 memoised the wallet context (`e43fab18`); its Q13 check found two shown figures from the 1,000-row window, and WP11 put every wallet figure on SQL aggregates (`e52b1a0e`). WP2's step 5 is runnable: WP5a landed ticketHref() (`7598b916`). WP13 landed (`3ae0cf84`); its badge step is COMMS NT6 (#726). |
-| **3 — Shared rules & server flags** | ✅ WP5b → WP6; Q15                | WP5b landed the status-set predicates (`df23f51a`); WP6 follows it on the projects function files. Q15 follows WP2 (the wallet DTO) and F·UI3/UI4 (the wallet literals).                                  |
+| **3 — Shared rules & server flags** | ✅ WP5b → ✅ WP6; Q15             | WP5b landed the status-set predicates (`df23f51a`); WP6 put Claim, the funding ask and the wallet's cover on server flags (`fd93578f`). Q15 follows WP2 (the wallet DTO) and F·UI3/UI4 (the wallet literals). |
 | **4 — UI & design system**          | WP16; WP7; ✅ WP8 → WP9            | WP7 follows the finance UI prompts that edit the same files. WP8 landed the stylesheet gate (`ec1ead02`) that WP9 drives to zero. WP16's last step is ready: WP4 has landed.                                            |
 | **Last**                            | Z1                                | Docs sweep and the audit's status column.                                                                                                                                                                 |
 
@@ -67,22 +68,21 @@ Fixed outside any prompt: U-09's shared scope picker (`ScopeSelect`, `21309eeb`)
 | :--------------------- | :---------------------------------------------------------------------------- | :------------------------------------------------------------------------------------ |
 | WP2                    | F·SV5 (`live-wallet.ts` / `wallet-scope.ts`)                                  | Met: F·SV5 merged (#588). Its flag (a), a newest-rate-per-quote view, has no prompt (§0.3). |
 | WP7                    | F·UI5, S·S5 (and F·UI3, which edits `WalletDialogs.tsx`)                      | Open: on 2026-12-11 F·UI3 and F·UI5 had not started; S5 is done (`44fdc428`), and WP7 leaves `PlanBlock.tsx`. Its 🧑 is ruled (#727). |
-| WP6                    | PM-WP6 (`00001110` / `00001140` and the board files)                          | Met: PM-WP6 landed (`4be0dc3e`), with L-03 (§0.3).                                   |
 | Q15                    | WP2; F·UI3, F·UI4 (`wallet-home.ts`, `AnalyticsView.tsx`)                     | Open: WP2's `home()` landed (`e43fab18`); F·UI3 and F·UI4 are open.                     |
 | WP9, WP16              | PM-WP8 and PM-WP9, while they are open on the modal files                     | Met: PM-WP8 (#601) and PM-WP9 (#604) have landed.                                     |
 
 These cannot run in parallel because they edit the same files:
 
 - WP2 / Q15 (`live-wallet.ts`, `WalletBackendService.ts`, the wallet DTO) (F·SV5 merged, #588)
-- WP6 / WP7 (`stage-funding.ts`)
 - WP9 / WP16 (the modal sheets)
-- SQL: WP6 is the last O prompt with SQL. Never two sessions on `00002510`
+- SQL: no open O prompt writes SQL (WP6, the last, landed `fd93578f`). Never two sessions on
+  `00002510`
 
 **Hot files (§B.0).**
 
 - `live-wallet.ts` / `wallet-scope.ts`: WP2's step 5 and Q15. One O writer at a time
   (F·SV5 merged, #588).
-- `00002510` (grants): WP6. One writer across all tracks.
+- `00002510` (grants): no open O prompt (WP6 landed). One writer across all tracks.
 - `features/devtools` + `apps/web/utils/dev-seam.ts`: no O prompt writes them. Q9 kept the
   `layoutDirection` override winning over the new claim without an edit there (Settings yields
   `dir` to it, `features/settings/core/direction.ts`).
@@ -101,7 +101,6 @@ These cannot run in parallel because they edit the same files:
 | ID    | Audit rows                                                                 | Ruling                      |
 | :---- | :------------------------------------------------------------------------- | :-------------------------- |
 | WP2   | DB-1, QW-4 (D-01, D-02)                                                    | #341 E1 Q13                 |
-| WP6   | SC-4 (L-06, L-08, L-20)                                                    | #338 P5 (e) = #341 flag (n) |
 | WP7   | SC-5 (L-11, L-13), FDD N10, L-01's locale half                             | #341 E2                     |
 | WP9   | SC-7, SC-8 (U-23, U-24, U-25, U-27), the split panes                       | #341 E3 Q4, Q5              |
 | WP16  | SC-10 (G-1)                                                                | #341 E3 Q17                 |
@@ -131,7 +130,7 @@ These cannot run in parallel because they edit the same files:
 - **[`PM_BUILD_PROMPTS.md`](PM_BUILD_PROMPTS.md), PM-WP6:** L-03, the ticket-move matrix: the P5
   (a)–(d) changes to `projects.fn_assert_ticket_move`, the pure TS mirror in
   `@projective/types/projects/board.ts` with its SQL-probe parity test, and replacing
-  `ProjectBoard`'s `canDrag` (#338 P5). WP6 takes the other server flags.
+  `ProjectBoard`'s `canDrag` (#338 P5). O·WP6 took the other server flags (`fd93578f`).
 - **[`FINANCE_BUILD_PROMPTS.md`](FINANCE_BUILD_PROMPTS.md) (track F):** the wallet's D-13 (Top up
   becomes tier 1), FA (h) (an Expand Dialog), FA (l) (aurora violet kept for reserved funds).
 - **[`SUBSCRIPTIONS_BUILD_PROMPTS.md`](SUBSCRIPTIONS_BUILD_PROMPTS.md) S5:** `PlanBlock.tsx` (L-11's
@@ -292,61 +291,6 @@ ACCEPTANCE: the held amounts' links are unchanged for a seeded persona.
 
 ## 5. Phase 3 — Shared rules & server flags
 
-### WP6 — State-dependent rules arrive as server flags
-
-```text
-PROMPT WP6: State-dependent rules arrive as server flags on the DTO
-
-ROLE: Full-stack engineer (fat services + Zod + islands). SQL prompt (one read function).
-
-CONTEXT: The client re-derives state-dependent rules the server owns. claimableOf re-checks the
-$W_i$ cap on the client (L-06). The board-header funding rollup adopts the first
-currency it sees (L-08). The stage-funding dialog decides "the wallet covers it" by comparing the
-balance with the amount (L-20). Ruled: state-dependent rules come from the server as DTO flags,
-and a permissive client is never acceptable on a money path (Decision #338, ruling P5 (e) =
-Decision #341 flag (n); ADC Q14 B). The move matrix (L-03, canMove / canDrag) is PM-WP6's.
-
-WAITS: P·WP6 merged (it owns the move matrix and edits live-board.ts, types/projects/{board,
-workspace}.ts and 00001140). WP5a merged (met, `7598b916`) and WP5b merged (met, `df23f51a`:
-your SQL reads projects.fn_is_held_status / fn_is_work_status, never a list). Not beside WP7
-(stage-funding.ts) or another 00002510 writer.
-
-FILES:
-  - supabase/migrations/00001140_functions_projects_automation_workload.sql, edited in place: a
-    STABLE read of the tickets the viewer may claim now, using the same seat, Ready and
-    stage/global cap predicates as claim_ticket and check_ticket_capacity (call their helpers; do
-    not copy the arithmetic) + 00002510 grant + documentation/database/projects/Functions.md + a
-    probe
-  - packages/types/projects/workspace.ts (claimableOf → a server field)
-  - packages/backend/services/projects/live-board.ts (the board DTO: claimable; the server rollup
-    from rollupFundingState) and the workspace overview mapper
-  - apps/web/features/projects/core/funding-ui.ts (:296, fundingRollup → read the DTO)
-  - apps/web/features/payments/core/stage-funding.ts (:44), apps/web/routes/api/finance/escrow/
-    quote.ts and the quote service (walletCovers on the quote)
-  - Zod for every new DTO field
-
-SQL RULES (§B.0): there is one local Supabase DB. Run probes with `deno task test:probes`. At most
-2 SQL sessions at once, on disjoint migration files; announce each `deno task db:reset` to the other
-sessions before you run it. Finish with your own clean `deno task test:probes:fresh`.
-
-STEPS:
-  1. Reproduce each: a test where the client shows a ticket as claimable and the SQL claim refuses
-     it (a stage cap); a mixed-currency rollup; a balance that covers in the display currency but
-     not in the charge currency.
-  2. The read returns the ticket ids the viewer may claim now; the board and workspace DTOs carry
-     claimable per card; claimableOf is deleted.
-  3. The board DTO carries the server rollup; the client rollup is deleted.
-  4. The quote carries walletCovers, computed by the funding service in the charge currency.
-  5. The island offers Claim and the wallet method only when the flag says so, and the door still
-     refuses on its own: the flag decides what to OFFER, the door decides what happens.
-  6. No new Dev Context Switcher axis: the flags derive from state the switcher already simulates.
-     If you add one, its full control set lands in the same change (root CLAUDE.md §5).
-
-ACCEPTANCE: the probe shows the read and claim_ticket agree across a matrix of seat × Ready × cap
-states; unit tests per flag; grep -rn "claimableOf\|walletBalanceMinor >=" apps packages → no hits;
-`deno task test:probes:fresh` is clean.
-```
-
 ### Q15 — Product constants from the server; the landing pins its literals
 
 ```text
@@ -416,7 +360,7 @@ formatMoney and Intl.NumberFormat; strings only in aria and sentences (Decision 
 ADC Q16 A + C).
 
 WAITS: F·UI5 and S·S5 merged (S5 fixes PlanBlock.tsx: leave it); F·UI3 merged
-(WalletDialogs.tsx). Not beside WP6, nor while P·WP6/WP9 are open on the ticket
+(WalletDialogs.tsx). Not while P·WP6/WP9 are open on the ticket
 components or ProjectBoard.island.tsx.
 
 RULED (Decision #727; #344 (c), option (a)): a commit button that shows a figure renders a verb

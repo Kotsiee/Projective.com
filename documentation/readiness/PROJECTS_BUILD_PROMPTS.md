@@ -276,8 +276,8 @@ marked (★00001150) never runs beside a Queue M prompt that holds `00001150`: W
 | :------------------------------------------------------- | :----------------------------------------------------------- | :---------------------------------------------------------------- |
 | `00001150` (stage funding, submissions, cancel, approve) | PM WP4b, P6's callers, WP9, D7b                         | FBP DB13                                                          |
 | `00001130` (stages, members, `apply_write_batch`)        | PM D7a, WP4b, S3, D7b                                   | —                                                                 |
-| `00001110` / `00001120` (ticket guards and doors)        | PM D7a, WP4b, P6, WP6, D7b                              | O·WP6 (after WP6); O·WP5b ✅                                      |
-| `00001140` (claims, capacity, workload)                  | PM D7b                                                       | —                                                                 |
+| `00001110` / `00001120` (ticket guards and doors)        | PM D7a, WP4b, P6, WP6, D7b                              | O·WP6 ✅; O·WP5b ✅                                               |
+| `00001140` (claims, capacity, workload)                  | PM D7b                                                       | — (O·WP6 ✅: the claimable read and the capacity verdict)          |
 | `00002011` (projects policies)                           | PM WP4b, WP9                                                 | —                                                                 |
 | `00000017` + `00001260` (disputes)                       | — (PM-WP4a ✅, #602)                                          | FBP DB21                                                          |
 | `00000016`, `00002012`, `00001300`, `00001840` (comms)   | —                                                            | COMMS MS5 ✅ (#595); T&S P2a–c (P1d ✅, #628; P2d ✅, #630)                 |
@@ -288,7 +288,7 @@ marked (★00001150) never runs beside a Queue M prompt that holds `00001150`: W
 | `00002500` / `00002510` / `00002520` (grants)            | every SQL prompt here                                        | every SQL prompt everywhere: one at a time, by name               |
 | `features/devtools/**` + `apps/web/utils/dev-seam.ts`    | PM WP4b, WP5b, WP6, D7b                            | COMMS NT5; T&S R3                                                 |
 | `ChatFeed.island.tsx`, `MessagingBackendService.ts`      | —                                                            | COMMS MS5 ✅ (#595); T&S R2                                       |
-| `ProjectBoard.island.tsx`, `board.ts`, `live-board.ts`   | PM WP4b, P6, S3, D7b, WP6                                    | O·WP6                                                             |
+| `ProjectBoard.island.tsx`, `board.ts`, `live-board.ts`   | PM WP4b, P6, S3, D7b, WP6                                    | — (O·WP6 ✅: `claimable`, `fundingAsk`)                            |
 | `USER_FLOWS.md`, `PRODUCTION_READINESS.md`               | every prompt                                                 | every readiness track: edit your rows and the computed lines only |
 
 ### 0.3 Human stops on this path
