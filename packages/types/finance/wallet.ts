@@ -348,6 +348,30 @@ export const LEDGER_KIND_REASONS: Readonly<Record<LedgerKind, readonly string[]>
 	other: [],
 };
 
+/**
+ * The simulator's `finance.transactions.reason` codes: the CHECK admits them, no family claims them
+ * (they read as `other`), and nothing on the money path writes them. Pinned with
+ * {@link LEDGER_KIND_REASONS} by `ledger-reasons.contract.test.ts`.
+ */
+export const SIMULATED_LEDGER_REASONS: readonly string[] = [
+	"simulated_escrow_lock",
+	"simulated_escrow_release",
+	"simulated_platform_fee",
+	"simulated_refund",
+	"simulated_split_payout",
+	"simulated_top_up",
+];
+
+/**
+ * Every `finance.transactions.reason` code the CHECK admits, each once — the universe a filter that is
+ * not a family (a line category, read per direction) resolves to codes over before the database applies
+ * it.
+ */
+export const LEDGER_REASONS: readonly string[] = [
+	...Object.values(LEDGER_KIND_REASONS).flat(),
+	...SIMULATED_LEDGER_REASONS,
+];
+
 /** The family a `reason` code belongs to; an unknown code is `other`. */
 export function ledgerKindOf(reason: string): LedgerKind {
 	for (const kind of LedgerKind.options) {
@@ -543,7 +567,10 @@ export const PersonalExtrasSchema = z.object({
 	projectedFromLocked: MoneyViewSchema.nullable(),
 	/** Client funding-source label ("Visa ·· 6411"). */
 	fundingSource: z.string().max(120).nullable(),
-	/** Client spend so far this month: summed per currency, then converted once (FCA N33). */
+	/**
+	 * Client spend so far this month (UTC): every spend and escrow-funding debit since the 1st, summed in
+	 * the database per currency (`finance.ledger_totals`), then converted once (FCA N33).
+	 */
 	spentThisMonth: MoneyAggregateSchema.nullable(),
 	/** Stages of the viewer's own projects (no client business) they may fund from this wallet. */
 	fundable: z.array(FundableStageSchema).max(40).default([]),
@@ -898,6 +925,11 @@ export const WalletOverviewSchema = z.object({
 	 * counted as Pending, never dropped.
 	 */
 	onHold: MoneyAggregateSchema,
+	/**
+	 * What a seller has earned, or a buyer has spent (spend and escrow funding), over the WHOLE ledger —
+	 * summed in the database per currency (`finance.ledger_totals`) and converted once; never a fold of
+	 * the newest lines (audit D-03). The rollup's is every wallet's earnings.
+	 */
 	lifetime: MoneyAggregateSchema,
 	/**
 	 * `available + locked + pending + onHold` — the whole the four-state meter divides. Summed and
@@ -917,8 +949,13 @@ export const WalletOverviewSchema = z.object({
 	/** Open dispute cases the On-hold balance is frozen against — the legend's "1 case in review". */
 	heldCaseCount: z.number().int().min(0),
 	incoming: z.array(IncomingItemSchema).max(12),
+	/**
+	 * In-vs-out over `flowRange`, summed in the database per calendar bucket in the viewer's zone
+	 * (`finance.ledger_flow`), as the Activity page sums the same window.
+	 */
 	flow: z.array(FlowPointSchema).max(24),
 	flowRange: FlowRange,
+	/** The newest lines, read as the ledger's first keyset page (`finance.list_ledger`). */
 	recent: z.array(LedgerLineSchema).max(8),
 	quickActions: z.array(WalletAction).max(10),
 	/**
@@ -973,8 +1010,10 @@ export type TxnSort = z.infer<typeof TxnSort>;
  * Paging is KEYSET, not offset: `cursor` is `k:<base64url("<created_at ISO>|<id>")>` — the last line of
  * the previous page — and the next page is every matching line strictly older than it in
  * `(created_at DESC, id DESC)` order (`finance.list_ledger`). A line written while the reader scrolls
- * can therefore never shift a page boundary and repeat or skip a row, which an offset would. Keyset
- * paging is defined for the date order only; `sort`/`dir` re-order the lines already loaded.
+ * can therefore never shift a page boundary and repeat or skip a row, which an offset would. Every
+ * filter is applied in the database before the page's LIMIT, so a filtered page is full while more
+ * matching lines exist (audit D-20). Keyset paging is defined for the date order only; `sort`/`dir`
+ * re-order the lines already loaded.
  */
 export const TransactionListParamsSchema = z.object({
 	scope: WalletScope.optional(),
@@ -1136,8 +1175,9 @@ export type ProjectAllocation = z.infer<typeof ProjectAllocationSchema>;
  * business's budget burn-down.
  *
  * The flow series and every total are summed IN THE DATABASE over the whole window
- * (`finance.ledger_flow`), bucketed on the viewer's calendar (`timezone`), so a long window is no longer
- * read through the most recent thousand lines.
+ * (`finance.ledger_flow`), bucketed on the viewer's calendar (`timezone`), and so is what each project
+ * moved (`byProject`, `topProjects[].moved` — `finance.ledger_project_flow`), so no window is read
+ * through the most recent thousand lines.
  */
 export const ActivityViewSchema = z.object({
 	range: ActivityRange,
@@ -1303,6 +1343,11 @@ export type BillRow = z.infer<typeof BillRowSchema>;
  * and the per-member caps (with over-budget top-up prompts derived from utilization).
  */
 export const InvoicesViewSchema = z.object({
+	/**
+	 * The month still accruing, on the statement's own terms: money in, money out without fees, and
+	 * fees since the 1st (UTC), each summed in the database per currency (`finance.ledger_totals`) and
+	 * converted once.
+	 */
 	current: StatementRowSchema.nullable(),
 	statements: z.array(StatementRowSchema),
 	bills: z.array(BillRowSchema),

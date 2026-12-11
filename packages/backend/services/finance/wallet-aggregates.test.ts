@@ -1,13 +1,20 @@
 /**
  * The wallet's totals are honest (FBP SV5): the hero total and every Available balance name the
  * currencies they could not convert (FA C13), and the personal "spent this month" sums each currency
- * and then converts once (FCA N33).
+ * and then converts once (FCA N33). Every figure folds the database's sums (`finance.ledger_totals`,
+ * `finance.ledger_project_flow`), never the newest lines (audit D-03, O·WP11).
  */
-import { assertEquals } from "@std/assert";
-import type { FxRateTable } from "@projective/types/finance";
+import { assert, assertEquals, assertFalse } from "@std/assert";
+import { type FxRateTable, LEDGER_REASONS, TxnCategory } from "@projective/types/finance";
 import { projectorFor } from "./commerce-money.ts";
-import { spentThisMonthOf } from "./live-wallet.ts";
-import type { TxnRow } from "./wallet-ledger.ts";
+import {
+	accruingTotals,
+	lifetimeOf,
+	monthStartUTC,
+	movedByProject,
+	spentThisMonthOf,
+} from "./live-wallet.ts";
+import { categoryReasons, type LedgerTotalRow } from "./wallet-ledger.ts";
 import { aggregateRef, availableOf, refOf, type WalletAccount } from "./wallet-scope.ts";
 
 const AS_OF = "2026-11-27T11:00:00.000Z";
@@ -77,46 +84,122 @@ Deno.test("C13: a wallet held only in the display currency is exact", () => {
 // #region N33: spent this month
 const NOW = Date.parse("2026-11-20T12:00:00.000Z");
 
-function debit(id: string, minor: number, currency: string, reason: string, at: string): TxnRow {
+/** A month-to-date `finance.ledger_totals` row: the database already summed and windowed it. */
+function total(
+	direction: "credit" | "debit",
+	minor: number,
+	currency: string,
+	reason: string,
+	lines = 1,
+): LedgerTotalRow {
 	return {
-		id,
-		wallet_id: "w1",
-		direction: "debit",
-		amount_cents: minor,
 		currency,
+		direction,
 		reason,
-		ref_table: null,
-		ref_id: null,
-		fund_state: null,
-		created_at: at,
+		total_cents: minor,
+		line_count: lines,
+		first_at: "2026-11-02T09:00:00.000Z",
 	};
 }
 
+Deno.test("N33: the month starts on the 1st, UTC", () => {
+	assertEquals(monthStartUTC(NOW), "2026-11-01T00:00:00.000Z");
+	assertEquals(monthStartUTC(Date.parse("2026-12-01T00:00:00.000Z")), "2026-12-01T00:00:00.000Z");
+	assertEquals(monthStartUTC(Date.parse("2026-11-30T23:59:59.999Z")), "2026-11-01T00:00:00.000Z");
+});
+
 Deno.test("N33: spent this month sums each currency first, then converts once", () => {
-	const rows: TxnRow[] = [
-		// Three one-cent payments: converted one by one they are 1p each (3p); summed first, 3¢ is 2p.
-		debit("a", 1, "USD", "order_payment", "2026-11-02T09:00:00.000Z"),
-		debit("b", 1, "USD", "order_payment", "2026-11-10T09:00:00.000Z"),
-		debit("c", 1, "USD", "escrow_hold", "2026-11-18T09:00:00.000Z"),
-		debit("d", 500, "GBP", "escrow_hold", "2026-11-03T09:00:00.000Z"),
-		// Before the month, a credit and a payout are not spending.
-		debit("e", 9_999, "GBP", "order_payment", "2026-10-31T23:59:59.000Z"),
-		{
-			...debit("f", 7_000, "GBP", "order_payment", "2026-11-05T09:00:00.000Z"),
-			direction: "credit",
-		},
-		debit("g", 3_000, "GBP", "payout", "2026-11-06T09:00:00.000Z"),
+	const rows: LedgerTotalRow[] = [
+		// Three one-cent USD lines: converted one by one they are 1p each (3p); summed first, 3¢ is 2p.
+		total("debit", 2, "USD", "order_payment", 2),
+		total("debit", 1, "USD", "escrow_hold"),
+		total("debit", 500, "GBP", "escrow_hold"),
+		// A credit and a payout are not spending.
+		total("credit", 7_000, "GBP", "order_payment"),
+		total("debit", 3_000, "GBP", "payout"),
 	];
-	const spent = spentThisMonthOf(MONEY, rows, NOW);
+	const spent = spentThisMonthOf(MONEY, rows);
 	assertEquals(spent.minor, 500 + 2);
 	assertEquals([spent.estimated, spent.asOf, spent.excluded], [true, AS_OF, []]);
 });
 
 Deno.test("N33: a month's spend in a currency with no rate is named, not dropped", () => {
 	const spent = spentThisMonthOf(MONEY, [
-		debit("a", 500, "GBP", "order_payment", "2026-11-02T09:00:00.000Z"),
-		debit("b", 9_000, "JPY", "order_payment", "2026-11-03T09:00:00.000Z"),
-	], NOW);
+		total("debit", 500, "GBP", "order_payment"),
+		total("debit", 9_000, "JPY", "order_payment"),
+	]);
 	assertEquals([spent.minor, spent.estimated, spent.excluded], [500, false, ["JPY"]]);
+});
+// #endregion
+
+// #region D-03: every figure from the database's sums (O·WP11)
+Deno.test("D-20: a category resolves to each direction's reason codes, over every code the CHECK admits", () => {
+	const covered = { credit: [] as string[], debit: [] as string[] };
+	for (const category of TxnCategory.options) {
+		const reasons = categoryReasons(category);
+		covered.credit.push(...reasons.credit);
+		covered.debit.push(...reasons.debit);
+	}
+	// Each direction files every code in exactly one category, the simulator's too.
+	assertEquals([...covered.credit].sort(), [...LEDGER_REASONS].sort());
+	assertEquals([...covered.debit].sort(), [...LEDGER_REASONS].sort());
+	// A code that reads differently by direction lands in a different category for each.
+	assert(categoryReasons("earning").credit.includes("team_distribution"));
+	assertFalse(categoryReasons("earning").debit.includes("team_distribution"));
+	assert(categoryReasons("transfer").debit.includes("team_distribution"));
+	assert(categoryReasons("deposit").credit.includes("simulated_top_up"));
+	assert(categoryReasons("spend").debit.includes("simulated_top_up"));
+	assertEquals(categoryReasons("withdrawal"), { credit: [], debit: [] });
+});
+
+Deno.test("D-03: lifetime is a seller's earnings, or a buyer's spend and escrow funding", () => {
+	const totals = [
+		total("credit", 120_000, "GBP", "escrow_release", 1_200),
+		total("credit", 5_000, "GBP", "topup"),
+		total("debit", 700, "GBP", "order_payment"),
+		total("debit", 300, "GBP", "escrow_hold"),
+		total("debit", 50, "GBP", "fx_spread"),
+	];
+	assertEquals(lifetimeOf(MONEY, totals, true).minor, 120_000);
+	assertEquals(lifetimeOf(MONEY, totals, false).minor, 1_000);
+});
+
+Deno.test("D-03: the accruing statement splits money out from fees, each currency converted once", () => {
+	const current = accruingTotals(MONEY, [
+		total("credit", 9_000, "GBP", "topup"),
+		total("debit", 2_000, "GBP", "order_payment"),
+		total("debit", 40, "GBP", "fx_spread"),
+		total("debit", 2, "USD", "platform_fee", 2),
+		total("debit", 1, "USD", "instant_payout_fee"),
+	]);
+	assertEquals([current.totalIn.minor, current.totalOut.minor], [9_000, 2_000]);
+	// 3¢ summed first is 2p; converted one line at a time it would be 3p.
+	assertEquals(current.totalFees.minor, 40 + 2);
+});
+
+Deno.test("D-03: what each project moved is summed per currency and narrowed by the flow filter", () => {
+	const row = (slug: string, currency: string, reason: string, minor: number) => ({
+		project_slug: slug,
+		project_title: `Project ${slug}`,
+		currency,
+		reason,
+		total_cents: minor,
+	});
+	const rows = [
+		row("prj-a", "GBP", "escrow_release", 600_000),
+		row("prj-a", "USD", "escrow_release", 2),
+		row("prj-a", "USD", "escrow_hold", 1),
+		row("prj-b", "GBP", "escrow_refund", 500),
+	];
+	const all = movedByProject(MONEY, rows, "all");
+	assertEquals([...all.keys()], ["prj-a", "prj-b"]);
+	assertEquals(all.get("prj-a")?.value.minor, 600_000 + 2);
+	assertEquals([all.get("prj-a")?.title, all.get("prj-a")?.href], [
+		"Project prj-a",
+		"/projects/prj-a",
+	]);
+	const escrow = movedByProject(MONEY, rows, "escrow");
+	assertEquals([...escrow.keys()], ["prj-a"]);
+	assertEquals(movedByProject(MONEY, rows, "direct").size, 0);
 });
 // #endregion

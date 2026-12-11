@@ -4636,20 +4636,29 @@ whether the caller may open it. {} when the row is gone. Read by org.get_workspa
 -- #endregion
 
 -- #region 14. The wallet ledger read — keyset pages and calendar buckets (Decision #150, 2026-10-06)
--- The `/wallet/transactions` ledger and the `/wallet/analytics` cash flow read through these functions
--- instead of pulling the most recent thousand lines into the web server and paging or summing them
--- there. All three are SECURITY INVOKER: `finance.transactions` answers only for wallets the caller may
--- view (`fn_can_view_wallet`), so a wallet id the caller cannot see contributes nothing rather than an
--- error, and every joined read below answers under the joined table's own policy — a search can only
--- ever match a name the caller could already read.
+-- The `/wallet/transactions` ledger, the `/wallet/analytics` cash flow and every figure the wallet folds
+-- from its ledger (lifetime earned or spent, a month's spend and statement facts, the first earning,
+-- what each project moved) read through these functions instead of pulling the most recent thousand
+-- lines into the web server and paging or summing them there (audit D-03, O·WP11). Every one but
+-- finance.ledger_income_sources (a definer, which says why) is SECURITY INVOKER: `finance.transactions`
+-- answers only for wallets the caller may view (`fn_can_view_wallet`), so a wallet id the caller cannot
+-- see contributes nothing rather than an error, and every joined read below answers under the joined
+-- table's own policy — a search can only ever match a name the caller could already read.
 
 -- One page of a set of wallets' ledger, newest first, strictly older than the keyset position
 -- `(p_after_at, p_after_id)` — the last line of the previous page. Keyset rather than offset: a line
 -- written while the reader scrolls cannot move a page boundary, so nothing repeats or goes missing.
 --
--- Filters (all optional, all ANDed): direction; a set of `reason` codes (the line-family selector,
--- mapped from families to codes by the application — `LEDGER_KIND_REASONS`); a half-open date range
--- `[p_from, p_to)`; and a text search. The search matches, case-insensitively and as a literal
+-- Filters (all optional, all ANDed, and all applied BEFORE the keyset LIMIT, so a filtered page is full
+-- while more matching lines exist — audit D-20, O·WP11): direction; a set of `reason` codes (the
+-- line-family selector, mapped from families to codes by the application — `LEDGER_KIND_REASONS`); a
+-- line category, as the reason codes it covers in each direction (`p_credit_reasons` for credits,
+-- `p_debit_reasons` for debits: when either is given, a line passes only if its own direction's list
+-- names its reason, and a NULL list admits none of its direction — a category is the application's
+-- reading of a reason, and some codes read differently by direction); a fund state; a project, by its
+-- slug, which an escrow line names through its escrow's stage (read under the escrow's, stage's and
+-- project's own policies, as the page's project facts are); a half-open date range `[p_from, p_to)`;
+-- and a text search. The search matches, case-insensitively and as a literal
 -- substring (`%`, `_` and `\` in it are escaped), the project title or stage name an escrow line paid
 -- for, either party of that escrow (a person's name or handle other than the caller, a team, or a
 -- business's public face through `finance.get_purchase_owner`), an order's reference or line title —
@@ -4668,7 +4677,11 @@ CREATE OR REPLACE FUNCTION finance.list_ledger(
     p_to timestamptz DEFAULT NULL,
     p_search text DEFAULT NULL,
     p_search_reasons text[] DEFAULT NULL,
-    p_search_wallets uuid[] DEFAULT NULL
+    p_search_wallets uuid[] DEFAULT NULL,
+    p_fund_state text DEFAULT NULL,
+    p_credit_reasons text[] DEFAULT NULL,
+    p_debit_reasons text[] DEFAULT NULL,
+    p_project text DEFAULT NULL
 )
 RETURNS SETOF finance.transactions
 LANGUAGE sql
@@ -4690,6 +4703,19 @@ AS $$
       AND (p_reasons IS NULL OR t.reason = ANY (p_reasons))
       AND (p_from IS NULL OR t.created_at >= p_from)
       AND (p_to IS NULL OR t.created_at < p_to)
+      AND (p_fund_state IS NULL OR t.fund_state::text = p_fund_state)
+      AND (
+          (p_credit_reasons IS NULL AND p_debit_reasons IS NULL)
+          OR (t.direction = 'credit' AND t.reason = ANY (COALESCE(p_credit_reasons, '{}'::text[])))
+          OR (t.direction = 'debit' AND t.reason = ANY (COALESCE(p_debit_reasons, '{}'::text[])))
+      )
+      AND (p_project IS NULL OR (t.ref_table = 'escrows' AND EXISTS (
+          SELECT 1
+          FROM finance.escrows e
+          JOIN projects.project_stages s ON s.id = e.project_stage_id
+          JOIN projects.projects p ON p.id = s.project_id
+          WHERE e.id = t.ref_id AND p.slug = p_project
+      )))
       AND (
           p_after_at IS NULL
           OR t.created_at < p_after_at
@@ -4736,10 +4762,11 @@ AS $$
     LIMIT LEAST(GREATEST(COALESCE(p_limit, 41), 1), 201);
 $$;
 
-COMMENT ON FUNCTION finance.list_ledger(uuid[], integer, timestamptz, uuid, text, text[], timestamptz, timestamptz, text, text[], uuid[]) IS
+COMMENT ON FUNCTION finance.list_ledger(uuid[], integer, timestamptz, uuid, text, text[], timestamptz, timestamptz, text, text[], uuid[], text, text[], text[], text) IS
 'One keyset page of a set of wallets'' ledger as the CALLER may read it: newest first, strictly older
-than (p_after_at, p_after_id), filtered by direction, reason codes, a half-open date range and a
-literal-substring search over what the caller may read about each line. SECURITY INVOKER.';
+than (p_after_at, p_after_id), filtered before the LIMIT by direction, reason codes, a category''s
+reason codes per direction, fund state, project slug, a half-open date range and a literal-substring
+search over what the caller may read about each line. SECURITY INVOKER.';
 
 -- Money in and out of a set of wallets, summed per CALENDAR bucket in the viewer's time zone:
 -- `date_trunc(grain, created_at AT TIME ZONE tz)`, so a "5 Oct" bar holds exactly the movements of the
@@ -4806,6 +4833,97 @@ $$;
 COMMENT ON FUNCTION finance.ledger_first_at(uuid[]) IS
 'The earliest created_at among the given wallets'' ledger lines the caller may read; NULL when none.
 SECURITY INVOKER.';
+
+-- A set of wallets' ledger summed over a half-open window `[p_from, p_to)` (either end open when NULL),
+-- per currency, direction and reason, with the line count and the earliest line's instant. Every figure
+-- the wallet once folded from its newest thousand lines reads here instead (audit D-03, Decision #341
+-- ruling E1 Q13): the lifetime a seller earned or a buyer spent, a month's spend, the accruing
+-- statement's money in, out and fees, and the first earning that gates the Income Smoother. The
+-- application reads each reason's category (`reasonMeta`) and converts each origin currency once.
+CREATE OR REPLACE FUNCTION finance.ledger_totals(
+    p_wallet_ids uuid[],
+    p_from timestamptz DEFAULT NULL,
+    p_to timestamptz DEFAULT NULL
+)
+RETURNS TABLE (
+    currency text,
+    direction text,
+    reason text,
+    total_cents bigint,
+    line_count integer,
+    first_at timestamptz
+)
+LANGUAGE sql
+STABLE
+SECURITY INVOKER
+SET search_path = ''
+AS $$
+    SELECT
+        t.currency::text,
+        t.direction,
+        t.reason,
+        pg_catalog.sum(t.amount_cents)::bigint,
+        pg_catalog.count(*)::integer,
+        pg_catalog.min(t.created_at)
+    FROM finance.transactions t
+    WHERE t.wallet_id = ANY (p_wallet_ids)
+      AND (p_from IS NULL OR t.created_at >= p_from)
+      AND (p_to IS NULL OR t.created_at < p_to)
+    GROUP BY 1, 2, 3
+    ORDER BY 1, 2, 3;
+$$;
+
+COMMENT ON FUNCTION finance.ledger_totals(uuid[], timestamptz, timestamptz) IS
+'A set of wallets'' ledger summed over [p_from, p_to) per currency, direction and reason, with the line
+count and the earliest instant, as the CALLER may read it. SECURITY INVOKER. O·WP11.';
+
+-- What each project moved through a set of wallets from local midnight of `p_first_day` in `p_tz` (from
+-- the first line when NULL): every escrow-backed line, attributed through its escrow's stage to its
+-- project, summed per project, origin currency and reason, credits and debits alike (Analytics'
+-- "Moved", audit D-03). An escrow, stage or project the caller may not read attributes nothing, as the
+-- ledger page's project facts read them. `p_tz` is an IANA zone, as finance.ledger_flow takes it.
+CREATE OR REPLACE FUNCTION finance.ledger_project_flow(
+    p_wallet_ids uuid[],
+    p_first_day date,
+    p_tz text DEFAULT 'UTC'
+)
+RETURNS TABLE (
+    project_slug text,
+    project_title text,
+    currency text,
+    reason text,
+    total_cents bigint
+)
+LANGUAGE sql
+STABLE
+SECURITY INVOKER
+SET search_path = ''
+AS $$
+    WITH g AS (
+        SELECT p_first_day::timestamp AT TIME ZONE COALESCE(NULLIF(pg_catalog.btrim(p_tz), ''), 'UTC') AS since
+    )
+    SELECT
+        p.slug,
+        p.title,
+        t.currency::text,
+        t.reason,
+        pg_catalog.sum(t.amount_cents)::bigint
+    FROM finance.transactions t
+    CROSS JOIN g
+    JOIN finance.escrows e ON e.id = t.ref_id
+    JOIN projects.project_stages s ON s.id = e.project_stage_id
+    JOIN projects.projects p ON p.id = s.project_id
+    WHERE t.wallet_id = ANY (p_wallet_ids)
+      AND t.ref_table = 'escrows'
+      AND (g.since IS NULL OR t.created_at >= g.since)
+    GROUP BY p.id, p.slug, p.title, t.currency, t.reason
+    ORDER BY p.slug, 3, 4;
+$$;
+
+COMMENT ON FUNCTION finance.ledger_project_flow(uuid[], date, text) IS
+'What each project moved through a set of wallets since local midnight of p_first_day in p_tz: escrow
+lines summed per project, origin currency and reason, as the CALLER may read the lines, escrows, stages
+and projects. SECURITY INVOKER. O·WP11.';
 
 -- Where a set of wallets' EARNED money came from, per origin currency, from a calendar day in the
 -- viewer's zone to now (Decision #680: the Analytics tab's revenue mix). Earned is a credit under a

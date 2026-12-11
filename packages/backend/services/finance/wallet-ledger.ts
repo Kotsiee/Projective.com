@@ -18,6 +18,7 @@ import {
 	decodeLedgerCursor,
 	encodeLedgerCursor,
 	LEDGER_KIND_REASONS,
+	LEDGER_REASONS,
 	LedgerKind as LedgerKindEnum,
 	ledgerKindOf,
 } from "@projective/types/finance";
@@ -39,15 +40,16 @@ import type { WalletAccount, WalletContext } from "./wallet-scope.ts";
  * who bought it, because the buyer's order is not theirs to read.
  *
  * **Pages are keyset pages** (`finance.list_ledger`): the next page is every matching line strictly
- * older than the last one read, filtered in the database — direction, line family, date range and a
- * search over what the viewer may read. The cash-flow series is summed in the database too
- * (`finance.ledger_flow`), per calendar bucket in the viewer's own time zone.
+ * older than the last one read, filtered in the database before the page's LIMIT — direction, line
+ * family, line category, fund state, project, date range and a search over what the viewer may read.
+ * Every figure is summed in the database too: the cash-flow series per calendar bucket in the viewer's
+ * own time zone (`finance.ledger_flow`), a window's totals per currency, direction and reason
+ * (`finance.ledger_totals`), and what each project moved (`finance.ledger_project_flow`). Nothing here
+ * folds the newest N lines into a figure (audit D-03).
  */
 
 // #region Reference
 const DAY = 86_400_000;
-/** How many of the most recent lines a bounded read (the overview, the export) works over. */
-export const LEDGER_WINDOW = 1000;
 /** The most ids one `in.(…)` filter carries, so a long page never builds an over-long request line. */
 const IN_CHUNK = 100;
 
@@ -296,44 +298,6 @@ function idsOf(values: readonly (string | null | undefined)[]): string[] {
 // #endregion
 
 // #region Reading
-interface ReadOptions {
-	direction?: "credit" | "debit";
-	fundState?: FundState;
-	from?: string;
-	to?: string;
-	since?: string;
-	limit: number;
-}
-
-/** The most recent lines of a set of wallets, newest first, narrowed in the database where it can. */
-export async function readLedger(
-	ctx: WalletContext,
-	walletIds: readonly string[],
-	options: ReadOptions,
-): Promise<TxnRow[]> {
-	if (walletIds.length === 0) return [];
-	let q = getUserClient(ctx.actor.accessToken).schema("finance").from("transactions")
-		.select(
-			"id, wallet_id, direction, amount_cents, currency, reason, ref_table, ref_id, fund_state, created_at",
-		)
-		.in("wallet_id", [...walletIds]);
-	if (options.direction) q = q.eq("direction", options.direction);
-	if (options.fundState) q = q.eq("fund_state", options.fundState);
-	const from = options.since ?? options.from;
-	if (from && Number.isFinite(Date.parse(from))) {
-		q = q.gte("created_at", new Date(from).toISOString());
-	}
-	if (options.to && Number.isFinite(Date.parse(options.to))) {
-		q = q.lte("created_at", new Date(options.to).toISOString());
-	}
-	const { data, error } = await q.order("created_at", { ascending: false }).order("id", {
-		ascending: false,
-	})
-		.limit(options.limit);
-	if (error) throw new Error(`finance.transactions read failed: ${error.message}`);
-	return normaliseRows(data);
-}
-
 function normaliseRows(data: unknown): TxnRow[] {
 	return ((data ?? []) as TxnRow[]).map((row) => ({
 		...row,
@@ -347,6 +311,14 @@ export interface LedgerFilter {
 	direction?: "credit" | "debit" | null;
 	/** Reason codes to include (the line-family selector); `null` for every reason. */
 	reasons?: readonly string[] | null;
+	/**
+	 * A line category as the reason codes it covers in each direction ({@link categoryReasons}); `null`
+	 * for every category.
+	 */
+	category?: { credit: readonly string[]; debit: readonly string[] } | null;
+	fundState?: FundState | null;
+	/** A project's slug: only the escrow lines its stages paid or were paid through. */
+	project?: string | null;
 	from?: string | null;
 	to?: string | null;
 	search?: string | null;
@@ -385,10 +357,53 @@ export async function listLedger(
 			p_search: search,
 			p_search_reasons: search ? [...(filter.searchReasons ?? [])] : null,
 			p_search_wallets: search ? [...(filter.searchWallets ?? [])] : null,
+			p_fund_state: filter.fundState ?? null,
+			p_credit_reasons: filter.category ? [...filter.category.credit] : null,
+			p_debit_reasons: filter.category ? [...filter.category.debit] : null,
+			p_project: filter.project?.trim() || null,
 		},
 	);
 	if (error) throw new Error(`finance.list_ledger failed: ${error.message}`);
 	return normaliseRows(data);
+}
+
+/**
+ * The reason codes a line category covers, per direction — a category is {@link reasonMeta}'s reading
+ * of a reason, and some codes read differently by direction (a team distribution is an earning in, a
+ * transfer out). Resolved over every code the CHECK admits, so the database filters exactly what the
+ * page would label.
+ */
+export function categoryReasons(category: TxnCategory): { credit: string[]; debit: string[] } {
+	return {
+		credit: LEDGER_REASONS.filter((r) => reasonMeta(r, "credit").category === category),
+		debit: LEDGER_REASONS.filter((r) => reasonMeta(r, "debit").category === category),
+	};
+}
+
+/**
+ * The Transactions page's filters as `finance.list_ledger` takes them — one reading for the page and
+ * for its CSV export, so the export carries exactly the lines the page is showing. `after` starts at
+ * the request's cursor.
+ */
+export function ledgerFilterOf(
+	ctx: WalletContext,
+	params: TransactionListParams,
+	now: number = Date.now(),
+): LedgerFilter {
+	const search = params.search?.trim() || null;
+	return {
+		direction: params.direction ?? null,
+		reasons: reasonsForKinds(params.kinds),
+		category: params.category ? categoryReasons(params.category) : null,
+		fundState: params.fundState ?? null,
+		project: params.project ?? null,
+		from: params.from ?? rangeStart(params.range, now, ctx.timezone),
+		to: params.to ?? null,
+		search,
+		searchReasons: search ? reasonsMatching(search) : [],
+		searchWallets: search ? walletsMatching(ctx.accounts, search) : [],
+		after: decodeLedgerCursor(params.cursor),
+	};
 }
 
 /** Every reason code a family label or a line label can name. */
@@ -1048,44 +1063,13 @@ export async function toLedgerLines(
 	});
 }
 
-/**
- * The project (slug and title) each escrow-backed line paid for — what the analytics breakdown sums
- * by, resolved without the rest of a line's enrichment.
- */
-export async function projectsOfRows(
-	ctx: WalletContext,
-	rows: readonly TxnRow[],
-): Promise<Map<string, { slug: string; title: string; href: string }>> {
-	const out = new Map<string, { slug: string; title: string; href: string }>();
-	const escrowIds = idsOf(rows.filter((r) => r.ref_table === "escrows").map((r) => r.ref_id));
-	if (escrowIds.length === 0) return out;
-	const db = getUserClient(ctx.actor.accessToken);
-	const escrows = await readByIds<{ id: string; project_stage_id: string }>(
-		"escrows",
-		escrowIds,
-		(ids) => db.schema("finance").from("escrows").select("id, project_stage_id").in("id", ids),
-	);
-	const stages = await stageFacts(ctx, escrows.map((e) => e.project_stage_id));
-	const byEscrow = new Map(escrows.map((e) => [e.id, stages.get(e.project_stage_id)]));
-	for (const row of rows) {
-		if (row.ref_table !== "escrows" || !row.ref_id) continue;
-		const stage = byEscrow.get(row.ref_id);
-		if (stage) {
-			out.set(row.id, {
-				slug: stage.projectSlug,
-				title: stage.projectTitle,
-				href: `/projects/${stage.projectSlug}`,
-			});
-		}
-	}
-	return out;
-}
 // #endregion
 
 // #region Transactions page
 /**
- * A keyset page of the ledger for the Transactions page: filtered in the database, one more row read
- * than shown to learn whether another page exists, the cursor the last line shown. `sort`/`dir` other
+ * A keyset page of the ledger for the Transactions page: every filter applied in the database before
+ * the LIMIT (audit D-20), one more row read than shown to learn whether another page exists, the cursor
+ * the last line shown. `sort`/`dir` other
  * than newest-first re-order the page in place — keyset paging is defined for the date order alone.
  */
 export async function ledgerPage(
@@ -1094,25 +1078,11 @@ export async function ledgerPage(
 	params: TransactionListParams,
 ): Promise<TransactionPage> {
 	const limit = Math.min(200, Math.max(1, params.limit ?? 40));
-	const search = params.search?.trim() || null;
-	const reasons = reasonsForKinds(params.kinds);
-	const rows = await listLedger(ctx, walletIds, {
-		direction: params.direction ?? null,
-		reasons,
-		from: params.from ?? rangeStart(params.range, Date.now(), ctx.timezone),
-		to: params.to ?? null,
-		search,
-		searchReasons: search ? reasonsMatching(search) : [],
-		searchWallets: search ? walletsMatching(ctx.accounts, search) : [],
-		after: decodeLedgerCursor(params.cursor),
-	}, limit + 1);
+	const rows = await listLedger(ctx, walletIds, ledgerFilterOf(ctx, params), limit + 1);
 	const more = rows.length > limit;
 	const pageRows = rows.slice(0, limit);
 	const projects = new Map<string, string>();
 	let lines = await toLedgerLines(ctx, pageRows, projects);
-	if (params.fundState) lines = lines.filter((l) => l.fundState === params.fundState);
-	if (params.category) lines = lines.filter((l) => l.category === params.category);
-	if (params.project) lines = lines.filter((l) => l.refId === params.project);
 
 	const sort = params.sort ?? "date";
 	if (sort !== "date" || params.dir === "asc") {
@@ -1145,43 +1115,6 @@ export async function ledgerPage(
 // #endregion
 
 // #region Series
-/**
- * In-vs-out over the last `days`, in `buckets` equal slices, in the display currency — the overview's
- * small series. A window longer than a year labels each slice by month and year ("Mar 2024"), because a
- * day-and-month label repeats across the years such a window spans and stops saying which slice it is.
- */
-export function flowSeries(
-	ctx: WalletContext,
-	rows: readonly TxnRow[],
-	days: number,
-	buckets: number,
-	now = Date.now(),
-): FlowPoint[] {
-	const span = (days * DAY) / buckets;
-	const start = now - days * DAY;
-	const format: Intl.DateTimeFormatOptions = days > 366
-		? { month: "short", year: "numeric", timeZone: ctx.timezone }
-		: { day: "numeric", month: "short", timeZone: ctx.timezone };
-	const points: FlowPoint[] = Array.from({ length: buckets }, (_, i) => ({
-		label: new Date(start + i * span).toLocaleDateString("en-GB", format),
-		start: localDay(start + i * span, ctx.timezone),
-		inMinor: 0,
-		outMinor: 0,
-		netMinor: 0,
-	}));
-	for (const row of rows) {
-		const at = Date.parse(row.created_at);
-		if (at < start || at > now) continue;
-		const index = Math.min(buckets - 1, Math.floor((at - start) / span));
-		if (!ctx.money.canConvert(row.currency)) continue;
-		const minor = ctx.money.convertMinor(row.amount_cents, row.currency);
-		if (row.direction === "credit") points[index].inMinor += minor;
-		else points[index].outMinor += minor;
-	}
-	for (const p of points) p.netMinor = p.inMinor - p.outMinor;
-	return points;
-}
-
 /** One `finance.ledger_flow` row. */
 export interface FlowBucketRow {
 	bucket: string;
@@ -1234,6 +1167,80 @@ export async function readFirstMovement(
 	return typeof data === "string" && Number.isFinite(Date.parse(data))
 		? new Date(data).toISOString()
 		: null;
+}
+
+/** One `finance.ledger_totals` row: a window's lines of one currency, direction and reason. */
+export interface LedgerTotalRow {
+	currency: string;
+	direction: "credit" | "debit";
+	reason: string;
+	total_cents: number;
+	line_count: number;
+	/** The earliest of those lines (ISO). */
+	first_at: string;
+}
+
+/**
+ * A set of wallets' ledger summed over `[from, to)` (either end open when absent) per currency,
+ * direction and reason, as the viewer may read it — the source of every figure the wallet once folded
+ * from its newest thousand lines (audit D-03).
+ */
+export async function readLedgerTotals(
+	ctx: WalletContext,
+	walletIds: readonly string[],
+	window: { from?: string | null; to?: string | null } = {},
+): Promise<LedgerTotalRow[]> {
+	if (walletIds.length === 0) return [];
+	const { data, error } = await getUserClient(ctx.actor.accessToken).schema("finance").rpc(
+		"ledger_totals",
+		{
+			p_wallet_ids: [...walletIds],
+			p_from: isoOrNull(window.from),
+			p_to: isoOrNull(window.to),
+		},
+	);
+	if (error) throw new Error(`finance.ledger_totals failed: ${error.message}`);
+	return ((data ?? []) as LedgerTotalRow[]).map((r) => ({
+		...r,
+		total_cents: Number(r.total_cents) || 0,
+		line_count: Number(r.line_count) || 0,
+		first_at: new Date(r.first_at).toISOString(),
+	}));
+}
+
+/** One `finance.ledger_project_flow` row: what one project moved in one currency and reason. */
+export interface ProjectFlowRow {
+	project_slug: string;
+	project_title: string;
+	currency: string;
+	reason: string;
+	total_cents: number;
+}
+
+/**
+ * What each project moved through a set of wallets from local midnight of `firstDay` (`YYYY-MM-DD`) in
+ * the viewer's zone, or over the whole ledger when `null`: escrow lines attributed through the escrows,
+ * stages and projects the viewer may read, summed in the database.
+ */
+export async function readProjectFlow(
+	ctx: WalletContext,
+	walletIds: readonly string[],
+	firstDay: string | null,
+): Promise<ProjectFlowRow[]> {
+	if (walletIds.length === 0) return [];
+	const { data, error } = await getUserClient(ctx.actor.accessToken).schema("finance").rpc(
+		"ledger_project_flow",
+		{
+			p_wallet_ids: [...walletIds],
+			p_first_day: firstDay,
+			p_tz: ctx.timezone,
+		},
+	);
+	if (error) throw new Error(`finance.ledger_project_flow failed: ${error.message}`);
+	return ((data ?? []) as ProjectFlowRow[]).map((r) => ({
+		...r,
+		total_cents: Number(r.total_cents) || 0,
+	}));
 }
 
 /** Adds `n` grain steps to a calendar day (`YYYY-MM-DD`), in pure calendar arithmetic. */

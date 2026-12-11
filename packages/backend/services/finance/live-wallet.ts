@@ -9,6 +9,7 @@ import type {
 	BusinessExtras,
 	CategorySlice,
 	FlowGrain,
+	FlowPoint,
 	FundableStage,
 	FundingView,
 	IncomeSmootherState,
@@ -74,28 +75,24 @@ import {
 	bucketSeries,
 	dateLabel,
 	type FlowBucketRow,
-	flowSeries,
 	kindTotals,
-	LEDGER_WINDOW,
 	type LedgerFilter,
+	ledgerFilterOf,
 	ledgerPage,
+	type LedgerTotalRow,
 	listLedger,
 	localDay,
-	projectsOfRows,
-	rangeStart,
+	type ProjectFlowRow,
 	readFirstMovement,
 	readFlowBuckets,
-	readLedger,
+	readLedgerTotals,
+	readProjectFlow,
 	reasonMeta,
-	reasonsForKinds,
-	reasonsMatching,
 	stageFacts,
 	type StageFacts,
 	stageHref,
 	toLedgerLines,
 	truncateDay,
-	type TxnRow,
-	walletsMatching,
 } from "./wallet-ledger.ts";
 import {
 	aggregateRef,
@@ -611,7 +608,8 @@ export function smootherRowFor(
 
 /**
  * The Income Smoother card for one currency (Audit A7, FCA N20): the history gate counts earnings in
- * that currency only, as `finance.set_income_smoother` does; an enrolment keeps the fee it captured,
+ * that currency only, as `finance.set_income_smoother` does, from the first one the whole ledger holds
+ * (`totals` are all-time `finance.ledger_totals` rows); an enrolment keeps the fee it captured,
  * and anything else is offered at today's `income_smoother_fee_bp`. The smoothed figure is the target
  * less its floored fee, in minor units. The smoother is Planned and its enrolment locked; this only
  * reads.
@@ -620,14 +618,17 @@ export function smootherState(
 	projector: MoneyProjector,
 	row: SmootherRow | null,
 	currency: string,
-	rows: readonly TxnRow[],
+	totals: readonly LedgerTotalRow[],
 	params: WalletParams,
 ): IncomeSmootherState {
-	const earnings = rows.filter((r) =>
+	const earnings = totals.filter((r) =>
 		r.direction === "credit" && r.currency.toUpperCase() === currency.toUpperCase() &&
 		reasonMeta(r.reason, "credit").category === "earning"
 	);
-	const first = earnings.reduce((min, r) => Math.min(min, Date.parse(r.created_at)), Number.POSITIVE_INFINITY);
+	const first = earnings.reduce(
+		(min, r) => Math.min(min, Date.parse(r.first_at)),
+		Number.POSITIVE_INFINITY,
+	);
 	const monthsElapsed = Number.isFinite(first) ? Math.floor((Date.now() - first) / (30 * DAY)) : 0;
 	const monthsRequired = params.smootherMinMonths;
 	const status: IncomeSmootherState["status"] = row?.enrolled
@@ -654,11 +655,14 @@ export function smootherState(
 	};
 }
 
-/** A person's smoother card on this wallet: every row they hold is read (one per currency), one shown. */
+/**
+ * A person's smoother card on this wallet: every row they hold is read (one per currency), one shown;
+ * `totals` are the wallet's all-time `finance.ledger_totals` rows.
+ */
 async function smootherFor(
 	ctx: WalletContext,
 	account: WalletAccount,
-	rows: readonly TxnRow[],
+	totals: readonly LedgerTotalRow[],
 ): Promise<IncomeSmootherState> {
 	const [res, params] = await Promise.all([
 		getUserClient(ctx.actor.accessToken).schema("finance").from("income_smoothing")
@@ -669,7 +673,7 @@ async function smootherFor(
 	if (res.error) throw new Error(`finance.income_smoothing read failed: ${res.error.message}`);
 	const own = primaryCurrency(account);
 	const row = smootherRowFor((res.data ?? []) as SmootherRow[], own);
-	return smootherState(ctx.money, row, row?.currency ?? own ?? ctx.money.display, rows, params);
+	return smootherState(ctx.money, row, row?.currency ?? own ?? ctx.money.display, totals, params);
 }
 
 /** Every active pot on the account's wallets, oldest first, each in its own currency. */
@@ -703,42 +707,52 @@ async function potsOf(ctx: WalletContext, account: WalletAccount): Promise<Walle
 	}));
 }
 
+/** The instant the current calendar month began, in UTC (ISO) — where a month-to-date figure starts. */
+export function monthStartUTC(now: number = Date.now()): string {
+	const start = new Date(now);
+	start.setUTCDate(1);
+	start.setUTCHours(0, 0, 0, 0);
+	return start.toISOString();
+}
+
 /**
  * A client's spend this month (FCA N33): every spend or escrow debit since the first of the month
- * (UTC), summed in the currency it was paid in and converted once — never converted line by line and
- * then summed, which rounds every term, and never with a currency no rate converts quietly left out.
+ * (UTC) — `monthTotals` are `finance.ledger_totals` rows read from {@link monthStartUTC} — summed in
+ * the currency it was paid in and converted once: never converted line by line and then summed, which
+ * rounds every term, and never with a currency no rate converts quietly left out.
  */
 export function spentThisMonthOf(
 	money: MoneyProjector,
-	rows: readonly TxnRow[],
-	now: number = Date.now(),
+	monthTotals: readonly LedgerTotalRow[],
 ): MoneyAggregate {
-	const monthStart = new Date(now);
-	monthStart.setUTCDate(1);
-	monthStart.setUTCHours(0, 0, 0, 0);
 	return money.aggregate(
-		rows.filter((r) => {
-			if (r.direction !== "debit" || Date.parse(r.created_at) < monthStart.getTime()) return false;
+		monthTotals.filter((r) => {
+			if (r.direction !== "debit") return false;
 			const category = reasonMeta(r.reason, "debit").category;
 			return category === "spend" || category === "escrow";
-		}).map((r) => ({ minor: r.amount_cents, currency: r.currency })),
+		}).map((r) => ({ minor: r.total_cents, currency: r.currency })),
 	);
 }
 
+/**
+ * A person's own-wallet extras: pots, a seller's smoother, a client's funding source and month spend.
+ * `totals` are the wallet's all-time `finance.ledger_totals` rows.
+ */
 async function personalExtras(
 	ctx: WalletContext,
 	account: WalletAccount,
-	rows: readonly TxnRow[],
+	totals: readonly LedgerTotalRow[],
 	lockedNet: MoneyView,
 ): Promise<PersonalExtras> {
 	const db = getUserClient(ctx.actor.accessToken);
 	if (!ctx.viewer.isFreelancer) {
-		const [methodsRes, pots] = await Promise.all([
+		const [methodsRes, pots, monthTotals] = await Promise.all([
 			db.schema("finance").from("payment_methods")
 				.select("brand, last4, label, is_default_funding, status, method_role")
 				.eq("owner_id", ctx.viewer.userId)
 				.in("owner_type", ["user", "freelancer"]),
 			potsOf(ctx, account),
+			readLedgerTotals(ctx, walletIds(account), { from: monthStartUTC() }),
 		]);
 		if (methodsRes.error) throw new Error(`finance.payment_methods read failed: ${methodsRes.error.message}`);
 		const methods = (methodsRes.data ?? []) as {
@@ -759,13 +773,13 @@ async function personalExtras(
 			fundingSource: source
 				? clip([source.brand ?? source.label ?? "Card", source.last4 ? `·· ${source.last4}` : null].filter(Boolean).join(" "), 120)
 				: null,
-			spentThisMonth: spentThisMonthOf(ctx.money, rows),
+			spentThisMonth: spentThisMonthOf(ctx.money, monthTotals),
 			fundable: await fundableStages(ctx, account),
 		};
 	}
 
 	const [incomeSmoother, pots] = await Promise.all([
-		smootherFor(ctx, account, rows),
+		smootherFor(ctx, account, totals),
 		potsOf(ctx, account),
 	]);
 	return {
@@ -1125,13 +1139,52 @@ export function currenciesOf(
 		});
 }
 
+/** The window the Overview's small cash-flow series draws: Activity's own "90d" (13 ISO weeks). */
+const OVERVIEW_FLOW_RANGE = "90d" as const;
+
+/**
+ * The Overview's in-vs-out series: the same calendar buckets, summed in the database, that Activity
+ * draws for {@link OVERVIEW_FLOW_RANGE}.
+ */
+async function overviewFlow(ctx: WalletContext, ids: readonly string[]): Promise<FlowPoint[]> {
+	const { grain, buckets } = ACTIVITY_WINDOW[OVERVIEW_FLOW_RANGE];
+	const lastDay = truncateDay(localDay(Date.now(), ctx.timezone), grain);
+	const firstDay = addGrain(lastDay, grain, -(buckets - 1));
+	const rows = (await readFlowBuckets(ctx, ids, { from: zoneSafeFrom(firstDay), to: null, grain }))
+		.filter((r) => r.bucket >= firstDay);
+	return bucketSeries(ctx, rows, firstDay, lastDay, grain);
+}
+
+/**
+ * What a seller has earned, or a buyer has spent (spend and escrow funding), from all-time
+ * `finance.ledger_totals` rows: each currency summed in the database, converted once.
+ */
+export function lifetimeOf(
+	money: MoneyProjector,
+	totals: readonly LedgerTotalRow[],
+	seller: boolean,
+): MoneyAggregate {
+	return sumOf(
+		money,
+		totals.filter((r) => {
+			const category = reasonMeta(r.reason, r.direction).category;
+			return seller
+				? r.direction === "credit" && category === "earning"
+				: r.direction === "debit" && (category === "spend" || category === "escrow");
+		}).map((r) => ({ minor: r.total_cents, currency: r.currency })),
+	);
+}
+
 /** The Overview hub for the target wallet, or the read-only rollup. */
 export async function overviewOf(ctx: WalletContext): Promise<WalletOverview> {
 	if (ctx.target === "aggregate") return aggregateOverview(ctx);
 	const account = ctx.target;
 	const variant = walletVariant(account.scope);
-	const [rows, allEscrows, { pending, onHold: frozen }] = await Promise.all([
-		readLedger(ctx, walletIds(account), { limit: LEDGER_WINDOW }),
+	const ids = walletIds(account);
+	const [totals, recentRows, flow, allEscrows, { pending, onHold: frozen }] = await Promise.all([
+		readLedgerTotals(ctx, ids),
+		listLedger(ctx, ids, {}, 8),
+		overviewFlow(ctx, ids),
 		escrowsFor(ctx, account),
 		pendingFor(ctx, account),
 	]);
@@ -1155,16 +1208,7 @@ export async function overviewOf(ctx: WalletContext): Promise<WalletOverview> {
 	const available = availableOf(ctx.money, account);
 	const seller = account.scope === "team" || (account.scope === "personal" && ctx.viewer.isFreelancer);
 
-	// Lifetime: what a seller has earned, or what a buyer has spent — within the ledger window.
-	const lifetime = sumOf(
-		ctx.money,
-		rows.filter((r) => {
-			const category = reasonMeta(r.reason, r.direction).category;
-			return seller
-				? r.direction === "credit" && category === "earning"
-				: r.direction === "debit" && (category === "spend" || category === "escrow");
-		}).map((r) => ({ minor: r.amount_cents, currency: r.currency })),
-	);
+	const lifetime = lifetimeOf(ctx.money, totals, seller);
 
 	const [stages, tickets] = await Promise.all([
 		stageFacts(ctx, [...liveEscrows, ...escrows].map((e) => e.project_stage_id)),
@@ -1229,7 +1273,7 @@ export async function overviewOf(ctx: WalletContext): Promise<WalletOverview> {
 	}
 
 	const personal = variant === "personal"
-		? await personalExtras(ctx, account, rows, locked)
+		? await personalExtras(ctx, account, totals, locked)
 		: null;
 	const [team, business] = await Promise.all([
 		variant === "team" ? teamExtras(ctx, account, escrows) : Promise.resolve(null),
@@ -1254,7 +1298,6 @@ export async function overviewOf(ctx: WalletContext): Promise<WalletOverview> {
 		? await standingFor(
 			ctx,
 			account.scope === "team" ? { type: "team", id: account.id } : { type: "freelancer", id: ctx.viewer.userId },
-			rows,
 		)
 		: null;
 
@@ -1283,9 +1326,9 @@ export async function overviewOf(ctx: WalletContext): Promise<WalletOverview> {
 		lockedStageCount: new Set(liveEscrows.map((e) => e.project_stage_id)).size,
 		heldCaseCount: disputed.length + new Set(frozen.map((p) => p.escrow_id ?? p.order_id)).size,
 		incoming: incoming.slice(0, 12),
-		flow: flowSeries(ctx, rows, 90, 12),
-		flowRange: "90d",
-		recent: await toLedgerLines(ctx, rows.slice(0, 8)),
+		flow,
+		flowRange: OVERVIEW_FLOW_RANGE,
+		recent: await toLedgerLines(ctx, recentRows),
 		quickActions: offered.slice(0, 10),
 		unavailable: unavailable.slice(0, 10),
 		locks,
@@ -1303,13 +1346,13 @@ export async function overviewOf(ctx: WalletContext): Promise<WalletOverview> {
 /** The read-only rollup: every visible wallet, summed. It moves nothing and carries no rung. */
 async function aggregateOverview(ctx: WalletContext): Promise<WalletOverview> {
 	const ids = ctx.accounts.flatMap(walletIds);
-	const rows = await readLedger(ctx, ids, { limit: LEDGER_WINDOW });
+	const [totals, recentRows, flow] = await Promise.all([
+		readLedgerTotals(ctx, ids),
+		listLedger(ctx, ids, {}, 8),
+		overviewFlow(ctx, ids),
+	]);
 	const ref = aggregateRef(ctx.money, ctx.accounts);
-	const lifetime = sumOf(
-		ctx.money,
-		rows.filter((r) => r.direction === "credit" && reasonMeta(r.reason, "credit").category === "earning")
-			.map((r) => ({ minor: r.amount_cents, currency: r.currency })),
-	);
+	const lifetime = lifetimeOf(ctx.money, totals, true);
 	const personal = ctx.accounts.find((a) => a.scope === "personal");
 	return {
 		ref,
@@ -1333,9 +1376,9 @@ async function aggregateOverview(ctx: WalletContext): Promise<WalletOverview> {
 		lockedStageCount: 0,
 		heldCaseCount: 0,
 		incoming: [],
-		flow: flowSeries(ctx, rows, 90, 12),
-		flowRange: "90d",
-		recent: await toLedgerLines(ctx, rows.slice(0, 8)),
+		flow,
+		flowRange: OVERVIEW_FLOW_RANGE,
+		recent: await toLedgerLines(ctx, recentRows),
 		quickActions: [],
 		unavailable: [],
 		locks: [],
@@ -1379,39 +1422,26 @@ export function csvText(value: string | null): string {
 	return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
-/** The most lines one export carries. */
-const EXPORT_LIMIT = LEDGER_WINDOW;
+/** How many lines one export page reads through the keyset door. */
 const EXPORT_PAGE = 200;
 
 /**
- * The wallet's ledger as CSV — the lines the Transactions page is showing, with its filters applied
- * (direction, line family, date range, search), newest first, up to {@link EXPORT_LIMIT} lines, read
- * page by page through the same keyset door. Each amount is in the currency it was STORED in — an
- * export is a record, and a record in a converted currency would change every time the rates did.
- * Debits are negative.
+ * The wallet's ledger as CSV — every line the Transactions page's filters admit (direction, line
+ * family, category, fund state, project, date range, search), newest first, read page by page through
+ * the same keyset door to the last line: an export is the whole record, never its newest thousand lines
+ * (audit D-03). Each amount is in the currency it was STORED in — an export is a record, and a record
+ * in a converted currency would change every time the rates did. Debits are negative.
  */
 export async function ledgerCsvOf(
 	ctx: WalletContext,
 	params: TransactionListParams = {},
 ): Promise<{ filename: string; csv: string }> {
 	const ids = walletsInView(ctx);
-	const search = params.search?.trim() || null;
-	const filter: LedgerFilter = {
-		direction: params.direction ?? null,
-		reasons: reasonsForKinds(params.kinds),
-		from: params.from ?? rangeStart(params.range, Date.now(), ctx.timezone),
-		to: params.to ?? null,
-		search,
-		searchReasons: search ? reasonsMatching(search) : [],
-		searchWallets: search ? walletsMatching(ctx.accounts, search) : [],
-		after: null,
-	};
+	const filter: LedgerFilter = { ...ledgerFilterOf(ctx, params), after: null };
 	const out = ["Date,Description,Counterparty,Category,Status,Amount,Currency,Card,Reference"];
-	let read = 0;
-	while (read < EXPORT_LIMIT) {
-		const rows = await listLedger(ctx, ids, filter, Math.min(EXPORT_PAGE, EXPORT_LIMIT - read));
-		if (rows.length === 0) break;
-		read += rows.length;
+	let more = ids.length > 0;
+	while (more) {
+		const rows = await listLedger(ctx, ids, filter, EXPORT_PAGE);
 		for (const line of await toLedgerLines(ctx, rows)) {
 			const held = line.amount.origin ?? line.amount;
 			const exponent = currencyExponent(held.currency);
@@ -1432,8 +1462,8 @@ export async function ledgerCsvOf(
 			].join(","));
 		}
 		const last = rows[rows.length - 1];
-		if (rows.length < EXPORT_PAGE) break;
-		filter.after = { at: last.created_at, id: last.id };
+		more = rows.length === EXPORT_PAGE;
+		if (more) filter.after = { at: last.created_at, id: last.id };
 	}
 	const who = ctx.target === "aggregate" ? "all-accounts" : ctx.target.scope;
 	const day = localDay(Date.now(), ctx.timezone);
@@ -1460,6 +1490,15 @@ const ACTIVITY_WINDOW: Readonly<
 const MAX_BUCKETS = 64;
 
 /**
+ * Where a bucketed read starts for a window whose first bucket is `firstDay`: the database truncates
+ * in the viewer's zone, so asking from a day before that day's UTC midnight covers every UTC offset,
+ * and the rows before the first bucket are dropped by the caller.
+ */
+function zoneSafeFrom(firstDay: string): string {
+	return new Date(Date.parse(`${firstDay}T00:00:00Z`) - DAY).toISOString();
+}
+
+/**
  * The `all` window, sized to the ledger it covers: from the oldest movement to today, by day up to a
  * month, by week up to half a year, by month beyond. A wallet with no movements still draws a week, so
  * the chart has an axis to say "nothing yet" on.
@@ -1475,6 +1514,32 @@ function allWindow(firstDay: string | null, today: string): { grain: FlowGrain; 
 	const first = truncateDay(firstDay, "month");
 	const floor = addGrain(truncateDay(today, "month"), "month", -(MAX_BUCKETS - 1));
 	return { grain: "month", firstDay: first < floor ? floor : first };
+}
+
+/**
+ * What each project moved in a window, from `finance.ledger_project_flow` rows (every escrow line the
+ * viewer may attribute, summed in the database), narrowed to the lines `flows` admits; each project's
+ * origin currencies summed, then converted once.
+ */
+export function movedByProject(
+	money: MoneyProjector,
+	rows: readonly ProjectFlowRow[],
+	flows: WalletFlowFilter,
+): Map<string, { title: string; href: string; value: MoneyAggregate }> {
+	const held = new Map<string, { title: string; amounts: { minor: number; currency: string }[] }>();
+	for (const r of rows) {
+		if (!flowFilterAdmits(flows, r.reason)) continue;
+		const entry = held.get(r.project_slug) ?? { title: r.project_title, amounts: [] };
+		entry.amounts.push({ minor: r.total_cents, currency: r.currency });
+		held.set(r.project_slug, entry);
+	}
+	return new Map(
+		[...held].map(([slug, e]) => [slug, {
+			title: e.title,
+			href: `/projects/${slug}`,
+			value: sumOf(money, e.amounts),
+		}]),
+	);
 }
 
 /** Sums database bucket rows per origin currency, then converts once. */
@@ -1510,11 +1575,13 @@ export async function activityOf(
 	}
 	const lastDay = truncateDay(today, grain);
 
-	// The database truncates in the viewer's zone; asking from a day before the first local midnight
-	// covers every UTC offset, and the rows before the window's first bucket are dropped here.
-	const fromInstant = new Date(Date.parse(`${firstDay}T00:00:00Z`) - DAY).toISOString();
-	const bucketRows = (await readFlowBuckets(ctx, ids, { from: fromInstant, to: null, grain }))
-		.filter((r) => r.bucket >= firstDay && flowFilterAdmits(flows, r.reason));
+	const [flowRows, projectRows] = await Promise.all([
+		readFlowBuckets(ctx, ids, { from: zoneSafeFrom(firstDay), to: null, grain }),
+		readProjectFlow(ctx, ids, firstDay),
+	]);
+	const bucketRows = flowRows.filter((r) =>
+		r.bucket >= firstDay && flowFilterAdmits(flows, r.reason)
+	);
 	const credits = bucketRows.filter((r) => r.direction === "credit");
 	const debits = bucketRows.filter((r) => r.direction === "debit");
 	const totalIn = sumRows(ctx, credits);
@@ -1550,29 +1617,7 @@ export async function activityOf(
 		lines: k.lines,
 	}));
 
-	// What each project moved: escrow-backed lines carry their project, read through the bounded window
-	// (the most recent thousand lines of the span) because the attribution is a join, not a sum.
-	const rows = await readLedger(ctx, ids, { since: fromInstant, limit: LEDGER_WINDOW });
-	const inWindow = rows.filter((r) =>
-		localDay(Date.parse(r.created_at), ctx.timezone) >= firstDay &&
-		flowFilterAdmits(flows, r.reason)
-	);
-	const projectOf = await projectsOfRows(ctx, inWindow);
-	const movedHeld = new Map<
-		string,
-		{ title: string; href: string; amounts: { minor: number; currency: string }[] }
-	>();
-	for (const row of inWindow) {
-		const project = projectOf.get(row.id);
-		if (!project) continue;
-		const entry = movedHeld.get(project.slug) ??
-			{ title: project.title, href: project.href, amounts: [] };
-		entry.amounts.push({ minor: row.amount_cents, currency: row.currency });
-		movedHeld.set(project.slug, entry);
-	}
-	const moved = new Map(
-		[...movedHeld].map(([slug, e]) => [slug, { ...e, value: sumOf(ctx.money, e.amounts) }]),
-	);
+	const moved = movedByProject(ctx.money, projectRows, flows);
 	const byProject: ProjectFlow[] = [...moved.entries()]
 		.sort((a, b) => b[1].value.minor - a[1].value.minor)
 		.slice(0, 24)
@@ -1961,8 +2006,8 @@ export async function payoutsOf(ctx: WalletContext): Promise<PayoutsView> {
 				.limit(24)
 			: Promise.resolve({ data: [], error: null }),
 		seller
-			? readLedger(ctx, walletIds(account), { limit: LEDGER_WINDOW })
-				.then((rows) => smootherFor(ctx, account, rows))
+			? readLedgerTotals(ctx, walletIds(account))
+				.then((totals) => smootherFor(ctx, account, totals))
 			: Promise.resolve(null),
 		getUserClient(ctx.actor.accessToken).schema("security").from("platform_params")
 			.select("value").eq("key", "min_withdrawal_minor").maybeSingle(),
@@ -2096,17 +2141,39 @@ export function statementRowOf(
 	};
 }
 
+/**
+ * The month still accruing has no document yet, so it is drawn on the statement's own terms
+ * (`fn_generate_statement`) from month-to-date `finance.ledger_totals` rows: money in, money out
+ * without fees, and fees, each summed in the currency it is held in and converted once.
+ */
+export function accruingTotals(
+	money: MoneyProjector,
+	monthTotals: readonly LedgerTotalRow[],
+): { totalIn: MoneyAggregate; totalOut: MoneyAggregate; totalFees: MoneyAggregate } {
+	const inflow: { minor: number; currency: string }[] = [];
+	const outflow: { minor: number; currency: string }[] = [];
+	const fees: { minor: number; currency: string }[] = [];
+	for (const r of monthTotals) {
+		const held = { minor: r.total_cents, currency: r.currency };
+		if (r.direction === "credit") inflow.push(held);
+		else (reasonMeta(r.reason, "debit").category === "fee" ? fees : outflow).push(held);
+	}
+	return {
+		totalIn: sumOf(money, inflow),
+		totalOut: sumOf(money, outflow),
+		totalFees: sumOf(money, fees),
+	};
+}
+
+/** The Invoices projection (business): the accruing statement, issued statements, bills due, caps. */
 export async function invoicesOf(ctx: WalletContext): Promise<InvoicesView> {
 	if (ctx.target === "aggregate" || ctx.target.scope !== "business") {
 		return { current: null, statements: [], bills: [], caps: [] };
 	}
 	const account = ctx.target;
 	const db = getUserClient(ctx.actor.accessToken);
-	const monthStart = new Date();
-	monthStart.setUTCDate(1);
-	monthStart.setUTCHours(0, 0, 0, 0);
-	const since = monthStart.toISOString();
-	const [billsRes, statementsRes, rows, caps] = await Promise.all([
+	const since = monthStartUTC();
+	const [billsRes, statementsRes, monthTotals, caps] = await Promise.all([
 		db.schema("finance").from("invoices")
 			.select("id, project_stage_id, invoice_type, total_cents, currency, status, due_date, created_at")
 			.eq("issue_to_business_id", account.id)
@@ -2123,7 +2190,7 @@ export async function invoicesOf(ctx: WalletContext): Promise<InvoicesView> {
 			.order("period_start", { ascending: false })
 			.order("currency", { ascending: true })
 			.limit(12),
-		readLedger(ctx, walletIds(account), { since, limit: LEDGER_WINDOW }),
+		readLedgerTotals(ctx, walletIds(account), { from: since }),
 		spendingCaps(ctx, account),
 	]);
 	if (billsRes.error) throw new Error(`finance.invoices read failed: ${billsRes.error.message}`);
@@ -2164,26 +2231,13 @@ export async function invoicesOf(ctx: WalletContext): Promise<InvoicesView> {
 		} as BillRow;
 	});
 
-	// The month still accruing has no document yet. It is drawn on the statement's own terms
-	// (`fn_generate_statement`): money in, money out without fees, and fees, each summed in the
-	// currency it is held in and converted once.
-	const inflow: { minor: number; currency: string }[] = [];
-	const outflow: { minor: number; currency: string }[] = [];
-	const fees: { minor: number; currency: string }[] = [];
-	for (const r of rows) {
-		const held = { minor: r.amount_cents, currency: r.currency };
-		if (r.direction === "credit") inflow.push(held);
-		else (reasonMeta(r.reason, "debit").category === "fee" ? fees : outflow).push(held);
-	}
 	const issued = (statementsRes.data ?? []) as StatementDbRow[];
 	const several = new Set(issued.map((s) => s.currency.toUpperCase())).size > 1;
 	return {
 		current: {
 			id: `statement-${account.id}-${since.slice(0, 7)}`,
 			periodLabel: `${monthLabel(since)} · accruing`,
-			totalIn: sumOf(ctx.money, inflow),
-			totalOut: sumOf(ctx.money, outflow),
-			totalFees: sumOf(ctx.money, fees),
+			...accruingTotals(ctx.money, monthTotals),
 			status: "draft",
 			pdfHref: null,
 		},

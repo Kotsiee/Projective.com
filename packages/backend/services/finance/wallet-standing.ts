@@ -16,7 +16,6 @@ import {
 } from "@projective/types/org";
 import { getUserClient } from "../../core/supabase.ts";
 import { cachedReference, platformParams } from "../reference-data.ts";
-import type { TxnRow } from "./wallet-ledger.ts";
 import type { WalletContext } from "./wallet-scope.ts";
 
 /**
@@ -104,14 +103,13 @@ export function standingComponentsOf(
 /**
  * The Standing projection for a seller subject (`freelancer` for a person, `team` for a team vault),
  * its commission priced against the fees the subject's product sales of the last 12 months recorded.
- * `null` for a subject that carries no Standing — a buyer. `_rows` (the wallet's ledger) is not read: a
- * sale's credit is net of its fee and an escrow release pays no commission, so the figures come from
- * the order lines.
+ * `null` for a subject that carries no Standing — a buyer. The wallet's ledger is not read: a sale's
+ * credit is net of its fee and an escrow release pays no commission, so the figures come from the order
+ * lines.
  */
 export async function standingFor(
 	ctx: WalletContext,
 	subject: { type: "freelancer" | "team"; id: string },
-	_rows: readonly TxnRow[],
 ): Promise<WalletStanding | null> {
 	const db = getUserClient(ctx.actor.accessToken);
 	// The flat platform fee as the database applies it to this subject: `get_purchase_owner` resolves

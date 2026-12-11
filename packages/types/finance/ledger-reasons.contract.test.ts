@@ -3,7 +3,9 @@
  * (FINANCE DB8; FCA N24, N36; FA C16).
  *
  * - {@link LEDGER_KIND_REASONS} files every `finance.transactions.reason` code the CHECK admits, except
- *   the simulator's `simulated_*`, in exactly one family, and names no code the CHECK refuses.
+ *   the simulator's `simulated_*`, in exactly one family, and names no code the CHECK refuses;
+ *   {@link SIMULATED_LEDGER_REASONS} is those `simulated_*` codes, so {@link LEDGER_REASONS} is the
+ *   whole CHECK list (the universe a line-category filter resolves over).
  * - {@link EscrowStatus} and {@link WalletOwnerType} are the `escrows.status` and `wallets.owner_type`
  *   CHECK lists.
  * - {@link PLATFORM_BASE_CURRENCY} is the seeded `base_currency` param and the `fx_base` defaults.
@@ -12,7 +14,7 @@ import { assertEquals } from "@std/assert";
 import { readRepoFile } from "../core/table-contract.ts";
 import { PLATFORM_BASE_CURRENCY } from "./fx.ts";
 import { EscrowStatus, WalletOwnerType } from "./ledger.ts";
-import { LEDGER_KIND_REASONS } from "./wallet.ts";
+import { LEDGER_KIND_REASONS, LEDGER_REASONS, SIMULATED_LEDGER_REASONS } from "./wallet.ts";
 
 const TABLES = readRepoFile("supabase/migrations/00000017_tables_finance.sql");
 
@@ -31,6 +33,16 @@ Deno.test("LEDGER_KIND_REASONS files every real reason the CHECK admits, once", 
 	const mapped = Object.values(LEDGER_KIND_REASONS).flat();
 	assertEquals([...mapped].sort(), admitted);
 	assertEquals(new Set(mapped).size, mapped.length);
+});
+
+Deno.test("SIMULATED_LEDGER_REASONS is the CHECK's simulated_* codes; LEDGER_REASONS is the whole CHECK", () => {
+	const admitted = checkList("finance.transactions", "reason");
+	assertEquals(
+		[...SIMULATED_LEDGER_REASONS].sort(),
+		admitted.filter((r) => r.startsWith("simulated_")),
+	);
+	assertEquals([...LEDGER_REASONS].sort(), admitted);
+	assertEquals(new Set(LEDGER_REASONS).size, LEDGER_REASONS.length);
 });
 
 Deno.test("EscrowStatus and WalletOwnerType are the CHECK lists", () => {

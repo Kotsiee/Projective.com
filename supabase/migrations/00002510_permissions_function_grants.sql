@@ -2924,15 +2924,21 @@ REVOKE ALL ON FUNCTION finance.fn_spend_ref (text, uuid) FROM PUBLIC, anon, auth
 -- granting them reaches no row the caller could not already select. A signed-out caller has nothing to
 -- read, so `anon` is refused outright.
 REVOKE EXECUTE ON FUNCTION finance.list_ledger (
-    uuid[], integer, timestamptz, uuid, text, text[], timestamptz, timestamptz, text, text[], uuid[]
+    uuid[], integer, timestamptz, uuid, text, text[], timestamptz, timestamptz, text, text[], uuid[],
+    text, text[], text[], text
 ) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION finance.list_ledger (
-    uuid[], integer, timestamptz, uuid, text, text[], timestamptz, timestamptz, text, text[], uuid[]
+    uuid[], integer, timestamptz, uuid, text, text[], timestamptz, timestamptz, text, text[], uuid[],
+    text, text[], text[], text
 ) TO authenticated;
 REVOKE EXECUTE ON FUNCTION finance.ledger_flow (uuid[], timestamptz, timestamptz, text, text) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION finance.ledger_flow (uuid[], timestamptz, timestamptz, text, text) TO authenticated;
 REVOKE EXECUTE ON FUNCTION finance.ledger_first_at (uuid[]) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION finance.ledger_first_at (uuid[]) TO authenticated;
+REVOKE EXECUTE ON FUNCTION finance.ledger_totals (uuid[], timestamptz, timestamptz) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION finance.ledger_totals (uuid[], timestamptz, timestamptz) TO authenticated;
+REVOKE EXECUTE ON FUNCTION finance.ledger_project_flow (uuid[], date, text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION finance.ledger_project_flow (uuid[], date, text) TO authenticated;
 -- The revenue mix's read (Decision #680). SECURITY DEFINER, but it answers only for the wallets
 -- finance.fn_can_view_wallet admits, and only classes and sums leave it.
 REVOKE EXECUTE ON FUNCTION finance.ledger_income_sources (uuid[], date, text) FROM PUBLIC, anon;

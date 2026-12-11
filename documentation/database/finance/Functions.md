@@ -1948,16 +1948,21 @@ detail read calls it, for requests its caller may already read.
 
 ## 📒 The wallet ledger read (`00001210` §14, Decision #152)
 
-The `/wallet/transactions` ledger and the `/wallet/analytics` cash flow read through these three
-functions instead of pulling the most recent 1,000 lines into the web server and paging or summing
-them there. All three are **`SECURITY INVOKER`**, `STABLE`, `SET search_path = ''`: they answer under
-the caller's own RLS (`finance.transactions` → `fn_can_view_wallet`), so a wallet id the caller cannot
-see contributes nothing rather than an error, and every joined read answers under the joined table's
-own policy. Granted to `authenticated`, revoked from `PUBLIC` and `anon` (`00002510`). Zod SSOT:
-`TransactionListParamsSchema` (`kinds`, `range`, `encodeLedgerCursor`/`decodeLedgerCursor`),
-`LEDGER_KIND_REASONS`, `ActivityViewSchema` (`grain`, `timezone`) in `packages/types/finance/wallet.ts`.
+The `/wallet/transactions` ledger, the `/wallet/analytics` cash flow and every figure the wallet folds
+from its ledger (lifetime earned or spent, a month's spend and statement facts, the first earning,
+what each project moved, the CSV export) read through these five functions instead of pulling the most
+recent 1,000 lines into the web server and paging or summing them there (audit D-03, O·WP11: no
+`LEDGER_WINDOW` remains). All five are **`SECURITY INVOKER`**, `STABLE`, `SET search_path = ''`:
+they answer under the caller's own RLS (`finance.transactions` → `fn_can_view_wallet`), so a wallet
+id the caller cannot see contributes nothing rather than an error, and every joined read answers under
+the joined table's own policy. Granted to `authenticated`, revoked from `PUBLIC` and `anon`
+(`00002510`). Zod SSOT: `TransactionListParamsSchema` (`kinds`, `category`, `fundState`,
+`project`, `range`, `encodeLedgerCursor`/`decodeLedgerCursor`), `LEDGER_KIND_REASONS`,
+`LEDGER_REASONS` / `SIMULATED_LEDGER_REASONS`, `ActivityViewSchema` (`grain`, `timezone`) in
+`packages/types/finance/wallet.ts`; the readers are `wallet-ledger.ts` (`listLedger`,
+`readFlowBuckets`, `readFirstMovement`, `readLedgerTotals`, `readProjectFlow`).
 
-### `finance.list_ledger(p_wallet_ids, p_limit = 41, p_after_at, p_after_id, p_direction, p_reasons, p_from, p_to, p_search, p_search_reasons, p_search_wallets)` → `SETOF finance.transactions`
+### `finance.list_ledger(p_wallet_ids, p_limit = 41, p_after_at, p_after_id, p_direction, p_reasons, p_from, p_to, p_search, p_search_reasons, p_search_wallets, p_fund_state, p_credit_reasons, p_debit_reasons, p_project)` → `SETOF finance.transactions`
 
 One **keyset** page, newest first: every matching line strictly older than `(p_after_at, p_after_id)` —
 the last line of the previous page — in `(created_at DESC, id DESC)` order, served by
@@ -1965,12 +1970,19 @@ the last line of the previous page — in `(created_at DESC, id DESC)` order, se
 while the reader scrolls cannot move a page boundary, so nothing repeats or goes missing (an offset
 would). The application asks for one row more than it shows to learn whether another page exists, and
 carries the position as an opaque cursor `k:<base64url("<created_at ISO>|<id>")>`; anything else
-(including a pre-#152 `o:<offset>`) is read as the first page. `p_limit` is clamped to 1–201.
+(including a pre-#152 `o:<offset>`) is read as the first page. `p_limit` is clamped to 1–201. Every
+filter is applied **before the LIMIT**, so a filtered page is full while more matching lines exist
+(audit D-20, O·WP11: the fund-state, category and project filters used to run in the web server on the
+page already read, which returned short pages). The CSV export pages this function to the last line.
 
 | Filter (all optional, ANDed) | Effect |
 | :--------------------------- | :----- |
 | `p_direction`                | `credit` · `debit`. |
 | `p_reasons`                  | The `reason` codes of the selected line families (`LEDGER_KIND_REASONS` — the application maps families → codes). |
+| `p_credit_reasons`           | A line category's codes for credits (`categoryReasons` reads each code with `reasonMeta` over `LEDGER_REASONS`, the whole CHECK list). When it or `p_debit_reasons` is given, a credit passes only if this list names its reason; `NULL` then admits no credit. |
+| `p_debit_reasons`            | The same for debits — a category is per direction because some codes read differently (`team_distribution` is an earning in, a transfer out). |
+| `p_fund_state`               | One `finance.fund_state` (`locked` · `pending` · `available` · `on_hold`), matched on the line's own `fund_state`. |
+| `p_project`                  | A project slug: escrow lines whose escrow's stage belongs to it, read under the escrow's, stage's and project's own policies (as the page's project facts are read). |
 | `p_from` / `p_to`            | Half-open `[from, to)`. The application resolves the ruler's window on the viewer's calendar (`rangeStart`). |
 | `p_search`                   | Case-insensitive literal substring (`%`, `_` and `\` escaped) over: the project title or stage name an escrow line paid for; either party of that escrow (a person's name or handle **other than the caller**, a team the caller may see, a business's public face via `finance.get_purchase_owner`); an order's reference; an order line's title (buyer-readable only). |
 | `p_search_reasons`           | Reason codes whose LABELS match the words — copy the database cannot see ("release" → the release codes). |
@@ -1991,6 +2003,30 @@ most recent 1,000 lines (closes Decision #123 flag (g)).
 
 The oldest movement the caller may read across the wallets — where an "all time" window starts.
 `NULL` when there is none.
+
+### `finance.ledger_totals(p_wallet_ids, p_from = NULL, p_to = NULL)` → `TABLE (currency text, direction text, reason text, total_cents bigint, line_count integer, first_at timestamptz)`
+
+The ledger summed over a half-open window `[p_from, p_to)` (either end open when `NULL`) per origin
+currency, direction and reason, with the line count and the earliest line's instant (O·WP11, audit
+D-03; Decision #341 ruling E1 Q13 named the figures). The application reads each reason's category
+(`reasonMeta`) and converts each currency's sum once (`sumOf`):
+
+| Figure | Window | Lines |
+| :----- | :----- | :---- |
+| Overview `lifetime` / `balances.lifetimeCents` | all time | a seller's `earning` credits; a buyer's `spend` and `escrow` debits (`lifetimeOf`) |
+| Income Smoother history gate | all time | the earliest `first_at` of the smoother currency's `earning` credits (`smootherState`) |
+| Personal `spentThisMonth` | from the 1st, UTC (`monthStartUTC`) | `spend` and `escrow` debits (`spentThisMonthOf`, FCA N33) |
+| Invoices `current` (the accruing statement) | from the 1st, UTC | credits in; `fee` debits as fees; every other debit out (`accruingTotals`, `fn_generate_statement`'s terms) |
+
+### `finance.ledger_project_flow(p_wallet_ids, p_first_day, p_tz = 'UTC')` → `TABLE (project_slug text, project_title text, currency text, reason text, total_cents bigint)`
+
+What each project moved through the wallets from local midnight of `p_first_day` in `p_tz` (from the
+first line when `NULL`): every escrow line (`ref_table = 'escrows'`), credits and debits alike,
+attributed through its escrow's stage to its project and summed per project, origin currency and
+reason (O·WP11, audit D-03). The joins answer under the escrow's, stage's and project's own policies,
+so a line the caller may not attribute is left out, as the ledger page's project facts leave it. The
+Activity read narrows the rows by `flowFilterAdmits` and folds them per slug (`movedByProject`):
+`byProject` and `topProjects[].moved`. `p_tz` is an IANA zone, as `ledger_flow` takes it.
 
 ### `finance.ledger_income_sources(p_wallet_ids, p_first_day, p_tz = 'UTC')` → `TABLE (source text, currency text, total_cents bigint, line_count integer)`
 

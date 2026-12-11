@@ -14,7 +14,7 @@ import {
 	statementRowOf,
 	walletParamsOf,
 } from "./live-wallet.ts";
-import type { TxnRow } from "./wallet-ledger.ts";
+import type { LedgerTotalRow } from "./wallet-ledger.ts";
 import { expandCapabilities, type WalletAccount } from "./wallet-scope.ts";
 
 /** A projector that prices every amount in its own currency, so a test reads the stored figures. */
@@ -49,18 +49,15 @@ function projector(): MoneyProjector {
 const DAY = 86_400_000;
 const PARAMS = walletParamsOf([]);
 
-function earning(currency: string, daysAgo: number): TxnRow {
+/** An all-time `finance.ledger_totals` row of escrow releases whose first line is `daysAgo` old. */
+function earning(currency: string, daysAgo: number): LedgerTotalRow {
 	return {
-		id: `t-${currency}-${daysAgo}`,
-		wallet_id: "w1",
-		direction: "credit",
-		amount_cents: 50_000,
 		currency,
+		direction: "credit",
 		reason: "escrow_release",
-		ref_table: null,
-		ref_id: null,
-		fund_state: null,
-		created_at: new Date(Date.now() - daysAgo * DAY).toISOString(),
+		total_cents: 50_000,
+		line_count: 1,
+		first_at: new Date(Date.now() - daysAgo * DAY).toISOString(),
 	};
 }
 
