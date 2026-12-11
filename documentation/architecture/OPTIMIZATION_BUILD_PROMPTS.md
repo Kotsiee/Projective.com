@@ -38,7 +38,7 @@ these with their `O·` prefix (Decision #412).
 | WP17      | SA §Caching Strategy: four tiers and their rules, Q11's placement table, version keys; `cachedGlobal` replaces `withCache`          | `568d2d22`                    | `568d2d22^` |
 | WP10b     | FX memory → KV → DB under `["fx"]`; guest profile and similar-rail caches; a 1 h reference memo; the lane's seats in one entry      | `f17bad74`                    | `f17bad74^` |
 | Q9        | Hook stamps `layoutDirection` and `timezone`; `me` and `setup` read identity, preferences and a personal handle from the token      | `cdda7adb`                    | `cdda7adb^`   |
-| Q12       | Every catalogue load measured; `CATALOG_BUDGET` (32 MiB of JSON or a 1 s p95 reload, #740) warns the ops log once a day             | `ec0b5f3d`, `Q12BSHA`         | `ec0b5f3d^` |
+| Q12       | Every catalogue load measured; `CATALOG_BUDGET` (32 MiB of JSON or a 1 s p95 reload, #740) warns the ops log once a day             | `ec0b5f3d`, `be8c80f8`        | `ec0b5f3d^` |
 | RED WP3   | D-09 keyset paging past `max_rows`, articles without `body`, SWR on expiry, parallel `byIds`, QW-8, QW-9                            | `92c7941f` (merge `b91de658`) | — (Wave 0) |
 | RED WP15  | QW-10's registry glyphs and one brand-marks module; QW-11's dead CSS (its search half went to RED WP14)                             | `e30b4111` (merge `8c825070`) | — (Wave 0) |
 | QW-1–QW-3 | `formatTicketMoney` takes a currency and its exponent; no sheet uses the four undefined tokens; `QuoteRequestModal` on `MoneyInput` | `660c9658`                    | — (Wave 0) |
