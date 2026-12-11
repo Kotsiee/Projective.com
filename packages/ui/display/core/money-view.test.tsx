@@ -193,6 +193,21 @@ Deno.test("MoneyView estimate — the shorthand carries a total's marks onto its
 	assert(visible(html).startsWith("≈−£5.00"), visible(html));
 });
 
+Deno.test("MoneyView — the sign is spoken, so a negative figure is never heard as a positive one", () => {
+	const plain = shared(
+		<MoneyView minor={500} currency="GBP" displayCurrency="GBP" sign="−" />,
+		false,
+	);
+	assert(plain.includes(`<span class="ui-visually-hidden">minus £5.00</span>`), plain);
+	const marked = shared(
+		<MoneyView minor={500} currency="GBP" sign="−" marks={AGGREGATE} hideNote />,
+		false,
+	);
+	assert(/<span class="ui-visually-hidden">approximately minus £5\.00/.test(marked), marked);
+	const exact = shared(<MoneyView minor={500} currency="GBP" sign="+" exact />, false);
+	assert(exact.includes(`<span class="ui-visually-hidden">plus £5.00, exactly</span>`), exact);
+});
+
 Deno.test("MoneyView estimate — masked, no mark, note or date leaks a figure", () => {
 	const html = shared(<MoneyView value={AGGREGATE} size="hero" />, true);
 	assertFalse(/\d/.test(html), html);

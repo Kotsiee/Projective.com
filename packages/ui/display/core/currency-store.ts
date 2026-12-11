@@ -193,6 +193,10 @@ export function fxRateLabel(rate: number): string {
  * Given the figure's {@link MoneyEstimate}, it also says what the visible marks say: the rate's date,
  * whether that rate is stale, and the currencies a total leaves out ("approximately £1,234.56 at
  * rates from 1 Aug 2026, now stale; excludes JPY and KRW").
+ *
+ * Given the figure's `sign` (`MoneyView`'s presentational `+` / `−`), it says it as a word, because
+ * the visible run is hidden from assistive tech and a debit must never be heard as a credit
+ * ("approximately minus £2,047.25 at rates from 1 Aug 2026, now stale").
  */
 export function spokenMoneyLabel(
 	display: string,
@@ -200,15 +204,17 @@ export function spokenMoneyLabel(
 	rate: number,
 	estimate: MoneyEstimate | null = null,
 	locale: string = BASE_LOCALE,
+	sign: string | null = null,
 ): string {
 	const approximate = origin !== null || (estimate?.estimated ?? false);
+	const figure = signedSpoken(display, sign);
 	let text = !approximate
-		? display
+		? figure
 		: origin
-		? `approximately ${display}, converted from ${originText(origin)} at a rate of ${
+		? `approximately ${figure}, converted from ${originText(origin)} at a rate of ${
 			fxRateLabel(rate)
 		}`
-		: `approximately ${display}`;
+		: `approximately ${figure}`;
 	if (estimate?.estimated && estimate.asOf) {
 		text += `${origin ? "" : " at rates"} from ${rateDateLabel(estimate.asOf, locale)}`;
 		if (estimate.stale) text += ", now stale";
@@ -217,6 +223,18 @@ export function spokenMoneyLabel(
 		text += `; excludes ${spokenList(estimate.excluded)}`;
 	}
 	return text;
+}
+
+/** The words a figure's sign is spoken as; any other mark is spoken as written. */
+const SIGN_WORDS: Readonly<Record<string, string>> = { "+": "plus", "−": "minus", "-": "minus" };
+
+/**
+ * A figure's text with its sign said aloud ("minus £2,059.06"), or the text alone when it has none.
+ * The one spoken sign, shared by `spokenMoneyLabel` and `MoneyView`'s exact label.
+ */
+export function signedSpoken(display: string, sign: string | null | undefined): string {
+	if (!sign) return display;
+	return `${SIGN_WORDS[sign] ?? sign} ${display}`;
 }
 
 /** "JPY", "JPY and KRW", "AED, JPY and KRW". */

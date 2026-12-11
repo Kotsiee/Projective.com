@@ -224,6 +224,7 @@ export function reprojectServerMoney(
 			projected.rate,
 			estimate,
 			locale,
+			sign || null,
 		);
 		const srEl = node.querySelector<HTMLElement>(".ui-visually-hidden");
 		if (srEl) srEl.textContent = label;

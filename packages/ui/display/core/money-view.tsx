@@ -20,6 +20,7 @@ import {
 	originText,
 	type ProjectedMoney,
 	projectMoney,
+	signedSpoken,
 	splitMoney,
 	spokenMoneyLabel,
 	useCurrencyView,
@@ -189,8 +190,9 @@ function spokenLabel(
 	origin: ProjectedMoney["origin"],
 	estimate: MoneyEstimate,
 	locale: string,
+	sign: "+" | "−" | null,
 ): string {
-	return spokenMoneyLabel(projected.display, origin, projected.rate, estimate, locale);
+	return spokenMoneyLabel(projected.display, origin, projected.rate, estimate, locale, sign);
 }
 
 function referenceText(reference: MoneyReference): string {
@@ -242,10 +244,13 @@ function MaskedMoney(props: MaskedMoneyProps): JSX.Element {
 	);
 }
 
-function exactLabel(value: MoneyValue, reference: MoneyReference | null): string {
-	return reference
-		? `${value.display}, exactly. ${referenceText(reference)}.`
-		: `${value.display}, exactly`;
+function exactLabel(
+	value: MoneyValue,
+	reference: MoneyReference | null,
+	sign: "+" | "−" | null,
+): string {
+	const figure = signedSpoken(value.display, sign);
+	return reference ? `${figure}, exactly. ${referenceText(reference)}.` : `${figure}, exactly`;
 }
 
 export function MoneyView(props: MoneyViewProps): JSX.Element {
@@ -339,13 +344,13 @@ export function MoneyView(props: MoneyViewProps): JSX.Element {
 						</span>
 					)
 					: null}
-				<span class="ui-visually-hidden">{exactLabel(value, reference)}</span>
+				<span class="ui-visually-hidden">{exactLabel(value, reference, sign)}</span>
 			</span>
 		);
 	}
 
 	const noteItems = props.hideNote ? [] : estimateNoteItems(estimate, view.locale, noteForm(size));
-	const spoken = spokenLabel(projected, origin, estimate, view.locale);
+	const spoken = spokenLabel(projected, origin, estimate, view.locale, sign);
 	const excluded = value.excluded ?? [];
 	// A sum's marks travel only when it has no single origin: a figure with one is re-derived from that
 	// origin by the sweep, and shown in the origin's own currency it is exact again.

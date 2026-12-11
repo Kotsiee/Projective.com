@@ -51,6 +51,39 @@ Deno.test("spokenMoneyLabel names the estimate, then the agreed figure and the r
 Deno.test("a figure with no origin speaks its own text", () => {
 	assertEquals(spokenMoneyLabel("£78.50", null, 1), "£78.50");
 });
+
+Deno.test("spokenMoneyLabel says a sign as a word, so a debit is never heard as a credit", () => {
+	assertEquals(spokenMoneyLabel("£2,059.06", null, 1, null, "en-GB", "−"), "minus £2,059.06");
+	assertEquals(spokenMoneyLabel("£4,106.30", null, 1, null, "en-GB", "+"), "plus £4,106.30");
+	assertEquals(spokenMoneyLabel("£12.00", null, 1, null, "en-GB", null), "£12.00");
+	assertEquals(
+		spokenMoneyLabel(
+			"£2,047.25",
+			null,
+			1,
+			{
+				estimated: true,
+				asOf: "2026-08-01T00:00:00Z",
+				stale: true,
+				excluded: [],
+			},
+			"en-GB",
+			"−",
+		),
+		"approximately minus £2,047.25 at rates from 1 Aug 2026, now stale",
+	);
+	assertEquals(
+		spokenMoneyLabel(
+			"£78.50",
+			{ display: "€90.00", currency: "EUR" },
+			0.872222,
+			null,
+			"en-GB",
+			"−",
+		),
+		"approximately minus £78.50, converted from €90.00 EUR at a rate of 0.872222",
+	);
+});
 // #endregion
 
 // #region The estimate (Decision #337, ruling M5 (f))
