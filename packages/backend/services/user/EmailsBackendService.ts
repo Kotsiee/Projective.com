@@ -13,6 +13,7 @@ import { getServiceClient, getUserClient, isAuthBackendLive } from "../../core/s
 import { serverEnv } from "../../core/env.ts";
 import { SlidingWindowLimiter } from "../../core/rate-limit.ts";
 import { canReadLive, type ReadActor } from "../read-actor.ts";
+import { touchChrome } from "./chrome-cache.ts";
 import { sendEmailVerification } from "../mail/verification-mailer.ts";
 import {
 	emailFailure,
@@ -265,7 +266,11 @@ export class EmailsBackendService {
 			const { error } = await getUserClient(token)
 				.schema("org")
 				.rpc("confirm_user_email", { p_token: confirmation });
-			if (!error) return ok({ outcome: "verified" }, { message: "Your address is confirmed." });
+			if (!error) {
+				// A confirmed address is a setup step (`email_verified`): the popover's ring moves.
+				await touchChrome(actor.userId);
+				return ok({ outcome: "verified" }, { message: "Your address is confirmed." });
+			}
 			const outcome = verifyOutcomeFor(error);
 			return outcome ? ok({ outcome }) : emailFailure(error);
 		} catch {

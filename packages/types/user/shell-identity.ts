@@ -64,6 +64,17 @@ export const ShellAccountSchema = CurrentUserSchema.pick({
 });
 export type ShellAccount = z.infer<typeof ShellAccountSchema>;
 
+/**
+ * The account chrome as one read (`GET /api/user/me`, WP13): the projection the popover binds to and
+ * the setup behind its ring, pip and nudge, served from one cached entry per reader and acting
+ * context. `setup` is `null` when it could not be read.
+ */
+export const AccountChromeSchema = z.object({
+	user: CurrentUserSchema,
+	setup: AccountSetupSchema.nullable(),
+});
+export type AccountChrome = z.infer<typeof AccountChromeSchema>;
+
 export const ShellIdentitySchema = z.object({
 	/** The signed-in user (`auth.users.id`). Half of the snapshot's key. */
 	userId: z.string().min(1).max(64),

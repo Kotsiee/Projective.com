@@ -83,7 +83,7 @@ Deno.test("/api/user/me and GET /api/user/preferences resolve the session throug
 		seen.push(input);
 		return Promise.resolve(ok({}));
 	};
-	const me = stub(UserBackendService, "me", record as typeof UserBackendService.me);
+	const me = stub(UserBackendService, "chrome", record as typeof UserBackendService.chrome);
 	const prefs = stub(
 		UserBackendService,
 		"preferences",
@@ -106,7 +106,7 @@ Deno.test("/api/user/me and GET /api/user/preferences resolve the session throug
 	}
 	assertEquals(seen, [
 		// /api/user/me also says whether the middleware verified the session (Decision #697): the
-		// server's shell-identity memo is primed only from a verified read.
+		// server caches the account chrome only for a verified read (WP13).
 		{ context: PERSON, accessToken: "renewed", verified: false },
 		{ context: PERSON, accessToken: "renewed" },
 	]);
@@ -116,11 +116,11 @@ Deno.test("/api/user/me marks a read verified only when the middleware authentic
 	const seen: boolean[] = [];
 	const me = stub(
 		UserBackendService,
-		"me",
+		"chrome",
 		((input: { verified?: boolean }) => {
 			seen.push(input.verified === true);
 			return Promise.resolve(ok({}));
-		}) as unknown as typeof UserBackendService.me,
+		}) as unknown as typeof UserBackendService.chrome,
 	);
 	try {
 		for (const isAuthenticated of [true, false, undefined]) {

@@ -47,6 +47,8 @@ export {
 } from "./freelancer-conversion.ts";
 export { type AccountSetup, AccountSetupSchema } from "./profile-setup.ts";
 export {
+	type AccountChrome,
+	AccountChromeSchema,
 	discoveryScoreSubjectOf,
 	profileRingPercent,
 	type ShellAccount,

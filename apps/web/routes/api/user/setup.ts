@@ -1,6 +1,5 @@
 import { define } from "@web/utils/state.ts";
-import { readCookies, SB_ACCESS_COOKIE } from "@web/utils/auth-cookies.ts";
-import { resolveRequestContext } from "@web/utils/user-context.ts";
+import { readUserSession } from "@web/utils/api-session.ts";
 import { UserBackendService } from "@server/services/user/UserBackendService.ts";
 
 /**
@@ -9,24 +8,21 @@ import { UserBackendService } from "@server/services/user/UserBackendService.ts"
  * `org.fn_compute_profile_setup_progress`), with the verification stamp, the published hours its
  * presence pip derives from and the earned Standing rung.
  *
- * Thin by contract, and shaped exactly like `GET /api/user/me`: resolve the chrome context and the
- * access token, delegate to the fat {@link UserBackendService.setup}, map the result. Self-authorising
- * (the popover renders on authed public routes too): only a genuine guest gets a 401; a read that
- * cannot be made answers `setup: null` so the chrome degrades rather than fails.
+ * A thin wrapper over the same cached read as `GET /api/user/me` ({@link UserBackendService.chrome}),
+ * answering its `setup` half: the popover reads both through `/api/user/me` in one request, and this
+ * stays for the Dev Context Switcher's `auto` setup and any reader of the ring alone.
+ * Self-authorising: only a genuine guest gets a 401; a read that cannot be made answers
+ * `setup: null` so the chrome degrades rather than fails.
  */
 export const handler = define.handlers({
 	async GET(ctx) {
-		const context = ctx.state.userContext ?? resolveRequestContext(ctx.req);
-		const accessToken = ctx.state.accessToken ?? readCookies(ctx.req)[SB_ACCESS_COOKIE];
-
-		// `verified` lets a verified session's read refresh the shell snapshot (write-through).
-		const result = await UserBackendService.setup({
-			context,
-			accessToken,
+		const result = await UserBackendService.chrome({
+			...readUserSession(ctx),
 			verified: ctx.state.isAuthenticated === true,
 		});
+		const body = result.data ? { setup: result.data.setup } : {};
 		return Response.json(
-			{ ok: result.ok, message: result.message, errors: result.errors, ...(result.data ?? {}) },
+			{ ok: result.ok, message: result.message, errors: result.errors, ...body },
 			{ status: result.status },
 		);
 	},

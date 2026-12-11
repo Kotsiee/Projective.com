@@ -15,6 +15,7 @@ import { serverEnv } from "../../core/env.ts";
 import { isBearerAuthorised } from "../../core/bearer.ts";
 import { canReadLive, type ReadActor } from "../read-actor.ts";
 import { invalidateCatalog } from "../explore/live-catalog.ts";
+import { touchChrome } from "./chrome-cache.ts";
 import { lifecycleFailure, type RpcError } from "./account-lifecycle-refusals.ts";
 
 /**
@@ -93,6 +94,7 @@ export class AccountLifecycleBackendService {
 			});
 			if (res.error) return lifecycleFailure(res.error as RpcError);
 			invalidateCatalog();
+			await touchChrome(actor.userId);
 			const parsed = HandlePolicyRowSchema.safeParse(res.data);
 			const previous = (res.data as { previous?: unknown } | null)?.previous;
 			if (!parsed.success || typeof previous !== "string") return malformed("handle change");

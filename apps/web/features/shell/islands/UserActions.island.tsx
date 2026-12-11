@@ -161,8 +161,8 @@ export interface UserActionsProps {
  * here: it is switched from the wallet and at checkout (Decision #149).
  *
  * Identity binds **live account data** fetched once on hydration from the thin {@link AccountService}
- * (`me` for identity, `setup` for progress · stamp · hours · Standing), falling back to the SSR
- * {@link UserContext} until each resolves. **Responsive (Part D.3):** below `--bp-md` the avatar opens
+ * (one `/api/user/me` read: the identity, and the progress · stamp · hours · Standing beside it),
+ * falling back to the SSR {@link UserContext} until it resolves. **Responsive (Part D.3):** below `--bp-md` the avatar opens
  * a right-side account `Drawer` that shares the very same view-driven body.
  *
  * A right-click on the header bar's empty space (Decision #370) opens Create (the `+` rows) ·
@@ -252,18 +252,13 @@ export default function UserActions(
 		if (next) writeShellSnapshot(next);
 	};
 
-	/** Re-read both halves behind the paint (stale-while-revalidate), then refresh the snapshot. */
-	const revalidate = () => {
-		const reads = [
-			AccountService.current().then((user) => {
-				if (user) account.value = user;
-			}),
-			AccountService.setup().then((value) => {
-				if (value) setup.value = value;
-			}),
-		];
-		return Promise.all(reads).then(() => persistSnapshot(Date.now()));
-	};
+	/** Re-read the chrome in one request behind the paint, then refresh the snapshot. */
+	const revalidate = () =>
+		AccountService.chrome().then((chrome) => {
+			if (chrome?.user) account.value = chrome.user;
+			if (chrome?.setup) setup.value = chrome.setup;
+			persistSnapshot(Date.now());
+		});
 
 	useEffect(() => {
 		const seed = seedRef.current;

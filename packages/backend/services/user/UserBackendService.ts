@@ -1,8 +1,10 @@
 import { decode } from "djwt";
 import { fail, ok, type ServiceResult } from "../ServiceResult.ts";
 import { getAnonClient, getUserClient, isAuthBackendLive } from "../../core/supabase.ts";
+import { answerOf, cacheKey, Uncached } from "../../core/cache.ts";
 import type { AccessTokenClaims, UserContext } from "@projective/types/auth";
 import {
+	type AccountChrome,
 	type AccountSetup,
 	type CurrentUser,
 	type EnableFreelancerInput,
@@ -14,7 +16,6 @@ import {
 	oauthProviderLabel,
 	resolveAccountRole,
 	type ShellAccount,
-	shellContextKey,
 	type ShellIdentity,
 	shellIdentityOf,
 	type StarterSkillOption,
@@ -34,13 +35,13 @@ import { toDisplayCurrency } from "@projective/types/finance";
 import { fetchPartyCards } from "../profile/party-cards.ts";
 import { fetchProfileView, mapPresence, type RawPresence } from "../profile/live-profile.ts";
 import { invalidateCatalog } from "../explore/live-catalog.ts";
-import { actorFrom, canReadLive, type ReadActor } from "../read-actor.ts";
+import { actorFrom, canReadLive, type ReadActor, tenantOf } from "../read-actor.ts";
 import { freelancerUnlockFailure } from "./freelancer-unlock.ts";
 import { fetchSetupProgress, SetupProgressReadError } from "./setup-progress.ts";
 import { DiscoveryScoreBackendService } from "../explore/DiscoveryScoreBackendService.ts";
 import { ProjectWorkloadService } from "../projects/ProjectWorkloadService.ts";
 import { type DiscoveryScoreSummary, discoveryScoreSummaryOf } from "@projective/types/explore";
-import { ShellIdentityMemo } from "./shell-identity-memo.ts";
+import { chromeCache, chromeVersionTag, touchChrome } from "./chrome-cache.ts";
 
 /**
  * UserBackendService — the FAT server-side service for the **acting user's own account**.
@@ -232,17 +233,23 @@ async function heldWorkload(actor: ReadActor): Promise<{ current: number; cap: n
 }
 // #endregion
 
-// #region Shell identity memo
-/**
- * The process-wide memo behind {@link UserBackendService.shellIdentity}. Filled from verified reads
- * only: by `shellIdentity` itself and, write-through, by `me` / `setup` when their caller vouches
- * for the session — which is how a client revalidation refreshes what the next page paints.
- */
-const shellMemo = new ShellIdentityMemo();
+// #region Account chrome
+/** A session as the chrome reads take it: the chrome context, the token, and whether it is vouched for. */
+interface ChromeSession {
+	context: UserContext;
+	accessToken?: string;
+	verified?: boolean;
+}
 
-/** The memo key for a context, or `null` for a guest. */
-function shellMemoKey(context: UserContext): string | null {
-	return context.userId ? ShellIdentityMemo.key(context.userId, shellContextKey(context)) : null;
+/** One account chrome projection ({@link AccountChrome}) and when it was read (epoch ms). */
+interface ChromeEntry extends AccountChrome {
+	readAt: number;
+}
+
+/** The account projection, and whether a real read stands behind it (a card or the token's identity). */
+interface AccountRead {
+	user: CurrentUser;
+	real: boolean;
 }
 
 /** The account half the header draws, picked from the full projection. */
@@ -260,13 +267,32 @@ function shellAccountOf(user: CurrentUser): ShellAccount {
 
 export class UserBackendService {
 	/**
+	 * The account chrome as ONE read per navigation (WP13; audit D-08, DB-5): the popover's
+	 * {@link CurrentUser} projection and the {@link AccountSetup} behind its ring, stamp and pip, as
+	 * `GET /api/user/me` answers them and the first byte's {@link shellIdentity} composes them.
+	 *
+	 * Read through the chrome cache (`chrome-cache.ts`): per isolate, keyed by the reader's tenant
+	 * (`cacheKey(tenantOf(actor), …)`), the person's chrome version (bumped by every write to their
+	 * profile, preferences, handle, presence or setup) and the token's chrome claims, so an entry is
+	 * never served to a token whose claims say something else. A navigation on a warm entry makes no
+	 * Supabase read. Only a session the middleware verified is cached; an answer that could not read
+	 * the person (no card and no identity, or no setup) is served and not stored. A guest is `401`.
+	 */
+	static async chrome(input: ChromeSession): Promise<ServiceResult<ChromeEntry>> {
+		if (!input.context.userId) {
+			return fail(401, { message: "You need to be signed in to view your account." });
+		}
+		return ok(await UserBackendService.chromeEntry(input));
+	}
+
+	/**
 	 * The acting reader's shell identity snapshot — the header's photo, name, handle, stamp, ring and
 	 * pip — for the FIRST BYTE of a signed-in page (`ShellIdentitySchema`).
 	 *
-	 * Composed from {@link me} and {@link setup}, the same reads the popover revalidates with, and
-	 * remembered for a minute per user and acting context, so the read is paid about once a minute
-	 * rather than on every navigation. `verified` MUST be true only for a session whose JWT the
-	 * middleware verified: an unverified context answers `identity: null` and never touches the memo.
+	 * Composed from {@link chrome}'s cached entry, the one the popover revalidates with, so the reads
+	 * are paid at most once per chrome TTL (`CHROME_TTL_MS`) per user and acting context, and a write
+	 * to the person's chrome re-keys it at once. `verified` MUST be true only for a session whose JWT the
+	 * middleware verified: an unverified context answers `identity: null` and reads nothing.
 	 * Chrome-safe like its parts: a read that cannot be made degrades to `null` with a 200.
 	 */
 	static async shellIdentity(
@@ -276,59 +302,105 @@ export class UserBackendService {
 		if (!context.userId) {
 			return fail(401, { message: "You need to be signed in to view your account." });
 		}
-		const key = shellMemoKey(context);
-		if (!input.verified || !key) return ok({ identity: null });
+		if (!input.verified) return ok({ identity: null });
 
-		const remembered = shellMemo.read(key);
-		const [account, setup] = await Promise.all([
-			remembered.account ??
-				UserBackendService.me({ ...input, verified: true }).then((res) =>
-					res.ok && res.data ? { value: shellAccountOf(res.data.user), at: shellMemo.now() } : null
-				),
-			remembered.setup ??
-				UserBackendService.setup({ ...input, verified: true }).then((res) =>
-					res.ok && res.data?.setup ? { value: res.data.setup, at: shellMemo.now() } : null
-				),
-		]);
-		if (!account) return ok({ identity: null });
+		const chrome = await UserBackendService.chromeEntry({ ...input, verified: true });
 		return ok({
 			identity: shellIdentityOf({
-				account: account.value,
-				setup: setup?.value ?? null,
+				account: shellAccountOf(chrome.user),
+				setup: chrome.setup,
 				contextType: context.contextType,
 				contextId: context.contextId,
 				isFreelancer: context.isFreelancer,
-				readAt: Math.min(account.at, setup?.at ?? account.at),
+				readAt: chrome.readAt,
 			}),
 		});
 	}
 
 	/**
-	 * Forget a user's remembered shell identity in every context — on sign-out, and after a write the
-	 * next page must not paint stale. Process-local, like the memo.
+	 * Forget a user's account chrome in every context: this isolate's entries at once, every other
+	 * isolate's through their chrome version. On sign-out, and after any write the next page must not
+	 * paint stale. Never rejects.
 	 */
-	static forgetShellIdentity(userId: string): void {
-		shellMemo.forget(userId);
+	static forgetShellIdentity(userId: string): Promise<void> {
+		return touchChrome(userId);
 	}
 
 	/**
-	 * Resolve the acting user's {@link CurrentUser} projection. Composes the chrome {@link UserContext}
-	 * (role badge + workspace) with the identity (name/email/avatar) of the verified token's claims and
-	 * the preferences its presentation claim carries; `verified` vouches for the token (see
-	 * {@link verifiedClaims}). A guest (no resolved `userId`) is rejected 401; everything else resolves
-	 * to a truthful projection.
+	 * Resolve the acting user's {@link CurrentUser} projection, uncached: one part of {@link chrome}.
+	 * Composes the chrome {@link UserContext} (role badge + workspace) with the identity
+	 * (name/email/avatar) of the verified token's claims and the preferences its presentation claim
+	 * carries; `verified` vouches for the token (see {@link verifiedClaims}). A guest (no resolved
+	 * `userId`) is rejected 401; everything else resolves to a truthful projection.
 	 */
-	static async me(
-		input: { context: UserContext; accessToken?: string; verified?: boolean },
-	): Promise<ServiceResult<{ user: CurrentUser }>> {
-		const { context } = input;
-		if (!context.userId) {
+	static async me(input: ChromeSession): Promise<ServiceResult<{ user: CurrentUser }>> {
+		if (!input.context.userId) {
 			return fail(401, { message: "You need to be signed in to view your account." });
 		}
+		return ok({ user: (await UserBackendService.accountRead(input)).user });
+	}
 
+	/**
+	 * How far the acting PERSON's own profile is set up, uncached: the other part of {@link chrome}.
+	 * The popover's ring and next step, plus the verification stamp, the published hours its presence
+	 * pip is derived from and the earned rung.
+	 *
+	 * Composed from the reads every other surface already trusts: the person's handle — in a personal
+	 * context the token's own claim (D-11), otherwise their party card, so a session acting as a team
+	 * still reads the PERSON, not the team's slug — the progress
+	 * from `org.fn_compute_profile_setup_progress` ({@link getSetupProgress}'s read), and the stamp,
+	 * hours and standing from `org.get_profile_view` — the same document `/[handle]` renders. Beside
+	 * them, the ACTING seller's Discovery Score summary (Decision #675) — the person's own in a
+	 * personal context, the team's in a team context — from the same door Home's card reads, so the
+	 * popover's row and Home always show one number.
+	 *
+	 * Chrome-safe like {@link me}: when the read cannot be made (stub mode, no token, an unreachable
+	 * database) it answers `setup: null` with a 200, and the popover draws no ring rather than a ring at
+	 * 0%. Only a genuine guest is refused (401).
+	 */
+	static async setup(input: ChromeSession): Promise<ServiceResult<{ setup: AccountSetup | null }>> {
+		if (!input.context.userId) {
+			return fail(401, { message: "You need to be signed in to view your profile setup." });
+		}
+		return ok({ setup: await UserBackendService.setupRead(input) });
+	}
+
+	/**
+	 * The chrome entry for a signed-in session ({@link chrome}): through the chrome cache when the
+	 * session is verified, live and KV answers its version in time; otherwise read and not stored.
+	 */
+	private static async chromeEntry(input: ChromeSession): Promise<ChromeEntry> {
+		const { context } = input;
+		const claims = verifiedClaims(input);
+		const actor = actorFrom(context, input.accessToken);
+		const read = async (): Promise<ChromeEntry> => {
+			const [account, setup] = await Promise.all([
+				UserBackendService.accountRead(input),
+				UserBackendService.setupRead(input),
+			]);
+			const entry: ChromeEntry = { user: account.user, setup, readAt: Date.now() };
+			if (!account.real || !setup) throw new Uncached(entry);
+			return entry;
+		};
+		if (!claims || !context.userId || !canReadLive(actor)) return answerOf(read());
+
+		const version = await chromeVersionTag(context.userId);
+		if (version === null) return answerOf(read());
+		const key = cacheKey(tenantOf(actor), "user.chrome", {
+			v: version,
+			context,
+			identity: identityFromClaims(claims),
+		});
+		return answerOf(chromeCache.through(key, read) as Promise<ChromeEntry>);
+	}
+
+	/** The {@link CurrentUser} projection ({@link me}'s body), and whether a real read stands behind it. */
+	private static async accountRead(input: ChromeSession): Promise<AccountRead> {
+		const { context } = input;
+		const userId = context.userId ?? "";
 		const live = identityFromClaims(verifiedClaims(input));
 		const [card, preferences, entityName] = await Promise.all([
-			UserBackendService.profileCard(context.userId, input.accessToken),
+			UserBackendService.profileCard(userId, input.accessToken),
 			UserBackendService.displayPreferences(context, input.accessToken),
 			UserBackendService.entityName(context, input.accessToken),
 		]);
@@ -340,7 +412,7 @@ export class UserBackendService {
 		const name = card?.name ?? live.name ?? (handle ? `@${handle}` : "Your account");
 
 		const user: CurrentUser = {
-			userId: context.userId,
+			userId,
 			handle,
 			name,
 			email: live.email ?? "",
@@ -357,48 +429,19 @@ export class UserBackendService {
 				: { name: entityName ?? handle ?? badge.label, kind: context.contextType },
 			preferences,
 		};
-
-		// Write-through for the shell snapshot — but only a verified session's, and only a projection
-		// that came from a real read: the chrome-only fallback (no card, no identity) is no face to
-		// paint on the next page for a minute.
-		const key = input.verified ? shellMemoKey(context) : null;
-		if (key && (card || live.name || live.avatar)) {
-			shellMemo.primeAccount(key, shellAccountOf(user));
-		}
-
-		return ok({ user });
+		// The chrome-only fallback (no card, no identity) is no face to remember.
+		return { user, real: Boolean(card || live.name || live.avatar) };
 	}
 
-	/**
-	 * How far the acting PERSON's own profile is set up — the popover's ring and next step, plus the
-	 * verification stamp, the published hours its presence pip is derived from and the earned rung.
-	 *
-	 * Composed from the reads every other surface already trusts: the person's handle — in a personal
-	 * context the token's own claim (D-11), otherwise their party card, so a session acting as a team
-	 * still reads the PERSON, not the team's slug — the progress
-	 * from `org.fn_compute_profile_setup_progress` ({@link getSetupProgress}'s read), and the stamp,
-	 * hours and standing from `org.get_profile_view` — the same document `/[handle]` renders. Beside
-	 * them, the ACTING seller's Discovery Score summary (Decision #675) — the person's own in a
-	 * personal context, the team's in a team context — from the same door Home's card reads, so the
-	 * popover's row and Home always show one number.
-	 *
-	 * Chrome-safe like {@link me}: when the read cannot be made (stub mode, no token, an unreachable
-	 * database) it answers `setup: null` with a 200, and the popover draws no ring rather than a ring at
-	 * 0%. Only a genuine guest is refused (401).
-	 */
-	static async setup(
-		input: { context: UserContext; accessToken?: string; verified?: boolean },
-	): Promise<ServiceResult<{ setup: AccountSetup | null }>> {
+	/** The {@link AccountSetup} ({@link setup}'s body), or `null` when it cannot be read. Never throws. */
+	private static async setupRead(input: ChromeSession): Promise<AccountSetup | null> {
 		const { context } = input;
-		if (!context.userId) {
-			return fail(401, { message: "You need to be signed in to view your profile setup." });
-		}
 		const actor = actorFrom(context, input.accessToken);
-		if (!isAuthBackendLive() || !canReadLive(actor)) return ok({ setup: null });
+		if (!isAuthBackendLive() || !canReadLive(actor)) return null;
 
 		try {
 			const handle = await UserBackendService.personHandle(context, actor.accessToken);
-			if (!handle) return ok({ setup: null });
+			if (!handle) return null;
 
 			const [profile, progress, discovery, workload] = await Promise.all([
 				fetchProfileView(handle, actor),
@@ -406,10 +449,10 @@ export class UserBackendService {
 				actingDiscoveryScore(context, actor),
 				heldWorkload(actor),
 			]);
-			if (!profile || !progress.ok || !progress.data) return ok({ setup: null });
+			if (!profile || !progress.ok || !progress.data) return null;
 
 			const hoursPublished = profile.hasAvailability && profile.hours !== null;
-			const setup: AccountSetup = {
+			return {
 				handle,
 				seller: profile.kind === "freelancer",
 				progress: progress.data,
@@ -426,12 +469,8 @@ export class UserBackendService {
 				// The owner's own status document (Decision #701): what they set, the switch, the calendar.
 				presence: profile.presence ?? null,
 			};
-			// Write-through for the shell snapshot (a verified session's successful read only).
-			const key = input.verified ? shellMemoKey(context) : null;
-			if (key) shellMemo.primeSetup(key, setup);
-			return ok({ setup });
 		} catch {
-			return ok({ setup: null });
+			return null;
 		}
 	}
 
@@ -536,10 +575,13 @@ export class UserBackendService {
 			columns,
 		);
 
-		// Live write succeeded → report the row Postgres actually holds. Otherwise fold the patch over
-		// the resolved projection so the surface is consistent for this session, without claiming a
-		// durability it did not get.
-		if (stored) return ok({ preferences: resolvePreferences(stored, context) });
+		// Live write succeeded → report the row Postgres actually holds, and re-key the chrome that
+		// carries it. Otherwise fold the patch over the resolved projection so the surface is consistent
+		// for this session, without claiming a durability it did not get.
+		if (stored) {
+			await touchChrome(context.userId);
+			return ok({ preferences: resolvePreferences(stored, context) });
+		}
 
 		const base = await UserBackendService.displayPreferences(context, input.accessToken);
 		return ok({
@@ -558,8 +600,7 @@ export class UserBackendService {
 	 * Change the caller's own status (Decision #701) through `org.set_my_presence`: a key left out
 	 * stays as it is, so the picker and the "Show status publicly" switch write through one door without
 	 * overwriting each other. Answers the owner's document as the database now holds it, and forgets the
-	 * remembered shell identity so the next page's header paints the new dot, not the one memoised a
-	 * minute ago. A refused value is `422` with the door's reason; there is no fixture path, because a
+	 * cached account chrome so the next page's header paints the new dot, not the one read before. A refused value is `422` with the door's reason; there is no fixture path, because a
 	 * status that was not stored must never be reported as one.
 	 */
 	static async setPresence(
@@ -602,7 +643,7 @@ export class UserBackendService {
 					message: "Your status was saved, but we couldn't confirm it. Refresh to see it.",
 				});
 			}
-			UserBackendService.forgetShellIdentity(actor.userId);
+			await touchChrome(actor.userId);
 			return ok({ presence });
 		} catch {
 			return fail(503, { message: "We couldn't reach the server. Try again in a moment." });
@@ -642,6 +683,7 @@ export class UserBackendService {
 				.rpc("enable_freelancer_profile", { p_payload: { skills: input.skills } });
 			if (error) return freelancerUnlockFailure(error);
 			invalidateCatalog();
+			await touchChrome(actor.userId);
 			const parsed = FreelancerConversionResultSchema.safeParse({
 				freelancerProfileId: data?.freelancer_profile_id,
 				handle: data?.handle,

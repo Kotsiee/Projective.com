@@ -6,8 +6,8 @@
 > its §4 remediation map, and §2's questions Q1–Q17, formerly ADC) under the owner's rulings on
 > Decision #341 (E1–E3).
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 11 open, 2 partly done, 9 done (§0 ledger).
-> Runnable now: WP13, WP5a, WP11 (P0).
+> **Verified against code 2026-11-23 at `f2e25929`.** 10 open, 2 partly done, 10 done (§0 ledger).
+> Runnable now: WP5a, WP11 (P0).
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -38,6 +38,7 @@ these with their `O·` prefix (Decision #412).
 | WP17      | SA §Caching Strategy: four tiers and their rules, Q11's placement table, version keys; `cachedGlobal` replaces `withCache`          | `568d2d22`                    | `568d2d22^` |
 | WP10b     | FX memory → KV → DB under `["fx"]`; guest profile and similar-rail caches; a 1 h reference memo; the lane's seats in one entry      | `f17bad74`                    | `f17bad74^` |
 | Q9        | Hook stamps `layoutDirection` and `timezone`; `me` and `setup` read identity, preferences and a personal handle from the token      | `cdda7adb`                    | `cdda7adb^`   |
+| WP13      | `/api/user/me` is the chrome in one read: `chrome()` serves `{user, setup}` from one tenant entry the person's writes re-key        | `WP13SHA`                     | `WP13SHA^`    |
 | Q12       | Every catalogue load measured; `CATALOG_BUDGET` (32 MiB of JSON or a 1 s p95 reload, #740) warns the ops log once a day             | `ec0b5f3d`, `be8c80f8`        | `ec0b5f3d^` |
 | RED WP3   | D-09 keyset paging past `max_rows`, articles without `body`, SWR on expiry, parallel `byIds`, QW-8, QW-9                            | `92c7941f` (merge `b91de658`) | — (Wave 0) |
 | RED WP15  | QW-10's registry glyphs and one brand-marks module; QW-11's dead CSS (its search half went to RED WP14)                             | `e30b4111` (merge `8c825070`) | — (Wave 0) |
@@ -50,7 +51,7 @@ Fixed outside any prompt: U-09's shared scope picker (`ScopeSelect`, `21309eeb`)
 
 | Phase                               | Prompts                           | Why this order                                                                                                                                                                                            |
 | :---------------------------------- | :-------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **2 — Read paths**                  | WP2 → WP11; WP13                  | WP2 memoised the wallet context (`e43fab18`); its Q13 check found two shown figures from the 1,000-row window, so WP11 is **P0**. WP2's step 5 waits for WP5a. WP13 reads Q9's claims (its badge step is COMMS NT6, #726).  |
+| **2 — Read paths**                  | WP2 → WP11; ✅ WP13                | WP2 memoised the wallet context (`e43fab18`); its Q13 check found two shown figures from the 1,000-row window, so WP11 is **P0**. WP2's step 5 waits for WP5a. WP13 landed (`WP13SHA`); its badge step is COMMS NT6 (#726). |
 | **3 — Shared rules & server flags** | WP5a → WP5b → WP6; Q15            | WP5b and WP6 write the projects function files, so they follow PM-WP6. Q15 follows WP2 (the wallet DTO) and F·UI3/UI4 (the wallet literals).                                                              |
 | **4 — UI & design system**          | WP4 → WP16; WP7; WP8 → WP9        | WP4 and WP7 follow the finance UI prompts that edit the same files. WP8 lands the stylesheet gate that WP9 drives to zero. WP16's last step follows WP4, which edits both of its modal files.             |
 | **Last**                            | Z1                                | Docs sweep and the audit's status column.                                                                                                                                                                 |
@@ -62,7 +63,6 @@ Fixed outside any prompt: U-09's shared scope picker (`ScopeSelect`, `21309eeb`)
 | WP2, WP11              | F·SV5 (`live-wallet.ts` / `wallet-scope.ts`)                                  | Met: F·SV5 merged (#588); its flag (a) asks WP11 for a newest-rate-per-quote view.    |
 | WP4                    | F·UI2, F·UI3, F·UI5                                                           | Open: F·UI2 done (#584); F·UI3 and F·UI5 not started.                                 |
 | WP7                    | F·UI5, S·S5 (and F·UI3, which edits `WalletDialogs.tsx`)                      | Open: on 2026-12-11 F·UI3 and F·UI5 had not started; S5 is done (`44fdc428`), and WP7 leaves `PlanBlock.tsx`. Its 🧑 is ruled (#727). |
-| WP13                   | COMMS MS3 (the ETag long-poll)                                                | Moot: MS3's long-poll serves chats only; the badge went to COMMS NT6 (#726).          |
 | WP5b, WP6              | PM-WP6 (`00001110` / `00001140` and the board files)                          | Met: PM-WP6 landed (`4be0dc3e`), with L-03 (§0.3).                                   |
 | Q15                    | WP2; F·UI3, F·UI4 (`wallet-home.ts`, `AnalyticsView.tsx`)                     | Open: WP2's `home()` landed (`e43fab18`); F·UI3 and F·UI4 are open.                     |
 | WP8                    | F·UI1 (the wallet sheets, `wlt-account`)                                      | Met: F·UI1 landed (the sheets; `wlt-account` itself left with #438).                  |
@@ -110,7 +110,6 @@ These cannot run in parallel because they edit the same files:
 | WP8   | SC-6, SC-11 (U-21, U-22, U-28)                                             | #341 E3 Q6                  |
 | WP9   | SC-7, SC-8 (U-23, U-24, U-25, U-27), the split panes                       | #341 E3 Q4, Q5              |
 | WP11  | DB-2 (D-03, D-20)                                                          | #341 E1 Q13                 |
-| WP13  | DB-5 (D-08)                                                                | #341 E1 Q9; #339 N2         |
 | WP16  | SC-10 (G-1)                                                                | #341 E3 Q17                 |
 | Q15   | L-15, L-18, L-19                                                           | #341 E1 Q15                 |
 
@@ -354,54 +353,6 @@ ACCEPTANCE:
   - grep -n "LEDGER_WINDOW" packages/backend/services/finance/live-wallet.ts → no use that feeds a
     figure.
   - finance_invariants.sql and function_grants.sql pass; `deno task test:probes:fresh` is clean.
-```
-
-### WP13 — One cached chrome read per navigation
-
-> **Status 2026-12-11:** open and runnable. Q9 landed (`cdda7adb`): `me` and `setup` already read
-> the identity, the preferences and a personal context's handle from the verified token, and a
-> preferences save re-issues the session, so step 2's projection starts from those. Step 4 is
-> ruled (Decision #726): the badge's long-poll is COMMS NT6's, because MS3's long-poll serves chats
-> only.
-
-```text
-PROMPT WP13: One cached chrome read per navigation
-
-ROLE: Full-stack engineer (thin route, fat service, island). Code only.
-
-CONTEXT: The header fetches /api/user/me and /api/user/setup on every page, each re-running the
-global middleware: about 7 uncached Supabase reads per navigation, plus /api/notifications/summary
-every 30 s (D-08). Ruled: one chrome endpoint (DB-5) whose identity and preferences come from the
-token after Q9 (Decision #341, ruling E1 Q9), cached per tenant and invalidated through KV version
-keys (Decision #339, ruling N2). The 30 s summary poll is not this prompt's: MS3's long-poll serves
-chats only, and the badge's long-poll is COMMS NT6 (Decision #726).
-
-WAITS: Q9 merged (met, `cdda7adb`).
-
-FILES:
-  - apps/web/routes/api/user/me.ts (carries the setup projection too); apps/web/routes/api/user/
-    setup.ts stays as a thin wrapper over the same cached call, so the dev seam's setup override
-    (apps/web/utils/dev-seam.ts :117, a hot file) needs no edit
-  - packages/backend/services/user/UserBackendService.ts (one chrome(actor) projection)
-  - apps/web/features/shell/core/AccountService.ts (:17, :35) and
-    apps/web/features/shell/islands/UserActions.island.tsx
-  - documentation/architecture/ROUTING.md (the /api/user/me row)
-
-STEPS:
-  1. Reproduce: count Supabase requests for one signed-in navigation (a test with a counting client
-     around the two handlers).
-  2. UserBackendService.chrome(actor): me + setup in one projection, in a tenant ArcCache entry
-     (cacheKey(tenantOf(actor)), 30-60 s) whose key includes the tenant's version (WP10a). Every
-     profile, preference, handle and setup-progress write bumps that tenant's version.
-  3. The island makes one fetch per navigation.
-  4. Ruled (Decision #726): the unread badge is COMMS NT6's. Leave the visible-tab poll in
-     apps/web/features/notifications/core/notification-state.ts as it is.
-  5. ROUTING.md: update the /api/user/me row to its new response.
-
-ACCEPTANCE:
-  - One navigation → 1 chrome fetch and at most 1 Supabase read on a warm tenant cache.
-  - A preference write shows on the next navigation in a second simulated isolate (the version
-    bump).
 ```
 
 ---

@@ -1107,12 +1107,17 @@ island opens `StepUpDialog` and retries once (`features/auth/core/two-step-clien
 `/api/profile/*` and `/api/media/*` are thin: HTTP parsing, Zod (`@projective/types/profile`,
 `@projective/types/files`), then `ProfileBackendService` / `MediaBackendService`.
 
-The account popover's own reads sit under `/api/user/*`: `GET /api/user/me` (identity) and
-`GET /api/user/setup` (the PERSON's setup progress — score, completed steps and the next suggested
-action, computed by `org.fn_compute_profile_setup_progress` — with the verification stamp, published
-hours and Standing, composed from `org.get_party_cards` and `org.get_profile_view`; `setup: null`
-when the read cannot be made, 401 only for a guest; Decisions #149 / #155), both through
-`UserBackendService`. The setup read also carries the person's own status document (`presence`,
+The account popover's own reads sit under `/api/user/*`. `GET /api/user/me` answers the whole
+account chrome in one read (O·WP13): `{user, setup}` (`AccountChromeSchema`), the identity
+projection and the PERSON's setup progress (score, completed steps and the next suggested action,
+computed by `org.fn_compute_profile_setup_progress`, with the verification stamp, published hours
+and Standing, composed from `org.get_party_cards` and `org.get_profile_view`; `setup: null` when the
+read cannot be made, 401 only for a guest; Decisions #149 / #155). `UserBackendService.chrome`
+serves it from one entry per reader and acting context in the chrome cache (30 s, keyed by the
+person's chrome version, which their profile, preference, handle, presence, hours and
+email-confirmation writes bump), so a navigation on a warm entry reads nothing from the database,
+and the layouts' first-byte shell identity reads the same entry. `GET /api/user/setup` is a thin
+wrapper over the same read that answers `{setup}`. The setup read also carries the person's own status document (`presence`,
 Decision #701). Its one write is `PUT /api/user/presence`. That route takes `SetPresenceInputSchema`:
 `availabilityStatus` (one of the five, Decision #718), `availabilityNote`, `availabilityUntil`,
 `autoFromCalendar` and `showAvailabilityStatus`, each optional, and a key left out stays as it is. It answers `{ok, presence}` with the stored document,

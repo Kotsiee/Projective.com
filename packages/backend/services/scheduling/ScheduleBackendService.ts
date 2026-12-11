@@ -1,4 +1,5 @@
 import { fail, ok, type ServiceResult } from "../ServiceResult.ts";
+import { touchChrome } from "../user/chrome-cache.ts";
 import { isReservedHandle } from "@projective/types/profile";
 import type {
 	AvailabilityParams,
@@ -784,23 +785,33 @@ export class ScheduleBackendService {
 	/**
 	 * Save a preset (plan §5.6): re-validated with `SavePresetInputSchema` and `validate()` — a hard
 	 * issue is a `422`, soft issues return in `data.issues` — then written, compiled for the booking
-	 * gate, and, when it is the default, mirrored into the weekly bands (`data.mirrored`).
+	 * gate, and, when it is the default, mirrored into the weekly bands (`data.mirrored`), which the
+	 * account chrome's presence pip and setup ring read (`touchChrome`).
 	 */
-	static savePreset(
+	static async savePreset(
 		input: SavePresetInput,
 		actor: ReadActor,
 		deps: Partial<PresetDeps> = {},
 	): Promise<ServiceResult<SavePresetResult>> {
-		return asOwner("save-preset", actor, deps, (a, d) => savePreset(input, a, d));
+		const saved = await asOwner("save-preset", actor, deps, (a, d) => savePreset(input, a, d));
+		if (saved.ok) await touchChrome(actor.userId);
+		return saved;
 	}
 
 	/** Archive a preset; the listings bound to it fall back to the default and come back by slug. */
-	static archivePreset(
+	static async archivePreset(
 		id: string,
 		actor: ReadActor,
 		deps: Partial<PresetDeps> = {},
 	): Promise<ServiceResult<ArchivePresetResult>> {
-		return asOwner("archive-preset", actor, deps, (a, d) => archivePreset(id, a, d));
+		const archived = await asOwner(
+			"archive-preset",
+			actor,
+			deps,
+			(a, d) => archivePreset(id, a, d),
+		);
+		if (archived.ok) await touchChrome(actor.userId);
+		return archived;
 	}
 
 	/**

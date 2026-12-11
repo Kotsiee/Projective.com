@@ -3,6 +3,7 @@ import { getAnonClient, getUserClient, useMocks } from "../../core/supabase.ts";
 import { ANONYMOUS_READER, canReadLive, type ReadActor } from "../read-actor.ts";
 import { ExploreBackendService } from "../explore/ExploreBackendService.ts";
 import { invalidateCatalog } from "../explore/live-catalog.ts";
+import { touchChrome } from "../user/chrome-cache.ts";
 import { reembedInBackground } from "../search/embedding-sync.ts";
 import {
 	fetchEditModel,
@@ -355,6 +356,7 @@ export class ProfileBackendService {
 		const saved = await saveProfile(target.data.owner, patch, actor);
 		if (!saved.ok) return fail(saved.status, { message: saved.message, errors: saved.errors });
 		invalidateCatalog();
+		await touchChrome(actor.userId);
 		reembedInBackground([handle.replace(/^@/, "")], "a profile save");
 		const model = await fetchEditModel(handle, actor);
 		if (!model) return unavailable();
@@ -370,7 +372,10 @@ export class ProfileBackendService {
 		const target = await ownedProfile(handle, actor);
 		if (!target.ok || !target.data) return fail(target.status, { message: target.message });
 		const applied = await applyProfileMedia(target.data.owner, handle, input, actor);
-		if (applied.ok) invalidateCatalog();
+		if (applied.ok) {
+			invalidateCatalog();
+			await touchChrome(actor.userId);
+		}
 		return applied;
 	}
 
@@ -383,7 +388,10 @@ export class ProfileBackendService {
 		const target = await ownedProfile(handle, actor);
 		if (!target.ok || !target.data) return fail(target.status, { message: target.message });
 		const saved = await saveShowcaseGrid(target.data.owner, handle, input, actor);
-		if (saved.ok) invalidateCatalog();
+		if (saved.ok) {
+			invalidateCatalog();
+			await touchChrome(actor.userId);
+		}
 		return saved;
 	}
 
@@ -405,6 +413,7 @@ export class ProfileBackendService {
 		const saved = await savePortfolioPiece(target.data.owner, input, actor);
 		if (!saved.ok) return fail(saved.status, { message: saved.message, errors: saved.errors });
 		invalidateCatalog();
+		await touchChrome(actor.userId);
 		const pieces = await fetchPortfolio(handle, actor);
 		if (!pieces) return unavailable();
 		return ok({ pieces }, { message: input.id ? "Piece saved." : "Piece added." });
@@ -421,6 +430,7 @@ export class ProfileBackendService {
 		const archived = await archivePortfolioPiece(target.data.owner, id, actor);
 		if (!archived.ok) return fail(archived.status, { message: archived.message, errors: archived.errors });
 		invalidateCatalog();
+		await touchChrome(actor.userId);
 		const pieces = await fetchPortfolio(handle, actor);
 		if (!pieces) return unavailable();
 		return ok({ pieces }, { message: "Piece removed from your profile." });
@@ -463,6 +473,7 @@ export class ProfileBackendService {
 		const client = getUserClient(actor.accessToken);
 		const { error } = await saveOwnerAvailability(client, owner, value);
 		if (error) return refusalFrom(error);
+		await touchChrome(actor.userId);
 		const saved = await fetchOwnerAvailability(client, owner, {
 			takesCalls,
 			fallbackTimezone: value.timezone,
