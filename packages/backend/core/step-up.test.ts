@@ -2,6 +2,7 @@ import { assertEquals } from "@std/assert";
 import { STEP_UP_COPY, STEP_UP_WINDOW, stepUpWindowMinutes } from "@projective/types/auth";
 import type { SessionAssurance } from "./access-token.ts";
 import {
+	hasAuthenticator,
 	type StepUpFacts,
 	stepUpFailure,
 	stepUpReasonOf,
@@ -136,6 +137,23 @@ Deno.test("stepUpVerdict: no authenticator → turn two-step on, unless the acti
 	assertEquals(stepUpVerdict({ ...factorless, factorlessOk: true }), null);
 	// A token that never said reads as no authenticator when it never used one.
 	assertEquals(stepUpVerdict({ ...factorless, twoStep: undefined }), "two_step_required");
+});
+
+Deno.test("hasAuthenticator: the twoStep fact, an aal2 session or a used code (Decision #743)", () => {
+	const session = (over: Partial<SessionAssurance>): SessionAssurance => ({
+		aal: "aal1",
+		amr: [{ method: "password", timestamp: NOW_S }],
+		sessionId: "s-1",
+		...over,
+	});
+	assertEquals(hasAuthenticator(session({}), false), false);
+	assertEquals(hasAuthenticator(session({}), undefined), false);
+	assertEquals(hasAuthenticator(session({}), true), true);
+	assertEquals(hasAuthenticator(session({ aal: "aal2", amr: [] }), false), true);
+	assertEquals(
+		hasAuthenticator(session({ amr: [{ method: "totp", timestamp: NOW_S - 9_999 }] }), false),
+		true,
+	);
 });
 
 Deno.test("stepUpVerdict: an aal2 session proves a factor even when the token's fact is absent", () => {

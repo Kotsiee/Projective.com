@@ -81,6 +81,29 @@
 	color: var(--text-secondary);
 }
 
+.stg-removal__google {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+}
+
+.stg-removal__google-lede,
+.stg-removal__google-note {
+	margin: 0;
+	font-size: var(--text-md);
+	line-height: var(--leading-normal);
+}
+
+.stg-removal__google-note {
+	font-size: var(--text-sm);
+	color: var(--text-secondary);
+}
+
+/* Google draws its own button (a frame, by its brand rules); the host only reserves its height. */
+.stg-removal__google-button {
+	min-block-size: var(--fld-h-lg);
+}
+
 .stg-removal__actions {
 	display: flex;
 	flex-wrap: wrap;

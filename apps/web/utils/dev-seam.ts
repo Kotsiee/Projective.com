@@ -847,6 +847,14 @@ export type DevAccountLifecycle =
 	| "deletion-scheduled";
 
 /**
+ * How Settings → Account's erasure asks the person to confirm it is them (Decision #743): `auto`
+ * shows the real read (`org.get_account_lifecycle`'s `erasure_check`); the others substitute a code
+ * from their authenticator, their current password, or a Google sign-in. Only the question is
+ * faked: the route and the definer still decide.
+ */
+export type DevErasureCheck = "auto" | "code" | "password" | "google";
+
+/**
  * Settings → Account's "Download your data" (Decision #450). `auto` shows the real read; the others
  * substitute the request's state — none yet, being prepared, ready to download, expired, failed, a
  * stale sign-in, or an erasure scheduled. The ANSWER is faked — the request button still calls the
@@ -962,6 +970,8 @@ export interface DevSeamState {
 	settingsAttention?: DevSettingsAttention;
 	/** The simulated account lifecycle. Optional like `walletAurora`; absent reads as `auto`. */
 	accountLifecycle?: DevAccountLifecycle;
+	/** The simulated erasure confirmation. Optional like `walletAurora`; absent reads as `auto`. */
+	erasureCheck?: DevErasureCheck;
 	/** The simulated data export. Optional like `walletAurora`; absent reads as `auto`. */
 	dataExport?: DevDataExport;
 	/** The simulated proposal allowance. Optional like `walletAurora`; absent reads as `auto`. */
@@ -1216,6 +1226,7 @@ const ACCOUNT_LIFECYCLES: readonly DevAccountLifecycle[] = [
 	"erasure-scheduled",
 	"deletion-scheduled",
 ];
+const ERASURE_CHECKS: readonly DevErasureCheck[] = ["auto", "code", "password", "google"];
 const DATA_EXPORTS: readonly DevDataExport[] = [
 	"auto",
 	"none",
@@ -1530,6 +1541,7 @@ export function readDevSeam(): DevSeamState | null {
 		walletAurora: coerce(ds.devWalletAurora, WALLET_AURORAS, "auto"),
 		settingsAttention: coerce(ds.devSettingsAttention, SETTINGS_ATTENTIONS, "auto"),
 		accountLifecycle: coerce(ds.devAccountLifecycle, ACCOUNT_LIFECYCLES, "auto"),
+		erasureCheck: coerce(ds.devErasureCheck, ERASURE_CHECKS, "auto"),
 		dataExport: coerce(ds.devDataExport, DATA_EXPORTS, "auto"),
 		proposalAllowance: coerce(ds.devProposalAllowance, PROPOSAL_ALLOWANCES, "auto"),
 		workload: coerce(ds.devWorkload, WORKLOADS, "auto"),

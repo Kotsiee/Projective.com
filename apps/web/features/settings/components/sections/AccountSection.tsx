@@ -6,7 +6,12 @@ import type { SettingsSectionDataOf } from "@projective/types/settings";
 import { readDevSeam, subscribeDevSeam } from "@web/utils/dev-seam.ts";
 import { SectionHead } from "../SettingsParts.tsx";
 import { sectionMeta } from "../../core/settings-registry.ts";
-import { type AccountSimulation, simulatedAccountData } from "../../core/account-simulation.ts";
+import {
+	type AccountSimulation,
+	type ErasureCheckSimulation,
+	simulatedAccountData,
+	simulatedErasureCheck,
+} from "../../core/account-simulation.ts";
 import { type DataExportSimulation, simulatedDataExport } from "../../core/data-export-model.ts";
 import { IdentityBlock } from "./account/IdentityBlock.tsx";
 import { HandleBlock } from "./account/HandleBlock.tsx";
@@ -29,9 +34,10 @@ import "../../styles/settings-account.css";
  * two pieces of state more than one block reads — the addresses (the password reset goes to the
  * sign-in one) and the lifecycle (the account type and the deletion both change it).
  *
- * The dev `accountLifecycle` axis substitutes the handle policy or the lifecycle, and the dev
- * `dataExport` axis the data export's state (Decision #450); the blocks remount per position, so each
- * one re-seeds from what it is given.
+ * The dev `accountLifecycle` axis substitutes the handle policy or the lifecycle, the dev
+ * `erasureCheck` axis how the erasure asks the person to confirm it is them (Decision #743), and the
+ * dev `dataExport` axis the data export's state (Decision #450); the blocks remount per position, so
+ * each one re-seeds from what it is given.
  */
 
 export interface AccountSectionProps {
@@ -46,19 +52,24 @@ export function AccountSection(props: AccountSectionProps): JSX.Element {
 	const meta = sectionMeta("account");
 	const simulation = useSignal<AccountSimulation>("auto");
 	const exportSimulation = useSignal<DataExportSimulation>("auto");
+	const erasureSimulation = useSignal<ErasureCheckSimulation>("auto");
 
 	useEffect(() => {
 		const apply = () => {
 			const seam = readDevSeam();
 			simulation.value = seam?.accountLifecycle ?? "auto";
 			exportSimulation.value = seam?.dataExport ?? "auto";
+			erasureSimulation.value = seam?.erasureCheck ?? "auto";
 		};
 		apply();
 		return subscribeDevSeam(apply);
 	}, []);
 
 	const now = new Date();
-	const account = simulatedAccountData(simulation.value, props.data, now);
+	const account = simulatedErasureCheck(
+		erasureSimulation.value,
+		simulatedAccountData(simulation.value, props.data, now),
+	);
 	const data = {
 		...account,
 		dataExport: simulatedDataExport(exportSimulation.value, account.dataExport, now),
@@ -68,7 +79,7 @@ export function AccountSection(props: AccountSectionProps): JSX.Element {
 		<div class="stg-section">
 			<SectionHead title={meta.label} description={meta.description} />
 			<AccountBlocks
-				key={`${simulation.value}:${exportSimulation.value}`}
+				key={`${simulation.value}:${erasureSimulation.value}:${exportSimulation.value}`}
 				data={data}
 				locale={props.locale}
 				dateFormat={props.dateFormat}

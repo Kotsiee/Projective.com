@@ -2484,7 +2484,8 @@ collector (`data-export-collectors.ts`) into its versioned `@projective/types/or
 (`data-export-archive.ts`, `fflate`) into the service-only `data_exports` bucket, settle, and remove
 archives past their 7 days. Language reads and writes the new
 `date_format` column in its own statement so an older database degrades to "follow the locale". The
-dev `accountLifecycle` axis substitutes the handle policy or the lifecycle answers.
+dev `accountLifecycle` axis substitutes the handle policy or the lifecycle answers, and the dev
+`erasureCheck` axis how an erasure asks the person to confirm it is them (Decision #743).
 
 **Islands stay dumb.** The modal host and the console islands only `fetch` `/api/*` through
 `SettingsService`; every write is an existing or new thin route over a fat service. The modal's
@@ -3815,7 +3816,8 @@ PostgreSQL RLS.
     verifies the token, checks the session is live (§Session Integrity) and reads
     `lastProvedAt(assurance, ["totp"])` against the dial (`core/step-up.ts` `stepUpVerdict`). With no
     factor (no `twoStep`, not `aal2`, no `totp` proof) it answers `two_step_required`, except for an
-    erasure and a sign-in change, which admit a factorless caller at `aal1`. The SQL door asserts the
+    erasure and a sign-in change, which admit a factorless caller at `aal1` on a re-check of their
+    own (below; the sign-in change's current password, #451). The SQL door asserts the
     same through `security.fn_assert_step_up`, which raises `PT401` (HTTP 401) with
     `step_up_required` · `two_step_required` · `session_revoked`. That is the real gate against a
     token sent straight to PostgREST. Each service's refusal mapper reads it through
@@ -3826,6 +3828,24 @@ PostgreSQL RLS.
     asking the database; the code mints an `aal2` session and the retry checks it. The stub backend
     reads the Dev Context Switcher's `aal` axis: `aal1` asks for a code. The payout doors
     (`finance.begin_payout`, `finance.record_payout_account`) ask it themselves too (MFA3).
+  - **An erasure without an authenticator (Decision #743, narrowing #729 (B)).** The erasure doors
+    call `security.fn_assert_erasure_reauth`: `fn_assert_step_up(true)`, then, for a person with
+    no verified factor, an `amr` `password` or `oauth` entry inside `step_up_window_minutes`, else
+    `P0001 reauth_required` (403). `POST /api/user/lifecycle` asks `requireSensitiveFactorless`,
+    which also reports `factorless` and the VERIFIED token's `subject`. For a factorless erasure the
+    body carries `password` (+ `captchaToken`) or `googleCredential`, and
+    `services/user/erasure-reauth.ts` `withErasureReauth` reads the account by that subject (its
+    sign-in address and Google identity, the admin read). It signs the person in again through
+    GoTrue: the password grant, or the ID-token grant with the nonce from `pj_erasure_nonce`
+    (`HttpOnly`, `SameSite=Strict`, `Path=/api/user/lifecycle`, minted by
+    `GET /api/user/lifecycle/google` through One Tap's nonce rules). A token for another Google
+    account (its unverified `sub`) never reaches GoTrue, whose grant would create an identity for
+    it. The minted session must be the caller's; the door runs with ITS token and the session is
+    revoked whatever the door answered. A refused proof (422, `details.refusal`) counts against
+    the `reauth` throttle per account. `org.get_account_lifecycle`'s `erasure_check` (`code` ·
+    `password` · `google`) picks what `RemovalDialog` asks: the step-up, a password field with
+    the bot check, or Google's own button (`gis-js.ts` `renderButton`). The Dev Context
+    Switcher's `erasureCheck` axis previews each.
   - **Recovery (Decision #612 (A)).** A second authenticator is offered while there is only one. A
     person who lost every authenticator proves their password (GoTrue's grant, the sign-in-change
     precedent, its own session revoked) and a six-digit code mailed to the sign-in address

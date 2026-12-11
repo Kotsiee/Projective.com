@@ -293,6 +293,62 @@ Deno.test("session guard: no authenticator → two_step_required unless factorle
 	}
 });
 
+Deno.test("session guard: a factorless pass says so, with the verified subject (Decision #743)", async () => {
+	const check = (twoStep: boolean) =>
+		SessionGuardService.check("t", {
+			live: true,
+			stepUp: { factorlessOk: true, twoStep, stubAal: null },
+		});
+	scene({
+		claims: {
+			kind: "verified",
+			payload: {
+				sub: "user-1",
+				session_id: "s-1",
+				aal: "aal1",
+				amr: [{ method: "password", timestamp: NOW_S }],
+			},
+		},
+	});
+	try {
+		assertEquals((await check(false)).data, { checked: true, factorless: true, subject: "user-1" });
+	} finally {
+		done();
+	}
+	scene({
+		claims: {
+			kind: "verified",
+			payload: {
+				sub: "user-1",
+				session_id: "s-1",
+				aal: "aal2",
+				amr: [{ method: "totp", timestamp: NOW_S - 30 }],
+			},
+		},
+	});
+	try {
+		assertEquals((await check(true)).data, { checked: true, factorless: false, subject: "user-1" });
+		const liveOnly = await SessionGuardService.check("t", LIVE_ONLY);
+		assertEquals(liveOnly.data, { checked: true, factorless: false, subject: null });
+	} finally {
+		done();
+	}
+});
+
+Deno.test("session guard: a stub session is factorless only when it says it has no authenticator", async () => {
+	scene({ claims: { kind: "stub" } });
+	const stub = (twoStep: boolean | undefined) =>
+		SessionGuardService.check("t", { live: true, stepUp: { factorlessOk: true, twoStep, stubAal: null } });
+	try {
+		assertEquals((await stub(false)).data?.factorless, true);
+		assertEquals((await stub(true)).data?.factorless, false);
+		assertEquals((await stub(undefined)).data?.factorless, false);
+		assertEquals((await stub(false)).data?.subject, null);
+	} finally {
+		done();
+	}
+});
+
 Deno.test("session guard: a live-only check never asks for a code", async () => {
 	scene({
 		claims: {

@@ -1264,7 +1264,8 @@ Ref: ID-34 (ERA2, ERA3)","","","",""
 2. Cancel inside 30 days; schedule again and let it run (backdate)","* Scheduling leaves every seat; cancellable within 30 days
 * Erasure reaches every personal row and the files' bytes
 * Money records leave only a legal hold
-Ref: ID-46 (ERA1, ERA3, ERA4)","","","",""
+* Without two-step it asks for the current password (a Google-only account: Continue with Google, with the same Google account); a wrong password is refused on the field
+Ref: ID-46 (ERA1, ERA3, ERA4), PRD-C43 (#743)","","","",""
 "LEGAL-11","Legal, Compliance & Privacy","Tax at checkout (VAT, reverse charge, US sales tax)","Built - Feature Flag Off","GB consumer, EU business with a VAT ID, US (WA) buyer; tax_collection_enabled on locally","/checkout/details -> payment","1. Check out as each buyer with the switch on","* GB 20% VAT; EU business reverse charge; Washington sales tax, at checkout and on the order
 * A refund reverses the tax at Stripe
 * Off by default: no tax shown or charged

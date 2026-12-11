@@ -1,4 +1,4 @@
-import { assertEquals } from "@std/assert";
+import { assert, assertEquals } from "@std/assert";
 import { blockersFrom, lifecycleFailure } from "./account-lifecycle-refusals.ts";
 
 Deno.test("blockersFrom — keeps known codes in order, drops noise", () => {
@@ -39,4 +39,15 @@ Deno.test("lifecycleFailure — refusal codes, auth and outages map distinctly",
 	const outage = lifecycleFailure({ message: "function does not exist", code: "42883" });
 	assertEquals(outage.status, 503);
 	assertEquals(outage.details?.reason, "function does not exist");
+});
+
+Deno.test("lifecycleFailure: an erasure without a fresh sign-in is a 403 that asks to confirm (Decision #743)", () => {
+	const res = lifecycleFailure({
+		code: "P0001",
+		message: "reauth_required",
+		details: "confirm with the current password, or with Google, first",
+	});
+	assertEquals(res.status, 403);
+	assertEquals(res.details?.refusal, "reauth_required");
+	assert(res.message?.includes("current password"));
 });

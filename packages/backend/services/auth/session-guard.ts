@@ -8,7 +8,7 @@ import {
 } from "@projective/types/auth";
 import { type AccessTokenPayload, readSessionAssurance } from "../../core/access-token.ts";
 import { openSharedKv } from "../../core/kv.ts";
-import { stepUpFailure, stepUpVerdict } from "../../core/step-up.ts";
+import { hasAuthenticator, stepUpFailure, stepUpVerdict } from "../../core/step-up.ts";
 import { getUserClient, isAuthBackendLive } from "../../core/supabase.ts";
 import { platformParams } from "../reference-data.ts";
 import { fail, ok, type ServiceResult } from "../ServiceResult.ts";
@@ -170,18 +170,32 @@ function stubVerdict(check: StepUpCheck): StepUpAskReason | null {
 	return "step_up_required";
 }
 
+/**
+ * What a passed {@link SessionGuardService.check} knows. `factorless`: the step-up let the person
+ * through because they have no authenticator (`factorlessOk`), so the route asks for whatever stands
+ * in for the code (an erasure's password or Google sign-in, Decision #743). Always `false` when no
+ * step-up was asked. `subject`: the VERIFIED token's `sub`, or `null` when the token was not read
+ * (no step-up asked, or the stub), for a route that must key work by the signed subject rather than
+ * the chrome context's unverified decode.
+ */
+export interface SensitiveChecked {
+	checked: true;
+	factorless: boolean;
+	subject: string | null;
+}
+
 /** The sensitive-action guard: a live session, then (when asked) a recent code. */
 export class SessionGuardService {
 	/**
-	 * Check one request's session for a sensitive action. `ok` to go on; `401` with
-	 * `details.reason` `session_revoked`, or with `details.stepUp` and `step_up_required` /
+	 * Check one request's session for a sensitive action. `ok` to go on ({@link SensitiveChecked});
+	 * `401` with `details.reason` `session_revoked`, or with `details.stepUp` and `step_up_required` /
 	 * `two_step_required` (`stepUpFailure`); `401` without a reason for a token that no longer
 	 * verifies (the client refreshes it); `503` when the session could not be checked.
 	 */
 	static async check(
 		accessToken: string,
 		check: SensitiveCheck,
-	): Promise<ServiceResult<{ checked: true }>> {
+	): Promise<ServiceResult<SensitiveChecked>> {
 		const claims = await ports.claims(accessToken);
 		if (claims.kind === "unavailable") return fail(503, { message: SESSION_UNCHECKED });
 		if (claims.kind === "invalid") return fail(401, { message: SESSION_EXPIRED });
@@ -197,17 +211,23 @@ export class SessionGuardService {
 			if (live === "revoked") return refused(stepUpFailure("session_revoked"));
 		}
 
-		if (!check.stepUp) return ok({ checked: true });
-		const reason = claims.kind === "verified"
+		if (!check.stepUp) return ok({ checked: true, factorless: false, subject: null });
+		const assurance = claims.kind === "verified" ? readSessionAssurance(claims.payload) : null;
+		const reason = assurance
 			? stepUpVerdict({
-				assurance: readSessionAssurance(claims.payload),
+				assurance,
 				twoStep: check.stepUp.twoStep,
 				windowMinutes: await ports.windowMinutes(accessToken),
 				nowMs: ports.now(),
 				factorlessOk: check.stepUp.factorlessOk,
 			})
 			: stubVerdict(check.stepUp);
-		return reason ? refused(stepUpFailure(reason)) : ok({ checked: true });
+		if (reason) return refused(stepUpFailure(reason));
+		const factorless = assurance
+			? !hasAuthenticator(assurance, check.stepUp.twoStep)
+			: check.stepUp.twoStep === false;
+		const sub = claims.kind === "verified" ? claims.payload.sub : null;
+		return ok({ checked: true, factorless, subject: typeof sub === "string" && sub !== "" ? sub : null });
 	}
 
 	/**

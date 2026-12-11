@@ -70,6 +70,7 @@ import {
 	DEV_SEAM_EVENT,
 	type DevAccountLifecycle,
 	type DevDataExport,
+	type DevErasureCheck,
 	type DevAgeRestriction,
 	type DevAutoFundMode,
 	type DevAvailabilityConflict,
@@ -190,6 +191,7 @@ export type DevClientTrust = "auto" | "warned";
 export type {
 	DevAccountLifecycle,
 	DevDataExport,
+	DevErasureCheck,
 	DevAgeRestriction,
 	DevAutoFundMode,
 	DevAvailabilityConflict,
@@ -456,6 +458,13 @@ export interface DevOverrides {
 	 * erasure (Decision #156).
 	 */
 	accountLifecycle: DevAccountLifecycle;
+	/**
+	 * How Settings → Account's erasure asks the person to confirm it is them (Decision #743): the real
+	 * read, or a code, the current password, or a Google sign-in. Its own axis because which one a
+	 * person gets is a fact of their account (an authenticator, a password, a Google identity) that no
+	 * other control reaches.
+	 */
+	erasureCheck: DevErasureCheck;
 	/**
 	 * Settings → Account's "Download your data": the real read, or a request none yet, being prepared,
 	 * ready, expired or failed, a stale sign-in, or an erasure scheduled. Its own axis because the
@@ -914,6 +923,7 @@ export const DEV_DEFAULTS: DevOverrides = {
 	walletAurora: "auto",
 	settingsAttention: "auto",
 	accountLifecycle: "auto",
+	erasureCheck: "auto",
 	dataExport: "auto",
 	proposalAllowance: "auto",
 	workload: "auto",
@@ -1227,6 +1237,14 @@ export const DEV_ACCOUNT_LIFECYCLES: ReadonlyArray<DevOption<DevAccountLifecycle
 	{ value: "removal-scheduled", label: "Removal due" },
 	{ value: "erasure-scheduled", label: "Erasure due" },
 	{ value: "deletion-scheduled", label: "Deletion due" },
+];
+
+/** Erasure-confirmation options in display order (Settings → Account, Decision #743). */
+export const DEV_ERASURE_CHECKS: ReadonlyArray<DevOption<DevErasureCheck>> = [
+	{ value: "auto", label: "Auto" },
+	{ value: "code", label: "Code" },
+	{ value: "password", label: "Password" },
+	{ value: "google", label: "Google" },
 ];
 
 /** Data-export options in display order (Settings → Account, Decision #450). */
@@ -1954,6 +1972,8 @@ function reflect(next: DevOverrides): void {
 		if (next.accountLifecycle !== "auto") {
 			root.dataset.devAccountLifecycle = next.accountLifecycle;
 		} else delete root.dataset.devAccountLifecycle;
+		if (next.erasureCheck !== "auto") root.dataset.devErasureCheck = next.erasureCheck;
+		else delete root.dataset.devErasureCheck;
 		if (next.dataExport !== "auto") root.dataset.devDataExport = next.dataExport;
 		else delete root.dataset.devDataExport;
 		if (next.proposalAllowance !== "auto") {
@@ -2151,6 +2171,7 @@ function reflect(next: DevOverrides): void {
 		delete root.dataset.devWalletAurora;
 		delete root.dataset.devSettingsAttention;
 		delete root.dataset.devAccountLifecycle;
+		delete root.dataset.devErasureCheck;
 		delete root.dataset.devDataExport;
 		delete root.dataset.devProposalAllowance;
 		delete root.dataset.devWorkload;

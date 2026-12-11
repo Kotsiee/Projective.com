@@ -1,8 +1,9 @@
 /**
- * gis-js — the one loader for Google Identity Services in the browser (Google One Tap).
+ * gis-js — the one loader for Google Identity Services in the browser (Google One Tap, and the
+ * Google button an account that only signs in with Google confirms an erasure with, Decision #743).
  *
  * Loaded on demand by the `/login` and `/join` islands when the page handed them a One Tap config,
- * never in every page's `<head>`, and always from `accounts.google.com/gsi/client` (Google does not
+ * and by Settings' erasure dialog when it asks for a Google sign-in; never in every page's `<head>`, and always from `accounts.google.com/gsi/client` (Google does not
  * support self-hosting it). The CSP (`utils/csp.ts`) allows exactly the `/gsi/` paths Google lists
  * for its script, frames, styles and FedCM config fetch. Only the calls Projective makes are typed
  * here. Client-only: nothing in this module touches the server environment.
@@ -39,11 +40,25 @@ export interface GisIdConfiguration {
 	ux_mode?: "popup" | "redirect";
 }
 
+/** `google.accounts.id.renderButton` options, by Google's own names: the ones Projective sets. */
+export interface GisButtonConfiguration {
+	type?: "standard" | "icon";
+	theme?: "outline" | "filled_blue" | "filled_black";
+	size?: "large" | "medium" | "small";
+	text?: "signin_with" | "signup_with" | "continue_with" | "signin";
+	shape?: "rectangular" | "pill" | "circle" | "square";
+	logo_alignment?: "left" | "center";
+	/** The button's width in pixels (Google caps it at 400). */
+	width?: number;
+}
+
 /** The subset of `google.accounts.id` Projective uses. */
 export interface GisIdApi {
 	initialize(config: GisIdConfiguration): void;
 	prompt(): void;
 	cancel(): void;
+	/** Draw Google's own sign-in button (its frame) into `parent`; a press opens Google's chooser. */
+	renderButton(parent: HTMLElement, options: GisButtonConfiguration): void;
 }
 
 declare global {

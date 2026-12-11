@@ -5182,9 +5182,11 @@ not been signed out elsewhere, since a signed-out session could otherwise act fo
 session signed out on another device is refused within 30 seconds (ruling I3; the sign-in address
 added by Decision #451). Someone without an authenticator turns two-step verification on before a
 withdrawal, a payout-account change, an ownership transfer or a co-owner grant. They can still erase
-their account, after typing CONFIRM, or move their sign-in address, after their current password
-(Decision #729 (B)). **Not built yet:** the current-password check #729 (B) names for an erasure
-without an authenticator, which the erasure flow has never had.
+their account or move their sign-in address after entering their current password (Decision #729
+(B)). An erasure asks for it beside the typed CONFIRM. An account that only signs in with Google
+signs in with Google again instead, from the same dialog, with the Google account it uses here.
+Either counts only if it was made in the last 10 minutes, so a session left signed in on another
+device cannot erase the account (Decision #743).
 
 ### Onboarding step sequence (single-screen, non-scrolling wizard)
 

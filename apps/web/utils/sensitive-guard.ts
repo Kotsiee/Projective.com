@@ -1,6 +1,10 @@
 import { STEP_UP_HEADER, StepUpReason } from "@projective/types/auth";
 import type { ServiceResult } from "@server/services/ServiceResult.ts";
-import { type SensitiveCheck, SessionGuardService } from "@server/services/auth/session-guard.ts";
+import {
+	type SensitiveCheck,
+	type SensitiveChecked,
+	SessionGuardService,
+} from "@server/services/auth/session-guard.ts";
 import { readUserSession, type SessionContext } from "@web/utils/api-session.ts";
 import { requestAal } from "@web/utils/aal.ts";
 import { sessionClearCookies } from "@web/utils/auth-cookies.ts";
@@ -76,9 +80,11 @@ export interface StepUpOptions {
 export async function checkSensitive(
 	ctx: SessionContext,
 	check: { live: boolean; stepUp: StepUpOptions | null },
-): Promise<ServiceResult<unknown>> {
+): Promise<ServiceResult<SensitiveChecked>> {
 	const { context, accessToken } = readUserSession(ctx);
-	if (!context.userId || !accessToken) return { ok: true, status: 200 };
+	if (!context.userId || !accessToken) {
+		return { ok: true, status: 200, data: { checked: true, factorless: false, subject: null } };
+	}
 	const plan: SensitiveCheck = {
 		live: check.live,
 		stepUp: check.stepUp
@@ -119,5 +125,28 @@ export function requireSensitive(
 	options: StepUpOptions = {},
 ): Promise<Response | null> {
 	return guard(ctx, { live: true, stepUp: options });
+}
+
+/**
+ * What {@link requireSensitiveFactorless} answers: the refusal, or whether the person has no
+ * authenticator and the verified token's subject (`null` when the token was not read).
+ */
+export type FactorlessGuard =
+	| { refusal: Response }
+	| { refusal: null; factorless: boolean; subject: string | null };
+
+/**
+ * {@link requireSensitive} for an action a person without an authenticator may take (`factorlessOk`),
+ * also saying whether they have none, so the route asks for what stands in for the code: an erasure's
+ * password or Google sign-in (Decision #743).
+ */
+export async function requireSensitiveFactorless(ctx: SessionContext): Promise<FactorlessGuard> {
+	const result = await checkSensitive(ctx, { live: true, stepUp: { factorlessOk: true } });
+	if (!result.ok) return { refusal: refusalResponse(ctx.req, result) };
+	return {
+		refusal: null,
+		factorless: result.data?.factorless === true,
+		subject: result.data?.subject ?? null,
+	};
 }
 // #endregion

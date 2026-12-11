@@ -50,6 +50,10 @@ const REFUSALS: Readonly<Record<AccountRefusal, { status: number; message: strin
 	blocked: { status: 409, message: "Something still needs finishing first." },
 	not_scheduled: { status: 404, message: "Nothing is scheduled to cancel." },
 	scope_invalid: { status: 422, message: "Choose what to cancel." },
+	reauth_required: {
+		status: 403,
+		message: "Confirm it's you first, with your current password or with Google.",
+	},
 };
 
 /** The blocker codes a `blocked` refusal carried, in the order the definer found them. */

@@ -1,4 +1,4 @@
-import type { AccountLifecycle, HandlePolicy } from "@projective/types/org";
+import type { AccountLifecycle, ErasureCheck, HandlePolicy } from "@projective/types/org";
 import type { SettingsSectionDataOf } from "@projective/types/settings";
 
 /**
@@ -15,6 +15,9 @@ export type AccountSimulation =
 	| "removal-scheduled"
 	| "erasure-scheduled"
 	| "deletion-scheduled";
+
+/** The positions of the dev `erasureCheck` axis (mirrors `DevErasureCheck`, Decision #743). */
+export type ErasureCheckSimulation = "auto" | ErasureCheck;
 
 const DAY = 86_400_000;
 
@@ -46,6 +49,7 @@ function baseLifecycle(data: SettingsSectionDataOf<"account">): AccountLifecycle
 		accountBlockers: [],
 		windows: SEEDED_WINDOWS,
 		seats: { freelancerProfile: [], account: [] },
+		erasureCheck: "password",
 	};
 }
 
@@ -120,4 +124,18 @@ export function simulatedAccountData(
 		default:
 			return data;
 	}
+}
+
+/**
+ * The account payload with the dev `erasureCheck` axis applied: how the erasure dialog asks the person
+ * to confirm it is them (a code, the current password, or a Google sign-in). `auto` returns the payload
+ * untouched; another position substitutes the lifecycle's `erasureCheck` (the seeded lifecycle when
+ * there is no real read). Only the question is faked: the route and the definer still decide.
+ */
+export function simulatedErasureCheck(
+	mode: ErasureCheckSimulation,
+	data: SettingsSectionDataOf<"account">,
+): SettingsSectionDataOf<"account"> {
+	if (mode === "auto") return data;
+	return { ...data, lifecycle: { ...baseLifecycle(data), erasureCheck: mode } };
 }

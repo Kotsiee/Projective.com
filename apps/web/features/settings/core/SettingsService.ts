@@ -170,6 +170,17 @@ export const SettingsService = {
 			"That couldn't be scheduled.",
 		);
 	},
+	/**
+	 * Begin the Google sign-in an account that only signs in with Google confirms an erasure with
+	 * (Decision #743): the public client id and the hashed nonce Google signs into the ID token.
+	 */
+	erasureGoogleSignIn(): Promise<SettingsResult<{ clientId: string; nonce: string }>> {
+		return call<{ clientId: string; nonce: string }>(
+			"/api/user/lifecycle/google",
+			undefined,
+			"Google sign-in isn't available right now.",
+		);
+	},
 	/** Cancel a scheduled removal inside its window. */
 	cancelDeletion(
 		scope: DeletionScope,

@@ -11,14 +11,19 @@
 --      reason. The service role passes, also when it acts for a person (security.fn_assume_actor).
 --   C. The doors ask it last, after their own refusals: org.transfer_workspace_ownership, a reserved
 --      right ADDED through org.update_workspace_member (giving one up asks nothing),
---      org.schedule_account_deletion and org.schedule_freelancer_removal(explicit) (factorless
---      admitted), org.prepare_sign_in_change (factorless admitted).
+--      org.schedule_account_deletion and org.schedule_freelancer_removal(explicit) (through
+--      security.fn_assert_erasure_reauth: a person without an authenticator needs a `password` or
+--      `oauth` sign-in inside the window, else P0001 reauth_required; Decision #743),
+--      org.prepare_sign_in_change (factorless admitted).
 --   D. Grants: authenticated may execute fn_session_is_live and nothing else of the guard; anon none.
 --   E. The payout doors ask it first, right after the adult check and before the wallet or the
 --      account is read (IDENTITY MFA3): finance.begin_payout and finance.record_payout_account
 --      refuse a person with no authenticator (two_step_required), aal1 and a stale code
 --      (step_up_required) and a token with no live session (session_revoked); a fresh code goes
 --      through, and so does the service role acting for the person (the payout schedules).
+--   F. org.get_account_lifecycle's erasure_check (Decision #743): `code` for a person with a verified
+--      authenticator, else `password` for one with a password, else `google` for one who only signs
+--      in with Google, else `password`.
 --
 -- Rollback-safe: one transaction, ends in ROLLBACK, writes nothing. Run against a migrated, seeded DB:
 --   docker exec -i supabase_db_Projective psql -U postgres -d postgres -v ON_ERROR_STOP=1 \
@@ -97,6 +102,19 @@ BEGIN
         v_claims := v_claims || jsonb_build_object('session_id', p_session);
     END IF;
     PERFORM set_config('request.jwt.claims', v_claims::text, true),
+            set_config('request.jwt.claim.sub', p_user::text, true);
+END $$;
+
+-- The claims of a factorless session that signed in p_age seconds ago by p_method (`password`, `oauth`
+-- for Google, `otp` for an emailed code): aal1, that one amr entry.
+CREATE FUNCTION pg_temp.signed_in(p_user uuid, p_session uuid, p_method text, p_age integer) RETURNS void
+LANGUAGE plpgsql AS $$
+BEGIN
+    PERFORM set_config('request.jwt.claims', jsonb_build_object(
+                'sub', p_user, 'role', 'authenticated', 'aal', 'aal1', 'session_id', p_session,
+                'amr', jsonb_build_array(jsonb_build_object(
+                    'method', p_method, 'timestamp', floor(extract(epoch FROM now()) - p_age)::bigint))
+            )::text, true),
             set_config('request.jwt.claim.sub', p_user::text, true);
 END $$;
 
@@ -343,9 +361,27 @@ BEGIN
     UPDATE org.business_members SET granted_capabilities = '{}' WHERE id = pg_temp.id('admin_member');
     DELETE FROM auth.mfa_factors WHERE id = v_factor;
 
-    -- Account erasure: factorless passes on the route's password re-check; enrolled needs the code.
+    -- Account erasure: factorless needs a password or Google sign-in inside the window, which the
+    -- route makes when the person confirms (Decision #743); enrolled needs the code.
     PERFORM pg_temp.act(pg_temp.id('eraser'), pg_temp.id('eraser_session'), 'aal1', NULL);
-    PERFORM pg_temp.expect('C9 account erasure, no authenticator: admitted', 'SELECT org.schedule_account_deletion(''CONFIRM'')', 'ok');
+    PERFORM pg_temp.expect('C9 account erasure, no authenticator, signed in an hour ago: reauth_required',
+        'SELECT org.schedule_account_deletion(''CONFIRM'')', 'P0001 reauth_required');
+    PERFORM pg_temp.signed_in(pg_temp.id('eraser'), pg_temp.id('eraser_session'), 'password', 30);
+    PERFORM pg_temp.expect('C9b account erasure, no authenticator, password just checked: admitted',
+        'SELECT org.schedule_account_deletion(''CONFIRM'')', 'ok');
+    PERFORM pg_temp.signed_in(pg_temp.id('eraser'), pg_temp.id('eraser_session'), 'oauth', 30);
+    PERFORM pg_temp.expect('C9c account erasure, no authenticator, Google sign-in just made: admitted',
+        'SELECT org.schedule_account_deletion(''CONFIRM'')', 'ok');
+    PERFORM pg_temp.signed_in(pg_temp.id('eraser'), pg_temp.id('eraser_session'), 'password', 11 * 60);
+    PERFORM pg_temp.expect('C9d account erasure, no authenticator, password 11 minutes ago: reauth_required',
+        'SELECT org.schedule_account_deletion(''CONFIRM'')', 'P0001 reauth_required');
+    PERFORM pg_temp.signed_in(pg_temp.id('eraser'), pg_temp.id('eraser_session'), 'otp', 30);
+    PERFORM pg_temp.expect('C9e an emailed code is neither a password nor Google: reauth_required',
+        'SELECT org.schedule_account_deletion(''CONFIRM'')', 'P0001 reauth_required');
+    PERFORM pg_temp.signed_in(pg_temp.id('eraser'), NULL, 'password', 30);
+    PERFORM pg_temp.expect('C9f a fresh sign-in on a token with no live session: session_revoked first',
+        'SELECT org.schedule_account_deletion(''CONFIRM'')', pg_temp.pt401('session_revoked'));
+    PERFORM pg_temp.act(pg_temp.id('eraser'), pg_temp.id('eraser_session'), 'aal1', NULL);
     PERFORM pg_temp.expect('C10 a wrong confirmation is refused before any step-up', 'SELECT org.schedule_account_deletion(''nope'')',
         'P0001 confirmation_mismatch');
     v_factor := pg_temp.add_factor(pg_temp.id('eraser'));
@@ -367,6 +403,14 @@ BEGIN
     PERFORM pg_temp.act(pg_temp.id('freelancer'), pg_temp.id('freelancer_session'), 'aal2', 60);
     PERFORM pg_temp.expect('C16 the explicit freelancer erasure with a fresh code', 'SELECT org.schedule_freelancer_removal(''CONFIRM'', true)', 'ok');
     DELETE FROM auth.mfa_factors WHERE id = v_factor;
+    PERFORM pg_temp.act(pg_temp.id('freelancer'), pg_temp.id('freelancer_session'), 'aal1', NULL);
+    PERFORM pg_temp.expect('C16b the explicit freelancer erasure, no authenticator, stale sign-in: reauth_required',
+        'SELECT org.schedule_freelancer_removal(''CONFIRM'', true)', 'P0001 reauth_required');
+    PERFORM pg_temp.expect('C16c switching to client, no authenticator, stale sign-in: asks nothing',
+        'SELECT org.schedule_freelancer_removal(''CONFIRM'', false)', 'ok');
+    PERFORM pg_temp.signed_in(pg_temp.id('freelancer'), pg_temp.id('freelancer_session'), 'password', 30);
+    PERFORM pg_temp.expect('C16d the explicit freelancer erasure, no authenticator, password just checked',
+        'SELECT org.schedule_freelancer_removal(''CONFIRM'', true)', 'ok');
 
     -- The sign-in address change.
     PERFORM pg_temp.act(pg_temp.id('mover'), pg_temp.id('mover_session'), 'aal1', NULL);
@@ -473,6 +517,10 @@ BEGIN
         'D3 the gate is internal', 'authenticated has EXECUTE');
     PERFORM pg_temp.check(NOT has_function_privilege('authenticated', 'security.fn_step_up_window_minutes()', 'EXECUTE'),
         'D4 the dial reader is internal', 'authenticated has EXECUTE');
+    PERFORM pg_temp.check(NOT has_function_privilege('authenticated', 'security.fn_assert_erasure_reauth()', 'EXECUTE'),
+        'D6 the erasure gate is internal', 'authenticated has EXECUTE');
+    PERFORM pg_temp.check(NOT has_function_privilege('anon', 'security.fn_assert_erasure_reauth()', 'EXECUTE'),
+        'D7 and anon may not run it', 'anon has EXECUTE');
 END $$;
 
 -- The client role itself, through the grant.
@@ -489,6 +537,38 @@ BEGIN
     RAISE NOTICE 'ok   D5 authenticated reads its own session as live';
 END $$;
 RESET ROLE;
+-- #endregion
+
+-- #region F. How an erasure asks the person to confirm it is them (Decision #743)
+DO $$
+DECLARE
+    v_mover uuid := pg_temp.id('mover');
+    v_factor uuid;
+    v_check text;
+BEGIN
+    PERFORM pg_temp.act(v_mover, pg_temp.id('mover_session'), 'aal1', NULL);
+    v_check := org.get_account_lifecycle() ->> 'erasure_check';
+    PERFORM pg_temp.check(v_check = 'password', 'F1 a person with a password and no authenticator: password', 'got ' || COALESCE(v_check, 'null'));
+    v_factor := pg_temp.add_factor(v_mover, 'unverified');
+    v_check := org.get_account_lifecycle() ->> 'erasure_check';
+    PERFORM pg_temp.check(v_check = 'password', 'F2 an unverified factor does not count', 'got ' || COALESCE(v_check, 'null'));
+    UPDATE auth.mfa_factors SET status = 'verified' WHERE id = v_factor;
+    v_check := org.get_account_lifecycle() ->> 'erasure_check';
+    PERFORM pg_temp.check(v_check = 'code', 'F3 a verified authenticator: code', 'got ' || COALESCE(v_check, 'null'));
+    DELETE FROM auth.mfa_factors WHERE id = v_factor;
+
+    UPDATE auth.users SET encrypted_password = '' WHERE id = v_mover;
+    DELETE FROM auth.identities WHERE user_id = v_mover AND provider = 'google';
+    v_check := org.get_account_lifecycle() ->> 'erasure_check';
+    PERFORM pg_temp.check(v_check = 'password', 'F4 no password and no Google identity: password (the fallback)', 'got ' || COALESCE(v_check, 'null'));
+    INSERT INTO auth.identities (provider_id, user_id, identity_data, provider, created_at, updated_at)
+    VALUES ('probe-google-' || v_mover::text, v_mover,
+            jsonb_build_object('sub', 'probe-google-' || v_mover::text, 'email', 'probe@example.test'), 'google', now(), now());
+    v_check := org.get_account_lifecycle() ->> 'erasure_check';
+    PERFORM pg_temp.check(v_check = 'google', 'F5 only Google: google', 'got ' || COALESCE(v_check, 'null'));
+
+    PERFORM pg_temp.act(NULL, NULL, NULL, NULL);
+END $$;
 -- #endregion
 
 DO $$

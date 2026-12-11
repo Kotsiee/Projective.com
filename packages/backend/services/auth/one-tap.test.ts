@@ -2,6 +2,7 @@ import { assert, assertEquals, assertNotEquals } from "@std/assert";
 import {
 	credentialCarriesNonce,
 	credentialNonce,
+	credentialSubject,
 	decodeNonceCookie,
 	encodeNonceCookie,
 	hashNonce,
@@ -97,6 +98,14 @@ Deno.test("credentialNonce: reads the claim of a compact JWT, and nothing from a
 	// Well shaped, but its payload is not JSON.
 	assert(isCredentialShape("a.b.c"));
 	assertEquals(credentialNonce("a.b.c"), null);
+});
+
+Deno.test("credentialSubject: reads the sub claim, unverified, and nothing that is not a string", () => {
+	assertEquals(credentialSubject(fakeIdToken({ sub: "1081", nonce: "n" })), "1081");
+	assertEquals(credentialSubject(fakeIdToken({ nonce: "n" })), null);
+	assertEquals(credentialSubject(fakeIdToken({ sub: 1081 })), null);
+	assertEquals(credentialSubject("a.b.c"), null);
+	assertEquals(credentialSubject(""), null);
 });
 
 Deno.test("credentialCarriesNonce: only a token signed over this browser's hashed nonce", async () => {

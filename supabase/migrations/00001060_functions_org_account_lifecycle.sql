@@ -322,6 +322,19 @@ BEGIN
         'account_deletion', org.fn_deletion_request_json(v_uid, 'account'),
         'freelancer_blockers', to_jsonb(org.fn_account_blockers(v_uid, 'freelancer_profile')),
         'account_blockers', to_jsonb(org.fn_account_blockers(v_uid, 'account')),
+        -- How an erasure asks the person to confirm it is them (Decision #743): a code from their
+        -- authenticator, else their current password, else (an account that only signs in with
+        -- Google) a Google sign-in. security.fn_assert_erasure_reauth is the gate; this only says
+        -- which question Settings shows.
+        'erasure_check', CASE
+            WHEN EXISTS (SELECT 1 FROM auth.mfa_factors f WHERE f.user_id = v_uid AND f.status = 'verified')
+                THEN 'code'
+            WHEN EXISTS (SELECT 1 FROM auth.users u WHERE u.id = v_uid AND COALESCE(u.encrypted_password, '') <> '')
+                THEN 'password'
+            WHEN EXISTS (SELECT 1 FROM auth.identities i WHERE i.user_id = v_uid AND i.provider = 'google')
+                THEN 'google'
+            ELSE 'password'
+        END,
         'windows', jsonb_build_object(
             'freelancer_profile_days', org.fn_erasure_window(v_uid, 'erasure_freelancer_profile') -> 'days',
             'erasure_days', org.fn_erasure_window(v_uid, 'erasure_account') -> 'days'
@@ -485,10 +498,11 @@ BEGIN
     END IF;
 
     -- An explicit erasure is one of the six sensitive actions (Decision #729): a live session and, for
-    -- a person with an authenticator, a code from the last step_up_window_minutes; one without passes
-    -- on the password re-check their route made. Switching to client is restorable and asks neither.
+    -- a person with an authenticator, a code from the last step_up_window_minutes; for one without, a
+    -- password or Google sign-in from that window, which their route makes when they confirm
+    -- (Decision #743). Switching to client is restorable and asks neither.
     IF v_explicit THEN
-        PERFORM security.fn_assert_step_up(true);
+        PERFORM security.fn_assert_erasure_reauth();
     END IF;
 
     v_window := org.fn_erasure_window(
@@ -517,7 +531,7 @@ END;
 $$;
 
 COMMENT ON FUNCTION org.schedule_freelancer_removal(text, boolean) IS
-'Freelancer → client: requires the typed confirmation CONFIRM; refuses not_freelancer / already_scheduled / blocked (DETAIL = blocker codes; owns_teams for a team owner). Leaves every team seat (org.fn_leave_all_seats; not restored by a cancel), pauses personal listings, drops the persona at once, and schedules the erasure after the erasure_freelancer_profile_days dial (90), or, with p_explicit, after erasure_account_days (30, never longer), recording metadata.explicit. Cancelled by org.cancel_deletion_request or by becoming a freelancer again.';
+'Freelancer → client: requires the typed confirmation CONFIRM; refuses not_freelancer / already_scheduled / blocked (DETAIL = blocker codes; owns_teams for a team owner). Leaves every team seat (org.fn_leave_all_seats; not restored by a cancel), pauses personal listings, drops the persona at once, and schedules the erasure after the erasure_freelancer_profile_days dial (90), or, with p_explicit, after erasure_account_days (30, never longer), recording metadata.explicit; an explicit erasure asks security.fn_assert_erasure_reauth first (P0001 reauth_required). Cancelled by org.cancel_deletion_request or by becoming a freelancer again.';
 
 CREATE OR REPLACE FUNCTION org.schedule_account_deletion(p_confirmation text)
 RETURNS jsonb
@@ -561,9 +575,10 @@ BEGIN
     END IF;
 
     -- One of the six sensitive actions (Decision #729): a live session and, for a person with an
-    -- authenticator, a code from the last step_up_window_minutes; one without passes on the password
-    -- re-check their route made (erasure is a legal right, never behind turning two-step on).
-    PERFORM security.fn_assert_step_up(true);
+    -- authenticator, a code from the last step_up_window_minutes. One without passes on a password
+    -- or Google sign-in from that window, which their route makes when they confirm (Decision #743;
+    -- erasure is a legal right, never behind turning two-step on).
+    PERFORM security.fn_assert_erasure_reauth();
 
     v_window := org.fn_erasure_window(v_uid, 'erasure_account');
     -- Every team, business and enterprise seat is left now (Decision #336, ruling I1 (c)); the owner
@@ -589,7 +604,7 @@ END;
 $$;
 
 COMMENT ON FUNCTION org.schedule_account_deletion(text) IS
-'Schedules the caller''s account for erasure after the erasure_account_days dial (30, never longer): requires CONFIRM; refuses already_scheduled / blocked (DETAIL = blocker codes). Leaves every team, business and enterprise seat (org.fn_leave_all_seats), hides the profile and pauses personal listings at once; org.cancel_deletion_request restores the profile and the listings, not the seats.';
+'Schedules the caller''s account for erasure after the erasure_account_days dial (30, never longer): requires CONFIRM; refuses already_scheduled / blocked (DETAIL = blocker codes), then asks security.fn_assert_erasure_reauth (a fresh code, or for a person without an authenticator a password or Google sign-in from the step-up window; P0001 reauth_required). Leaves every team, business and enterprise seat (org.fn_leave_all_seats), hides the profile and pauses personal listings at once; org.cancel_deletion_request restores the profile and the listings, not the seats.';
 
 CREATE OR REPLACE FUNCTION org.cancel_deletion_request(p_scope text)
 RETURNS jsonb

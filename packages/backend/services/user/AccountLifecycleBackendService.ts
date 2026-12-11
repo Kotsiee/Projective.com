@@ -17,6 +17,8 @@ import { canReadLive, type ReadActor } from "../read-actor.ts";
 import { invalidateCatalog } from "../explore/live-catalog.ts";
 import { touchChrome } from "./chrome-cache.ts";
 import { lifecycleFailure, type RpcError } from "./account-lifecycle-refusals.ts";
+import { type ErasureReauth, withErasureReauth } from "./erasure-reauth.ts";
+import { liveErasureReauthPorts } from "./erasure-reauth-live.ts";
 
 /**
  * AccountLifecycleBackendService — the FAT service behind a person's own account lifecycle in
@@ -129,23 +131,35 @@ export class AccountLifecycleBackendService {
 	 * the `erasure_freelancer_profile_days` dial, an `explicit` erasure the `erasure_account_days` one,
 	 * never more than 30 days) or the whole account (hidden at once, erased after `erasure_account_days`).
 	 * The windows are the definers'; this only passes the flag. Answers the lifecycle afterwards.
+	 *
+	 * `reauth` is an erasure's confirmation from a person without an authenticator, with the subject
+	 * of their VERIFIED token (Decision #743): the definer then runs under the session that proof signs
+	 * in ({@link withErasureReauth}), whose fresh sign-in `security.fn_assert_erasure_reauth` asks for.
+	 * Without one the definer runs under the caller's own session and decides from it.
 	 */
 	static async schedule(
 		actor: ReadActor,
 		input: ScheduleDeletion,
+		reauth: ErasureReauth | null = null,
 	): Promise<ServiceResult<{ lifecycle: AccountLifecycle }>> {
 		const token = sessionToken(actor);
 		if (typeof token !== "string") return token;
 		const explicit = input.explicit === true;
-		try {
-			const client = getUserClient(token).schema("org");
+		const door = async (asToken: string): Promise<ServiceResult<null>> => {
+			const client = getUserClient(asToken).schema("org");
 			const res = input.scope === "account"
 				? await client.rpc("schedule_account_deletion", { p_confirmation: input.confirmation })
 				: await client.rpc("schedule_freelancer_removal", {
 					p_confirmation: input.confirmation,
 					p_explicit: explicit,
 				});
-			if (res.error) return lifecycleFailure(res.error as RpcError);
+			return res.error ? lifecycleFailure(res.error as RpcError) : ok(null);
+		};
+		try {
+			const scheduled = reauth
+				? await withErasureReauth(liveErasureReauthPorts(reauth.subject), reauth, door)
+				: await door(token);
+			if (!scheduled.ok) return scheduled as ServiceResult<never>;
 			invalidateCatalog();
 			const after = await AccountLifecycleBackendService.lifecycle(actor);
 			if (!after.ok || !after.data) return after;

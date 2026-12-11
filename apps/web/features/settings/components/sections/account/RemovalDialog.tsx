@@ -2,8 +2,9 @@ import type { JSX } from "preact";
 import { useEffect, useRef } from "preact/hooks";
 import { type Signal, useSignal } from "@preact/signals";
 import { Dialog } from "@projective/ui/feedback";
-import { Button, InputText } from "@projective/ui/fields";
+import { Button, FormControl, InputText, Password } from "@projective/ui/fields";
 import { Icon } from "@projective/ui/icons";
+import { dsConfig } from "@projective/ui/system";
 import {
 	type AccountLifecycle,
 	DELETION_BLOCKER_COPY,
@@ -11,11 +12,15 @@ import {
 	type DeletionBlocker,
 	type DeletionScope,
 	type DeletionWindows,
+	type ErasureCheck,
 	type ErasureSeat,
 } from "@projective/types/org";
 import { StepUpDialog } from "@features/auth/components/StepUpDialog.tsx";
+import { CaptchaField } from "@features/auth/components/CaptchaField.tsx";
+import { useCaptcha } from "@features/auth/hooks/useCaptcha.ts";
 import { useStepUp } from "@features/auth/hooks/useStepUp.ts";
 import { runWithStepUp } from "@features/auth/core/two-step-client.ts";
+import { type GisCredentialResponse, loadGis } from "@features/auth/core/gis-js.ts";
 import { SettingsService } from "../../../core/SettingsService.ts";
 
 /**
@@ -100,20 +105,33 @@ export interface RemovalDialogProps {
 	blockers: readonly DeletionBlocker[];
 	/** The seats scheduling leaves at once (IDENTITY ERA3): listed before the typed confirmation. */
 	seats: readonly ErasureSeat[];
+	/**
+	 * How an erasure asks the person to confirm it is them (the lifecycle's `erasureCheck`, Decision
+	 * #743). A switch to client erases nothing and asks nothing.
+	 */
+	erasureCheck: ErasureCheck;
 	/** `claimsStale`: the removal landed but the session could not be re-issued (Decision #193). */
 	onScheduled: (lifecycle: AccountLifecycle, claimsStale: boolean) => void;
 }
+
+/** Where the Google confirmation stands: loading Google's button, drawn, confirmed, or not offered. */
+type GoogleState = "loading" | "ready" | "confirmed" | "unavailable";
+
+const GOOGLE_UNAVAILABLE =
+	"Google sign-in isn't available right now. Try again later, or set a password under Password and confirm with that.";
 
 /**
  * RemovalDialog — the high-friction confirmation for switching to client, erasing the freelancer
  * data or deleting the account. It says exactly what goes and what stays and when, lists anything
  * that must be finished first (and keeps the confirm off until it is), and asks the person to type
- * {@link DELETION_CONFIRMATION} — a phrase every account can type, including one that only signs in
- * with Google. The definer checks the phrase again and sets the window from its dial.
+ * {@link DELETION_CONFIRMATION}. The definer checks the phrase again and sets the window from its dial.
  *
- * An erasure (the account, or the freelancer data) is a sensitive action (Decision #729): a person
- * with an authenticator is asked for a recent code (`StepUpDialog`, then one retry); a person without
- * one goes on, erasure being a legal right.
+ * An erasure (the account, or the freelancer data) is a sensitive action (Decision #729). The person
+ * also confirms it is them, the way their account allows (`erasureCheck`, Decision #743): a recent
+ * code from their authenticator (`StepUpDialog`, then one retry); else their current password, with
+ * the bot check; else, for an account that only signs in with Google, Google's own button, whose ID
+ * token the route checks is for their Google identity. Erasure being a legal right, it is never
+ * behind turning two-step on.
  */
 export function RemovalDialog(props: RemovalDialogProps): JSX.Element {
 	const copy = removalCopy(props.kind, props.windows);
@@ -121,37 +139,134 @@ export function RemovalDialog(props: RemovalDialogProps): JSX.Element {
 	const typed = useSignal("");
 	const busy = useSignal(false);
 	const stepUp = useStepUp();
+	const captcha = useCaptcha();
 	const error = useSignal<string | null>(null);
+	const password = useSignal("");
+	const passwordError = useSignal<string | null>(null);
+	const googleCredential = useSignal<string | null>(null);
+	const googleState = useSignal<GoogleState>("loading");
+	const googleHost = useRef<HTMLDivElement | null>(null);
 	const fieldRef = useRef<HTMLDivElement>(null);
 	const inputId = `stg-removal-${props.kind}`;
+	const check = props.kind === "switch" ? null : props.erasureCheck;
 
 	useEffect(() => {
 		if (!props.open.value) return;
 		typed.value = "";
 		error.value = null;
+		password.value = "";
+		passwordError.value = null;
+		googleCredential.value = null;
+		// Each opening asks Google afresh: the host's next ref draws the button again.
+		googleState.value = "loading";
+		googleHost.current = null;
 	}, [props.open.value]);
 
 	const blocked = props.blockers.length > 0;
-	const ready = !blocked && typed.value.trim() === DELETION_CONFIRMATION;
+	const proved = check === "password"
+		? password.value !== ""
+		: check === "google"
+		? googleCredential.value !== null
+		: true;
+	const ready = !blocked && typed.value.trim() === DELETION_CONFIRMATION && proved;
+
+	function onGoogle(response: GisCredentialResponse): void {
+		if (!response?.credential) return;
+		googleCredential.value = response.credential;
+		googleState.value = "confirmed";
+		error.value = null;
+	}
+
+	/**
+	 * Draw Google's button into its host once per mount. Google Identity Services is an external DOM
+	 * library, so it is started from the host's ref (root CLAUDE.md §3), with the client id and the
+	 * hashed nonce the route minted for this browser.
+	 */
+	async function mountGoogle(host: HTMLDivElement): Promise<void> {
+		googleState.value = "loading";
+		try {
+			const [gis, begun] = await Promise.all([loadGis(), SettingsService.erasureGoogleSignIn()]);
+			if (!begun.ok || googleHost.current !== host) {
+				if (!begun.ok) googleState.value = "unavailable";
+				return;
+			}
+			gis.initialize({
+				client_id: begun.data.clientId,
+				nonce: begun.data.nonce,
+				context: "use",
+				callback: onGoogle,
+				auto_select: false,
+				itp_support: true,
+				ux_mode: "popup",
+			});
+			gis.renderButton(host, {
+				type: "standard",
+				theme: dsConfig.peek().mode === "dark" ? "filled_black" : "outline",
+				size: "large",
+				text: "continue_with",
+				shape: "rectangular",
+				logo_alignment: "left",
+			});
+			googleState.value = "ready";
+		} catch {
+			googleState.value = "unavailable";
+		}
+	}
+
+	function googleHostRef(host: HTMLDivElement | null): void {
+		if (!host || googleHost.current === host) return;
+		googleHost.current = host;
+		void mountGoogle(host);
+	}
+
+	/** What the erasure carries to confirm it is the person, on the path their account allows. */
+	async function proof(): Promise<
+		{ password?: string; captchaToken?: string; googleCredential?: string }
+	> {
+		if (check === "password") {
+			return { password: password.value, captchaToken: await captcha.take() };
+		}
+		if (check === "google" && googleCredential.value) {
+			return { googleCredential: googleCredential.value };
+		}
+		return {};
+	}
 
 	async function confirm(): Promise<void> {
 		if (!ready || busy.value) return;
 		busy.value = true;
 		error.value = null;
+		passwordError.value = null;
 		const confirmation = typed.value.trim();
+		const confirmedWith = await proof();
 		const res = await runWithStepUp(() =>
 			SettingsService.scheduleDeletion({
 				scope,
 				confirmation,
 				...(props.kind === "erase_freelancer" ? { explicit: true } : {}),
+				...confirmedWith,
 			}), stepUp.request);
 		busy.value = false;
+		if (check === "password") captcha.reset();
 		if (!res.ok) {
-			error.value = res.message;
+			if (res.errors?.password) passwordError.value = res.errors.password;
+			else error.value = res.message;
+			// A Google token is spent once (its nonce is cleared); a retry asks Google again.
+			if (check === "google") {
+				googleCredential.value = null;
+				googleState.value = "ready";
+			}
 			return;
 		}
 		props.open.value = false;
 		props.onScheduled(res.data.lifecycle, res.data.claimsStale === true);
+	}
+
+	function onEnter(event: JSX.TargetedKeyboardEvent<HTMLInputElement>): void {
+		if (event.key === "Enter") {
+			event.preventDefault();
+			void confirm();
+		}
 	}
 
 	return (
@@ -227,15 +342,52 @@ export function RemovalDialog(props: RemovalDialogProps): JSX.Element {
 								autoComplete="off"
 								aria-describedby={error.value ? `${inputId}-error` : undefined}
 								onValueChange={(value: string) => (typed.value = value)}
-								onKeyDown={(event: JSX.TargetedKeyboardEvent<HTMLInputElement>) => {
-									if (event.key === "Enter") {
-										event.preventDefault();
-										void confirm();
-									}
-								}}
+								onKeyDown={onEnter}
 							/>
 						</div>
 					)}
+				{!blocked && check === "password"
+					? (
+						<>
+							<FormControl
+								label="Your current password"
+								hint="We ask for it so nobody else can delete your account from a device you left signed in."
+								error={passwordError.value ?? undefined}
+								status={passwordError.value ? "invalid" : "default"}
+							>
+								{({ id, describedBy }) => (
+									<Password
+										id={id}
+										aria-describedby={describedBy}
+										value={password}
+										toggleMask
+										autoComplete="current-password"
+										status={passwordError.value ? "invalid" : "default"}
+										fluid
+										onKeyDown={onEnter}
+									/>
+								)}
+							</FormControl>
+							<CaptchaField controller={captcha} action="login" />
+						</>
+					)
+					: null}
+				{!blocked && check === "google"
+					? (
+						<div class="stg-removal__google">
+							<p class="stg-removal__google-lede">
+								{googleState.value === "confirmed"
+									? "Google confirmed it's you. Press the button below to finish."
+									: "Confirm it's you by signing in with Google again, with the Google account you use here."}
+							</p>
+							{googleState.value === "unavailable"
+								? <p class="stg-removal__google-note" role="status">{GOOGLE_UNAVAILABLE}</p>
+								: googleState.value === "confirmed"
+								? null
+								: <div class="stg-removal__google-button" ref={googleHostRef} />}
+						</div>
+					)
+					: null}
 				{error.value
 					? (
 						<p id={`${inputId}-error`} class="stg-field__hint stg-field__hint--error" role="alert">

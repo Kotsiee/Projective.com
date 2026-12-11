@@ -184,6 +184,7 @@ export function AccountTypeBlock(props: AccountTypeBlockProps): JSX.Element {
 							open={switchDialog}
 							kind="switch"
 							windows={life.windows}
+							erasureCheck={life.erasureCheck}
 							blockers={life.freelancerBlockers}
 							seats={life.seats.freelancerProfile}
 							onScheduled={scheduled}
@@ -192,6 +193,7 @@ export function AccountTypeBlock(props: AccountTypeBlockProps): JSX.Element {
 							open={eraseDialog}
 							kind="erase_freelancer"
 							windows={life.windows}
+							erasureCheck={life.erasureCheck}
 							blockers={life.freelancerBlockers}
 							seats={life.seats.freelancerProfile}
 							onScheduled={scheduled}

@@ -99,6 +99,7 @@ export function DeleteAccountBlock(props: DeleteAccountBlockProps): JSX.Element 
 						open={dialog}
 						kind="account"
 						windows={life.windows}
+						erasureCheck={life.erasureCheck}
 						blockers={life.accountBlockers}
 						seats={life.seats.account}
 						onScheduled={(next) => {

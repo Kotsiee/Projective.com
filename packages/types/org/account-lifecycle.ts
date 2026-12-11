@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { ErasedGrantRowSchema } from "../integrations/secrets.ts";
+import { CaptchaTokenSchema } from "../auth/captcha.ts";
+import { REAUTH_PASSWORD_MAX_LENGTH } from "./user-emails.ts";
 
 /**
  * org account lifecycle — the Zod SSOT for a person's own @handle changes and scheduled removals
@@ -144,6 +146,16 @@ export const DeletionWindowsSchema = z.object({
 });
 export type DeletionWindows = z.infer<typeof DeletionWindowsSchema>;
 
+/**
+ * How an erasure (the account, or an explicit erasure of the freelancer data) asks the person to
+ * confirm it is them (Decision #729, narrowed by #743): `code`, a code from their authenticator (the
+ * step-up); `password`, their current password; `google`, a Google sign-in, for an account that only
+ * signs in with Google. `org.get_account_lifecycle` says which; `security.fn_assert_erasure_reauth`
+ * is the gate.
+ */
+export const ErasureCheck = z.enum(["code", "password", "google"]);
+export type ErasureCheck = z.infer<typeof ErasureCheck>;
+
 /** The person's account lifecycle as Settings → Account draws it. */
 export const AccountLifecycleSchema = z.object({
 	isFreelancer: z.boolean(),
@@ -159,6 +171,8 @@ export const AccountLifecycleSchema = z.object({
 		freelancerProfile: z.array(ErasureSeatSchema),
 		account: z.array(ErasureSeatSchema),
 	}),
+	/** How an erasure asks the person to confirm it is them. */
+	erasureCheck: ErasureCheck,
 });
 export type AccountLifecycle = z.infer<typeof AccountLifecycleSchema>;
 
@@ -179,6 +193,7 @@ export const AccountLifecycleRowSchema = z
 			freelancer_profile: z.array(ErasureSeatSchema),
 			account: z.array(ErasureSeatSchema),
 		}),
+		erasure_check: ErasureCheck,
 	})
 	.transform((row): AccountLifecycle => ({
 		isFreelancer: row.is_freelancer,
@@ -192,22 +207,42 @@ export const AccountLifecycleRowSchema = z
 			erasureDays: row.windows.erasure_days,
 		},
 		seats: { freelancerProfile: row.seats.freelancer_profile, account: row.seats.account },
+		erasureCheck: row.erasure_check,
 	}));
+
+/** The longest Google ID token an erasure's confirmation reads; Google's are around 1–1.5 KB. */
+export const ERASURE_GOOGLE_CREDENTIAL_MAX_LENGTH = 8192;
 
 /**
  * `POST /api/user/lifecycle` — schedule a removal, confirmed by the typed phrase. `explicit` asks for
  * an erasure of the freelancer data inside the erasure window rather than a switch to client
  * (Decision #336, ruling I1 (b)); it belongs to the freelancer profile alone, since an account
  * deletion is always explicit.
+ *
+ * An erasure by a person without an authenticator also carries proof that it is them (Decision #743,
+ * {@link ErasureCheck}): their current `password` (with the bot check's `captchaToken`, which GoTrue's
+ * password grant asks for), or, for an account that only signs in with Google, the Google ID token
+ * (`googleCredential`) Google handed the dialog. Never both, and never on a switch to client.
  */
 export const ScheduleDeletionSchema = z.object({
 	scope: DeletionScope,
 	confirmation: z.string().max(40),
 	explicit: z.boolean().optional(),
+	password: z.string().min(1, "Enter your password.").max(REAUTH_PASSWORD_MAX_LENGTH).optional(),
+	captchaToken: CaptchaTokenSchema,
+	googleCredential: z.string().min(1).max(ERASURE_GOOGLE_CREDENTIAL_MAX_LENGTH).optional(),
 }).strict().refine((v) => v.explicit === undefined || v.scope === "freelancer_profile", {
 	path: ["explicit"],
 	message: "Only the freelancer profile is erased on request; an account deletion always is.",
-});
+}).refine((v) => v.password === undefined || v.googleCredential === undefined, {
+	path: ["password"],
+	message: "Confirm with your password or with Google, not both.",
+}).refine(
+	(v) =>
+		(v.password === undefined && v.googleCredential === undefined) || v.scope === "account" ||
+		v.explicit === true,
+	{ path: ["password"], message: "Only an erasure asks you to confirm it's you." },
+);
 export type ScheduleDeletion = z.infer<typeof ScheduleDeletionSchema>;
 // #endregion
 
@@ -282,6 +317,11 @@ export const AccountRefusal = z.enum([
 	"blocked",
 	"not_scheduled",
 	"scope_invalid",
+	/**
+	 * An erasure by a person without an authenticator, from a session that has not signed in within
+	 * the step-up window (`security.fn_assert_erasure_reauth`, Decision #743).
+	 */
+	"reauth_required",
 ]);
 export type AccountRefusal = z.infer<typeof AccountRefusal>;
 

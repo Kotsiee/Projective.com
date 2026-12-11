@@ -81,16 +81,44 @@ export const OneTapExchangeSchema = z.object({
 export const ONE_TAP_NONCE_COOKIE = "pj_one_tap_nonce";
 const NONCE_COOKIE_PATH = "/api/auth/oauth/one-tap";
 
+/**
+ * The erasure confirmation's own nonce cookie (Decision #743): a Google-only account confirms an
+ * erasure by signing in with Google again from Settings, so the nonce lives beside
+ * `/api/user/lifecycle` (its `GET /google` mints it, its `POST` spends it), apart from One Tap's.
+ */
+export const ERASURE_NONCE_COOKIE = "pj_erasure_nonce";
+const ERASURE_NONCE_COOKIE_PATH = "/api/user/lifecycle";
+
+function nonceCookie(
+	req: Request,
+	name: string,
+	path: string,
+	value: string,
+	maxAge: number,
+): string {
+	const base = `${name}=${
+		encodeURIComponent(value)
+	}; Path=${path}; HttpOnly; SameSite=Strict; Max-Age=${maxAge}`;
+	return isSecureRequest(req) ? `${base}; Secure` : base;
+}
+
 /** The `Set-Cookie` that stores a nonce cookie value for `maxAge` seconds (`0` clears it). */
 export function oneTapNonceCookie(req: Request, value: string, maxAge: number): string {
-	const base = `${ONE_TAP_NONCE_COOKIE}=${
-		encodeURIComponent(value)
-	}; Path=${NONCE_COOKIE_PATH}; HttpOnly; SameSite=Strict; Max-Age=${maxAge}`;
-	return isSecureRequest(req) ? `${base}; Secure` : base;
+	return nonceCookie(req, ONE_TAP_NONCE_COOKIE, NONCE_COOKIE_PATH, value, maxAge);
 }
 
 /** The `Set-Cookie` that spends the nonce: cleared after every exchange, refused or not. */
 export function oneTapNonceClearCookie(req: Request): string {
 	return oneTapNonceCookie(req, "", 0);
+}
+
+/** {@link oneTapNonceCookie} for the erasure confirmation's nonce ({@link ERASURE_NONCE_COOKIE}). */
+export function erasureNonceCookie(req: Request, value: string, maxAge: number): string {
+	return nonceCookie(req, ERASURE_NONCE_COOKIE, ERASURE_NONCE_COOKIE_PATH, value, maxAge);
+}
+
+/** The `Set-Cookie` that spends the erasure confirmation's nonce, refused or not. */
+export function erasureNonceClearCookie(req: Request): string {
+	return erasureNonceCookie(req, "", 0);
 }
 // #endregion

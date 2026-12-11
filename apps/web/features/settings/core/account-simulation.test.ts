@@ -1,6 +1,6 @@
 import { assertEquals, assertStrictEquals } from "@std/assert";
 import type { SettingsSectionDataOf } from "@projective/types/settings";
-import { simulatedAccountData } from "./account-simulation.ts";
+import { simulatedAccountData, simulatedErasureCheck } from "./account-simulation.ts";
 
 const NOW = new Date(Date.UTC(2026, 9, 8));
 
@@ -51,4 +51,16 @@ Deno.test("account simulation — an explicit freelancer erasure runs inside the
 	assertEquals(erasure.lifecycle?.freelancerRemoval?.explicit, true);
 	assertEquals(erasure.lifecycle?.freelancerRemoval?.scheduledFor, "2026-11-02T00:00:00.000Z");
 	assertEquals(erasure.lifecycle?.windows, { freelancerProfileDays: 90, erasureDays: 30 });
+});
+
+Deno.test("account simulation — the erasureCheck axis substitutes only the question (Decision #743)", () => {
+	assertStrictEquals(simulatedErasureCheck("auto", REAL), REAL);
+	const google = simulatedErasureCheck("google", REAL);
+	assertEquals(google.lifecycle?.erasureCheck, "google");
+	assertEquals(google.lifecycle?.windows, { freelancerProfileDays: 90, erasureDays: 30 });
+	assertEquals(google.handlePolicy, REAL.handlePolicy);
+	const scheduled = simulatedAccountData("deletion-scheduled", REAL, NOW);
+	const code = simulatedErasureCheck("code", scheduled);
+	assertEquals(code.lifecycle?.erasureCheck, "code");
+	assertEquals(code.lifecycle?.accountDeletion, scheduled.lifecycle?.accountDeletion);
 });

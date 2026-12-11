@@ -5,6 +5,7 @@ import {
 	ACCOUNT_TYPES,
 	applyDevContext,
 	DEV_ACCOUNT_LIFECYCLES,
+	DEV_ERASURE_CHECKS,
 	DEV_AGE_RESTRICTIONS,
 	DEV_AUTO_FUND_MODES,
 	DEV_AVAILABILITY_CONFLICTS,
@@ -1633,6 +1634,15 @@ export function DevContextPanel(props: DevContextPanelProps): JSX.Element {
 						value={o.accountLifecycle}
 						disabled={!o.enabled}
 						onChange={(accountLifecycle) => patchDevContext({ accountLifecycle })}
+					/>
+				</Field>
+				<Field label="Erasure check" hint="Settings → Account → Delete">
+					<Segment
+						name="Erasure check"
+						options={DEV_ERASURE_CHECKS}
+						value={o.erasureCheck}
+						disabled={!o.enabled}
+						onChange={(erasureCheck) => patchDevContext({ erasureCheck })}
 					/>
 				</Field>
 				<Field label="Data export" hint="Settings → Account">

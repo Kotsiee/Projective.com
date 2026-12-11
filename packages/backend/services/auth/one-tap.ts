@@ -120,11 +120,11 @@ export function isCredentialShape(value: string): boolean {
 }
 
 /**
- * The `nonce` claim of an ID token's payload, read WITHOUT verifying the signature, or `null` when
+ * One string claim of an ID token's payload, read WITHOUT verifying the signature, or `null` when
  * there is none or the token does not decode. Only ever used to refuse early: GoTrue verifies the
- * token and the nonce before any session exists.
+ * token before any session exists.
  */
-export function credentialNonce(credential: string): string | null {
+function credentialClaim(credential: string, name: "nonce" | "sub"): string | null {
 	if (!isCredentialShape(credential)) return null;
 	try {
 		const segment = credential.split(".")[1];
@@ -132,10 +132,24 @@ export function credentialNonce(credential: string): string | null {
 			"===".slice((segment.length + 3) % 4);
 		const bytes = Uint8Array.from(atob(padded), (c) => c.charCodeAt(0));
 		const claims = JSON.parse(new TextDecoder().decode(bytes));
-		return typeof claims?.nonce === "string" ? claims.nonce : null;
+		return typeof claims?.[name] === "string" ? claims[name] : null;
 	} catch {
 		return null;
 	}
+}
+
+/** The `nonce` claim of an ID token, unverified ({@link credentialClaim}). */
+export function credentialNonce(credential: string): string | null {
+	return credentialClaim(credential, "nonce");
+}
+
+/**
+ * The `sub` claim of an ID token (the Google account's stable id), unverified
+ * ({@link credentialClaim}): an erasure's Google confirmation refuses a token for another Google
+ * account before GoTrue, which would create an identity for it, is asked (Decision #743).
+ */
+export function credentialSubject(credential: string): string | null {
+	return credentialClaim(credential, "sub");
 }
 
 /** Whether an ID token was issued for the prompt this raw nonce began (its claim is the hash). */

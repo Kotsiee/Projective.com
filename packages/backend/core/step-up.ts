@@ -86,6 +86,18 @@ export interface StepUpFacts {
 }
 
 /**
+ * Whether the person has an authenticator, as far as the verified token says: the access-token hook's
+ * `twoStep` fact, or a session that has used one (`aal2`, or a `totp` entry in `amr`), since a session
+ * only reaches `aal2` through a verified factor. The SQL doors read `auth.mfa_factors` themselves.
+ */
+export function hasAuthenticator(
+	assurance: SessionAssurance,
+	twoStep: boolean | undefined,
+): boolean {
+	return twoStep === true || assurance.aal === "aal2" || lastProvedAt(assurance, ["totp"]) !== null;
+}
+
+/**
  * The route's copy of `security.fn_assert_step_up`'s rule (Decision #729 (A), (B)): `null` to go on,
  * else the reason to refuse with.
  *
@@ -99,8 +111,9 @@ export interface StepUpFacts {
 export function stepUpVerdict(facts: StepUpFacts): StepUpAskReason | null {
 	const { assurance } = facts;
 	const proved = lastProvedAt(assurance, ["totp"]);
-	const hasFactor = facts.twoStep === true || assurance.aal === "aal2" || proved !== null;
-	if (!hasFactor) return facts.factorlessOk ? null : "two_step_required";
+	if (!hasAuthenticator(assurance, facts.twoStep)) {
+		return facts.factorlessOk ? null : "two_step_required";
+	}
 	const fresh = assurance.aal === "aal2" && proved !== null &&
 		facts.nowMs / 1000 - proved <= facts.windowMinutes * 60;
 	return fresh ? null : "step_up_required";

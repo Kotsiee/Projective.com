@@ -792,6 +792,9 @@ COMMENT ON FUNCTION security.record_mfa_reset(uuid, text) IS
 --                                 factor is refused two_step_required, unless the door admits them on
 --                                 the password re-check its route makes (erasure and the sign-in
 --                                 address change pass p_factorless_ok).
+--   security.fn_assert_erasure_reauth  the erasure's: fn_assert_step_up(true), then, for a person
+--                                 with no authenticator, a password or Google sign-in from the same
+--                                 window (P0001 reauth_required, Decision #743).
 --
 -- Each raises SQLSTATE PT401 (PostgREST answers HTTP 401) with its MESSAGE led by the reason
 -- (session_revoked · two_step_required · step_up_required) and its DETAIL the bare reason, which
@@ -898,7 +901,52 @@ END;
 $$;
 
 COMMENT ON FUNCTION security.fn_assert_step_up(boolean) IS
-'The six sensitive actions'' gate (IDENTITY MFA2, Decision #729): PT401 session_revoked when the caller''s session no longer stands (security.fn_session_is_live); PT401 two_step_required when they have no verified authenticator, unless p_factorless_ok (erasure and the sign-in address change, whose routes re-check the password); PT401 step_up_required unless the token is aal2 with an amr totp entry from the last step_up_window_minutes. DETAIL is the bare reason. The service role passes. Internal: org.transfer_workspace_ownership, org.fn_assert_reserved_change (a reserved right added), org.schedule_account_deletion, org.schedule_freelancer_removal (explicit), org.prepare_sign_in_change; MFA3 adds the payout doors.';
+'The six sensitive actions'' gate (IDENTITY MFA2, Decision #729): PT401 session_revoked when the caller''s session no longer stands (security.fn_session_is_live); PT401 two_step_required when they have no verified authenticator, unless p_factorless_ok (erasure and the sign-in address change, whose routes re-check the password); PT401 step_up_required unless the token is aal2 with an amr totp entry from the last step_up_window_minutes. DETAIL is the bare reason. The service role passes. Internal: org.transfer_workspace_ownership, org.fn_assert_reserved_change (a reserved right added), org.prepare_sign_in_change, finance.begin_payout and finance.record_payout_account; the erasure doors ask it through security.fn_assert_erasure_reauth.';
+
+-- The erasure's gate (Decision #729 (B), narrowed by Decision #743). security.fn_assert_step_up(true)
+-- first: a live session and, for a person with an authenticator, a code from the last
+-- step_up_window_minutes. A person without one must have SIGNED IN within that window: the newest
+-- `amr` entry whose method is `password` (GoTrue's password grant) or `oauth` (Google: the ID-token
+-- grant or the redirect). The erasure route makes that sign-in when the person confirms (their current
+-- password, or a Google ID token for their own Google identity, checked by GoTrue) and calls the door
+-- with the session the check minted, so the door is the gate: a token of a session that signed in
+-- earlier is refused, wherever it is sent from. Raises P0001 reauth_required. The service role passes.
+-- Internal.
+CREATE OR REPLACE FUNCTION security.fn_assert_erasure_reauth()
+RETURNS void
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_uid uuid := auth.uid();
+    v_claims jsonb := COALESCE(auth.jwt(), '{}'::jsonb);
+    v_signed_in double precision;
+BEGIN
+    PERFORM security.fn_assert_step_up(true);
+    IF v_uid IS NULL OR COALESCE(v_claims ->> 'role', '') = 'service_role' THEN
+        RETURN;
+    END IF;
+    IF EXISTS (SELECT 1 FROM auth.mfa_factors f WHERE f.user_id = v_uid AND f.status = 'verified') THEN
+        RETURN;
+    END IF;
+    SELECT max((e ->> 'timestamp')::double precision) INTO v_signed_in
+      FROM jsonb_array_elements(
+               CASE WHEN jsonb_typeof(v_claims -> 'amr') = 'array' THEN v_claims -> 'amr' ELSE '[]'::jsonb END
+           ) e
+     WHERE e ->> 'method' IN ('password', 'oauth')
+       AND jsonb_typeof(e -> 'timestamp') = 'number';
+    IF v_signed_in IS NULL
+       OR v_signed_in < extract(epoch FROM now()) - security.fn_step_up_window_minutes() * 60 THEN
+        RAISE EXCEPTION 'reauth_required' USING ERRCODE = 'P0001',
+            DETAIL = 'confirm with the current password, or with Google, first';
+    END IF;
+END;
+$$;
+
+COMMENT ON FUNCTION security.fn_assert_erasure_reauth() IS
+'The erasure''s gate (Decisions #729 (B), #743): security.fn_assert_step_up(true), then, for a person with no verified authenticator, P0001 reauth_required unless the token''s amr has a password or oauth entry from the last step_up_window_minutes (the session the erasure route minted by checking the current password or a Google ID token). The service role passes. Internal: org.schedule_account_deletion, org.schedule_freelancer_removal (explicit).';
 -- #endregion
 
 -- #region 6. Content-report penalties (T&S R4)
