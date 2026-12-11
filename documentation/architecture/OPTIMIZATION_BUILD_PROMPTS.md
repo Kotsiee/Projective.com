@@ -1025,7 +1025,11 @@ ACCEPTANCE:
 
 ### WP9 — No brand washes, no boxed facts, no metadata pills, one device per split pane
 
-> **Status 2026-11-23:** Open; waits on WP8 and F·UI5 (PM-WP9 landed, #604).
+> **Status 2026-12-11:** Open; waits on WP8 (running in its session, nothing landed), F·UI5 (not
+> started) and F·UI6 step 1 (PM-WP9 landed, #604). Ruled (Decision #728): F·UI6 step 1 owns every
+> translucent fill in the checkout sheets (`.cko-contract` in `checkout-payment.css`,
+> `checkout-body.css`) and the checkout kind labels, so WP9 fixes only the checkout rows WP8's gate
+> still lists after it.
 
 ```text
 PROMPT WP9: No brand washes, no boxed facts, no metadata pills, one device per split pane
@@ -1042,7 +1046,8 @@ over a known parent (#330) is the sanctioned active fill everywhere (Decision #3
 a layout region inside an elevated panel carries one tonal step or one hairline, never a shadow and
 never both, and the list is refreshed (ruling E3 Q5). Audit SC-7, SC-8.
 
-WAITS: WP8 merged (the gate and its baseline); F·UI5 merged (the checkout sheets). PM-WP9 has
+WAITS: WP8 merged (the gate and its baseline); F·UI5 merged (the checkout components); F·UI6
+step 1 merged (it owns the checkout sheets' fills and kind labels, Decision #728). PM-WP9 has
 landed (#604).
 Re-read DESIGN_SYSTEM.md from main first.
 

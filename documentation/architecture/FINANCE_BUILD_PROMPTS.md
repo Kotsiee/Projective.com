@@ -663,7 +663,10 @@ WP4 and WP7 wait for this prompt.
 > **Status 2026-11-23:** steps 4–6 and step 1's press scale landed in `1d8fc3e6`, and step 3's
 > accent in `8b63f2b0` (Decision #404); the rest of step 1, step 2, step 3's COMMITS entry (Buy Now
 > is still missing from `checkout-commit-tier.test.ts`) and step 7 below are open. The style line
-> numbers in FILES have moved: grep for `transparent)` and `opacity`.
+> numbers in FILES have moved: grep for `transparent)` and `opacity`. Ruled 2026-12-11 (Decision
+> #728): step 1 owns every translucent fill in the checkout sheets, including the rows O·WP9 named
+> (`.cko-contract` and its two later fills in `checkout-payment.css`, `checkout-body.css`), and the
+> checkout kind labels; O·WP9 waits for it.
 
 ```text
 PROMPT UI6: Checkout passes the design gates, and the commit names the exact charge
