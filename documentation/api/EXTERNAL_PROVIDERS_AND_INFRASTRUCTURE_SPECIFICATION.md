@@ -699,11 +699,13 @@ and none keeps a payload after it answers.
 **Sizing: 4 vCPU and 8 GB RAM.** The SSOT budget ("a 2 GB RAM VPS, ~$10–15/month") was set for
 Presidio alone. Adding image screening, OCR and ClamAV does not fit in it. That is a cost-line
 change for a human (flag (g)). The alternative is two nodes: text (Presidio) and media (safety-api
-plus ClamAV). On the VM, the memory caps add up to 8 GiB (2560 + 512 + 2048 + 3072 MiB), the VM's whole RAM,
-so any further service needs its own host or a larger one (Decision #580). The committed
+plus ClamAV). On the VM, the memory caps add up to 7040 MiB (gateway 128, presidio-analyzer 2048,
+presidio-anonymizer 256, safety-api 2048, clamav 2560), each above its service's peak as TRUST N7
+measured it under a burst and a signature reload, so the host keeps 1152 MiB (`Projective-Safety`
+README, Capacity). A further service needs its own host or a larger one (Decision #580). The committed
 `compose.yaml` gives clamav 7168 MiB and a 5 GB tmpfs, so a development machine can spool a
 2 GiB file in RAM (#659); on the VM, `compose.vm.yaml` binds that spool to the encrypted scratch
-volume `deploy/encrypted-spool.sh` mounts at boot (#660, #661) and returns clamav to 3072 MiB.
+volume `deploy/encrypted-spool.sh` mounts at boot (#660, #661) and returns clamav to 2560 MiB (N7).
 
 **Network and authentication.**
 
@@ -1054,7 +1056,10 @@ to `infected`. `INSTREAM size limit exceeded` answers a typed `413` and a socket
   archive bounds, and under `/scan/large`'s 870 s.
 - `AlertExceedsMax yes`: a file past any limit is `Heuristics.Limits.Exceeded.*`, answered 413, never
   `clean`.
-- `ConcurrentDatabaseReload no`, to halve peak memory at the cost of a short pause.
+- `ConcurrentDatabaseReload yes` (TRUST N7; was `no`). With `no`, a signature reload paused every scan
+  for 131 s on the measured node, and a burst of uploads got 503s meanwhile. With `yes`, clamd keeps
+  scanning on the old database while it loads the new one, holding a second copy (about 1 GiB)
+  until it is done: 1892 MiB measured, inside clamav's 2560 MiB.
 - `AlertEncrypted yes` (Decision #662; was `no`). Password-protected archives are a normal creative
   deliverable, so they are admitted, but never as a plain `clean`: clamd read nothing inside one. It
   raises `Heuristics.Encrypted.*`, the node answers `clean` with `flags: ["encrypted"]`, the row gets
