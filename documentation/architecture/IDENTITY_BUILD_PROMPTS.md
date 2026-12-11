@@ -8,8 +8,8 @@
 > owns the open rows of [`PRODUCTION_READINESS.md`](../readiness/PRODUCTION_READINESS.md) §C
 > (Security & access control); §0.6 maps each row to its prompt.
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 8 open, 17 done (§0 ledger).
-> Runnable now: MFA2, MIN1, X2 (its 🧑 ruled A, #529); X1 stops at its 🧑 at once.
+> **Verified against code 2026-11-23 at `f2e25929`.** 7 open, 18 done (§0 ledger).
+> Runnable now: MFA2, X2 (its 🧑 ruled A, #529); X1 stops at its 🧑 at once.
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -52,6 +52,7 @@ IW-M10 (§0.0).
 | ERA3 | Scheduling an erasure leaves every seat (`org.fn_leave_all_seats`), a switch to client and the explicit erasure the team seats only, behind an `owns_teams` blocker; the stake redistributes by the split rule; Settings lists the seats before CONFIRM; a cancel restores none (IW-H5, K7, F3; #610 (A), #623) | `1f5c2e86` | `1f5c2e86^` |
 | ERA4 | The account erasure first captures a legal hold (the identity set as one Vault secret, service role only), destroyed by `security-legal-hold-purge` once its classes pass under the current dials; `security.erasure_log` takes a PII-free tombstone per completed erasure, which the erasure sweep PUTs to the `ERASURE_TOMBSTONE_*` bucket and confirms; `security.replay_erasures` and the SYSTEM_ARCHITECTURE restore runbook; Privacy Policy 1.3 DRAFT (K1, F1; #610 (B), #631) | `ERA4SHA` | `ERA4SHA^` |
 | LOW1 | The Low identity findings: IW-L3's comments, IW-L4's switch tests, IW-L5's restricted Settings refusal, the shared `readUserSession`, IW-L6's enterprise arm recorded (items 1–3, 8, 9); then `/join` reads its OAuth pre-fill from the verified session and its under-13 lock from the server's cookie, `/register` · `/onboarding` · `/reset` answer 308, and `safeRedirect` refuses every `/api` door but the two download doors (items 4–7; C24) | `75b39a6d`, `e8b563b8`, `6b4cf32b`, `77b44320` (+ `78b2ea3b` items 4–7) | `78b2ea3b^` |
+| MIN1 | Under 16, no Marketing on any channel and no newsletter, one global rule: `comms.fn_marketing_barred` at the notify engine's channel resolution, its unread escalation and both digest steps; the newsletter door refuses an address a person under 16 holds (`PM403`) and the service a signed-in account under 16, with the sentence Settings shows in place of its Marketing switches (hidden from a server-read age); every cookie classed essential or preference by a test; the dev axis's 13–15 position (K9, F8 (ii); #336 ruling I4) | `2153d99a` | `2153d99a` |
 | ARC1 | An archived team or business projects every member to `view`, re-synced on archive and restore; a team's archive waits for `wallet_balance`, `pending_funds` and `pending_payouts`; an archived team takes no money in (`org.fn_assert_team_not_archived` in the top-up, its replay, the transfer in, the deposit-rule doors and the simulator); probe `team_archive_money.sql` (IW-M5). One finance follow-up: §0.4 | `580a4a89` | `580a4a89^` |
 
 ### 0.1 Run order
@@ -63,7 +64,7 @@ IW-M10 (§0.0).
 | **4 — SSO hidden**        | ✅ SSO1 (#613)            | app                    | Landed (§0.0).                                                                                                                                                      |
 | **5 — Archive**           | ✅ ARC1                   | SQL                    | Landed (§0.0).                                                                                                                                                                    |
 | **6 — MFA and the guard** | ✅ MFA1 (#612) → MFA2 → MFA3 | app · SQL+app · SQL    | MFA1 done (#612). MFA2 follows ARC1 (landed; ERA4 landed on `00001060`, #631). MFA3 runs inside the F·DB phase.                                        |
-| **7 — Minors**            | MIN1; MIN2                | app (+1 SQL step); SQL | MIN1 any time. MIN2 after MFA2 (`00001020`), ⚖️ off; its 🧑 is ruled A (#611): business seats only.                                                                 |
+| **7 — Minors**            | ✅ MIN1 (§0.0); MIN2      | app (+1 SQL step); SQL | MIN1 landed (§0.0). MIN2 after MFA2 (`00001020`), ⚖️ off; its 🧑 is ruled A (#611): business seats only.                                                                 |
 | **8 — Last**              | RLS1                      | SQL                    | It breaks every invoker reader of other people's names, so every other track's readers move first.                                                                  |
 | **Any time**              | ✅ LOW1                   | app                    | Landed (§0.0).                                                                                                                                                      |
 | **Any time (you)**        | The hosted auth runbook   | —                      | Not a prompt. SAC6 built `deno task auth:parity` and the runbook; you apply it once per hosted environment (PRD-G8). No agent changes a hosted setting. C13–C16.    |
@@ -76,7 +77,7 @@ IW-M10 (§0.0).
   - IW-M5 = ARC1 (done, §0.0);
   - MFA + session guard = MFA1 (done, §0.0) → MFA3;
   - IW-M13 = RLS1.
-  - Not in §B.3: HK1 and LOW1 (done, §0.0), MIN1, MIN2, X1 and X2.
+  - Not in §B.3: HK1, LOW1 and MIN1 (done, §0.0), MIN2, X1 and X2.
 - **One identity SQL session at a time.** The SQL chain (✅ ARC1 →
   MFA2 → MIN2 → RLS1) is serial, so the track holds at most one of the two shared-DB slots (§B.0
   rule 1). App-lane prompts (MIN1's app half) run beside it.
@@ -95,11 +96,11 @@ IW-M10 (§0.0).
 | `00001155` (sessions)                | —                                      | every SCH work package                            | No identity prompt touches it.                                                                                                              |
 | `00001020` (workspaces)              | MFA2, MIN2 (ERA3's and ARC1's landed, #623) | SA G4 = F's payout gate (M4); also F·splits (M10) | Never at the same time as F's payout-gate or splits prompt.                                                                                 |
 | `00001060` (erasure)                 | MFA2 (ERA1–ERA4 landed, #631)          | SEC G16 (landed with ERA1, #616); T&S P1d's arm (landed with ERA4, #631) | The T track never writes this file: P1d's `ops.refusal_counts` arm landed in this chain.                                    |
-| `00001300` (comms)                   | none open (ERA1 landed one exception, #616) | SEC L2/L4–L8, CAS messaging                  | The erasure's message clause lives in `00001060` and reads comms tables; ERA1 allowed it one change in `tg_message_revisions_append_only`. Its probe is the contract (§0.4). MIN1 edits `00001310`, M's notify file. |
+| `00001300` (comms)                   | none open (ERA1 landed one exception, #616) | SEC L2/L4–L8, CAS messaging                  | The erasure's message clause lives in `00001060` and reads comms tables; ERA1 allowed it one change in `tg_message_revisions_append_only`. Its probe is the contract (§0.4). MIN1 edited `00001310`, M's notify file (landed, §0.0). |
 | `00002510` (grants)                  | MFA2, MFA3, MIN2                       | many                                              | One writer at a time; rebase on the latest main before editing.                                                                             |
 | `stripe-webhook.ts` + `00001230`     | MFA3 (`finance.record_payout_account`) | SBP S4 (FBP DB6 landed, #532)                     | MFA3 never at the same time as S4.                                                                                                       |
 | `live-wallet.ts` / `wallet-scope.ts` | RLS1 (its `users_public` reads)        | RED WP2 (FBP SV5 merged, #588)                    | RLS1 after both.                                                                                                                            |
-| `features/devtools` + `dev-seam.ts`  | MIN1                                   | FBP UI3; SBP S4, S6                               | One writer at a time.                                                                                                                       |
+| `features/devtools` + `dev-seam.ts`  | none open (MIN1 landed)                | FBP UI3; SBP S4, S6                               | One writer at a time.                                                                                                                       |
 
 Shared files outside §B.0 that still collide:
 
@@ -132,9 +133,8 @@ Shared files outside §B.0 that still collide:
   S4.
 - **F·E1 ⏳ MFA2/MFA3.** The money-lifecycle E2E must step up before it withdraws (TOTP codes
   generated from the secret enrolled in the test).
-- **MIN1 and the notify engine.** The engine landed (COMMS NT1, `2f9a9bb6`, `00001310`), so MIN1
-  builds its rule at the engine's channel resolution. Never beside a COMMS NT prompt that has
-  `00001310` open.
+- **MIN1 and the notify engine.** Landed (§0.0): the rule sits at the engine's channel resolution
+  (`comms.fn_marketing_barred`, `00001310`).
 - **RLS1 ⏳** the F, P and C SQL steps, and RED WP2 (`live-wallet.ts`; F·SV5 merged, #588).
 
 ### 0.5 Open decisions and contradictions
@@ -519,63 +519,6 @@ ACCEPTANCE:
 ---
 
 ## 8. Phase 7 — Minors (ruling I4)
-
-### MIN1 — Under 16: no marketing email, no non-essential cookies
-
-```text
-PROMPT MIN1: Under 16, no marketing email and no non-essential cookies, under one global rule
-
-ROLE: Comms and privacy engineer. App lane, plus one SQL step in the notify engine's
-00001310 (never beside a COMMS NT prompt on that file, §0.4).
-
-CONTEXT:
-  Findings: K9 / F8 (ii).
-  Ruled: one global rule on a non-consent lawful basis for EU/EEA users aged 13 to 15, with no
-  marketing email and no non-essential cookies under 16 (Decision #336, ruling I4). Wave 1.1
-  already corrected PRODUCT_SPEC's Art. 9 rationale to Art. 5(1)(c).
-  Today:
-  - the comms 'marketing' category is opt-in (00005010:145-151), and the newsletter is double
-    opt-in (community.newsletter_subscriptions);
-  - the cookie inventory (features/legal/core/content/cookies.ts) lists only essential and
-    preference cookies: none is non-essential.
-
-FILES:
-  - The notify engine's channel resolution (COMMS NT1, 2f9a9bb6): supabase/migrations/
-    00001310_functions_comms_notifications.sql, pinned by notify_engine.sql. A recipient under 16
-    (org.fn_age_years(dob, timezone) < 16) gets no 'marketing' category on any channel.
-  - The newsletter subscribe door (community: 00001320, or its service): refuse a signed-in
-    account under 16, with the same sentence the UI shows.
-  - apps/web/features/settings, the notifications section: hide the marketing toggles under 16.
-    Read the age band from the server (get_own_private_profile), never from a client flag.
-  - apps/web/features/legal/core/content/cookies.ts, plus a unit test that pins every cookie's
-    class (essential or preference). Document beside the inventory that a new non-essential cookie
-    must check the age band first.
-  - The age axis in apps/web/features/devtools/* and apps/web/utils/dev-seam.ts gains a 13 to 15
-    position (DEV_AGE_RESTRICTIONS, dev-context.ts:1262), so the band can be simulated.
-  - supabase/probes/under16_marketing.sql (new).
-  - Docs: PRODUCT_SPEC.md, the age-bands paragraph (remove "Not built yet for the under-16 rule");
-    documentation/database/comms/Functions.md.
-
-STEPS:
-  1. Probe first:
-     - a 15-year-old's marketing.product_update produces no delivery on any channel;
-     - a 17-year-old's follows their prefs;
-     - a newsletter subscription for a 15-year-old's account is refused.
-  2. Build it at the one channel-resolution point, not per sender.
-  3. Settings, the cookie guard and the dev axis.
-
-SQL SESSION RULES (for the notify step): run probes with `deno task test:probes`. At most 2 SQL
-sessions on the one local DB at once, on disjoint migration files; announce each reset first.
-Finish with your own clean `deno task test:probes:fresh`.
-
-SAME CHANGE: the PRODUCT_SPEC marker; the database/comms docs; the Dev Context Switcher axis
-(reflect()'s set AND delete).
-
-ACCEPTANCE:
-  - under16_marketing.sql green, and the cookie classification test passes.
-  - Settings screenshots for an account aged 13 to 15.
-  - `deno task test:probes` green; your own clean `deno task test:probes:fresh`.
-```
 
 ### MIN2 — The adult-proxy model, behind a flag that stays off (⚖️)
 
