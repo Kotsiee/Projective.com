@@ -33,6 +33,9 @@
 
 .ui-backdrop[data-state="open"] {
 	opacity: 1;
+	/* An open scrim takes the pointer itself. A host may centre its panel in a root set to
+	`pointer-events: none`; without this the press would fall through to the page beneath. */
+	pointer-events: auto;
 }
 
 .ui-backdrop[data-state="closed"] {
