@@ -1,4 +1,6 @@
 import {
+	type ErasedGrant,
+	ErasedGrantSchema,
 	ErasedObjectSchema,
 	type ErasureLogRow,
 	ErasureLogRowSchema,
@@ -7,6 +9,7 @@ import {
 import { fail, ok, type ServiceResult } from "../ServiceResult.ts";
 import { getServiceClient } from "../../core/supabase.ts";
 import { serverEnv } from "../../core/env.ts";
+import { type ErasedGrantOutcome, revokeErasedGrant } from "../integrations/erased-grants.ts";
 import { tombstoneBucketConfig, tombstonePut } from "./erasure-tombstone-bucket.ts";
 
 /**
@@ -19,7 +22,16 @@ import { tombstoneBucketConfig, tombstonePut } from "./erasure-tombstone-bucket.
  * them through the Storage API, and confirms each one: Storage reported it removed, or it is not there
  * any more. A file whose objects are not all confirmed is handed back with `files.release_purge`, and
  * the run stops claiming, so the next run tries it again. A failure never un-erases anything: the
- * rows were erased before their bytes were claimed.
+ * rows were erased before their bytes were claimed. Each confirmed file's path then becomes its id
+ * (`security.scrub_erased_paths`, PRD-C39), because a path can carry the uploaded name; a file whose
+ * scrub fails is handed back too, so the next run confirms it again and scrubs it then.
+ *
+ * Then the provider grants (PRD-C38): the erasure copied each deleted connection's sealed OAuth tokens
+ * to `integrations.erased_grants`; the run claims them (`security.claim_erased_grants`), revokes each
+ * at its provider (`revokeErasedGrant`) and settles the claim (`security.settle_erased_grants`): a
+ * revoked or closed grant's row is deleted, a failed one waits for the next run. It runs after the
+ * erasures, so only an erasure that ran can revoke a grant: a request the purge defers erased nothing.
+ * It never fails the run.
  *
  * Last, the tombstones (IDENTITY ERA4, Decision #610 (B)): every completed erasure's PII-free row in
  * `security.erasure_log` that the external bucket has not confirmed is PUT there and confirmed
@@ -34,6 +46,8 @@ export const ERASED_FILES_PER_CLAIM = 200;
 export const MAX_CLAIMS_PER_RUN = 5;
 /** Tombstones one run sends to the external bucket at most; the rest wait for the next run. */
 export const TOMBSTONES_PER_RUN = 500;
+/** Provider grants one run revokes at most; the rest wait for the next run. */
+export const GRANTS_PER_RUN = 100;
 // #endregion
 
 // #region Seams
@@ -55,6 +69,14 @@ export interface ErasureSweepDeps {
 	exists: (bucket: string, path: string) => Promise<boolean | null>;
 	/** Hand files back for the next run. */
 	release: (itemIds: string[]) => Promise<RpcAnswer<unknown>>;
+	/** Make each confirmed file's path its id; answers how many rows changed. */
+	scrub: (itemIds: string[]) => Promise<RpcAnswer<unknown>>;
+	/** Claim up to `limit` erased connections' sealed grants. */
+	claimGrants: (limit: number) => Promise<RpcAnswer<unknown>>;
+	/** Revoke one grant at its provider. */
+	revokeGrant: (grant: ErasedGrant) => Promise<ErasedGrantOutcome>;
+	/** Delete the settled grants' rows and hand the others back for the next run. */
+	settleGrants: (settled: string[], retry: string[]) => Promise<RpcAnswer<unknown>>;
 	/** The logged erasures the external bucket has not confirmed, oldest first. */
 	claimTombstones: (limit: number) => Promise<RpcAnswer<unknown>>;
 	/** The bucket's PUT of one tombstone, or `null` while the bucket is not configured. */
@@ -98,6 +120,29 @@ const LIVE: ErasureSweepDeps = {
 		});
 		return { data, error };
 	},
+	scrub: async (itemIds) => {
+		const { data, error } = await getServiceClient().schema("security").rpc("scrub_erased_paths", {
+			p_item_ids: itemIds,
+		});
+		return { data, error };
+	},
+	claimGrants: async (limit) => {
+		const { data, error } = await getServiceClient().schema("security").rpc("claim_erased_grants", {
+			p_limit: limit,
+		});
+		return { data, error };
+	},
+	revokeGrant: revokeErasedGrant,
+	settleGrants: async (settled, retry) => {
+		const { data, error } = await getServiceClient().schema("security").rpc(
+			"settle_erased_grants",
+			{
+				p_settled: settled,
+				p_retry: retry,
+			},
+		);
+		return { data, error };
+	},
 	claimTombstones: async (limit) => {
 		const { data, error } = await getServiceClient().schema("security").rpc(
 			"claim_unexported_tombstones",
@@ -124,7 +169,7 @@ const LIVE: ErasureSweepDeps = {
 async function removeAndConfirm(
 	objects: ReadonlyArray<{ item_id: string; bucket_id: string; storage_path: string }>,
 	deps: ErasureSweepDeps,
-): Promise<{ purged: number; failed: string[] }> {
+): Promise<{ confirmed: string[]; failed: string[] }> {
 	const byBucket = new Map<string, Map<string, Set<string>>>();
 	for (const o of objects) {
 		const paths = byBucket.get(o.bucket_id) ?? new Map<string, Set<string>>();
@@ -149,8 +194,53 @@ async function removeAndConfirm(
 		}
 	}
 
-	const claimed = new Set(objects.map((o) => o.item_id));
-	return { purged: claimed.size - failed.size, failed: [...failed] };
+	const claimed = [...new Set(objects.map((o) => o.item_id))];
+	return { confirmed: claimed.filter((id) => !failed.has(id)), failed: [...failed] };
+}
+
+/**
+ * Revoke at their providers the grants erased connections left, up to {@link GRANTS_PER_RUN}. Never
+ * fails the run: a refused claim or settle leaves the rows for the next run (a claimed row's lease
+ * runs out in 15 minutes), and a grant the provider could not be asked about is tried again, at most
+ * five times in all. A row that cannot be read is closed: no later run could open it either.
+ */
+async function revokeGrants(
+	deps: ErasureSweepDeps,
+): Promise<{ revoked: number; closed: number; pending: number }> {
+	const none = { revoked: 0, closed: 0, pending: 0 };
+	const claim = await deps.claimGrants(GRANTS_PER_RUN);
+	if (claim.error) {
+		console.error("[erasure:grants] claim", claim.error.message);
+		return none;
+	}
+	const rows = Array.isArray(claim.data) ? claim.data : [];
+	const settled: string[] = [];
+	const retry: string[] = [];
+	let revoked = 0;
+	for (const raw of rows) {
+		const grant = ErasedGrantSchema.safeParse(raw);
+		if (!grant.success) {
+			const id = (raw as { connection_id?: unknown })?.connection_id;
+			if (typeof id === "string") settled.push(id);
+			console.error("[erasure:grants] the claim answered an unreadable grant");
+			continue;
+		}
+		const outcome = await deps.revokeGrant(grant.data);
+		if (outcome === "retry") retry.push(grant.data.connection_id);
+		else {
+			settled.push(grant.data.connection_id);
+			if (outcome === "revoked") revoked += 1;
+		}
+	}
+	if (settled.length === 0 && retry.length === 0) return none;
+	const settle = await deps.settleGrants(settled, retry);
+	if (settle.error) {
+		// The revocations happened; the rows wait for their lease to run out and are tried once more,
+		// which a provider answers as already revoked.
+		console.error("[erasure:grants] settle", settle.error.message);
+		return { revoked, closed: 0, pending: settled.length + retry.length - revoked };
+	}
+	return { revoked, closed: settled.length - revoked, pending: retry.length };
 }
 
 /**
@@ -195,7 +285,8 @@ async function exportTombstones(
 
 /**
  * One sweep: every due erasure (at most `limit`), then the stored bytes of every erased file, up to
- * {@link MAX_CLAIMS_PER_RUN} claims of {@link ERASED_FILES_PER_CLAIM}, then the tombstones' copy.
+ * {@link MAX_CLAIMS_PER_RUN} claims of {@link ERASED_FILES_PER_CLAIM}, then the provider grants, then
+ * the tombstones' copy.
  */
 export async function runErasureSweep(
 	limit: number,
@@ -210,7 +301,7 @@ export async function runErasureSweep(
 
 	let purged = 0;
 	let failed = 0;
-	// A files failure still lets the tombstones go out: the erasures they record already ran.
+	// A files failure still lets the grants and the tombstones go: the erasures they follow already ran.
 	let filesFailure: ServiceResult<ErasureSweepReport> | null = null;
 	for (let round = 0; round < MAX_CLAIMS_PER_RUN; round++) {
 		const claim = await deps.claim(ERASED_FILES_PER_CLAIM);
@@ -231,10 +322,20 @@ export async function runErasureSweep(
 		if (objects.data.length === 0) break;
 
 		const outcome = await removeAndConfirm(objects.data, deps);
-		purged += outcome.purged;
-		failed += outcome.failed.length;
-		if (outcome.failed.length > 0) {
-			const released = await deps.release(outcome.failed);
+		// Only a file whose every object is confirmed gone loses its name from its path: a scrubbed path
+		// could no longer find what is left.
+		// A file whose scrub failed is handed back as well: the next run confirms it again, then scrubs it.
+		let handBack = outcome.failed;
+		if (outcome.confirmed.length > 0) {
+			const scrubbed = await deps.scrub(outcome.confirmed);
+			if (scrubbed.error) {
+				console.error("[erasure:sweep] scrub", scrubbed.error.message);
+				handBack = [...outcome.failed, ...outcome.confirmed];
+			} else purged += outcome.confirmed.length;
+		}
+		failed += handBack.length;
+		if (handBack.length > 0) {
+			const released = await deps.release(handBack);
 			// A stamp left on a file whose bytes remain is a leak, never a loss: logged for the operator.
 			if (released.error) console.error("[erasure:sweep] release", released.error.message);
 			break;
@@ -242,8 +343,9 @@ export async function runErasureSweep(
 		if (new Set(objects.data.map((o) => o.item_id)).size < ERASED_FILES_PER_CLAIM) break;
 	}
 
+	const grants = await revokeGrants(deps);
 	const tombstones = await exportTombstones(deps);
 	if (filesFailure) return filesFailure;
-	return ok({ completed, files: { purged, failed }, tombstones });
+	return ok({ completed, files: { purged, failed }, grants, tombstones });
 }
 // #endregion

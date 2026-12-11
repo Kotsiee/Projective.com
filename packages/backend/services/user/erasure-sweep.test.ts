@@ -1,8 +1,10 @@
 import { assertEquals } from "@std/assert";
-import type { ErasureLogRow } from "@projective/types/org";
+import type { ErasedGrant, ErasureLogRow } from "@projective/types/org";
+import type { ErasedGrantOutcome } from "../integrations/erased-grants.ts";
 import {
 	ERASED_FILES_PER_CLAIM,
 	type ErasureSweepDeps,
+	GRANTS_PER_RUN,
 	MAX_CLAIMS_PER_RUN,
 	runErasureSweep,
 	TOMBSTONES_PER_RUN,
@@ -30,14 +32,35 @@ const T2: ErasureLogRow = {
 	erased_at: "2026-11-30 04:03:02.5+00",
 };
 
-/** No tombstones waiting: the default for the file tests. */
-const NONE = { tombstones: { exported: 0, pending: 0 } };
+/** No grants claimed: the default for the file and tombstone tests. */
+const NO_GRANTS = { revoked: 0, closed: 0, pending: 0 };
+/** No grants and no tombstones waiting: the default for the file tests. */
+const NONE = { grants: NO_GRANTS, tombstones: { exported: 0, pending: 0 } };
+
+/** One claimed grant, sealed bytes and all (the sweep never opens it: `revokeGrant` is a seam). */
+function grant(connectionId: string, providerSlug = "google"): ErasedGrant {
+	return {
+		connection_id: connectionId,
+		provider_slug: providerSlug,
+		auth_config: { revoke_url: "https://oauth2.googleapis.com/revoke" },
+		key_id: "env:0123abcd",
+		encryption_alg: "aes-256-gcm",
+		wrapped_dek: "\\x00ff",
+		wrapped_dek_nonce: "\\x01",
+		access_token_cipher: "\\x02",
+		nonce: "\\x03",
+		refresh_token_cipher: null,
+		refresh_token_nonce: null,
+		attempts: 1,
+	};
+}
 
 /** A Storage that holds `stored`: remove takes what it has, exists reads it. */
 function deps(over: Partial<ErasureSweepDeps> = {}, claims: unknown[][] = [CLAIM]) {
 	const stored = new Set(CLAIM.map((o) => `${o.bucket_id}/${o.storage_path}`));
 	const removed: Array<[string, readonly string[]]> = [];
 	const released: string[][] = [];
+	const scrubbed: string[][] = [];
 	const purged: number[] = [];
 	let claim = 0;
 	const d: ErasureSweepDeps = {
@@ -56,12 +79,19 @@ function deps(over: Partial<ErasureSweepDeps> = {}, claims: unknown[][] = [CLAIM
 			released.push(ids);
 			return Promise.resolve({ data: ids.length, error: null });
 		},
+		scrub: (ids) => {
+			scrubbed.push(ids);
+			return Promise.resolve({ data: ids.length, error: null });
+		},
+		claimGrants: () => Promise.resolve({ data: [], error: null }),
+		revokeGrant: () => Promise.resolve("revoked"),
+		settleGrants: (settled) => Promise.resolve({ data: settled.length, error: null }),
 		claimTombstones: () => Promise.resolve({ data: [], error: null }),
 		tombstoneBucket: () => () => Promise.resolve(true),
 		confirmTombstones: (rows) => Promise.resolve({ data: rows.length, error: null }),
 		...over,
 	};
-	return { d, removed, released, purged, stored };
+	return { d, removed, released, scrubbed, purged, stored };
 }
 
 /** The tombstone seams over `waiting`, recording what was PUT and what was confirmed. */
@@ -88,7 +118,7 @@ function tombstones(waiting: ErasureLogRow[], accept: (t: ErasureLogRow) => bool
 
 // #region Files
 Deno.test("erasure sweep: runs the due erasures, removes every claimed object per bucket, confirms each, hands nothing back", async () => {
-	const { d, removed, released, purged, stored } = deps();
+	const { d, removed, released, scrubbed, purged, stored } = deps();
 	const run = await runErasureSweep(100, d);
 	assertEquals(run.ok && run.data, { completed: 2, files: { purged: 3, failed: 0 }, ...NONE });
 	assertEquals(purged, [100]);
@@ -99,6 +129,8 @@ Deno.test("erasure sweep: runs the due erasures, removes every claimed object pe
 	]);
 	assertEquals(released, []);
 	assertEquals(stored.size, 0);
+	// PRD-C39: every confirmed file's path loses its name, in one call, after the confirmation.
+	assertEquals(scrubbed, [[A, B, C]]);
 });
 
 Deno.test("erasure sweep: an object Storage no longer has is confirmed gone, not retried", async () => {
@@ -132,13 +164,38 @@ Deno.test("erasure sweep: a bucket Storage refuses leaves its files claimed for 
 });
 
 Deno.test("erasure sweep: one object of a file left behind hands back that file alone", async () => {
-	const { d, released } = deps({
+	const { d, released, scrubbed } = deps({
 		remove: (_bucket, paths) => Promise.resolve(paths.filter((p) => p !== "u/a.sm.webp")),
 		exists: (_bucket, path) => Promise.resolve(path === "u/a.sm.webp"),
 	});
 	const run = await runErasureSweep(100, d);
 	assertEquals(run.ok && run.data, { completed: 2, files: { purged: 2, failed: 1 }, ...NONE });
 	assertEquals(released, [[A]]);
+	// The file with a tier left keeps its path, so the next run can still find the tier.
+	assertEquals(scrubbed, [[B, C]]);
+});
+
+Deno.test("erasure sweep: a refused path scrub hands the confirmed files back and stops claiming", async () => {
+	let claims = 0;
+	const { d, released } = deps({
+		scrub: () => Promise.resolve({ data: null, error: { message: "down" } }),
+	}, [CLAIM, CLAIM]);
+	const claim = d.claim;
+	d.claim = (limit) => {
+		claims++;
+		return claim(limit);
+	};
+	const run = await runErasureSweep(100, d);
+	assertEquals(run.ok && run.data, { completed: 2, files: { purged: 0, failed: 3 }, ...NONE });
+	assertEquals(released, [[A, B, C]]);
+	assertEquals(claims, 1);
+});
+
+Deno.test("erasure sweep: nothing confirmed means no scrub is asked for", async () => {
+	const { d, scrubbed } = deps({ remove: () => Promise.resolve(null) });
+	const run = await runErasureSweep(100, d);
+	assertEquals(run.ok && run.data, { completed: 2, files: { purged: 0, failed: 3 }, ...NONE });
+	assertEquals(scrubbed, []);
 });
 
 Deno.test("erasure sweep: Storage that cannot say whether an object remains counts it as not confirmed", async () => {
@@ -220,6 +277,138 @@ Deno.test("erasure sweep: no erased files means one empty claim and an empty rep
 });
 // #endregion
 
+// #region Grants (PRD-C38)
+const G1 = "11111111-0000-4000-8000-000000000001";
+const G2 = "22222222-0000-4000-8000-000000000002";
+const G3 = "33333333-0000-4000-8000-000000000003";
+
+/** The grant seams over `claimed`, answering `outcomes` per connection and recording the settle. */
+function grants(claimed: unknown[], outcomes: Record<string, ErasedGrantOutcome> = {}) {
+	const asked: string[] = [];
+	const settles: Array<[string[], string[]]> = [];
+	const limits: number[] = [];
+	const over: Partial<ErasureSweepDeps> = {
+		claimGrants: (limit) => {
+			limits.push(limit);
+			return Promise.resolve({ data: claimed, error: null });
+		},
+		revokeGrant: (g) => {
+			asked.push(g.connection_id);
+			return Promise.resolve(outcomes[g.connection_id] ?? "revoked");
+		},
+		settleGrants: (settled, retry) => {
+			settles.push([settled, retry]);
+			return Promise.resolve({ data: settled.length, error: null });
+		},
+	};
+	return { over, asked, settles, limits };
+}
+
+Deno.test("erasure sweep: each claimed grant is revoked; revoked and closed ones are settled, a failed one waits", async () => {
+	const g = grants([grant(G1), grant(G2, "outlook"), grant(G3, "zoom")], {
+		[G2]: "closed",
+		[G3]: "retry",
+	});
+	const { d } = deps(g.over, [[]]);
+	const run = await runErasureSweep(100, d);
+	assertEquals(run.ok && run.data, {
+		completed: 2,
+		files: { purged: 0, failed: 0 },
+		grants: { revoked: 1, closed: 1, pending: 1 },
+		tombstones: { exported: 0, pending: 0 },
+	});
+	assertEquals(g.limits, [GRANTS_PER_RUN]);
+	assertEquals(g.asked, [G1, G2, G3]);
+	assertEquals(g.settles, [[[G1, G2], [G3]]]);
+});
+
+Deno.test("erasure sweep: the grants are claimed only after the erasures ran, and a refused erasure run revokes nothing", async () => {
+	const order: string[] = [];
+	const g = grants([grant(G1)]);
+	const { d } = deps({
+		...g.over,
+		purge: () => {
+			order.push("purge");
+			return Promise.resolve({ data: 1, error: null });
+		},
+		claimGrants: (limit) => {
+			order.push("grants");
+			return g.over.claimGrants!(limit);
+		},
+	}, [[]]);
+	await runErasureSweep(100, d);
+	assertEquals(order, ["purge", "grants"]);
+
+	const refused = grants([grant(G1)]);
+	const { d: down } = deps({
+		...refused.over,
+		purge: () => Promise.resolve({ data: null, error: { message: "down" } }),
+	});
+	const run = await runErasureSweep(100, down);
+	assertEquals(!run.ok && run.status, 503);
+	assertEquals(refused.limits, []);
+	assertEquals(refused.asked, []);
+});
+
+Deno.test("erasure sweep: an unreadable grant is closed, never sent to a provider", async () => {
+	const g = grants([{ ...grant(G1), wrapped_dek: "not bytea" }, grant(G2)]);
+	const { d } = deps(g.over, [[]]);
+	const run = await runErasureSweep(100, d);
+	assertEquals(run.ok && run.data, {
+		completed: 2,
+		files: { purged: 0, failed: 0 },
+		grants: { revoked: 1, closed: 1, pending: 0 },
+		tombstones: { exported: 0, pending: 0 },
+	});
+	assertEquals(g.asked, [G2]);
+	assertEquals(g.settles, [[[G1, G2], []]]);
+});
+
+Deno.test("erasure sweep: a refused grant claim or settle never fails the run", async () => {
+	const { d } = deps({
+		claimGrants: () => Promise.resolve({ data: null, error: { message: "down" } }),
+	}, [[]]);
+	const run = await runErasureSweep(100, d);
+	assertEquals(run.ok && run.data, { completed: 2, files: { purged: 0, failed: 0 }, ...NONE });
+
+	const g = grants([grant(G1), grant(G2)], { [G2]: "retry" });
+	const { d: unsettled } = deps({
+		...g.over,
+		settleGrants: () => Promise.resolve({ data: null, error: { message: "down" } }),
+	}, [[]]);
+	const again = await runErasureSweep(100, unsettled);
+	// G1 was revoked at the provider; both rows wait for their lease, and a provider answers a second
+	// revocation as already done.
+	assertEquals(again.ok && again.data, {
+		completed: 2,
+		files: { purged: 0, failed: 0 },
+		grants: { revoked: 1, closed: 0, pending: 1 },
+		tombstones: { exported: 0, pending: 0 },
+	});
+});
+
+Deno.test("erasure sweep: no grant waiting means one empty claim and no settle", async () => {
+	const g = grants([]);
+	const { d } = deps(g.over, [[]]);
+	const run = await runErasureSweep(100, d);
+	assertEquals(run.ok && run.data, { completed: 2, files: { purged: 0, failed: 0 }, ...NONE });
+	assertEquals(g.limits, [GRANTS_PER_RUN]);
+	assertEquals(g.settles, []);
+});
+
+Deno.test("erasure sweep: a files failure still revokes the grants, then answers the failure", async () => {
+	const g = grants([grant(G1)]);
+	const { d } = deps({
+		...g.over,
+		claim: () => Promise.resolve({ data: null, error: { message: "down" } }),
+	});
+	const run = await runErasureSweep(100, d);
+	assertEquals(!run.ok && run.status, 503);
+	assertEquals(g.asked, [G1]);
+	assertEquals(g.settles, [[[G1], []]]);
+});
+// #endregion
+
 // #region Tombstones
 Deno.test("erasure sweep: every waiting tombstone is PUT to the bucket and confirmed with the database's exact time", async () => {
 	const t = tombstones([T1, T2]);
@@ -228,6 +417,7 @@ Deno.test("erasure sweep: every waiting tombstone is PUT to the bucket and confi
 	assertEquals(run.ok && run.data, {
 		completed: 2,
 		files: { purged: 0, failed: 0 },
+		grants: NO_GRANTS,
 		tombstones: { exported: 2, pending: 0 },
 	});
 	assertEquals(t.limits, [TOMBSTONES_PER_RUN]);
@@ -242,6 +432,7 @@ Deno.test("erasure sweep: a refused PUT keeps that tombstone waiting and confirm
 	assertEquals(run.ok && run.data, {
 		completed: 2,
 		files: { purged: 0, failed: 0 },
+		grants: NO_GRANTS,
 		tombstones: { exported: 1, pending: 1 },
 	});
 	assertEquals(t.confirmed, [[T1]]);
@@ -254,6 +445,7 @@ Deno.test("erasure sweep: an unset bucket sends nothing, confirms nothing and re
 	assertEquals(run.ok && run.data, {
 		completed: 2,
 		files: { purged: 0, failed: 0 },
+		grants: NO_GRANTS,
 		tombstones: { exported: 0, pending: 2 },
 	});
 	assertEquals(t.confirmed, []);
@@ -269,6 +461,7 @@ Deno.test("erasure sweep: a refused confirm leaves the tombstones waiting and ne
 	assertEquals(run.ok && run.data, {
 		completed: 2,
 		files: { purged: 0, failed: 0 },
+		grants: NO_GRANTS,
 		tombstones: { exported: 0, pending: 1 },
 	});
 	assertEquals(t.put, [T1]);

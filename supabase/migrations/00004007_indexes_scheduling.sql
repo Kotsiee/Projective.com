@@ -60,6 +60,10 @@ CREATE INDEX IF NOT EXISTS idx_discovery_calls_blueprint ON scheduling.discovery
     WHERE service_blueprint_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_call_attendance_call ON scheduling.call_attendance (call_id, joined_at);
 CREATE INDEX IF NOT EXISTS idx_call_audit_call ON scheduling.call_audit (call_id, created_at);
+-- security-log-retention blanks the person on rows past the security-log period, oldest first
+-- (PRD-C41); only the rows still naming one are indexed.
+CREATE INDEX IF NOT EXISTS idx_call_audit_identified_created ON scheduling.call_audit (created_at)
+    WHERE actor_user_id IS NOT NULL OR detail IS NOT NULL;
 
 -- Availability presets (Decision #217). One live library name per schedule — a service fork may carry
 -- its origin's name — and exactly one live default (save_availability_preset moves it, never clears

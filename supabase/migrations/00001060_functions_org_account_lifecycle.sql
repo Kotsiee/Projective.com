@@ -14,9 +14,14 @@
 --   org.cancel_deletion_request                   undo either, restoring exactly what scheduling paused
 --   org.fn_purge_due_deletions                    (service role) the sweep that runs the erasure
 --   security.claim_erased_objects                 (service role) the stored files an erasure let go
+--   security.scrub_erased_paths                   (service role) an erased file's path becomes its id
+--                                                  once its bytes are confirmed gone (PRD-C39)
+--   security.claim_erased_grants / settle_…       (service role) the sealed tokens an erasure left
+--                                                  for the sweep to revoke at the provider (PRD-C38)
 --   security.fn_retention_period                  a retention class's period for a jurisdiction (dials)
 --   search.fn_prune_query_logs                    (scheduler) deletes query logs past their retention
---   security.fn_prune_security_logs               (scheduler) security logs past their retention
+--   security.fn_prune_security_logs               (scheduler) security and audit logs past their
+--                                                  retention: six tables, each blanked or deleted
 --   security.fn_capture_legal_hold                the legal-hold identity set, kept in Vault (ERA4)
 --   security.fn_purge_legal_holds                 (scheduler) holds whose retention classes all ran out
 --   security.replay_erasures                      (service role) re-applies logged erasures after a restore
@@ -878,6 +883,8 @@ BEGIN
      WHERE x.follower_user_id = p_user
         OR (x.target_entity_type IN ('user', 'freelancer') AND x.target_entity_id = p_user);
     DELETE FROM org.user_preferences x WHERE x.user_id = p_user;
+    -- The hand-set status and its note ("Back after lunch"), Decision #741.
+    DELETE FROM org.user_presence x WHERE x.user_id = p_user;
     DELETE FROM org.handle_changes x WHERE x.user_id = p_user;
     DELETE FROM org.email_verification_tokens x WHERE x.user_id = p_user;
     DELETE FROM projects.user_preferences x WHERE x.user_id = p_user;
@@ -900,7 +907,21 @@ BEGIN
      WHERE h.user_id = p_user AND h.comment IS NOT NULL;
 
     -- Connections: deleting one deletes its stored secrets with it (CASCADE), which ends Projective's
-    -- own access. Revoking the token at the provider is a follow-up (database/org/Functions.md).
+    -- own access. The grant at the provider outlives that, so each connection's sealed OAuth tokens go
+    -- first to integrations.erased_grants, exactly as the vault holds them and naming no person, for
+    -- the erasure sweep to open and revoke at the provider once this erasure has run (PRD-C38,
+    -- Decision #741). An API secret is not copied: no provider revokes one on request.
+    INSERT INTO integrations.erased_grants (
+        connection_id, provider_slug, access_token_cipher, nonce, refresh_token_cipher,
+        refresh_token_nonce, key_id, encryption_alg, wrapped_dek, wrapped_dek_nonce
+    )
+    SELECT c.id, c.provider_slug, s.access_token_cipher, s.nonce, s.refresh_token_cipher,
+           s.refresh_token_nonce, s.key_id, s.encryption_alg, s.wrapped_dek, s.wrapped_dek_nonce
+      FROM integrations.user_connections c
+      JOIN integrations.connection_secrets s ON s.connection_id = c.id
+     WHERE c.user_id = p_user
+       AND (s.access_token_cipher IS NOT NULL OR s.refresh_token_cipher IS NOT NULL)
+    ON CONFLICT (connection_id) DO NOTHING;
     DELETE FROM integrations.user_connections x WHERE x.user_id = p_user;
     DELETE FROM integrations.consent_states x WHERE x.user_id = p_user;
     UPDATE integrations.plugin_installations x
@@ -1066,7 +1087,10 @@ $$;
 -- AccountLifecycleBackendService.sweepDue to delete through the Storage API, because SQL cannot. It
 -- shares FL1's stamp, so the 30-day purge (files.claim_purge) never takes them a second time, and
 -- files.release_purge hands back a file whose objects Storage did not confirm gone, for the next run.
--- Service role only.
+-- A file already stamped whose path still is not its id is taken again (PRD-C39): one FL1 purged
+-- before the erasure, or one whose path scrub failed, so the erasure confirms its bytes gone itself
+-- before security.scrub_erased_paths drops the name. Deleting an object that is gone only confirms
+-- it, and an earlier stamp is kept. Service role only.
 CREATE OR REPLACE FUNCTION security.claim_erased_objects(p_limit integer DEFAULT 100)
 RETURNS TABLE (item_id uuid, bucket_id text, storage_path text)
 LANGUAGE sql
@@ -1079,7 +1103,7 @@ AS $$
           FROM files.items i
          WHERE i.owner_type = 'user'::files.owner_kind
            AND i.deleted_at IS NOT NULL
-           AND i.purged_at IS NULL
+           AND (i.purged_at IS NULL OR i.storage_path <> i.id::text)
            AND i.source = 'supabase'::files.file_source
            AND EXISTS (
                SELECT 1 FROM org.deletion_requests d
@@ -1092,7 +1116,7 @@ AS $$
     ),
     claimed AS (
         UPDATE files.items t
-           SET purged_at = pg_catalog.now()
+           SET purged_at = COALESCE(t.purged_at, pg_catalog.now())
           FROM due
          WHERE t.id = due.id
         RETURNING t.id, t.bucket_id, t.storage_path
@@ -1102,6 +1126,174 @@ AS $$
     SELECT v.item_id, v.bucket_id, v.storage_path
       FROM files.item_variants v
       JOIN claimed c ON c.id = v.item_id;
+$$;
+
+-- An erased file keeps no name in its storage path (PRD-C39, Decision #741). A path can carry
+-- the uploaded name (`…/library/<id>/My CV.pdf`), and the row outlives the bytes (FL1 keeps every
+-- purged row). Once AccountLifecycleBackendService.sweepDue has confirmed every object of a claimed
+-- file gone, it passes the ids here: the row's path becomes its id and each WebP tier's becomes
+-- `<id>/<tier>`, both unique per bucket, so a path names no object and no name. Only the rows of a
+-- completed account erasure, stamped, unheld and stored by Projective are touched; any other id is
+-- ignored. The ids must be the confirmed ones: a scrubbed path can no longer find leftover bytes,
+-- which is why the claim answers the real path and this runs only after the confirmation. Answers
+-- how many file rows changed. Idempotent. Service role only.
+CREATE OR REPLACE FUNCTION security.scrub_erased_paths(p_item_ids uuid[])
+RETURNS integer
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_n integer;
+BEGIN
+    WITH due AS (
+        SELECT i.id
+          FROM files.items i
+         WHERE i.id = ANY (COALESCE(p_item_ids, '{}'::uuid[]))
+           AND i.owner_type = 'user'::files.owner_kind
+           AND i.source = 'supabase'::files.file_source
+           AND i.deleted_at IS NOT NULL
+           AND i.purged_at IS NOT NULL
+           AND EXISTS (
+               SELECT 1 FROM org.deletion_requests d
+                WHERE d.user_id = i.owner_user_id AND d.scope = 'account' AND d.status = 'completed'
+           )
+           AND NOT org.fn_erasure_file_held(i.id)
+           FOR UPDATE OF i
+    ),
+    tiers AS (
+        UPDATE files.item_variants v
+           SET storage_path = v.item_id::text || '/' || v.tier::text
+          FROM due
+         WHERE v.item_id = due.id
+           AND v.storage_path <> v.item_id::text || '/' || v.tier::text
+        RETURNING v.item_id
+    )
+    UPDATE files.items t
+       SET storage_path = t.id::text
+      FROM due
+     WHERE t.id = due.id
+       AND t.storage_path <> t.id::text;
+    GET DIAGNOSTICS v_n = ROW_COUNT;
+    RETURN v_n;
+END;
+$$;
+
+-- The provider grants an erasure left behind (PRD-C38, Decision #741): org.fn_erase_account
+-- copies each connection's sealed tokens to integrations.erased_grants, and the erasure sweep revokes
+-- them at the provider (runErasureSweep, after the erasures ran). The claim takes up to p_limit
+-- (1–500) rows nobody holds, oldest first, under row locks (SKIP LOCKED), counts an attempt on each
+-- and leases it for 15 minutes; it answers the sealed columns as the vault keeps them plus the
+-- provider's non-secret auth_config, which names its revoke endpoint. First it deletes every row that
+-- has failed five times and is not leased, and says so (a WARNING and one
+-- `scheduler:account-erasures:grant_abandoned` warn row in ops.log_entries, scope `security.erasure`,
+-- naming providers and a count, never a connection): a grant nobody could revoke in five runs lapses
+-- at the provider when its tokens do, and its sealed copy must not outlive that. Service role only.
+CREATE OR REPLACE FUNCTION security.claim_erased_grants(p_limit integer DEFAULT 50)
+RETURNS TABLE (
+    connection_id uuid,
+    provider_slug text,
+    auth_config jsonb,
+    key_id text,
+    encryption_alg text,
+    wrapped_dek bytea,
+    wrapped_dek_nonce bytea,
+    access_token_cipher bytea,
+    nonce bytea,
+    refresh_token_cipher bytea,
+    refresh_token_nonce bytea,
+    attempts integer
+)
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+#variable_conflict use_column
+DECLARE
+    c_max_attempts constant integer := 5;
+    c_lease constant interval := interval '15 minutes';
+    v_dropped integer;
+    v_providers text[];
+BEGIN
+    WITH spent AS (
+        DELETE FROM integrations.erased_grants g
+         WHERE g.attempts >= c_max_attempts
+           AND (g.claimed_at IS NULL OR g.claimed_at < pg_catalog.now() - c_lease)
+        RETURNING g.provider_slug
+    )
+    SELECT pg_catalog.count(*)::integer, pg_catalog.array_agg(DISTINCT s.provider_slug ORDER BY s.provider_slug)
+      INTO v_dropped, v_providers
+      FROM spent s;
+    IF v_dropped > 0 THEN
+        RAISE WARNING '[security.erasure] % erased grant(s) at % were not revoked in % attempts; their sealed copies are deleted',
+            v_dropped, pg_catalog.array_to_string(v_providers, ', '), c_max_attempts;
+        INSERT INTO ops.log_entries (client_id, level, message, occurred_at, source, scope, data)
+        VALUES (
+            'scheduler:account-erasures:grant_abandoned',
+            'warn',
+            pg_catalog.format('%s erased grant(s) at %s were not revoked in %s attempts; their sealed copies were deleted',
+                v_dropped, pg_catalog.array_to_string(v_providers, ', '), c_max_attempts),
+            pg_catalog.now(),
+            'server',
+            'security.erasure',
+            pg_catalog.jsonb_build_object('job', 'account-erasures', 'reason', 'grant_abandoned',
+                'grants', v_dropped, 'providers', pg_catalog.to_jsonb(v_providers), 'attempts', c_max_attempts)
+        );
+    END IF;
+
+    RETURN QUERY
+    WITH due AS (
+        SELECT g.connection_id
+          FROM integrations.erased_grants g
+         WHERE g.attempts < c_max_attempts
+           AND (g.claimed_at IS NULL OR g.claimed_at < pg_catalog.now() - c_lease)
+         ORDER BY g.erased_at, g.connection_id
+         LIMIT LEAST(GREATEST(COALESCE(p_limit, 50), 1), 500)
+           FOR UPDATE OF g SKIP LOCKED
+    ),
+    claimed AS (
+        UPDATE integrations.erased_grants t
+           SET attempts = t.attempts + 1, claimed_at = pg_catalog.now()
+          FROM due
+         WHERE t.connection_id = due.connection_id
+        RETURNING t.connection_id, t.provider_slug, t.key_id, t.encryption_alg, t.wrapped_dek,
+                  t.wrapped_dek_nonce, t.access_token_cipher, t.nonce, t.refresh_token_cipher,
+                  t.refresh_token_nonce, t.attempts, t.erased_at
+    )
+    SELECT c.connection_id, c.provider_slug, p.auth_config, c.key_id, c.encryption_alg, c.wrapped_dek,
+           c.wrapped_dek_nonce, c.access_token_cipher, c.nonce, c.refresh_token_cipher,
+           c.refresh_token_nonce, c.attempts
+      FROM claimed c
+      LEFT JOIN integrations.providers p ON p.slug = c.provider_slug
+     ORDER BY c.erased_at, c.connection_id;
+END;
+$$;
+
+-- What the sweep did with a claim: p_settled rows are deleted (the provider accepted or refused the
+-- token, the provider has no revoke endpoint, or the seal will not open), p_retry rows lose their
+-- lease and wait for the next run with the attempt counted. An id in both is settled. Answers how
+-- many rows it deleted. Service role only.
+CREATE OR REPLACE FUNCTION security.settle_erased_grants(p_settled uuid[], p_retry uuid[] DEFAULT '{}'::uuid[])
+RETURNS integer
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_n integer;
+BEGIN
+    DELETE FROM integrations.erased_grants g
+     WHERE g.connection_id = ANY (COALESCE(p_settled, '{}'::uuid[]));
+    GET DIAGNOSTICS v_n = ROW_COUNT;
+    UPDATE integrations.erased_grants g
+       SET claimed_at = NULL
+     WHERE g.connection_id = ANY (COALESCE(p_retry, '{}'::uuid[]))
+       AND g.claimed_at IS NOT NULL;
+    RETURN v_n;
+END;
 $$;
 -- #endregion
 
@@ -1331,11 +1523,25 @@ $$;
 --     through an erasure too).
 --   - GoTrue's auth.audit_log_entries rows are deleted: a sign-in trail past its retention, the
 --     security-log class (finance-model.md §17), named in database/security/Functions.md.
+-- and the four other logs ERA1 classed in the same 12-month class (PRD-C41, Decision #741),
+-- each by its own rule, named in its schema's Functions.md:
+--   - ops.log_entries rows are deleted: a diagnostic log whose person detail is spread through
+--     free-text and jsonb columns (user_id, user_agent, url, path, message, request, response, data),
+--     so no blank could be trusted to reach it all; the table's own contract names retention pruning
+--     as its one hard delete. No reader needs an older row: the money checks look back 30 days and
+--     the alert sweep and its dead-man read the newest rows.
+--   - integrations.connection_audit and integrations.plugin_audit rows are deleted: the person's own
+--     consent trail, keyed on user_id, which is NOT NULL, so a row cannot outlive its person column.
+--     A live connection keeps its own connected_at.
+--   - scheduling.call_audit rows lose actor_user_id and detail (a cancellation reason in the person's
+--     words) and stay: the call's history, its statuses and times, is the other party's record too.
 -- An unusable dial keeps 12 months and says so (scope `security.retention`). Each table goes oldest
 -- first in batches of p_batch under SKIP LOCKED, re-checked under the lock, at most 20 batches a run
--- each; a run that stops at the cap with rows still due writes `scheduler:security-log-retention:backlog`
--- and the next run carries on. A row with no created_at is never touched. p_now moves the clock for
--- probes. Returns {"audit_logs_blanked": n, "auth_audit_deleted": n}. Service role and scheduler only.
+-- each; a run that stops at the cap with rows still due in any table writes one
+-- `scheduler:security-log-retention:backlog` row naming them, and the next run carries on. A row with
+-- no created_at is never touched. p_now moves the clock for probes. Returns {"audit_logs_blanked",
+-- "auth_audit_deleted", "log_entries_deleted", "connection_audit_deleted", "plugin_audit_deleted",
+-- "call_audit_blanked"}, each a count. Service role and scheduler only.
 CREATE OR REPLACE FUNCTION security.fn_prune_security_logs(
     p_batch integer DEFAULT 5000,
     p_now timestamptz DEFAULT NULL
@@ -1353,10 +1559,15 @@ DECLARE
     v_batch integer := GREATEST(COALESCE(p_batch, 5000), 1);
     v_period interval;
     v_cutoff timestamptz;
+    v_log_cutoff timestamptz;
     v_n integer := 0;
     v_runs integer;
     v_blanked integer := 0;
     v_deleted integer := 0;
+    v_log_deleted integer := 0;
+    v_connection_deleted integer := 0;
+    v_plugin_deleted integer := 0;
+    v_call_blanked integer := 0;
     v_backlog text[] := '{}'::text[];
 BEGIN
     v_period := security.fn_retention_period('security_log', NULL);
@@ -1369,7 +1580,9 @@ BEGIN
     BEGIN
         v_cutoff := COALESCE(p_now, pg_catalog.now()) - v_period;
     EXCEPTION WHEN datetime_field_overflow THEN
-        RETURN pg_catalog.jsonb_build_object('audit_logs_blanked', 0, 'auth_audit_deleted', 0);
+        RETURN pg_catalog.jsonb_build_object('audit_logs_blanked', 0, 'auth_audit_deleted', 0,
+            'log_entries_deleted', 0, 'connection_audit_deleted', 0, 'plugin_audit_deleted', 0,
+            'call_audit_blanked', 0);
     END;
 
     v_runs := 0;
@@ -1424,6 +1637,113 @@ BEGIN
         v_backlog := pg_catalog.array_append(v_backlog, 'auth.audit_log_entries');
     END IF;
 
+    -- ops.log_entries: deleted. Its cutoff never passes now, so a p_now in the future cannot reach
+    -- this run's own warning rows, which are dated now.
+    v_log_cutoff := LEAST(v_cutoff, pg_catalog.now());
+    v_n := 0;
+    v_runs := 0;
+    WHILE v_runs < c_max_batches LOOP
+        WITH due AS (
+            SELECT l.id
+              FROM ops.log_entries l
+             WHERE l.created_at < v_log_cutoff
+             ORDER BY l.created_at
+             LIMIT v_batch
+               FOR UPDATE SKIP LOCKED
+        )
+        DELETE FROM ops.log_entries l
+         USING due
+         WHERE l.id = due.id
+           AND l.created_at < v_log_cutoff;
+        GET DIAGNOSTICS v_n = ROW_COUNT;
+        v_log_deleted := v_log_deleted + v_n;
+        v_runs := v_runs + 1;
+        EXIT WHEN v_n < v_batch;
+    END LOOP;
+    IF v_n = v_batch AND EXISTS (SELECT 1 FROM ops.log_entries l WHERE l.created_at < v_log_cutoff) THEN
+        v_backlog := pg_catalog.array_append(v_backlog, 'ops.log_entries');
+    END IF;
+
+    -- integrations.connection_audit: deleted.
+    v_n := 0;
+    v_runs := 0;
+    WHILE v_runs < c_max_batches LOOP
+        WITH due AS (
+            SELECT a.id
+              FROM integrations.connection_audit a
+             WHERE a.created_at < v_cutoff
+             ORDER BY a.created_at
+             LIMIT v_batch
+               FOR UPDATE SKIP LOCKED
+        )
+        DELETE FROM integrations.connection_audit a
+         USING due
+         WHERE a.id = due.id
+           AND a.created_at < v_cutoff;
+        GET DIAGNOSTICS v_n = ROW_COUNT;
+        v_connection_deleted := v_connection_deleted + v_n;
+        v_runs := v_runs + 1;
+        EXIT WHEN v_n < v_batch;
+    END LOOP;
+    IF v_n = v_batch AND EXISTS (SELECT 1 FROM integrations.connection_audit a WHERE a.created_at < v_cutoff) THEN
+        v_backlog := pg_catalog.array_append(v_backlog, 'integrations.connection_audit');
+    END IF;
+
+    -- integrations.plugin_audit: deleted.
+    v_n := 0;
+    v_runs := 0;
+    WHILE v_runs < c_max_batches LOOP
+        WITH due AS (
+            SELECT a.id
+              FROM integrations.plugin_audit a
+             WHERE a.created_at < v_cutoff
+             ORDER BY a.created_at
+             LIMIT v_batch
+               FOR UPDATE SKIP LOCKED
+        )
+        DELETE FROM integrations.plugin_audit a
+         USING due
+         WHERE a.id = due.id
+           AND a.created_at < v_cutoff;
+        GET DIAGNOSTICS v_n = ROW_COUNT;
+        v_plugin_deleted := v_plugin_deleted + v_n;
+        v_runs := v_runs + 1;
+        EXIT WHEN v_n < v_batch;
+    END LOOP;
+    IF v_n = v_batch AND EXISTS (SELECT 1 FROM integrations.plugin_audit a WHERE a.created_at < v_cutoff) THEN
+        v_backlog := pg_catalog.array_append(v_backlog, 'integrations.plugin_audit');
+    END IF;
+
+    -- scheduling.call_audit: the person and their words blanked, the row kept.
+    v_n := 0;
+    v_runs := 0;
+    WHILE v_runs < c_max_batches LOOP
+        WITH due AS (
+            SELECT a.id
+              FROM scheduling.call_audit a
+             WHERE a.created_at < v_cutoff
+               AND (a.actor_user_id IS NOT NULL OR a.detail IS NOT NULL)
+             ORDER BY a.created_at
+             LIMIT v_batch
+               FOR UPDATE SKIP LOCKED
+        )
+        UPDATE scheduling.call_audit a
+           SET actor_user_id = NULL, detail = NULL
+          FROM due
+         WHERE a.id = due.id
+           AND a.created_at < v_cutoff;
+        GET DIAGNOSTICS v_n = ROW_COUNT;
+        v_call_blanked := v_call_blanked + v_n;
+        v_runs := v_runs + 1;
+        EXIT WHEN v_n < v_batch;
+    END LOOP;
+    IF v_n = v_batch AND EXISTS (
+        SELECT 1 FROM scheduling.call_audit a
+         WHERE a.created_at < v_cutoff AND (a.actor_user_id IS NOT NULL OR a.detail IS NOT NULL)
+    ) THEN
+        v_backlog := pg_catalog.array_append(v_backlog, 'scheduling.call_audit');
+    END IF;
+
     IF pg_catalog.cardinality(v_backlog) > 0 THEN
         RAISE WARNING '[security.retention] % stopped at % batches of % with rows past % left in %',
             c_job, c_max_batches, v_batch, v_period, pg_catalog.array_to_string(v_backlog, ', ');
@@ -1438,11 +1758,15 @@ BEGIN
             'security.retention',
             pg_catalog.jsonb_build_object('job', c_job, 'reason', 'backlog', 'tables', pg_catalog.to_jsonb(v_backlog),
                 'audit_logs_blanked', v_blanked, 'auth_audit_deleted', v_deleted,
+                'log_entries_deleted', v_log_deleted, 'connection_audit_deleted', v_connection_deleted,
+                'plugin_audit_deleted', v_plugin_deleted, 'call_audit_blanked', v_call_blanked,
                 'batches', c_max_batches, 'batch', v_batch)
         );
     END IF;
 
-    RETURN pg_catalog.jsonb_build_object('audit_logs_blanked', v_blanked, 'auth_audit_deleted', v_deleted);
+    RETURN pg_catalog.jsonb_build_object('audit_logs_blanked', v_blanked, 'auth_audit_deleted', v_deleted,
+        'log_entries_deleted', v_log_deleted, 'connection_audit_deleted', v_connection_deleted,
+        'plugin_audit_deleted', v_plugin_deleted, 'call_audit_blanked', v_call_blanked);
 END;
 $$;
 -- #endregion

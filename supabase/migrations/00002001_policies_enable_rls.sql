@@ -548,12 +548,15 @@ ALTER TABLE scheduling.routines ENABLE ROW LEVEL SECURITY;
 
 -- --- integrations: connectors + plugin ecosystem ---
 -- Every integrations table is RLS-on. The operational/secret tables (connection_secrets,
--- connection_sync_state, webhook_*, plugin_grants) get NO policy — default-deny, service-role only.
+-- erased_grants, connection_sync_state, webhook_*, plugin_grants) get NO policy — default-deny,
+-- service-role only.
 
 ALTER TABLE integrations.providers ENABLE ROW LEVEL SECURITY;
 ALTER TABLE integrations.consent_states ENABLE ROW LEVEL SECURITY;
 ALTER TABLE integrations.user_connections ENABLE ROW LEVEL SECURITY;
 ALTER TABLE integrations.connection_secrets ENABLE ROW LEVEL SECURITY;
+-- An erasure's revocation outbox (PRD-C38): sealed tokens, like the vault. No policy.
+ALTER TABLE integrations.erased_grants ENABLE ROW LEVEL SECURITY;
 ALTER TABLE integrations.connection_sync_state ENABLE ROW LEVEL SECURITY;
 ALTER TABLE integrations.webhook_subscriptions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE integrations.webhook_deliveries ENABLE ROW LEVEL SECURITY;

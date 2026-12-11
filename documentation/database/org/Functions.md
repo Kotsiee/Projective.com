@@ -408,7 +408,7 @@ is deny-by-default). **Refusals** are the exception MESSAGE with `P0001`, one `A
 | `org.fn_erase_freelancer_profile(p_user)` | `void` | The seller half. Archives the personal listings (terminal), unpublishes services, clears the seller profile's skills, hire intake and identity reference, sets it unavailable, deletes the portfolio (`org.portfolios`), and forgets the seller row in search (`fn_erase_search_profile`, `freelancer`). Standing, reviews and money records stay. Idempotent. |
 | `org.fn_erase_account(p_user)` | `void` | First the legal hold (`security.fn_capture_legal_hold`, ERA4, Decision #631: the identity set into Vault before anything is blanked, for a person with money or KYC records), then the seller half, then everything the classification below marks ERASE (ERA1, Decision #616): profile content, saved lists, follows (both directions), preferences, handle history and verification tokens are deleted; seat titles cleared; the newsletter rows on the person's addresses deleted, or blanked and made ineligible where the provider holds a contact (so `newsletter-provider-sync` deletes the provider's copy); messages, files, community posts, connections and search history (helpers below); the profile becomes an anonymous tombstone (`deleted-<id>` handle, names, copy, location, photos cleared, private, DOB `1900-01-01`), addresses anonymised; in GoTrue the email, phone, metadata, password hash and every pending token are scrubbed, the account banned, and identities, sessions, refresh tokens, MFA factors, one-time tokens, flow state and any WebAuthn and OAuth rows deleted. Data exports (Decision #450): an open request fails `account_erased`, a ready archive's `expires_at` comes forward to now so the export job removes it; the same for each audit pack the person requested (LEGAL LG5, #646). HOLD and KEEP-ANONYMISED rows are untouched. Every step re-checks what it changes, so a second run changes nothing. |
 | `org.fn_erase_messages(p_user)` | `void` | Outside a dispute hold, each message the person sent reads as deleted (body, formatting, attachments flag, audio, contact flags cleared; `deleted_at` set; its pin removed), its attachment links are deleted, and the words of its revisions emptied: the one change `comms.tg_message_revisions_append_only` allows, while this sets `org.erasure_subject` for its transaction (owner ruling, #616). Deletes the person's reactions, pins, favourites, read marks, auto-replies, address suppressions, devices, notifications, deliveries, queue rows, digests and notification settings. |
-| `org.fn_erase_files(p_user)` | `void` | The person's own files (`owner_type = 'user'`) that nothing holds: soft-deleted, with display and original names set to `erased`, metadata, star and link facet cleared (the storage path stays: the sweep needs it, PRD-C39). Their folders are soft-deleted and renamed `erased`; every share link they made is revoked. |
+| `org.fn_erase_files(p_user)` | `void` | The person's own files (`owner_type = 'user'`) that nothing holds: soft-deleted, with display and original names set to `erased`, metadata, star and link facet cleared. The storage path stays until the erasure sweep has confirmed the file's bytes gone (it needs the path to find them), then `security.scrub_erased_paths` makes it the row's id and each WebP tier's `<id>/<tier>` (PRD-C39, Decision #741). Their folders are soft-deleted and renamed `erased`; every share link they made is revoked. |
 | `org.fn_erase_search_profile(p_user, p_types text[])` | `void` | Ruling I1 (d), SEC G16: the person's `search.profiles_index` rows of the types named leave discovery (`is_active` false) with no vectors, text or metadata; their `search.talent_signals` are deleted. |
 | `org.fn_erasure_message_held(p_table, p_message_id)` | `boolean` | A stage room's message once that stage has a dispute (the Evidence Vault freezes those rooms). A DM is never held. |
 | `org.fn_erasure_file_held(p_item_id)` | `boolean` | `files.fn_item_bytes_held` (FL1's list), or a project's file (`projects.project_attachments`, a ticket's file in `projects.ticket_attachments` (Decision #679), a project's NDA, a project's custom contract in `projects.project_terms` (Decision #671), `comms.channel_files`), or an attachment of a held message. |
@@ -431,7 +431,7 @@ probe, and make the erasure reach it if it is ERASE.
   payouts, invoices, orders, fees: 7 years after the financial year), the AML signals (#529), disputes
   with their evidence and the stage rooms they freeze (6 years after close), consent and acceptances
   (`org.legal_acceptances`, #446, #534: the life of the account plus 6 years), security and audit logs
-  (12 months: `security-log-retention` for `security.audit_logs` and GoTrue's trail, ERA2, #620; the other audit logs have no sweep yet, PRD-C41), presence, moderation records (`ops.reports`) and sent `/contact` requests
+  (12 months: `security-log-retention` blanks `security.audit_logs`' network detail and deletes GoTrue's trail, ERA2, #620, and since PRD-C41 (Decision #741) deletes `ops.log_entries`, `integrations.connection_audit` and `integrations.plugin_audit` rows and blanks `scheduling.call_audit`'s person and words, each rule named in its schema's Functions.md), presence, moderation records (`ops.reports`) and sent `/contact` requests
   (FL1's legal record, #564). The last two have no period yet (⚖️ counsel).
 - **KEEP-ANONYMISED** (`KEEP` in the probe): other people's evidence, kept and naming the person only by
   the tombstone: reviews and Standing (#156 (a)), and the work, rooms, quotes and workspaces they took
@@ -462,8 +462,11 @@ subscriptions and event mirrors cascade) and `consent_states`; `security.session
 Tier 1 refusal counts, T&S P1d); and GoTrue's credentials (#156 (a)):
 `auth.identities`, `sessions`, `refresh_tokens`, `mfa_factors` (their `mfa_challenges` cascade),
 `one_time_tokens`, `flow_state`, and `webauthn_credentials`, `webauthn_challenges`,
-`oauth_authorizations` and `oauth_consents` where the GoTrue version has them. Revoking a connection's
-token at its provider is a follow-up (PRD-C38): deleting it ends Projective's own access.
+`oauth_authorizations` and `oauth_consents` where the GoTrue version has them. Deleting a connection
+ends Projective's own access; before it does, the erasure copies the connection's sealed OAuth tokens
+to `integrations.erased_grants`, which names no person, and the erasure sweep revokes the grant at the
+provider after the run's erasures, then deletes the copy (PRD-C38, Decision #741). An API secret
+is never copied.
 
 **The classification.** One row per table. `†` marks a person column with no foreign key (a polymorphic
 owner or subject). Columns not listed are not people.
@@ -551,13 +554,13 @@ owner or subject). Columns not listed are not people.
 | `finance.vault_permissions` |  | `granted_by`, `member_user_id` |  | split history (RESTRICT, #614) |
 | `finance.verification_cases` |  | `subject_id†` |  | money: ledger, escrow, payouts, invoices, orders, fees (7 years after the financial year) |
 | `finance.wallets` |  | `owner_id†` |  | money: ledger, escrow, payouts, invoices, orders, fees (7 years after the financial year) |
-| `integrations.connection_audit` |  | `user_id` |  | security and audit log (12 months; no sweep yet, PRD-C41) |
+| `integrations.connection_audit` |  | `user_id` |  | security and audit log (12 months; `security-log-retention` deletes the row, PRD-C41) |
 | `integrations.consent_states` | `user_id` |  |  | connections and their secrets (deleted) |
-| `integrations.plugin_audit` |  | `user_id` |  | security and audit log (12 months; no sweep yet, PRD-C41) |
+| `integrations.plugin_audit` |  | `user_id` |  | security and audit log (12 months; `security-log-retention` deletes the row, PRD-C41) |
 | `integrations.plugin_installations` | `installer_user_id`, `owner_id†` |  |  | personal plugin installs (revoked) |
 | `integrations.plugin_versions` |  |  | `reviewed_by` | an operator's action |
 | `integrations.plugins` |  |  | `developer_user_id` | other people's record that names the person |
-| `integrations.user_connections` | `user_id` |  |  | connections and their secrets (deleted) |
+| `integrations.user_connections` | `user_id` |  |  | connections and their secrets (deleted; the sealed OAuth tokens wait in `integrations.erased_grants` for the provider's revocation, PRD-C38) |
 | `marketplace.promoted_placements` |  | `sponsor_user_id`, `entity_id†` |  | money: ledger, escrow, payouts, invoices, orders, fees (7 years after the financial year) |
 | `marketplace.quote_events` |  |  | `actor_user_id` | a quote or sale others negotiated |
 | `marketplace.quote_offers` |  |  | `author_user_id` | a quote or sale others negotiated |
@@ -565,7 +568,7 @@ owner or subject). Columns not listed are not people.
 | `marketplace.service_blueprints` |  |  | `freelancer_profile_id` | the catalogue buyers' orders and saves reference (the seller half archives or unpublishes it) |
 | `ops.admin_users` |  |  | `granted_by`, `user_id` | an operator's action |
 | `ops.contact_requests` |  | `user_id` |  | a sent /contact request (FL1 #564 legal record; ⚖️ period with counsel) |
-| `ops.log_entries` |  | `user_id` |  | security and audit log (12 months; no sweep yet, PRD-C41) |
+| `ops.log_entries` |  | `user_id` |  | security and audit log (12 months; `security-log-retention` deletes the row, PRD-C41) |
 | `ops.refusal_counts` | `user_id` |  |  | the person's own Tier 1 refusal counts, no text (deleted; T&S P1d, ruling T4) |
 | `ops.reports` |  | `counter_notice_by`, `reported_user_id`, `reporter_user_id`, `resolved_by`, `reported_subject_id†` |  | moderation record, a seller's counter-notice included (MARKETPLACE SC8) (⚖️ period with counsel) |
 | `org.business_members` |  |  | `invited_by`, `user_id` | workspace seat or ownership history (titles cleared; the seat is left when the erasure is scheduled, ERA3, #623) |
@@ -603,6 +606,7 @@ owner or subject). Columns not listed are not people.
 | `org.user_emails` | `user_id` |  |  | the tombstone itself, blanked |
 | `org.user_languages` | `user_id` |  |  | profile content (deleted) |
 | `org.user_preferences` | `user_id` |  |  | preferences and saved lists (deleted) |
+| `org.user_presence` | `user_id` |  |  | the hand-set status and its note (deleted, #741) |
 | `org.user_skills` | `user_id` |  |  | profile content (deleted) |
 | `org.users_public` | `user_id` |  |  | the tombstone itself, blanked |
 | `projects.cohort_memberships` |  |  | `user_id` | the work other people did (projects, tickets, stages, history) |
@@ -639,7 +643,7 @@ owner or subject). Columns not listed are not people.
 | `reviews.entity_reviews` |  |  | `hidden_by`, `reply_user_id`, `reviewer_user_id`, `target_entity_id†` | reviews and Standing (#156 (a)) |
 | `reviews.review_reminders` | `user_id` |  |  | notifications, devices and settings (deleted) |
 | `scheduling.call_attendance` |  | `user_id` |  | presence (13 months, its own job) |
-| `scheduling.call_audit` |  | `actor_user_id` |  | security and audit log (12 months; no sweep yet, PRD-C41) |
+| `scheduling.call_audit` |  | `actor_user_id` |  | security and audit log (12 months; `security-log-retention` blanks `actor_user_id` and `detail`, PRD-C41) |
 | `scheduling.discovery_calls` |  |  | `host_user_id`, `requester_user_id` | other people's record that names the person |
 | `scheduling.event_attachments` |  |  | `added_by` | other people's record that names the person |
 | `scheduling.event_attendees` |  |  | `user_id` | other people's record that names the person |

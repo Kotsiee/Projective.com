@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ErasedGrantRowSchema } from "../integrations/secrets.ts";
 
 /**
  * org account lifecycle — the Zod SSOT for a person's own @handle changes and scheduled removals
@@ -223,15 +224,37 @@ export const ErasedObjectSchema = z.object({
 export type ErasedObject = z.infer<typeof ErasedObjectSchema>;
 
 /**
+ * One provider grant `security.claim_erased_grants` hands the sweep (PRD-C38): an erased connection's
+ * sealed OAuth tokens (`integrations.erased_grants`, without its lease columns) and the provider's
+ * non-secret `auth_config`, which names its revoke endpoint (`null` when the catalogue row is gone).
+ * ⚠️ Server-only: the ciphertexts never leave the sweep.
+ */
+export const ErasedGrantSchema = ErasedGrantRowSchema.omit({ claimed_at: true, erased_at: true })
+	.extend({
+		auth_config: z.unknown(),
+	});
+export type ErasedGrant = z.infer<typeof ErasedGrantSchema>;
+
+/**
  * What one run of the erasure sweep (`POST /api/user/cron/erasures`) did: the erasures it completed,
- * and the erased files whose stored bytes Storage confirmed gone (`purged`) or did not (`failed`,
- * handed back by `files.release_purge` for the next run).
+ * and the erased files whose stored bytes Storage confirmed gone and whose paths no longer carry a
+ * name (`purged`, PRD-C39), or not (`failed`, handed back by `files.release_purge` for the next run).
  */
 export const ErasureSweepReportSchema = z.object({
 	completed: z.number().int().min(0),
 	files: z.object({
 		purged: z.number().int().min(0),
 		failed: z.number().int().min(0),
+	}),
+	/**
+	 * The provider grants erased connections left (PRD-C38): revoked at the provider this run (a token
+	 * accepted), closed without a revocation (the provider no longer knew the token, has no revoke
+	 * endpoint, or the seal would not open), and pending (to try again next run, at most five times).
+	 */
+	grants: z.object({
+		revoked: z.number().int().min(0),
+		closed: z.number().int().min(0),
+		pending: z.number().int().min(0),
 	}),
 	/**
 	 * The erasure tombstones' off-database copy (IDENTITY ERA4, Decision #610 (B)): how many the

@@ -259,6 +259,13 @@ called directly).
 meeting-link generation — which is how a reschedule chain stays reconstructable despite not being a
 status.
 
+**Retention (PRD-C41, Decision #741).** `call_audit` is in the security-log class (12 months,
+`retention_security_log_months`). Past it, the daily `security-log-retention` job's
+`security.fn_prune_security_logs` ([security/Functions.md](../security/Functions.md)) sets
+`actor_user_id` and `detail` (a cancellation reason in the person's words) to NULL and **keeps the
+row**: the call's action, statuses, slot and time are the other party's history too. The partial
+index `idx_call_audit_identified_created` (`00004007`) holds only the rows still naming someone.
+
 > Both enforcement triggers **skip when `auth.uid()` is NULL**: a service-role caller (conferencing
 > webhook, expiry sweep, backfill) owns the rules in its own layer. The triggers guard the client
 > path. The expiry sweep's own WHERE clause is its only guard (§7b).

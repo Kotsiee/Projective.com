@@ -384,6 +384,47 @@ Storage API, because SQL cannot, confirms each one (reported removed, or no long
 file it cannot confirm back with `files.release_purge` for the next run. Sharing FL1's stamp means the
 30-day purge (`files.claim_purge`) never takes the same file twice. A failure never un-erases anything.
 
+A file already stamped whose path is still not its id is **taken again** (PRD-C39, Decision
+#741): one FL1 purged before the erasure, or one whose path scrub failed, so the erasure confirms
+its bytes gone itself before `security.scrub_erased_paths` drops the name. Deleting an object that is
+gone only confirms it, and an earlier stamp is kept.
+
+### `security.scrub_erased_paths(p_item_ids uuid[]) → integer` — service role only
+
+**Migration:** [`00001060_functions_org_account_lifecycle.sql`](../../../supabase/migrations/00001060_functions_org_account_lifecycle.sql)
+§6 · `SECURITY DEFINER`, `SET search_path = ''` · **Grant:** `service_role` only (`REVOKE ALL` from
+`PUBLIC`, `anon`, `authenticated` in `00002510`). PRD-C39, Decision #741. An erased file keeps no
+name in its storage path: a library path carries the uploaded name
+(`personal/users/<user>/library/<asset>/My CV.pdf`), and FL1 keeps every purged row. Once the erasure
+sweep has confirmed **every** object of a claimed file gone, it passes the confirmed ids here: the row's
+`storage_path` becomes its id and each WebP tier's (`files.item_variants`) `<id>/<tier>`, both unique per
+bucket, so a path names no object and no name. Only rows of a completed `account` erasure that are
+stamped, deleted, unheld (`org.fn_erasure_file_held`) and stored by Projective are touched; any other id
+is ignored. Runs only after the confirmation, because a scrubbed path can no longer find leftover
+bytes; a refusal hands the files back (`files.release_purge`) and the next run confirms them again.
+Answers how many file rows changed. Idempotent. A link or mounted row's path is already its id.
+
+### `security.claim_erased_grants(p_limit integer = 50) → TABLE(connection_id, provider_slug, auth_config, key_id, encryption_alg, wrapped_dek, wrapped_dek_nonce, access_token_cipher, nonce, refresh_token_cipher, refresh_token_nonce, attempts)` — service role only
+
+**Migration:** [`00001060_functions_org_account_lifecycle.sql`](../../../supabase/migrations/00001060_functions_org_account_lifecycle.sql)
+§6 · `SECURITY DEFINER`, `SET search_path = ''` · **Grant:** `service_role` only (`00002510`). PRD-C38,
+Decision #741. The provider grants an erasure left: `org.fn_erase_account` copies each erased
+connection's sealed tokens to `integrations.erased_grants` (no person, no API secret), and the erasure
+sweep revokes them **after** the erasures of its run. Takes up to `p_limit` (1–500) rows nobody holds,
+oldest first, under `SKIP LOCKED`, counts an attempt on each and leases it for 15 minutes; answers the
+sealed columns as the vault keeps them plus the provider's non-secret `auth_config` (its
+`revoke_url`). First it deletes every row that has failed five times and is not leased, with a
+`WARNING` and one `scheduler:account-erasures:grant_abandoned` warn row in `ops.log_entries` (scope
+`security.erasure`, naming providers and a count, never a connection): a grant nobody could revoke in
+five runs lapses at the provider with its tokens, and its sealed copy must not outlive that.
+
+### `security.settle_erased_grants(p_settled uuid[], p_retry uuid[] = '{}') → integer` — service role only
+
+Same migration and grant. Deletes the `p_settled` rows (revoked, or nothing left to do: the provider
+no longer knows the tokens, has no revoke endpoint, or the seal will not open) and clears the lease of
+the `p_retry` rows so the next run may try them. Answers how many rows it deleted. What each answer
+means is `revokeErasedGrant` (`packages/backend/services/integrations/erased-grants.ts`).
+
 ## Retention periods and sweeps (IDENTITY ERA2, Decision #620)
 
 **Migration:** [`00001060_functions_org_account_lifecycle.sql`](../../../supabase/migrations/00001060_functions_org_account_lifecycle.sql)
@@ -424,11 +465,27 @@ its `default` only; an unusable dial keeps 12 months and warns (scope `security.
   security-log class (`finance-model.md` §17: 12 months), the Decision #156 (a) precedent for GoTrue's
   own rows.
 
+and the four other logs ERA1 classed in the same 12-month class (PRD-C41, Decision #741), each
+by its own rule, named in its own schema's `Functions.md`:
+
+- **`ops.log_entries`**: **deleted**. Person detail is spread through free text and jsonb (`user_id`,
+  `user_agent`, `url`, `path`, `message`, `request`, `response`, `data`), so no blank could be
+  trusted to reach it all; the table's own contract names retention as its one hard delete. Its cutoff
+  never passes `now()`, so a future `p_now` cannot reach the run's own warning rows.
+- **`integrations.connection_audit`** and **`integrations.plugin_audit`**: **deleted**. The person's own
+  consent trail, keyed on a NOT NULL `user_id`, so a row cannot outlive its person column.
+- **`scheduling.call_audit`**: `actor_user_id` and `detail` (a cancellation reason in the person's
+  words) are set to NULL and the row stays: the call's statuses and times are the other party's
+  history too.
+
 Each table goes oldest first in batches of `p_batch` under `FOR UPDATE SKIP LOCKED`, re-checked under
-the lock, at most 20 batches a run; a run that stops at the cap with rows still due writes
-`scheduler:security-log-retention:backlog` and the next run carries on. A row with no `created_at` is
-never touched; `p_now` moves the clock for probes. Answers `{"audit_logs_blanked": n,
-"auth_audit_deleted": n}`. Pinned by `supabase/probes/erasure_windows.sql`.
+the lock, at most 20 batches a run per table; a run that stops at the cap with rows still due in any
+table writes one `scheduler:security-log-retention:backlog` row naming them (`data.tables`) and the
+next run carries on. A row with no `created_at` is never touched; `p_now` moves the clock for probes.
+Answers `{"audit_logs_blanked", "auth_audit_deleted", "log_entries_deleted",
+"connection_audit_deleted", "plugin_audit_deleted", "call_audit_blanked"}`, each a count. Each table
+has a `created_at` index for it (`00004002`, `00004007`, `00004008`). Pinned by
+`supabase/probes/erasure_windows.sql`.
 
 ## The legal hold, the erasure tombstone and the restore replay (IDENTITY ERA4, Decision #631)
 

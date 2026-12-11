@@ -600,6 +600,8 @@ GRANT ALL ON TABLE integrations.user_connections TO service_role;
 
 -- The token VAULT and every operational table are service-role only — no anon/authenticated grant.
 GRANT ALL ON TABLE integrations.connection_secrets TO service_role;
+-- The erasure's revocation outbox (PRD-C38) holds the same sealed tokens: service role only.
+GRANT ALL ON TABLE integrations.erased_grants TO service_role;
 GRANT ALL ON TABLE integrations.consent_states TO service_role;
 GRANT ALL ON TABLE integrations.connection_sync_state TO service_role;
 GRANT ALL ON TABLE integrations.webhook_subscriptions TO service_role;

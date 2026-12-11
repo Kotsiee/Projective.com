@@ -195,12 +195,14 @@ export class AccountLifecycleBackendService {
 
 	/**
 	 * Run every erasure that has come due (`security.purge_due_account_deletions`), then delete the
-	 * stored bytes of the files those erasures let go and confirm each one ({@link runErasureSweep};
-	 * ERA1, Decision #616), then copy the erasure tombstones off the database (ERA4, Decision #631). The
-	 * scheduler's door — never reachable from a person's session. Answers how many requests completed,
-	 * how many erased files' bytes were confirmed gone or handed back for the next run, and how many
-	 * tombstones the external bucket confirmed or still waits for; a request whose blockers came back is
-	 * deferred by the definer, not forced.
+	 * stored bytes of the files those erasures let go, confirm each one and take the name out of its
+	 * path ({@link runErasureSweep}; ERA1, Decision #616; PRD-C39), then revoke at their providers the
+	 * grants of the connections those erasures deleted (PRD-C38, Decision #741), then copy the
+	 * erasure tombstones off the database (ERA4, Decision #631). The scheduler's door — never reachable
+	 * from a person's session. Answers how many requests completed, how many erased files' bytes were
+	 * confirmed gone or handed back for the next run, how many grants were revoked, closed or left for
+	 * the next run, and how many tombstones the external bucket confirmed or still waits for; a request
+	 * whose blockers came back is deferred by the definer, not forced.
 	 */
 	static async sweepDue(limit = 100): Promise<ServiceResult<ErasureSweepReport>> {
 		if (!isAuthBackendLive()) {

@@ -17,11 +17,19 @@
 --      provider holds a contact for.
 --   3. org.fn_erase_account: every ERASE class is empty or blanked, every HOLD class is unchanged to
 --      the byte, every KEEP class keeps its rows, GoTrue keeps no credential, and the held message,
---      revision, attachment and file stay whole.
+--      revision, attachment and file stay whole. The connection's sealed OAuth tokens are copied byte
+--      for byte to integrations.erased_grants (PRD-C38), an API secret never is, and no connection is
+--      left.
 --   4. A second run changes nothing: no row the person is linked to is rewritten (its ctid stays).
 --   5. The sweep: security.claim_erased_objects claims nothing until the erasure has completed
---      (org.fn_purge_due_deletions), then each unheld file once with its variants; files.release_purge
---      hands one back for the next run. Only the service role may call it.
+--      (org.fn_purge_due_deletions), then each unheld file with its variants, a file FL1 purged before
+--      the erasure too (its stamp kept); files.release_purge hands one back for the next run, and a
+--      stamped file is claimed again until security.scrub_erased_paths has made its path its id and each
+--      tier's <id>/<tier> (PRD-C39), which touches no other file. The grant outbox
+--      (security.claim_erased_grants / settle_erased_grants, PRD-C38) leases a row for 15 minutes and
+--      counts each attempt, hands a retried one back, deletes a settled one, and drops one spent in five
+--      attempts with a warn row that names no connection. Only the service role may call the doors, and
+--      no client may read the outbox.
 --   6. The revision exception is narrow: outside an erasure, or for anyone else's message, or for any
 --      change but emptying the words, comms.message_revisions still refuses (42501).
 --   7. The seller half (org.fn_erase_freelancer_profile) deletes the portfolio and forgets the seller
@@ -167,6 +175,7 @@ INSERT INTO era_fk (tbl, col, class) VALUES
     ('org.user_emails', 'user_id', 'ERASE'),
     ('org.user_languages', 'user_id', 'ERASE'),
     ('org.user_preferences', 'user_id', 'ERASE'),
+    ('org.user_presence', 'user_id', 'ERASE'),
     ('org.user_skills', 'user_id', 'ERASE'),
     ('org.users_public', 'user_id', 'ERASE'),
     ('projects.cohort_memberships', 'user_id', 'KEEP'),
@@ -359,6 +368,7 @@ INSERT INTO era_expect (tbl, col, ok) VALUES
     ('org.user_emails', 'user_id', 't.email = ''erased-'' || t.id::text || ''@invalid.invalid'' AND t.verified_at IS NULL'),
     ('org.user_languages', 'user_id', 'false'),
     ('org.user_preferences', 'user_id', 'false'),
+    ('org.user_presence', 'user_id', 'false'),
     ('org.user_skills', 'user_id', 'false'),
     ('org.users_public', 'user_id',
      't.username = ''deleted-'' || substr(replace($1::text, ''-'', ''''), 1, 12) AND t.first_name = '''' AND t.last_name = '''' AND t.headline = '''' AND t.bio = ''{}''::jsonb AND t.city IS NULL AND t.country IS NULL AND t.avatar_file_id IS NULL AND t.banner_file_id IS NULL AND t.visibility = ''private'' AND NOT t.is_freelancer AND t.dob = DATE ''1900-01-01'''),
@@ -554,6 +564,7 @@ DECLARE
     v_plugin uuid;
     v_version uuid;
     v_conn uuid;
+    v_conn_key uuid;
     v_team uuid;
     v_role uuid;
     v_vec text;
@@ -580,6 +591,8 @@ BEGIN
     SELECT v_p, v_email, now() WHERE NOT EXISTS (SELECT 1 FROM org.user_emails e WHERE e.user_id = v_p);
     SELECT e.id INTO v_email_id FROM org.user_emails e WHERE e.user_id = v_p LIMIT 1;
     INSERT INTO org.user_preferences (user_id) VALUES (v_p) ON CONFLICT DO NOTHING;
+    INSERT INTO org.user_presence (user_id, availability_status, availability_note) VALUES (v_p, 'busy', 'Probe note')
+    ON CONFLICT (user_id) DO UPDATE SET availability_status = EXCLUDED.availability_status, availability_note = EXCLUDED.availability_note;
     INSERT INTO comms.notification_prefs (user_id) VALUES (v_p) ON CONFLICT DO NOTHING;
 
     -- GoTrue credentials.
@@ -722,8 +735,14 @@ BEGIN
     -- Connections and plugins.
     INSERT INTO integrations.user_connections (user_id, provider_slug)
     SELECT v_p, pr.slug FROM integrations.providers pr ORDER BY pr.slug LIMIT 1 RETURNING id INTO v_conn;
-    INSERT INTO integrations.connection_secrets (connection_id, key_id, wrapped_dek, wrapped_dek_nonce, access_token_cipher, nonce)
-    VALUES (v_conn, 'probe-key', '\x00'::bytea, '\x00'::bytea, '\x01'::bytea, '\x02'::bytea);
+    INSERT INTO integrations.connection_secrets (connection_id, key_id, wrapped_dek, wrapped_dek_nonce, access_token_cipher, nonce,
+                                                 refresh_token_cipher, refresh_token_nonce)
+    VALUES (v_conn, 'probe-key', '\x00'::bytea, '\x00'::bytea, '\x01'::bytea, '\x02'::bytea, '\x05'::bytea, '\x06'::bytea);
+    -- A second connection that holds only an API secret: the erasure never copies one out.
+    INSERT INTO integrations.user_connections (user_id, provider_slug)
+    SELECT v_p, pr.slug FROM integrations.providers pr ORDER BY pr.slug OFFSET 1 LIMIT 1 RETURNING id INTO v_conn_key;
+    INSERT INTO integrations.connection_secrets (connection_id, key_id, wrapped_dek, wrapped_dek_nonce, api_secret_cipher, api_secret_nonce)
+    VALUES (v_conn_key, 'probe-key', '\x00'::bytea, '\x00'::bytea, '\x03'::bytea, '\x04'::bytea);
     INSERT INTO integrations.consent_states (state, user_id, provider_slug, expires_at)
     SELECT 'probe-state-' || v_tag || '-abcdef', v_p, pr.slug, now() + interval '1 hour'
       FROM integrations.providers pr ORDER BY pr.slug LIMIT 1;
@@ -775,6 +794,8 @@ BEGIN
     PERFORM set_config('probe.f_held_msg', v_f_held_msg::text, true);
     PERFORM set_config('probe.f_show', v_f_show::text, true);
     PERFORM set_config('probe.team', v_team::text, true);
+    PERFORM set_config('probe.conn', v_conn::text, true);
+    PERFORM set_config('probe.conn_key', v_conn_key::text, true);
     RAISE NOTICE 'PASS 2: a fresh freelancer with a row in each of % ERASE classes, plus HOLD and KEEP rows and a dispute hold',
         (SELECT count(*) FROM era_expect);
 END $$;
@@ -848,8 +869,23 @@ BEGIN
                 WHERE NOT EXISTS (SELECT 1 FROM integrations.user_connections c WHERE c.id = s.connection_id)) THEN
         RAISE EXCEPTION 'FAIL 3j: a connection''s stored secret outlived its connection';
     END IF;
+    IF NOT EXISTS (SELECT 1 FROM integrations.erased_grants g
+                    WHERE g.connection_id = current_setting('probe.conn')::uuid
+                      AND g.provider_slug = (SELECT pr.slug FROM integrations.providers pr ORDER BY pr.slug LIMIT 1)
+                      AND g.key_id = 'probe-key' AND g.encryption_alg = 'aes-256-gcm'
+                      AND g.wrapped_dek = '\x00'::bytea AND g.wrapped_dek_nonce = '\x00'::bytea
+                      AND g.access_token_cipher = '\x01'::bytea AND g.nonce = '\x02'::bytea
+                      AND g.refresh_token_cipher = '\x05'::bytea AND g.refresh_token_nonce = '\x06'::bytea
+                      AND g.attempts = 0 AND g.claimed_at IS NULL) THEN
+        RAISE EXCEPTION 'FAIL 3k: the erased connection''s sealed tokens were not copied, byte for byte, to integrations.erased_grants';
+    END IF;
+    IF EXISTS (SELECT 1 FROM integrations.erased_grants g WHERE g.connection_id = current_setting('probe.conn_key')::uuid)
+       OR EXISTS (SELECT 1 FROM integrations.user_connections c
+                   WHERE c.id IN (current_setting('probe.conn')::uuid, current_setting('probe.conn_key')::uuid)) THEN
+        RAISE EXCEPTION 'FAIL 3l: an API secret was copied to the outbox, or a connection outlived the erasure';
+    END IF;
 
-    RAISE NOTICE 'PASS 3: every ERASE class empty or blanked; % HOLD and % KEEP classes unchanged; no credential left; the dispute and project holds stay whole; the provider''s contact is queued for removal',
+    RAISE NOTICE 'PASS 3: every ERASE class empty or blanked; % HOLD and % KEEP classes unchanged; no credential left; the dispute and project holds stay whole; the provider''s contact is queued for removal; the sealed grant waits in the outbox',
         (SELECT count(*) FROM era_before WHERE class = 'HOLD'), (SELECT count(*) FROM era_before WHERE class = 'KEEP');
 END $$;
 -- #endregion
@@ -880,7 +916,20 @@ DECLARE
     v_claimed uuid[];
     v_objects text[];
     v_n integer;
+    v_old uuid;
+    v_other uuid;
+    v_other_path text;
 BEGIN
+    -- A file the person deleted that FL1 purged before the erasure: its row keeps the name in its path.
+    INSERT INTO files.items (slug, owner_user_id, bucket_id, storage_path, display_name, original_name, mime_type,
+                             size_bytes, status, deleted_at, purged_at)
+    VALUES (pg_temp.slug('fil-'), v_p, 'personal', v_p || '/old/cv.pdf', 'cv.pdf', 'cv.pdf', 'application/pdf', 10,
+            'uploaded', now() - interval '40 days', now() - interval '10 days')
+    RETURNING id INTO v_old;
+    PERFORM set_config('probe.f_old', v_old::text, true);
+    SELECT i.id, i.storage_path INTO v_other, v_other_path
+      FROM files.items i WHERE i.owner_user_id IS DISTINCT FROM v_p AND i.deleted_at IS NULL AND i.storage_path <> i.id::text ORDER BY i.id LIMIT 1;
+
     SELECT array_agg(c.item_id) INTO v_claimed FROM security.claim_erased_objects(1000) c
      WHERE c.item_id IN (SELECT i.id FROM files.items i WHERE i.owner_user_id = v_p);
     IF v_claimed IS NOT NULL THEN
@@ -901,17 +950,19 @@ BEGIN
      WHERE c.item_id IN (SELECT i.id FROM files.items i WHERE i.owner_user_id = v_p);
     IF v_claimed IS DISTINCT FROM (SELECT array_agg(x ORDER BY x) FROM unnest(ARRAY[
             current_setting('probe.f_free')::uuid, current_setting('probe.f_attached')::uuid,
-            current_setting('probe.f_show')::uuid]) x) THEN
-        RAISE EXCEPTION 'FAIL 5c: the claim answered % rather than the three unheld files', v_claimed;
+            current_setting('probe.f_show')::uuid, v_old]) x) THEN
+        RAISE EXCEPTION 'FAIL 5c: the claim answered % rather than the three unheld files and the one FL1 purged', v_claimed;
     END IF;
-    IF NOT v_objects @> ARRAY[v_p || '/free/passport.png', v_p || '/free/passport.sm.webp'] THEN
+    IF NOT v_objects @> ARRAY[v_p || '/free/passport.png', v_p || '/free/passport.sm.webp', v_p || '/old/cv.pdf'] THEN
         RAISE EXCEPTION 'FAIL 5d: the claim did not answer a file''s original and its WebP tier: %', v_objects;
     END IF;
-    IF EXISTS (SELECT 1 FROM files.items i WHERE i.id = ANY (v_claimed) AND i.purged_at IS NULL) THEN
-        RAISE EXCEPTION 'FAIL 5e: a claimed file was not stamped purged_at';
+    IF EXISTS (SELECT 1 FROM files.items i WHERE i.id = ANY (v_claimed) AND i.purged_at IS NULL)
+       OR (SELECT i.purged_at FROM files.items i WHERE i.id = v_old) <> now() - interval '10 days' THEN
+        RAISE EXCEPTION 'FAIL 5e: a claimed file was not stamped purged_at, or FL1''s earlier stamp was overwritten';
     END IF;
-    IF EXISTS (SELECT 1 FROM security.claim_erased_objects(1000) c WHERE c.item_id = ANY (v_claimed)) THEN
-        RAISE EXCEPTION 'FAIL 5f: a second claim answered a file again';
+    IF (SELECT array_agg(DISTINCT c.item_id ORDER BY c.item_id) FROM security.claim_erased_objects(1000) c
+         WHERE c.item_id = ANY (v_claimed)) IS DISTINCT FROM v_claimed THEN
+        RAISE EXCEPTION 'FAIL 5f: a stamped file whose path still names it was not claimed again before its scrub';
     END IF;
     IF EXISTS (SELECT 1 FROM files.claim_purge(1000, now() + interval '60 days') c WHERE c.item_id = ANY (v_claimed)) THEN
         RAISE EXCEPTION 'FAIL 5g: the 30-day purge would take an erased file a second time';
@@ -922,16 +973,104 @@ BEGIN
         RAISE EXCEPTION 'FAIL 5h: a file handed back by files.release_purge was not claimed again on the next run';
     END IF;
 
-    IF has_function_privilege('authenticated', 'security.claim_erased_objects(integer)', 'EXECUTE')
-       OR has_function_privilege('anon', 'security.claim_erased_objects(integer)', 'EXECUTE')
-       OR NOT has_function_privilege('service_role', 'security.claim_erased_objects(integer)', 'EXECUTE')
-       OR has_function_privilege('authenticated', 'files.fn_item_bytes_held(uuid)', 'EXECUTE')
-       OR has_function_privilege('authenticated', 'org.fn_erase_account(uuid)', 'EXECUTE')
-       OR (SELECT p.proconfig FROM pg_proc p WHERE p.oid = 'security.claim_erased_objects(integer)'::regprocedure)
-          IS DISTINCT FROM ARRAY['search_path=""'] THEN
-        RAISE EXCEPTION 'FAIL 5i: the claim door is not the service role''s alone with a pinned search_path, or an erasure helper is reachable by a client';
+    -- PRD-C39: the confirmed files lose the name in their paths; nothing else does.
+    v_n := security.scrub_erased_paths(v_claimed || ARRAY[current_setting('probe.f_held_msg')::uuid,
+        current_setting('probe.f_project')::uuid, v_other, gen_random_uuid()]);
+    IF v_n <> 4 THEN
+        RAISE EXCEPTION 'FAIL 5j: the scrub changed % file rows, not the four confirmed ones', v_n;
     END IF;
-    RAISE NOTICE 'PASS 5: the claim waits for the completed erasure, answers each unheld file once with its tier, never the held ones, takes back a released one, and is the service role''s alone';
+    IF EXISTS (SELECT 1 FROM files.items i WHERE i.id = ANY (v_claimed) AND i.storage_path <> i.id::text)
+       OR (SELECT v.storage_path FROM files.item_variants v
+            WHERE v.item_id = current_setting('probe.f_free')::uuid AND v.tier = 'sm') <> current_setting('probe.f_free') || '/sm' THEN
+        RAISE EXCEPTION 'FAIL 5k: a scrubbed file''s path is not its id, or its WebP tier''s is not <id>/<tier>';
+    END IF;
+    IF (SELECT i.storage_path FROM files.items i WHERE i.id = current_setting('probe.f_held_msg')::uuid) <> v_p || '/room/evidence.pdf'
+       OR (SELECT i.storage_path FROM files.items i WHERE i.id = current_setting('probe.f_project')::uuid) <> v_p || '/project/brief.pdf'
+       OR (SELECT i.storage_path FROM files.items i WHERE i.id = v_other) IS DISTINCT FROM v_other_path THEN
+        RAISE EXCEPTION 'FAIL 5l: the scrub changed a held file''s path or another person''s';
+    END IF;
+    IF EXISTS (SELECT 1 FROM security.claim_erased_objects(1000) c WHERE c.item_id = ANY (v_claimed))
+       OR security.scrub_erased_paths(v_claimed) <> 0 THEN
+        RAISE EXCEPTION 'FAIL 5m: a scrubbed file was claimed again, or a second scrub changed a row';
+    END IF;
+
+    IF EXISTS (SELECT 1 FROM unnest(ARRAY['security.claim_erased_objects(integer)', 'security.scrub_erased_paths(uuid[])',
+                                           'security.claim_erased_grants(integer)',
+                                           'security.settle_erased_grants(uuid[],uuid[])']::regprocedure[]) d(oid)
+                 JOIN pg_proc p ON p.oid = d.oid
+                WHERE has_function_privilege('authenticated', d.oid, 'EXECUTE')
+                   OR has_function_privilege('anon', d.oid, 'EXECUTE')
+                   OR NOT has_function_privilege('service_role', d.oid, 'EXECUTE')
+                   OR NOT p.prosecdef
+                   OR p.proconfig IS DISTINCT FROM ARRAY['search_path=""'])
+       OR has_function_privilege('authenticated', 'files.fn_item_bytes_held(uuid)', 'EXECUTE')
+       OR has_function_privilege('authenticated', 'org.fn_erase_account(uuid)', 'EXECUTE') THEN
+        RAISE EXCEPTION 'FAIL 5i: a sweep door is not the service role''s alone, a definer with a pinned search_path, or an erasure helper is reachable by a client';
+    END IF;
+    RAISE NOTICE 'PASS 5: the claim waits for the completed erasure, answers each unheld file with its tier (one FL1 purged too, its stamp kept), never the held ones, takes back a released one and a stamped unscrubbed one; the scrub makes each confirmed path its id and touches nothing else; the doors are the service role''s alone';
+END $$;
+
+-- The grant outbox (PRD-C38): lease, attempts, hand-back, settle, and the five-attempt drop.
+DO $$
+DECLARE
+    v_conn uuid := current_setting('probe.conn')::uuid;
+    v_spent uuid := gen_random_uuid();
+    v_leased uuid := gen_random_uuid();
+    v_g record;
+    v_log ops.log_entries;
+    v_n integer;
+BEGIN
+    SELECT * INTO v_g FROM security.claim_erased_grants(500) g WHERE g.connection_id = v_conn;
+    IF NOT FOUND OR v_g.attempts <> 1 OR v_g.access_token_cipher <> '\x01'::bytea OR v_g.refresh_token_cipher <> '\x05'::bytea
+       OR v_g.key_id <> 'probe-key'
+       OR v_g.auth_config IS DISTINCT FROM (SELECT pr.auth_config FROM integrations.providers pr WHERE pr.slug = v_g.provider_slug)
+       OR (SELECT g.claimed_at FROM integrations.erased_grants g WHERE g.connection_id = v_conn) IS DISTINCT FROM now() THEN
+        RAISE EXCEPTION 'FAIL 5n: the claim did not answer the sealed grant with its provider''s auth_config, one attempt and a lease';
+    END IF;
+    IF EXISTS (SELECT 1 FROM security.claim_erased_grants(500) g WHERE g.connection_id = v_conn) THEN
+        RAISE EXCEPTION 'FAIL 5o: a leased grant was claimed a second time';
+    END IF;
+    v_n := security.settle_erased_grants('{}'::uuid[], ARRAY[v_conn]);
+    IF v_n <> 0 OR (SELECT g.claimed_at FROM integrations.erased_grants g WHERE g.connection_id = v_conn) IS NOT NULL
+       OR (SELECT g.attempts FROM security.claim_erased_grants(500) g WHERE g.connection_id = v_conn) IS DISTINCT FROM 2 THEN
+        RAISE EXCEPTION 'FAIL 5p: a grant handed back for a retry was not claimable again, with its second attempt';
+    END IF;
+    UPDATE integrations.erased_grants SET claimed_at = now() - interval '16 minutes' WHERE connection_id = v_conn;
+    IF (SELECT g.attempts FROM security.claim_erased_grants(500) g WHERE g.connection_id = v_conn) IS DISTINCT FROM 3 THEN
+        RAISE EXCEPTION 'FAIL 5q: a lease past 15 minutes did not lapse';
+    END IF;
+
+    INSERT INTO integrations.erased_grants (connection_id, provider_slug, key_id, encryption_alg, wrapped_dek, wrapped_dek_nonce,
+                                            access_token_cipher, nonce, attempts, claimed_at)
+    VALUES (v_spent, v_g.provider_slug, 'probe-key', 'aes-256-gcm', '\x00', '\x00', '\x01', '\x02', 5, now() - interval '1 day'),
+           (v_leased, v_g.provider_slug, 'probe-key', 'aes-256-gcm', '\x00', '\x00', '\x01', '\x02', 5, now());
+    IF EXISTS (SELECT 1 FROM security.claim_erased_grants(500) g WHERE g.connection_id IN (v_spent, v_leased)) THEN
+        RAISE EXCEPTION 'FAIL 5r: a grant spent in five attempts was claimed a sixth time';
+    END IF;
+    SELECT * INTO v_log FROM ops.log_entries l
+     WHERE l.client_id = 'scheduler:account-erasures:grant_abandoned' AND l.created_at = now()
+     ORDER BY l.id DESC LIMIT 1;
+    IF EXISTS (SELECT 1 FROM integrations.erased_grants g WHERE g.connection_id = v_spent)
+       OR NOT EXISTS (SELECT 1 FROM integrations.erased_grants g WHERE g.connection_id = v_leased)
+       OR v_log.id IS NULL OR v_log.level <> 'warn' OR v_log.scope <> 'security.erasure'
+       OR (v_log.data ->> 'grants')::integer <> 1
+       OR v_log.data::text || v_log.message LIKE '%' || v_spent::text || '%' THEN
+        RAISE EXCEPTION 'FAIL 5s: the spent grant was not dropped with one warn row naming no connection, or a leased one was';
+    END IF;
+
+    v_n := security.settle_erased_grants(ARRAY[v_conn], '{}'::uuid[]);
+    IF v_n <> 1 OR EXISTS (SELECT 1 FROM integrations.erased_grants g WHERE g.connection_id = v_conn) THEN
+        RAISE EXCEPTION 'FAIL 5t: a settled grant was not deleted';
+    END IF;
+
+    IF NOT (SELECT c.relrowsecurity FROM pg_class c WHERE c.oid = 'integrations.erased_grants'::regclass)
+       OR EXISTS (SELECT 1 FROM pg_policies p WHERE p.schemaname = 'integrations' AND p.tablename = 'erased_grants')
+       OR has_table_privilege('authenticated', 'integrations.erased_grants', 'SELECT')
+       OR has_table_privilege('anon', 'integrations.erased_grants', 'SELECT')
+       OR NOT has_table_privilege('service_role', 'integrations.erased_grants', 'SELECT') THEN
+        RAISE EXCEPTION 'FAIL 5u: the outbox is readable by a client, has a policy, or has RLS off';
+    END IF;
+    RAISE NOTICE 'PASS 5b: the grant outbox leases a row and counts each attempt, takes back a retried one, deletes a settled one, drops one spent in five attempts (logged, nameless), and no client can read it';
 END $$;
 -- #endregion
 

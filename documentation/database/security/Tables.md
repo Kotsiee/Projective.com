@@ -151,6 +151,11 @@ rows of the last three days through it (two moves of the sign-in address per rol
 Decision #451) and `org.record_sign_in_change` reads the newest, so those rows are also evidence a
 rule depends on: a retention scheme must keep at least three days of them.
 
+**Index:** `idx_audit_logs_network_created (created_at) WHERE ip IS NOT NULL OR user_agent IS NOT NULL`
+(same file) — the rows still holding network detail, oldest first: `security.fn_prune_security_logs`
+finds the rows past `retention_security_log_months` to blank through it, and the partial predicate
+keeps already-blanked rows out of it (Decision #620 flag (f), closed by Decision #741).
+
 ---
 
 ## ⚙️ Tunable Parameters

@@ -14,6 +14,10 @@ CREATE INDEX idx_audit_logs_entity ON security.audit_logs (entity_id, action);
 -- One person's trail by action, newest first — org.prepare_sign_in_change counts the
 -- `user.sign_in_changed` rows of the last three days, and org.record_sign_in_change reads the newest.
 CREATE INDEX idx_audit_logs_user_action ON security.audit_logs (user_id, action, created_at DESC);
+-- security-log-retention blanks the network detail of rows past the security-log period, oldest
+-- first (ERA2, Decision #620 flag (f); PRD-C41): only the rows still holding it are indexed.
+CREATE INDEX idx_audit_logs_network_created ON security.audit_logs (created_at)
+    WHERE ip IS NOT NULL OR user_agent IS NOT NULL;
 
 -- Indexes: ops
 

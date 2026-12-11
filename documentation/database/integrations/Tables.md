@@ -15,7 +15,7 @@ for the strategy and roadmap.
 |         | **A. Connectors**                                                                                                                                 | **B. Plugins**                                                                                                             |
 | :------ | :------------------------------------------------------------------------------------------------------------------------------------------------ | :------------------------------------------------------------------------------------------------------------------------- |
 | What    | A user's stored authorization to act at a third party                                                                                             | Third-party code injected into governed extension points                                                                   |
-| Tables  | `providers`, `consent_states`, `user_connections`, `connection_secrets`, `connection_sync_state`, `webhook_subscriptions`, `webhook_deliveries`, `connection_audit` | `extension_points`, `plugin_scopes`, `plugins`, `plugin_versions`, `plugin_installations`, `plugin_grants`, `plugin_audit` |
+| Tables  | `providers`, `consent_states`, `user_connections`, `connection_secrets`, `connection_sync_state`, `webhook_subscriptions`, `webhook_deliveries`, `connection_audit`, `erased_grants` | `extension_points`, `plugin_scopes`, `plugins`, `plugin_versions`, `plugin_installations`, `plugin_grants`, `plugin_audit` |
 | Roadmap | MVP → V2                                                                                                                                          | Post-MVP (schema laid now so the later build is not a rewrite)                                                             |
 
 **Not modelled here, by design:** platform **AUTH** (SSO/OAuth login is GoTrue's; no third-party
@@ -323,6 +323,40 @@ The consent trail — _"when did I grant this, and what has happened since?"_ De
 `refreshed` / `refresh_failed` / `scope_changed` / `sync_*` / `webhook_*` / `revoked` / …). `detail`
 carries human context but **never a token or PII** beyond the account label.
 
+**Retention (PRD-C41, Decision #741).** The trail is in the security-log class (12 months,
+`retention_security_log_months`): `security.fn_prune_security_logs` (the `security-log-retention`
+job, daily at 04:58) deletes a row once it is older than that. A row cannot be blanked instead,
+because `user_id` is NOT NULL and the row is the person's own consent trail; a live connection keeps
+its own `connected_at`. `idx_connection_audit_created` serves the sweep.
+
+## 8a. `integrations.erased_grants` — the erasure's revocation outbox
+
+Deleting a person's connections in an account erasure deletes their `connection_secrets` rows with
+them, which ends Projective's own access, but each grant stays valid at its provider until its tokens
+expire. So `org.fn_erase_account` first copies each connection's **sealed** OAuth tokens here, and the
+erasure sweep revokes them at the provider (PRD-C38, Decision #741). Same posture as the vault:
+RLS on, **no policy, no view, no client grant** — service-role only.
+
+| Column                                                | Type        | Notes                                                                                                         |
+| :---------------------------------------------------- | :---------- | :------------------------------------------------------------------------------------------------------------ |
+| `connection_id`                                       | uuid (PK)   | The erased connection's id. **No FK** — that connection is gone. Kept because every ciphertext's AAD binds it. |
+| `provider_slug`                                       | text        | Whose revoke endpoint to call (`providers.auth_config.revoke_url`).                                           |
+| `access_token_cipher` · `nonce`                       | bytea       | ⚠️ Ciphertext only, byte for byte as the vault held it. `ck_erased_grant_nonces` refuses a cipher alone.     |
+| `refresh_token_cipher` · `refresh_token_nonce`        | bytea       | Likewise. `ck_erased_grant_token` requires one of the two tokens.                                             |
+| `key_id` · `encryption_alg` · `wrapped_dek` · `wrapped_dek_nonce` | text · bytea | The envelope, as `connection_secrets` held it.                                                       |
+| `attempts`                                            | integer     | Claims so far (≥ 0). At five the next claim deletes the row and logs a warn line.                              |
+| `claimed_at`                                          | timestamptz | The 15-minute lease of the run that holds the row; null when free.                                            |
+| `erased_at`                                           | timestamptz | When the erasure wrote it; the claim takes the oldest first.                                                  |
+
+**It names no person**: no user id, no account label, no email. An **API secret is never copied**
+(an S3 key or API key has no revoke endpoint to call; dropping it ends Projective's use). Only an
+erasure that runs writes a row: a request the sweep defers erases nothing, so a live grant is never
+ended. The doors are `security.claim_erased_grants` and `security.settle_erased_grants`
+(`database/security/Functions.md`); the revocation itself is `revokeErasedGrant`
+(`packages/backend/services/integrations/erased-grants.ts`), which opens the seal under the erased
+connection's id exactly as a disconnect reads the vault. The Zod row is `ErasedGrantRowSchema`
+(`packages/types/integrations/secrets.ts`).
+
 ---
 
 # B. Plugin ecosystem
@@ -426,6 +460,8 @@ a leaked row can't be replayed. Service-role only.
 
 The install/consent/invocation trail — the plugin counterpart of `connection_audit`. `action` is the
 `plugin_action` enum (`installed`/`updated`/`scope_granted`/`scope_revoked`/`invoked`/`api_call`/…).
+Like `connection_audit`, a row is deleted once older than `retention_security_log_months` (12) by
+`security.fn_prune_security_logs` (PRD-C41, Decision #741); `idx_plugin_audit_created` serves it.
 
 ## 16. `integrations.v_plugin_catalog`
 

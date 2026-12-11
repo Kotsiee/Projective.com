@@ -266,20 +266,37 @@ export function sharesGoogleGrant(a: string, b: string): boolean {
 }
 
 /**
+ * What a revocation came to:
+ * - `revoked`: the provider accepted a token, so the grant is ended;
+ * - `invalid`: it answered 400 for every token tried (it no longer knows them: the grant has already
+ *   ended), or there was no token to try;
+ * - `failed`: no token was accepted and at least one call failed otherwise (the network, a timeout,
+ *   our client refused, the provider down), so the grant may still be live;
+ * - `unsupported`: the provider has no revoke endpoint.
+ */
+export type RevokeOutcome = "revoked" | "invalid" | "failed" | "unsupported";
+
+/**
  * Revoke a grant at the provider, best effort: it never throws, because the callers have already
  * dropped the credential on our side. Tries each token until one is accepted, since a refresh token
- * ends the whole grant and an expired access token may not be accepted at all.
+ * ends the whole grant and an expired access token may not be accepted at all. The answer says how it
+ * went ({@link RevokeOutcome}), so the erasure sweep can try a failed one again (PRD-C38); a
+ * disconnect has nothing to retry and ignores it.
  *
  * A provider with no `revoke_url` is skipped. Microsoft has no per-grant revoke endpoint: the only
  * call ends every session the person has, so a grant lapses when its tokens do, or when they remove
  * the app from their account.
  */
-export async function revokeGrant(flow: OAuthFlow, tokens: (string | null)[]): Promise<void> {
+export async function revokeGrant(
+	flow: OAuthFlow,
+	tokens: (string | null)[],
+): Promise<RevokeOutcome> {
 	const { revoke_url: revokeUrl } = flow.config;
-	if (!revokeUrl) return;
+	if (!revokeUrl) return "unsupported";
 	const headers: HeadersInit = flow.config.token_auth === "basic"
 		? { authorization: basicAuth(flow.client) }
 		: {};
+	let failed = false;
 	for (const token of tokens) {
 		if (!token) continue;
 		try {
@@ -290,11 +307,14 @@ export async function revokeGrant(flow: OAuthFlow, tokens: (string | null)[]): P
 				signal: AbortSignal.timeout(TIMEOUT_MS),
 			});
 			await res.body?.cancel();
-			if (res.ok) return;
+			if (res.ok) return "revoked";
+			if (res.status !== 400) failed = true;
 		} catch (error) {
+			failed = true;
 			console.error(`[integrations:revoke] ${flow.slug}`, error instanceof Error ? error.name : "");
 		}
 	}
+	return failed ? "failed" : "invalid";
 }
 
 // #endregion

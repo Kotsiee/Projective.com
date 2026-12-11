@@ -23,6 +23,8 @@ CREATE INDEX IF NOT EXISTS idx_webhook_subscriptions_channel ON integrations.web
 CREATE INDEX IF NOT EXISTS idx_webhook_deliveries_sub ON integrations.webhook_deliveries (subscription_id, received_at DESC);
 
 CREATE INDEX IF NOT EXISTS idx_connection_audit_user ON integrations.connection_audit (user_id, created_at DESC);
+-- security-log-retention deletes rows past the security-log period oldest first (PRD-C41).
+CREATE INDEX IF NOT EXISTS idx_connection_audit_created ON integrations.connection_audit (created_at);
 -- #endregion
 
 -- #region plugin ecosystem
@@ -34,4 +36,6 @@ CREATE INDEX IF NOT EXISTS idx_plugin_installations_plugin ON integrations.plugi
 CREATE INDEX IF NOT EXISTS idx_plugin_grants_install ON integrations.plugin_grants (installation_id);
 CREATE INDEX IF NOT EXISTS idx_plugin_audit_user ON integrations.plugin_audit (user_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_plugin_audit_plugin ON integrations.plugin_audit (plugin_id, created_at DESC);
+-- security-log-retention deletes rows past the security-log period oldest first (PRD-C41).
+CREATE INDEX IF NOT EXISTS idx_plugin_audit_created ON integrations.plugin_audit (created_at);
 -- #endregion

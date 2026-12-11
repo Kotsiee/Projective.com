@@ -42,6 +42,18 @@ registry ↔ `cron.job` agreement, reschedule/disable, loud skips, the queued re
 settlement, grants, history pruning); the staleness and webhook passes and the heartbeat are proven
 in [`supabase/probes/ops_alerts.sql`](../../../supabase/probes/ops_alerts.sql) §8–§13.
 
+## Retention of `ops.log_entries` (PRD-C41, Decision #741)
+
+The diagnostic log is in the security-log class (`finance-model.md` §17: 12 months,
+`retention_security_log_months`). No function of this schema deletes from it: the daily
+`security-log-retention` job's `security.fn_prune_security_logs` ([security/Functions.md](../security/Functions.md))
+**deletes** each row older than the period, oldest first in `SKIP LOCKED` batches through
+`idx_log_entries_created`. A row is deleted rather than blanked because a person's detail can sit in
+any of `user_id`, `user_agent`, `url`, `path`, `message`, `request`, `response` and `data`. Nothing
+here reads a row that old: the money checks look back 30 days, and the alert sweep and its dead-man
+read the newest rows; the admin ledger's `last_logged_at` now looks back at most 12 months. The
+sweep's cutoff never passes `now()`, so its own warning rows survive a probe's future `p_now`.
+
 ## The contact intake (Decision #276)
 
 Migration [`00001655_functions_ops_contact.sql`](../../../supabase/migrations/00001655_functions_ops_contact.sql);

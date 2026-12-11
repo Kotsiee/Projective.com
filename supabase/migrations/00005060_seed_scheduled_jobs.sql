@@ -429,7 +429,7 @@ ON CONFLICT (name) DO NOTHING;
 -- query-log prune above.
 INSERT INTO ops.scheduled_jobs (name, kind, schedule, command, path, secret_name, description)
 SELECT 'security-log-retention', 'sql', '58 4 * * *', 'SELECT security.fn_prune_security_logs();', NULL, NULL,
-       'Blanks ip and user_agent on security.audit_logs rows past their retention period (the rows stay) and deletes GoTrue''s auth.audit_log_entries past it (finance-model.md §17).'
+       'Past the security-log period: blanks ip and user_agent on security.audit_logs rows and the person on scheduling.call_audit rows (the rows stay), and deletes GoTrue''s auth.audit_log_entries, ops.log_entries, integrations.connection_audit and integrations.plugin_audit rows (finance-model.md §17).'
  WHERE pg_catalog.to_regproc('security.fn_prune_security_logs') IS NOT NULL
 ON CONFLICT (name) DO NOTHING;
 -- #endregion

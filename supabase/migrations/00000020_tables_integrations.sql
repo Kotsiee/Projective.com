@@ -292,6 +292,46 @@ CREATE TABLE integrations.connection_audit (
 );
 -- #endregion
 
+-- #region integrations.erased_grants
+-- The revocation outbox of an account erasure (PRD-C38, Decision #741). Deleting a person's
+-- connections deletes their connection_secrets rows with them, which ends Projective's own access,
+-- but the grant stays valid at the provider until its tokens expire. So org.fn_erase_account first
+-- copies each connection's SEALED OAuth tokens here, byte for byte as connection_secrets held them,
+-- and the erasure sweep (runErasureSweep, after the erasures it ran) opens them with the token vault,
+-- asks the provider to revoke the grant, and deletes the row. Only an erasure that runs writes one: a
+-- request the sweep defers erases nothing, so it can never end a live grant.
+--
+-- The row names no person. `connection_id` is the erased connection's id, kept because every
+-- ciphertext's AAD binds it (`<connection_id>|<kind>|<key_id>`, token-vault.ts); no foreign key,
+-- because that connection is gone. `provider_slug` says whose revoke endpoint to call. An API secret
+-- (an S3 key, an API key) is never copied: no provider revokes one on request, so a copy would only
+-- keep a secret longer. `attempts` and `claimed_at` are the sweep's lease: a claim takes rows nobody
+-- holds (or whose lease ran out), and a row that has failed five times is deleted, never kept.
+-- SERVICE-ROLE ONLY: RLS on, no policy, no client grant and no view, like connection_secrets.
+CREATE TABLE integrations.erased_grants (
+    connection_id uuid PRIMARY KEY,
+    provider_slug text NOT NULL,
+    access_token_cipher bytea,
+    -- The access token's nonce, under connection_secrets' name.
+    nonce bytea,
+    refresh_token_cipher bytea,
+    refresh_token_nonce bytea,
+    key_id text NOT NULL,
+    encryption_alg text NOT NULL,
+    wrapped_dek bytea NOT NULL,
+    wrapped_dek_nonce bytea NOT NULL,
+    attempts integer NOT NULL DEFAULT 0,
+    claimed_at timestamptz,
+    erased_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT ck_erased_grant_token CHECK (access_token_cipher IS NOT NULL OR refresh_token_cipher IS NOT NULL),
+    CONSTRAINT ck_erased_grant_nonces CHECK (
+        (access_token_cipher IS NULL OR nonce IS NOT NULL)
+        AND (refresh_token_cipher IS NULL OR refresh_token_nonce IS NOT NULL)
+    ),
+    CONSTRAINT ck_erased_grant_attempts CHECK (attempts >= 0)
+);
+-- #endregion
+
 -- =============================================================================================
 -- B. PLUGIN ECOSYSTEM
 --

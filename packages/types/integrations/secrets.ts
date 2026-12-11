@@ -46,3 +46,29 @@ export const ConnectionSecretRowSchema = SealedSecretSchema.extend({
 });
 export type ConnectionSecretRow = z.infer<typeof ConnectionSecretRowSchema>;
 // #endregion
+
+// #region Erased grants
+/**
+ * A row of `integrations.erased_grants` (PRD-C38): the sealed OAuth tokens of a connection an account
+ * erasure deleted, copied from its `connection_secrets` row for the erasure sweep to revoke at the
+ * provider. Names no person: `connection_id` is the seal's AAD, with no foreign key; no API secret is
+ * copied. `attempts` and `claimed_at` are the sweep's lease (`security.claim_erased_grants`).
+ */
+export const ErasedGrantRowSchema = z.object({
+	connection_id: uuid,
+	provider_slug: z.string().min(1),
+	access_token_cipher: bytea.nullable(),
+	nonce: bytea.nullable(),
+	refresh_token_cipher: bytea.nullable(),
+	refresh_token_nonce: bytea.nullable(),
+	/** As the vault wrote it; `unseal()` refuses a row under any key but the current one. */
+	key_id: z.string().min(1),
+	encryption_alg: z.string(),
+	wrapped_dek: bytea,
+	wrapped_dek_nonce: bytea,
+	attempts: z.number().int().min(0),
+	claimed_at: timestamp.nullable(),
+	erased_at: timestamp,
+});
+export type ErasedGrantRow = z.infer<typeof ErasedGrantRowSchema>;
+// #endregion

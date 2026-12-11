@@ -1,6 +1,7 @@
 -- =============================================================================================
 -- Probe: the erasure windows and every retention period are dials, and the security-log sweep runs
--- (IDENTITY ERA2, Decision #620; Decision #336, ruling I1 (b); finance-model.md §17 ⚖️).
+-- (IDENTITY ERA2, Decision #620; Decision #336, ruling I1 (b); finance-model.md §17 ⚖️; PRD-C41,
+-- Decision #741).
 --
 --   1. The dials are seeded as the owner's §17 table, each in one shape {"default", "by_country"}.
 --   2. security.fn_retention_period reads the default, the country's override (normalised) and the
@@ -14,7 +15,10 @@
 --   5. security.fn_prune_security_logs blanks ip and user_agent on security.audit_logs rows past
 --      retention_security_log_months and keeps the rows, deletes auth.audit_log_entries past it, and
 --      touches nothing younger; the dial and p_now move the boundary; an invalid dial keeps 12 months
---      and warns once; one run stops at 20 batches and says so.
+--      and warns once; one run stops at 20 batches and says so. The four other logs in the class
+--      (PRD-C41): ops.log_entries, integrations.connection_audit and integrations.plugin_audit rows past
+--      it are deleted, scheduling.call_audit rows lose actor_user_id and detail and stay; a backlog in
+--      any of them is named; a p_now in the future never deletes the run's own warning rows.
 --   6. The sweep is service_role's alone, the period reader nobody's, the new schedule signature is a
 --      signed-in person's and the old one is gone; security-log-retention is registered daily at 04:58.
 --   The search query-log prune, which reads its period through security.fn_retention_period too, is
@@ -462,7 +466,8 @@ BEGIN
     END IF;
 
     v := security.fn_prune_security_logs();
-    IF v IS DISTINCT FROM '{"audit_logs_blanked": 0, "auth_audit_deleted": 0}'::jsonb THEN
+    IF v IS DISTINCT FROM '{"audit_logs_blanked": 0, "auth_audit_deleted": 0, "log_entries_deleted": 0,
+                            "connection_audit_deleted": 0, "plugin_audit_deleted": 0, "call_audit_blanked": 0}'::jsonb THEN
         RAISE EXCEPTION 'FAIL 5: a second run answered %', v;
     END IF;
     IF pg_temp.ew_logs('invalid_dial') + pg_temp.ew_logs('backlog') <> 0 THEN
@@ -550,6 +555,106 @@ BEGIN
     RAISE NOTICE 'PASS 5d: one run stops at 20 batches and logs the backlog; the next run drains it';
 END $$;
 ROLLBACK TO SAVEPOINT s5d;
+
+-- PRD-C41: the four other logs of the security-log class, one row each side of the boundary.
+CREATE FUNCTION pg_temp.ew_four(p_tag text, p_age interval) RETURNS void LANGUAGE plpgsql AS $$
+DECLARE
+    v_call uuid := (SELECT c.id FROM scheduling.discovery_calls c ORDER BY c.id LIMIT 1);
+BEGIN
+    IF v_call IS NULL THEN
+        RAISE EXCEPTION 'FAIL 5: the seed has no discovery call to hang a call_audit row on';
+    END IF;
+    INSERT INTO ops.log_entries (client_id, level, message, occurred_at, source, scope, user_id, user_agent, created_at)
+    VALUES ('probe-ew-' || p_tag, 'error', 'probe ' || p_tag, now() - p_age, 'server', 'probe', pg_temp.ew_account(),
+            'probe-ew-agent', now() - p_age);
+    INSERT INTO integrations.connection_audit (user_id, provider_slug, action, detail, created_at)
+    VALUES (pg_temp.ew_account(), 'google', 'connected', 'probe-ew-' || p_tag, now() - p_age);
+    INSERT INTO integrations.plugin_audit (user_id, action, detail, created_at)
+    VALUES (pg_temp.ew_account(), 'installed', 'probe-ew-' || p_tag, now() - p_age);
+    INSERT INTO scheduling.call_audit (call_id, action, actor_user_id, detail, created_at)
+    VALUES (v_call, 'cancelled', pg_temp.ew_account(), 'probe-ew-' || p_tag, now() - p_age);
+END;
+$$;
+-- One letter per table, in order: log_entries, connection_audit, plugin_audit, call_audit. 'k' kept,
+-- 'g' gone, 'b' blanked (the call row with its actor and words gone, its call and action kept).
+CREATE FUNCTION pg_temp.ew_four_state(p_tag text) RETURNS text LANGUAGE sql AS $$
+    SELECT CASE WHEN EXISTS (SELECT 1 FROM ops.log_entries l WHERE l.client_id = 'probe-ew-' || p_tag) THEN 'k' ELSE 'g' END
+        || CASE WHEN EXISTS (SELECT 1 FROM integrations.connection_audit a WHERE a.detail = 'probe-ew-' || p_tag) THEN 'k' ELSE 'g' END
+        || CASE WHEN EXISTS (SELECT 1 FROM integrations.plugin_audit a WHERE a.detail = 'probe-ew-' || p_tag) THEN 'k' ELSE 'g' END
+        || CASE WHEN EXISTS (SELECT 1 FROM scheduling.call_audit a
+                              WHERE a.detail = 'probe-ew-' || p_tag AND a.actor_user_id = pg_temp.ew_account()) THEN 'k'
+                WHEN EXISTS (SELECT 1 FROM scheduling.call_audit a
+                              WHERE a.actor_user_id IS NULL AND a.detail IS NULL AND a.action = 'cancelled'
+                                AND a.created_at = now() - CASE p_tag WHEN '13m' THEN interval '13 months'
+                                                                       WHEN '11m' THEN interval '11 months' END) THEN 'b'
+                ELSE 'g' END;
+$$;
+
+SAVEPOINT s5e;
+DO $$
+DECLARE
+    v jsonb;
+BEGIN
+    PERFORM pg_temp.ew_four('13m', interval '13 months');
+    PERFORM pg_temp.ew_four('11m', interval '11 months');
+    v := security.fn_prune_security_logs();
+    IF pg_temp.ew_four_state('13m') <> 'gggb' OR pg_temp.ew_four_state('11m') <> 'kkkk' THEN
+        RAISE EXCEPTION 'FAIL 5: past 12 months the four logs are % (want gggb), and younger %  (want kkkk)',
+            pg_temp.ew_four_state('13m'), pg_temp.ew_four_state('11m');
+    END IF;
+    IF (v ->> 'log_entries_deleted')::integer < 1 OR (v ->> 'connection_audit_deleted')::integer < 1
+       OR (v ->> 'plugin_audit_deleted')::integer < 1 OR (v ->> 'call_audit_blanked')::integer < 1 THEN
+        RAISE EXCEPTION 'FAIL 5: the sweep did not count the four logs it pruned: %', v;
+    END IF;
+    IF EXISTS (SELECT 1 FROM ops.log_entries l WHERE l.created_at < now() - interval '12 months')
+       OR EXISTS (SELECT 1 FROM integrations.connection_audit a WHERE a.created_at < now() - interval '12 months')
+       OR EXISTS (SELECT 1 FROM integrations.plugin_audit a WHERE a.created_at < now() - interval '12 months')
+       OR EXISTS (SELECT 1 FROM scheduling.call_audit a WHERE a.created_at < now() - interval '12 months'
+                                                        AND (a.actor_user_id IS NOT NULL OR a.detail IS NOT NULL)) THEN
+        RAISE EXCEPTION 'FAIL 5: a row past 12 months still holds its person in one of the four logs';
+    END IF;
+    -- Two months on, the 11-month rows are 13 months old.
+    PERFORM security.fn_prune_security_logs(5000, now() + interval '2 months');
+    IF pg_temp.ew_four_state('11m') <> 'gggb' THEN
+        RAISE EXCEPTION 'FAIL 5: with p_now two months on, the 11-month rows of the four logs are % (want gggb)',
+            pg_temp.ew_four_state('11m');
+    END IF;
+    RAISE NOTICE 'PASS 5e: past 12 months ops.log_entries, connection_audit and plugin_audit rows are deleted and call_audit rows lose their person and words; younger rows stay; p_now moves the boundary';
+END $$;
+ROLLBACK TO SAVEPOINT s5e;
+
+SAVEPOINT s5f;
+DO $$
+DECLARE
+    v jsonb;
+    v_row ops.log_entries;
+    i integer;
+BEGIN
+    FOR i IN 1 .. 25 LOOP
+        INSERT INTO ops.log_entries (client_id, level, message, occurred_at, source, created_at)
+        VALUES ('probe-ew-old-' || i, 'error', 'probe', now(), 'server', now() - pg_catalog.make_interval(months => 13, days => i));
+    END LOOP;
+    v := security.fn_prune_security_logs(1);
+    SELECT * INTO v_row FROM ops.log_entries l
+     WHERE l.client_id = 'scheduler:security-log-retention:backlog' AND l.created_at = now();
+    IF (v ->> 'log_entries_deleted')::integer <> 20 OR NOT (v_row.data -> 'tables') ? 'ops.log_entries'
+       OR (v_row.data ->> 'log_entries_deleted')::integer <> 20 THEN
+        RAISE EXCEPTION 'FAIL 5: a run in batches of 1 deleted % log entries and its backlog row says %', v ->> 'log_entries_deleted', v_row.data;
+    END IF;
+    PERFORM security.fn_prune_security_logs(10);
+    IF EXISTS (SELECT 1 FROM ops.log_entries l WHERE l.client_id LIKE 'probe-ew-old-%') THEN
+        RAISE EXCEPTION 'FAIL 5: the next run did not drain the log-entry backlog';
+    END IF;
+
+    -- An unusable dial writes its warning first; twenty years on, the run must still not reach it.
+    PERFORM pg_temp.ew_dial('retention_security_log_months', '{"default": 0, "by_country": {}}');
+    PERFORM security.fn_prune_security_logs(5000, now() + interval '20 years');
+    IF pg_temp.ew_logs('invalid_dial') <> 1 THEN
+        RAISE EXCEPTION 'FAIL 5: a run with p_now in the future deleted its own warning row';
+    END IF;
+    RAISE NOTICE 'PASS 5f: a log-entry backlog is named and drained; a future p_now never deletes the run''s own warning';
+END $$;
+ROLLBACK TO SAVEPOINT s5f;
 -- #endregion
 
 -- #region 6. Grants and the job

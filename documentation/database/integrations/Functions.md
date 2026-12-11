@@ -122,6 +122,21 @@ All three: `EXECUTE` → `authenticated`.
 
 ---
 
+## Retention and the erasure outbox (PRD-C38, PRD-C41; Decision #741)
+
+No function of this schema deletes these rows; the security-schema doors do
+([security/Functions.md](../security/Functions.md)):
+
+- **`connection_audit`** and **`plugin_audit`** are in the security-log class (12 months,
+  `retention_security_log_months`). The daily `security-log-retention` job's
+  `security.fn_prune_security_logs` **deletes** each row past it (`idx_connection_audit_created`,
+  `idx_plugin_audit_created`, `00004008`). Blanking is impossible: `user_id` is NOT NULL, and the
+  row is the person's own consent trail.
+- **`erased_grants`** is written by `org.fn_erase_account` alone (the sealed OAuth tokens of each
+  connection the erasure deletes) and emptied by the erasure sweep through
+  `security.claim_erased_grants` and `security.settle_erased_grants`: a revoked grant, or one with
+  nothing left to do, is deleted; one the provider could not take is tried again, five times at most.
+
 ## Triggers
 
 ### `fn_touch_updated_at() → trigger`

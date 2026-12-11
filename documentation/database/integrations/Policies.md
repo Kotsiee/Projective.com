@@ -14,6 +14,7 @@ records**.
 | `consent_states`                                                         | on  | **none**                   | **none — `fn_open_consent` is the client door**  |
 | `user_connections`                                                       | on  | **none**                   | **none — definer-only**                          |
 | `connection_secrets`                                                     | on  | **none**                   | **none — the token vault**                       |
+| `erased_grants`                                                          | on  | **none**                   | **none — the erasure's sealed revocation outbox** |
 | `connection_sync_state` · `webhook_subscriptions` · `webhook_deliveries` | on  | **none**                   | **none**                                         |
 | `plugin_grants`                                                          | on  | **none**                   | **none — hashed client secrets**                 |
 | **Safe projections (views)**                                             |     |                            |                                                  |
@@ -36,7 +37,7 @@ service-role only.
 
 ## 🔒 Definer-only, no policy — the connection + vault + operational tables
 
-`consent_states`, `user_connections`, `connection_secrets`, `connection_sync_state`,
+`consent_states`, `user_connections`, `connection_secrets`, `erased_grants`, `connection_sync_state`,
 `webhook_subscriptions`, `webhook_deliveries` and `plugin_grants` have RLS enabled and **no policy,
 no `authenticated` grant** — the hidden-ledger posture the core `finance` money tables use. There is
 no client path to any of them, except that `integrations.fn_open_consent` writes a consent for the
@@ -46,7 +47,9 @@ This is **not** an oversight to be "fixed" later with a `user_id = auth.uid()` p
 on `user_connections` would make the connection reachable and re-introduce the very join-to-secrets
 risk the split prevents. **Column security here is structural** — the client-facing surface is a
 view that cannot name the secret columns — rather than a policy a later edit could weaken. The token
-vault (`connection_secrets`) is a step further: it has no view either.
+vault (`connection_secrets`) is a step further: it has no view either, and neither has its erasure
+outbox (`erased_grants`, PRD-C38), which only the service role's `security.claim_erased_grants` and
+`security.settle_erased_grants` reach.
 
 ### A consent binds to the verified caller
 
