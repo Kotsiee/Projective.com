@@ -14,10 +14,14 @@ import { ProjectOverviewScreen } from "@features/projects/components/overview/Pr
 import { resolveProjectWorkspace } from "@features/projects/core/overview-ssr.ts";
 import {
 	landingHref,
-	resolveProjectAccess,
+	readProjectAccess,
 	seeOther,
 } from "@features/projects/core/project-access.ts";
 import { projectsNoticeHref } from "@features/projects/core/project-notice.ts";
+import {
+	type ProjectReadFailureView,
+	readFailureView,
+} from "@features/projects/core/project-read-failure.ts";
 import { STATUS_LABEL } from "@features/projects/core/portfolio-model.ts";
 import type { Reviewable } from "@projective/types/reviews";
 import { ReviewsBackendService } from "@server/services/reviews/ReviewsBackendService.ts";
@@ -75,14 +79,40 @@ interface OverviewData {
 	reviews: { items: Reviewable[]; open: boolean };
 	/** The requests to sell the viewer may act on, and the stage `?sell=` opens (MARKETPLACE SC7). */
 	sales: { read: ProjectSaleRequests; stage: string | null };
+	/** A read that failed (a refused session, an unreachable database), said in place (PRD-B8). */
+	failure: ProjectReadFailureView | null;
 }
+
+/** No sale requests: what the page holds when it never got as far as reading them. */
+const NO_SALES: ProjectSaleRequests = {
+	grantsEnabled: false,
+	royaltyMaxBp: 0,
+	stages: [],
+	requests: [],
+};
 
 export const handler = define.handlers({
 	async GET(ctx) {
 		const slug = ctx.params.projectSlug;
+		const here = ctx.url.pathname + ctx.url.search;
 		// Memoised by the project middleware for this request, so this is a read-back, not a second read.
-		const resolved = await resolveProjectAccess(ctx, slug);
-		if (!resolved) return seeOther(projectsNoticeHref("project-not-found"));
+		const read = await readProjectAccess(ctx, slug);
+		// A failed read is answered here, never as "Project does not exist" (PRD-B8).
+		if (read.kind === "unavailable") {
+			ctx.state.title = "Project unavailable · Projective";
+			const data: OverviewData = {
+				workspace: null,
+				slug,
+				changes: [],
+				attachments: null,
+				reviews: { items: [], open: false },
+				sales: { read: NO_SALES, stage: null },
+				failure: readFailureView(read.failure, here),
+			};
+			return page(data, { status: read.failure.status });
+		}
+		if (read.kind === "missing") return seeOther(projectsNoticeHref("project-not-found"));
+		const resolved = read.access;
 
 		const landing = landingFor(resolved.access, resolved.status, {
 			configures: resolved.canConfigure,
@@ -94,21 +124,20 @@ export const handler = define.handlers({
 
 		ctx.state.title = `${resolved.title} · Projective`;
 		const actor = readActor(ctx);
-		const [{ workspace }, activity, attachments, reviewables, saleRead] = await Promise.all([
-			resolveProjectWorkspace(slug, actor, landing.viewer),
-			resolveNavActivity(ctx.state, slug, actor),
-			resolveFilePage(slug, actor, null, true),
-			ReviewsBackendService.reviewables(slug, actor),
-			SaleRequestBackendService.forProject(slug, actor),
-		]);
+		const [{ workspace, failure }, activity, attachments, reviewables, saleRead] = await Promise
+			.all([
+				resolveProjectWorkspace(slug, actor, landing.viewer),
+				resolveNavActivity(ctx.state, slug, actor),
+				resolveFilePage(slug, actor, null, true),
+				ReviewsBackendService.reviewables(slug, actor),
+				SaleRequestBackendService.forProject(slug, actor),
+			]);
 		// The Dev Context Switcher's request-to-sell state, honoured in development only (sale-request-sim.ts).
 		const saleSim = isDevelopmentEnv()
 			? parseSaleRequestSim(readCookies(ctx.req)[SALE_REQUEST_SIM_COOKIE])
 			: null;
 		const sales = applySaleRequestSim(
-			saleRead.ok && saleRead.data
-				? saleRead.data
-				: { grantsEnabled: false, royaltyMaxBp: 0, stages: [], requests: [] },
+			saleRead.ok && saleRead.data ? saleRead.data : NO_SALES,
 			saleSim,
 		);
 		// The Dev Context Switcher's review state, honoured in development only (review-state-sim.ts).
@@ -124,15 +153,18 @@ export const handler = define.handlers({
 			: workspace;
 		// Kept for the footer band's rig, which the layout renders after this handler returns.
 		if (shown) ctx.state.projectWorkspace = shown;
+		// The access resolved, but the Overview's own read can still fail: said in place, not "not found".
+		const failed = !shown && failure ? readFailureView(failure, here) : null;
 		const data: OverviewData = {
-		workspace: shown,
-		slug,
-		changes: activity.overview.changes,
-		attachments: attachments.page,
-		reviews: { items: reviewItems, open: ctx.url.searchParams.get("review") === slug },
-		sales: { read: sales, stage: ctx.url.searchParams.get("sell") },
-	};
-		return page(data);
+			workspace: shown,
+			slug,
+			changes: activity.overview.changes,
+			attachments: attachments.page,
+			reviews: { items: reviewItems, open: ctx.url.searchParams.get("review") === slug },
+			sales: { read: sales, stage: ctx.url.searchParams.get("sell") },
+			failure: failed,
+		};
+		return page(data, failed ? { status: failed.status } : undefined);
 	},
 });
 
@@ -153,6 +185,7 @@ export default define.page<typeof handler>(function ProjectOverviewPage({ data }
 			attachments={data.attachments}
 			reviews={data.reviews}
 			sales={data.sales}
+			failure={data.failure}
 		/>
 	);
 });

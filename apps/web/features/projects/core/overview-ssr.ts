@@ -1,6 +1,7 @@
 import { ProjectBackendService } from "@server/services/projects/ProjectBackendService.ts";
 import type { ProjectWorkspace, WorkspaceViewer } from "@projective/types/projects";
 import type { ReadActor } from "@server/services/read-actor.ts";
+import { type ProjectReadFailure, readFailureOf } from "./project-read-failure.ts";
 
 /**
  * overview-ssr — the SERVER-ONLY bootstrap for the engagement's Overview, `/projects/[slug]`
@@ -20,6 +21,12 @@ export interface ProjectWorkspaceBootstrap {
 	workspace: ProjectWorkspace | null;
 	/** The routed slug, echoed so a miss can still offer a Back link and a retry. */
 	slug: string;
+	/**
+	 * Why the read failed — a refused session's `401`, an unreachable database's `503` — or `null`
+	 * when it answered. Set, the page says the project can't be loaded, never "Project not found"
+	 * (PRD-B8).
+	 */
+	failure: ProjectReadFailure | null;
 }
 
 /** Resolve the Overview for a routed slug, drawn for `viewer`. */
@@ -29,5 +36,9 @@ export async function resolveProjectWorkspace(
 	viewer: WorkspaceViewer,
 ): Promise<ProjectWorkspaceBootstrap> {
 	const res = await ProjectBackendService.workspace(slug, actor, viewer);
-	return { workspace: res.ok && res.data ? res.data.workspace : null, slug };
+	return {
+		workspace: res.ok && res.data ? res.data.workspace : null,
+		slug,
+		failure: readFailureOf(res),
+	};
 }

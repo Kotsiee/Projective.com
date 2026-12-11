@@ -168,6 +168,11 @@ export function aboutMetricTiles(metrics: PublicMetrics): MetricTile[] {
  * only the hidden ones, so the page never promises a figure it is already showing.
  */
 export function withheldNotice(metrics: PublicMetrics): string | null {
+	// A server with no live key counts no money at all (Decision #733), so the threshold is not why.
+	if (metrics.testMoney) {
+		return "This server runs on test payments, so it counts no money — money protected, stages " +
+			"delivered and the funding-to-approval time appear on the live platform only.";
+	}
 	const hidden: string[] = [];
 	if (!metrics.totalValueProtected) hidden.push(WITHHELD_NAME.protected);
 	if (metrics.stagesDelivered === null) hidden.push(WITHHELD_NAME.stages);

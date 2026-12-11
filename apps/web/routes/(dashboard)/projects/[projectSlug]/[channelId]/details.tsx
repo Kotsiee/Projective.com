@@ -8,6 +8,11 @@ import { isTaskDetail } from "@web/features/projects/core/task-project.ts";
 import { resolveProjectDetail } from "@web/features/projects/core/detail-ssr.ts";
 import { resolveProjectSetup } from "@web/features/projects/core/setup-ssr.ts";
 import { projectDetailsHref, projectHref } from "@web/features/projects/core/project-access.ts";
+import {
+	type ProjectReadFailureView,
+	readFailureView,
+} from "@web/features/projects/core/project-read-failure.ts";
+import { ProjectSetupScreen } from "@web/features/projects/components/setup/ProjectSetupScreen.tsx";
 import StageDetailsForm from "@web/features/projects/islands/StageDetailsForm.island.tsx";
 import ProjectPageStyleAnchor from "@web/features/projects/islands/ProjectPageStyleAnchor.island.tsx";
 import type { ProjectSetup } from "@web/features/projects/types/projects-types.ts";
@@ -66,6 +71,11 @@ interface StageDetailsData {
 	setup: ProjectSetup | null;
 	/** The `projects.project_stages` id this page configures, resolved from the channel's `stageId`. */
 	stageId: string | null;
+	/**
+	 * The engagement or its configuration could not be READ — a refused session, an unreachable
+	 * database. Set, the page says so rather than "Nothing to configure here" (PRD-B8).
+	 */
+	failure?: ProjectReadFailureView | null;
 }
 // #endregion
 
@@ -76,7 +86,12 @@ export const handler = define.handlers({
 		const context = asAuthenticatedContext(ctx.state.userContext);
 		const miss: StageDetailsData = { setup: null, stageId: null };
 
-		const { detail } = await resolveProjectDetail(projectId, context, actor);
+		const here = ctx.url.pathname + ctx.url.search;
+		const { detail, failure } = await resolveProjectDetail(projectId, context, actor);
+		// A read that failed is said in place, never as a miss (PRD-B8).
+		if (failure) {
+			return page({ ...miss, failure: readFailureView(failure, here) }, { status: failure.status });
+		}
 		// A stage channel, or nothing. A general/team/DM channel has no configuration to edit and no
 		// Details tab, so its address here names a page that does not exist rather than one being
 		// withheld. A Task's `discussion` IS its stage, so it is configured through this tab too.
@@ -108,7 +123,13 @@ export const handler = define.handlers({
 			});
 		}
 
-		const { setup } = await resolveProjectSetup(projectId, actor);
+		const { setup, failure: setupFailure } = await resolveProjectSetup(projectId, actor);
+		if (!setup && setupFailure) {
+			return page(
+				{ ...miss, failure: readFailureView(setupFailure, here) },
+				{ status: setupFailure.status },
+			);
+		}
 		const stage = setup?.stages.find((s) => s.id === channel.stageId);
 		if (!setup || !stage) return page(miss);
 
@@ -119,6 +140,7 @@ export const handler = define.handlers({
 });
 
 export default define.page<typeof handler>(function StageDetailsPage({ data }) {
+	if (data.failure) return <ProjectSetupScreen setup={null} slug="" failure={data.failure} />;
 	if (!data.setup || !data.stageId) {
 		/*
 		 * The miss body carries the style anchor because the form island — the only importer of

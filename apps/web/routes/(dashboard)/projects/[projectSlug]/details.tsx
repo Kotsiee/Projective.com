@@ -5,10 +5,14 @@ import { ProjectSetupScreen } from "@features/projects/components/setup/ProjectS
 import { resolveProjectSetup } from "@features/projects/core/setup-ssr.ts";
 import {
 	projectHref,
-	resolveProjectAccess,
+	readProjectAccess,
 	seeOther,
 } from "@features/projects/core/project-access.ts";
 import { projectsNoticeHref } from "@features/projects/core/project-notice.ts";
+import {
+	type ProjectReadFailureView,
+	readFailureView,
+} from "@features/projects/core/project-read-failure.ts";
 import type { ProjectSetup } from "@features/projects/types/projects-types.ts";
 
 /**
@@ -31,22 +35,33 @@ import type { ProjectSetup } from "@features/projects/types/projects-types.ts";
 interface DetailsData {
 	setup: ProjectSetup | null;
 	slug: string;
+	/** A read that failed (a refused session, an unreachable database), said in place (PRD-B8). */
+	failure: ProjectReadFailureView | null;
 }
 
 export const handler = define.handlers({
 	async GET(ctx) {
 		const slug = ctx.params.projectSlug;
-		const resolved = await resolveProjectAccess(ctx, slug);
-		if (!resolved) return seeOther(projectsNoticeHref("project-not-found"));
+		const here = ctx.url.pathname + ctx.url.search;
+		const read = await readProjectAccess(ctx, slug);
+		// A failed read is answered here, never as "Project does not exist" (PRD-B8).
+		if (read.kind === "unavailable") {
+			ctx.state.title = "Project unavailable · Projective";
+			const data: DetailsData = { setup: null, slug, failure: readFailureView(read.failure, here) };
+			return page(data, { status: read.failure.status });
+		}
+		if (read.kind === "missing") return seeOther(projectsNoticeHref("project-not-found"));
+		const resolved = read.access;
 		if (!resolved.canConfigure) return seeOther(projectHref(slug));
 
 		ctx.state.title = `Details · ${resolved.title} · Projective`;
-		const { setup } = await resolveProjectSetup(slug, readActor(ctx));
-		const data: DetailsData = { setup, slug };
-		return page(data);
+		const { setup, failure } = await resolveProjectSetup(slug, readActor(ctx));
+		const failed = !setup && failure ? readFailureView(failure, here) : null;
+		const data: DetailsData = { setup, slug, failure: failed };
+		return page(data, failed ? { status: failed.status } : undefined);
 	},
 });
 
 export default define.page<typeof handler>(function ProjectDetailsPage({ data }) {
-	return <ProjectSetupScreen setup={data.setup} slug={data.slug} />;
+	return <ProjectSetupScreen setup={data.setup} slug={data.slug} failure={data.failure} />;
 });

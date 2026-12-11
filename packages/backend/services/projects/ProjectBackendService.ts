@@ -81,6 +81,7 @@ import {
 	staleSetupRefusal,
 	touchesLockableFields,
 } from "./live-writes.ts";
+import { isStaleBearer } from "./stale-bearer.ts";
 import {
 	assignTicketRow,
 	CLAIM_REFUSAL,
@@ -536,6 +537,19 @@ function liveUnavailable<T>(): ServiceResult<T> {
 }
 
 /**
+ * The refusal for a live read that THREW: {@link sessionRequired} when PostgREST refused the bearer
+ * as expired or unverifiable ({@link isStaleBearer}), else {@link liveUnavailable}.
+ *
+ * A refused bearer is the session's fault, not the database's. Its `401` re-arms `apiFetch`'s
+ * refresh and lets a page offer "Sign in again" (PRD-B8); a `503` would promise a retry that can
+ * never succeed.
+ */
+function liveRefusal<T>(error: unknown): ServiceResult<T> {
+	const reason = error instanceof Error ? error.message : String(error);
+	return isStaleBearer(reason) ? sessionRequired<T>() : liveUnavailable<T>();
+}
+
+/**
  * Which road a gated read took, and what it found there.
  *
  *  - `off` — the gate is off (`dev:mock`, tests): the fixture branch answers. The ONLY road it may.
@@ -713,7 +727,7 @@ async function liveRead<T>(
 		return { road: "live", value };
 	} catch (error) {
 		liveFailed(method, error);
-		return { road: "refused", result: liveUnavailable() };
+		return { road: "refused", result: liveRefusal(error) };
 	}
 }
 
@@ -1487,7 +1501,7 @@ export class ProjectBackendService {
 			return ok(buildLiveFeed(held.rows, params));
 		} catch (error) {
 			liveFailed("list", error);
-			return liveUnavailable();
+			return liveRefusal(error);
 		}
 	}
 
@@ -5124,7 +5138,7 @@ export class ProjectBackendService {
 			return ok(await fetchLinkSources(gate.actor, ask));
 		} catch (error) {
 			liveFailed("linkSources", error);
-			return liveUnavailable();
+			return liveRefusal(error);
 		}
 	}
 
@@ -5145,7 +5159,7 @@ export class ProjectBackendService {
 			return ok(await fetchProvenance(gate.actor, projectSlug));
 		} catch (error) {
 			liveFailed("provenance", error);
-			return liveUnavailable();
+			return liveRefusal(error);
 		}
 	}
 

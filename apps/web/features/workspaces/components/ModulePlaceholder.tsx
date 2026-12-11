@@ -3,24 +3,23 @@ import type { WorkspaceKind } from "@projective/types/workspace";
 import type { WorkspaceModule } from "../core/module-registry.tsx";
 
 /**
- * ModulePlaceholder — the honest surface for a module whose depth lives somewhere else, or is next.
+ * ModulePlaceholder — the honest surface for a module that has nothing of its own to draw right now:
+ * a state it is in, or a read that failed, and the way on where one exists.
  *
- * Two genuinely different situations wear the same shape here, and the distinction is the whole point:
+ * Two situations wear this shape:
  *
- *   - **A module that DELEGATES.** A business's Projects, Profile and Settings are already whole
- *     surfaces elsewhere; this entity's version of them is those surfaces scoped to the entity.
- *     The placeholder's job is to say so and hand off, because duplicating `/projects` inside
- *     `/businesses` would mean two feeds to keep in step. (A team's Projects is its own screen — its
- *     engagements' Wᵢ and its proposal allowance exist nowhere else — and Calendar and a team's
- *     Catalogue embed the calendar engine and the catalogue's cards over the entity's own reads,
- *     Decision #308.)
- *   - **A module that is NEXT.** Analytics, Standing and a team's Verification are near-term. Saying
- *     so plainly is better than an empty panel that reads as a bug, and far better than fabricating
- *     numbers to fill the space.
+ *   - **A module that HANDS OFF.** Its whole surface lives at another address (the public profile
+ *     while its editor can't be read here; the wallet while the Finance read failed; a module whose
+ *     static route wins over `[module]`). The placeholder says so and links there, rather than
+ *     drawing a second implementation to keep in step.
+ *   - **A module in a STATE.** "This entity has no payout policy.", or "Billing couldn't be read
+ *     just now. Try again in a moment." — a fact about this entity, said in one line.
  *
- * What it must never be is a shrug. Where a real destination exists it takes you there, and a
- * specific `note` (a state the module is in, "This entity has no payout policy.") is said. There is no
- * in-body title or subtitle: the header band already names the module (Decision #308).
+ * It never announces a module as "next" or "not built yet" (PRD-A3): every module in the registry has
+ * a real body (`ModuleScreen`'s switch is exhaustive) — Analytics with Standing (Decision #713), and a
+ * team's Verification as a section of Settings. So a `note` is always required: the placeholder must
+ * say something true and specific, never a shrug. There is no in-body title or subtitle: the header
+ * band already names the module (Decision #308).
  */
 
 export interface ModulePlaceholderProps {
@@ -31,38 +30,33 @@ export interface ModulePlaceholderProps {
 	 * one page on the surface that is not tinted like its entity.
 	 */
 	kind?: WorkspaceKind;
-	/** Where the real surface lives, when one does. Omit for a not-yet module. */
+	/** Where the module's surface lives, when it hands off. */
 	href?: string | null;
 	/** Call-to-action label for {@link href}. */
 	linkLabel?: string;
-	/** A state this instance needs to say ("This entity has no payout policy."). */
-	note?: string;
+	/** The state this instance is in, said plainly ("This entity has no payout policy."). Required. */
+	note: string;
 }
 
-/** The shared body for a delegating or near-term module. */
+/** The shared body for a module that hands off, or is in a state it can only name. */
 export function ModulePlaceholder(props: ModulePlaceholderProps): JSX.Element {
 	const { module } = props;
-	const delegating = Boolean(props.href);
 
 	return (
 		<div class="wsp" data-kind={props.kind}>
 			<div class="wsp__stack">
 				<section class="wsp-band wsp-band--head wsp-band--tail" aria-label={module.label}>
 					<div class="wsp-band__inner">
-						{props.note && <p class="wsp-pagehead__note">{props.note}</p>}
-						{delegating
+						<p class="wsp-pagehead__note">{props.note}</p>
+						{props.href
 							? (
 								<p class="wsp-moneyhead">
-									<a class="wsp-moneyhead__link" href={props.href!}>
+									<a class="wsp-moneyhead__link" href={props.href}>
 										{props.linkLabel ?? `Open ${module.label.toLowerCase()}`}
 									</a>
 								</p>
 							)
-							: (
-								<p class="wsp-pagehead__meta">
-									Not built yet — it will appear here without you having to do anything.
-								</p>
-							)}
+							: null}
 					</div>
 				</section>
 			</div>

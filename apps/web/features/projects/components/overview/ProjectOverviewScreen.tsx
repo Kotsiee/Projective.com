@@ -7,6 +7,10 @@ import {
 	type ProjectWorkspace,
 } from "@projective/types/projects";
 import ProjectPageStyleAnchor from "../../islands/ProjectPageStyleAnchor.island.tsx";
+import {
+	PROJECT_READ_FAILED_TITLE,
+	type ProjectReadFailureView,
+} from "../../core/project-read-failure.ts";
 import ProjectNoticeHost from "../../islands/ProjectNoticeHost.island.tsx";
 import OverviewArrival from "../../islands/OverviewArrival.island.tsx";
 import ProjectAttachments from "../../islands/ProjectAttachments.island.tsx";
@@ -90,12 +94,32 @@ export interface ProjectOverviewScreenProps {
 	 * client of a request.
 	 */
 	sales?: { read: ProjectSaleRequests; stage: string | null };
+	/**
+	 * Why the engagement could not be READ — a refused session or an unreachable database — with the
+	 * way forward. Set, the page says so; it is never drawn as "Project not found" (PRD-B8).
+	 */
+	failure?: ProjectReadFailureView | null;
 }
 
-/** The Overview for one engagement, or a calm miss with the one route back. */
+/** The Overview for one engagement, a failed read said plainly, or a calm miss with the one route back. */
 export function ProjectOverviewScreen(
-	{ workspace, slug, changes = [], attachments = null, reviews, sales }: ProjectOverviewScreenProps,
+	{ workspace, slug, changes = [], attachments = null, reviews, sales, failure = null }:
+		ProjectOverviewScreenProps,
 ): JSX.Element {
+	if (!workspace && failure) {
+		return (
+			<div class="pjd">
+				<ProjectPageStyleAnchor />
+				<div class="pjd__inner">
+					<div class="pjd-miss" role="alert">
+						<h1 class="pjd-miss__title">{PROJECT_READ_FAILED_TITLE}</h1>
+						<p class="pjd-miss__note">{failure.message}</p>
+						<a class="pjd-miss__cta" href={failure.action.href}>{failure.action.label}</a>
+					</div>
+				</div>
+			</div>
+		);
+	}
 	if (!workspace) {
 		return (
 			<div class="pjd">

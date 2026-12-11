@@ -3,6 +3,10 @@ import ProjectSetupForm from "../../islands/ProjectSetupForm.island.tsx";
 import ProjectPageStyleAnchor from "../../islands/ProjectPageStyleAnchor.island.tsx";
 import SetupSectionNav from "../../islands/SetupSectionNav.island.tsx";
 import type { ProjectSetup } from "../../types/projects-types.ts";
+import {
+	PROJECT_READ_FAILED_TITLE,
+	type ProjectReadFailureView,
+} from "../../core/project-read-failure.ts";
 
 /**
  * ProjectSetupScreen — the body of `/projects/[slug]/details`, the owner's configuration of the
@@ -39,11 +43,32 @@ export interface ProjectSetupScreenProps {
 	setup: ProjectSetup | null;
 	/** The routed reference — a uuid, or the readable slug. Not rendered; kept for the route's contract. */
 	slug: string;
+	/**
+	 * Why the configuration could not be READ — a refused session or an unreachable database — with
+	 * the way forward. Set, the page says so; it is never drawn as "Project not found" (PRD-B8).
+	 */
+	failure?: ProjectReadFailureView | null;
 }
 // #endregion
 
-/** The owner's Stage-2 workspace for one engagement, or a calm miss. */
-export function ProjectSetupScreen({ setup }: ProjectSetupScreenProps): JSX.Element {
+/** The owner's Stage-2 workspace for one engagement, a failed read said plainly, or a calm miss. */
+export function ProjectSetupScreen(
+	{ setup, failure = null }: ProjectSetupScreenProps,
+): JSX.Element {
+	if (!setup && failure) {
+		return (
+			<div class="psu" role="alert">
+				<ProjectPageStyleAnchor />
+				<div class="psu__head">
+					<h1 class="psu__title">{PROJECT_READ_FAILED_TITLE}</h1>
+					<p class="psu__lede">{failure.message}</p>
+				</div>
+				<p class="psu-note">
+					<a href={failure.action.href}>{failure.action.label}</a>
+				</p>
+			</div>
+		);
+	}
 	if (!setup) {
 		return (
 			<div class="psu">

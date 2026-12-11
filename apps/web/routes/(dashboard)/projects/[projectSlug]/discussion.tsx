@@ -6,6 +6,11 @@ import { DISCUSSION_REF, discussionOf } from "@projective/types/projects";
 import { resolveProjectDetail } from "@web/features/projects/core/detail-ssr.ts";
 import { resolveMessageFeed } from "@web/features/projects/core/messages-ssr.ts";
 import { projectsNoticeHref } from "@web/features/projects/core/project-notice.ts";
+import {
+	type ProjectReadFailureView,
+	readFailureView,
+} from "@web/features/projects/core/project-read-failure.ts";
+import { ProjectOverviewScreen } from "@web/features/projects/components/overview/ProjectOverviewScreen.tsx";
 import ProjectChat from "@web/features/projects/islands/ProjectChat.island.tsx";
 import type { MessagePage } from "@web/features/projects/types/projects-types.ts";
 
@@ -46,6 +51,8 @@ interface DiscussionData {
 	projectId: string;
 	/** The latest page of the room, or `null` when the read came back empty. */
 	initial: MessagePage | null;
+	/** The engagement could not be READ — a refused session, an unreachable database (PRD-B8). */
+	failure: ProjectReadFailureView | null;
 }
 // #endregion
 
@@ -53,12 +60,22 @@ export const handler = define.handlers({
 	async GET(ctx) {
 		const projectId = ctx.params.projectSlug;
 		const actor = readActor(ctx);
-		const { detail } = await resolveProjectDetail(
+		const { detail, failure } = await resolveProjectDetail(
 			projectId,
 			asAuthenticatedContext(ctx.state.userContext),
 			actor,
 		);
 
+		// A read that failed is said in place, never as "Project does not exist" (PRD-B8).
+		if (failure) {
+			ctx.state.title = "Project unavailable · Projective";
+			const data: DiscussionData = {
+				projectId,
+				initial: null,
+				failure: readFailureView(failure, ctx.url.pathname + ctx.url.search),
+			};
+			return page(data, { status: failure.status });
+		}
 		if (!detail) {
 			return new Response(null, {
 				status: 303,
@@ -74,12 +91,15 @@ export const handler = define.handlers({
 
 		ctx.state.title = `Discussion · ${detail.title} · Projective`;
 		const { page: initial } = await resolveMessageFeed(projectId, DISCUSSION_REF, actor);
-		const data: DiscussionData = { projectId, initial };
+		const data: DiscussionData = { projectId, initial, failure: null };
 		return page(data);
 	},
 });
 
 export default define.page<typeof handler>(function DiscussionPage({ data }) {
+	if (data.failure) {
+		return <ProjectOverviewScreen workspace={null} slug={data.projectId} failure={data.failure} />;
+	}
 	// The same body chrome the `[channelId]` layout gives every other room's Chat view — the header and
 	// the composer are the frame's bands, resolved by the dashboard layout from this URL.
 	return (

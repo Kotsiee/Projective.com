@@ -6,10 +6,16 @@ import { resolveProjectSetup } from "@features/projects/core/setup-ssr.ts";
 import {
 	projectDetailsHref,
 	projectHref,
-	resolveProjectAccess,
+	readProjectAccess,
 	seeOther,
 } from "@features/projects/core/project-access.ts";
 import { projectsNoticeHref } from "@features/projects/core/project-notice.ts";
+import {
+	PROJECT_READ_FAILED_TITLE,
+	type ProjectReadFailure,
+	type ProjectReadFailureView,
+	readFailureView,
+} from "@features/projects/core/project-read-failure.ts";
 import { previewAllowed } from "@projective/types/projects";
 import { EntityViewPage } from "@features/view/components/EntityViewPage.tsx";
 import { resolveProjectPreview } from "@features/view/core/view-ssr.ts";
@@ -52,25 +58,83 @@ export const handler = define.handlers({
 		const slug = ctx.params.projectSlug;
 		if (!ctx.state.isAuthenticated) return seeOther(projectHref(slug));
 
-		const resolved = await resolveProjectAccess(ctx, slug);
-		if (!resolved) return seeOther(projectsNoticeHref("project-not-found"));
+		const here = ctx.url.pathname + ctx.url.search;
+		const read = await readProjectAccess(ctx, slug);
+		// A failed read is answered here, never as "Project does not exist" (PRD-B8).
+		if (read.kind === "unavailable") return failedPreview(ctx, slug, read.failure, here);
+		if (read.kind === "missing") return seeOther(projectsNoticeHref("project-not-found"));
+		const resolved = read.access;
 		// A personal project (Decision #192) has no applicants to preview it for.
 		if (!resolved.canConfigure || resolved.personal) return seeOther(projectHref(slug));
 
 		const actor = readActor(ctx);
-		const { setup } = await resolveProjectSetup(slug, actor);
+		const { setup, failure } = await resolveProjectSetup(slug, actor);
+		if (!setup && failure) return failedPreview(ctx, slug, failure, here);
 		if (!setup || !previewAllowed(resolved.status, setup.previewReady)) {
 			return seeOther(projectDetailsHref(slug));
 		}
 
 		const { view, status } = await resolveProjectPreview(setup.slug, actor);
 		ctx.state.title = `Preview ${setup.title} · Projective`;
-		return page({ slug: setup.slug, view, unavailable: status >= 500 });
+		const data: PreviewData = {
+			slug: setup.slug,
+			view,
+			unavailable: status >= 500,
+			failure: null,
+		};
+		return page(data);
 	},
 });
 
+/** What the preview page renders from. */
+interface PreviewData {
+	slug: string;
+	view: Awaited<ReturnType<typeof resolveProjectPreview>>["view"];
+	/** The marketplace composition failed (a `5xx`), as opposed to a brief that isn't a listing yet. */
+	unavailable: boolean;
+	/** The engagement itself could not be READ — a refused session, an unreachable database (PRD-B8). */
+	failure: ProjectReadFailureView | null;
+}
+
+/** The preview answering a failed engagement read in place, with its status and way forward. */
+function failedPreview(
+	ctx: { state: { title?: string } },
+	slug: string,
+	failure: ProjectReadFailure,
+	here: string,
+) {
+	ctx.state.title = "Project unavailable · Projective";
+	const data: PreviewData = {
+		slug,
+		view: undefined,
+		unavailable: true,
+		failure: readFailureView(failure, here),
+	};
+	return page(data, { status: failure.status });
+}
+
 export default define.page<typeof handler>(function ProjectPreviewPage({ data }) {
 	const editHref = projectDetailsHref(data.slug);
+
+	if (data.failure) {
+		return (
+			<div class="evp evp--empty">
+				<ViewStyleAnchor />
+				<EmptyState
+					title={PROJECT_READ_FAILED_TITLE}
+					description={data.failure.message}
+					actions={
+						<a
+							class="ui-button ui-button--primary ui-button--filled ui-button--size-md ui-button--rounded"
+							href={data.failure.action.href}
+						>
+							<span class="ui-button__label">{data.failure.action.label}</span>
+						</a>
+					}
+				/>
+			</div>
+		);
+	}
 
 	// The brief could not be composed — the marketplace read failed, or (in fixture mode) the project
 	// exists only in the stub store and has no rows to compose from. Either way the owner is told so

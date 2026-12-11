@@ -38,6 +38,29 @@ export function thresholdOf(aggregate: Pick<PublicMetricsAggregate, "min_n">): n
 }
 // #endregion
 
+// #region Real money (Y4)
+/**
+ * The aggregate with every COUNTED figure withheld: value protected (and its per-currency parts),
+ * stages delivered, and the funding-to-approval median with its count. The params stay — the
+ * platform fee is a rate, not money anybody moved.
+ *
+ * The public figures count real money only (Decision #733, #303 (c), Y4). Escrow funded from a
+ * wallet cannot be traced back to a test-mode or seeded top-up, so the rule is the environment's,
+ * enforced here: a server that does not hold a live Stripe key — development, staging, the fixture
+ * road — publishes no counted figure at all.
+ */
+export function withholdCountedMoney(aggregate: PublicMetricsAggregate): PublicMetricsAggregate {
+	return {
+		...aggregate,
+		protected_count: null,
+		protected_by_currency: null,
+		stages_delivered: null,
+		approval_count: null,
+		median_funding_to_approval_hours: null,
+	};
+}
+// #endregion
+
 // #region Value protected
 /** One currency's protected principal, in its minor units. */
 export interface MoneyPart {

@@ -13,6 +13,7 @@ import {
 	serviceSideAccess,
 } from "./landing-sim.ts";
 import { projectsNoticeHref } from "./project-notice.ts";
+import type { ProjectReadFailure } from "./project-read-failure.ts";
 
 /**
  * The engagement's access, resolved once per request, and the addresses the dispatch sends people to
@@ -78,26 +79,50 @@ export function seeOther(location: string): Response {
 
 // #region Resolution
 /**
- * Resolve — or read back — how the acting viewer stands toward `slug`, or `null` when the engagement
- * does not resolve for them at all (the existing miss paths handle that case unchanged).
+ * How the acting viewer stands toward a slug: resolved, a miss, or a read that FAILED (PRD-B8).
+ *
+ * `unavailable` is never a miss. A refused session (`401`) or an unreachable database (`503`) says
+ * nothing about the engagement, so a page answers it in place — "This project can't be loaded", with
+ * Sign in again or Try again — and never 303s to `/projects?notice=project-not-found`.
+ */
+export type ProjectAccessRead =
+	| { kind: "resolved"; access: ResolvedProjectAccess }
+	| { kind: "missing" }
+	| { kind: "unavailable"; failure: ProjectReadFailure };
+
+/**
+ * A failed read, memoised per request beside `ctx.state.projectAccess` so the middleware and the page
+ * agree on ONE answer and a database that is down is asked once, not twice. Keyed by the request's
+ * own state object, so it is collected with the request.
+ */
+const failedReads = new WeakMap<object, { slug: string; failure: ProjectReadFailure }>();
+
+/**
+ * Resolve — or read back — how the acting viewer stands toward `slug`.
  *
  * In development only, the Dev Context Switcher's `pj.dev.landing` cookie may replace the access, the
  * status or both. Outside development the cookie is never read, so a stray cookie on a deployed
  * instance changes nothing.
  */
-export async function resolveProjectAccess(
+export async function readProjectAccess(
 	ctx: SessionContext,
 	slug: string,
-): Promise<ResolvedProjectAccess | null> {
+): Promise<ProjectAccessRead> {
 	const memo = ctx.state.projectAccess;
-	if (memo && memo.slug === slug) return memo;
+	if (memo && memo.slug === slug) return { kind: "resolved", access: memo };
+	const failed = failedReads.get(ctx.state);
+	if (failed && failed.slug === slug) return { kind: "unavailable", failure: failed.failure };
 
-	const { detail } = await resolveProjectDetail(
+	const { detail, failure } = await resolveProjectDetail(
 		slug,
 		asAuthenticatedContext(ctx.state.userContext),
 		readActor(ctx),
 	);
-	if (!detail) return null;
+	if (failure) {
+		failedReads.set(ctx.state, { slug, failure });
+		return { kind: "unavailable", failure };
+	}
+	if (!detail) return { kind: "missing" };
 
 	const sim = IS_DEV ? parseLandingSim(readCookies(ctx.req)[LANDING_SIM_COOKIE]) : NO_LANDING_SIM;
 	const service = detail.kind === "service";
@@ -123,7 +148,20 @@ export async function resolveProjectAccess(
 		simulated: isLandingSimActive(sim),
 	};
 	ctx.state.projectAccess = resolved;
-	return resolved;
+	return { kind: "resolved", access: resolved };
+}
+
+/**
+ * {@link readProjectAccess} for a caller that only needs the access: `null` on a miss AND on a failed
+ * read. A page that draws its own answer must call {@link readProjectAccess} instead, so a failed
+ * read is never told "Project does not exist".
+ */
+export async function resolveProjectAccess(
+	ctx: SessionContext,
+	slug: string,
+): Promise<ResolvedProjectAccess | null> {
+	const read = await readProjectAccess(ctx, slug);
+	return read.kind === "resolved" ? read.access : null;
 }
 
 /**

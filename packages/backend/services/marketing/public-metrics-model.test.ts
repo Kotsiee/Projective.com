@@ -17,6 +17,7 @@ import {
 	sumConvertedParts,
 	thresholdOf,
 	totalCurrencyOf,
+	withholdCountedMoney,
 } from "./public-metrics-model.ts";
 import { PUBLIC_METRICS_FIXTURE } from "./public-metrics-fixtures.ts";
 
@@ -276,3 +277,18 @@ function planTotal(aggregate: PublicMetricsAggregate) {
 	const plan = planProtectedTotal(aggregate);
 	return plan.kind === "single" ? { ...plan.total, converted: false } : null;
 }
+
+// #region withholdCountedMoney (Decision #733, Y4)
+Deno.test("withholdCountedMoney: every counted figure goes, the params stay", () => {
+	const out = withholdCountedMoney(PUBLIC_METRICS_FIXTURE);
+	assertEquals(out.protected_count, null);
+	assertEquals(out.protected_by_currency, null);
+	assertEquals(out.stages_delivered, null);
+	assertEquals(out.approval_count, null);
+	assertEquals(out.median_funding_to_approval_hours, null);
+	assertEquals(out.platform_fee_bp, PUBLIC_METRICS_FIXTURE.platform_fee_bp);
+	assertEquals(out.base_currency, PUBLIC_METRICS_FIXTURE.base_currency);
+	assertEquals(out.min_n, PUBLIC_METRICS_FIXTURE.min_n);
+	assertEquals(out.as_of, PUBLIC_METRICS_FIXTURE.as_of);
+});
+// #endregion

@@ -776,7 +776,7 @@ fixture and stays allowed for secondary lookups. Surfaces render the refusal. Th
 and `/projects` show the reason with Try again in place of "Nothing here yet"; the board shows the
 same notice above its empty columns. A project's own lane says "This project can't be loaded" for
 a `401` / `503` and keeps "Project not found" for a `404`. The project pages behind
-`resolveProjectAccess` still read a failed detail as a miss (PRD-B8).
+`readProjectAccess` answer a failed read in place, with its own status and Sign in again or Try again, and keep the `project-not-found` redirect for a real miss (PRD-B8). A bearer PostgREST refuses as expired reads as a `401` on reads and writes alike (`services/projects/stale-bearer.ts`).
 
 **Optimistic concurrency on project writes (DL S8; ST1, Decision #551).** A write made from a copy
 of a row names the version that copy was read at, and a stale one is refused, never merged. A board
@@ -1008,7 +1008,10 @@ finance-model.md §11) and withheld if any currency has no rate or a code is mal
 total is floored to two significant figures, so two hourly reads never difference to one escrow.
 Cached one hour in its own `ArcCache` (`core/cache.ts`) under the anonymous tenant — the answer is
 the same for everyone; concurrent misses share one read; a failure is held 30 s, never cached for the
-hour. Behind
+hour. The counted figures publish only from the live database on a server holding a live Stripe key
+(Decision #733): on a test key, with none, or on the fixture road the service publishes the fee alone and
+sets `testMoney`, so `/about` says the server runs on test payments rather than blaming the threshold.
+Behind
 **`FINANCE_BACKEND_LIVE`**; off, the same fold runs over an aggregate frozen from the seeded database
 (`public-metrics-fixtures.ts`).
 

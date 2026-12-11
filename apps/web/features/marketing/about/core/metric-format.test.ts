@@ -82,6 +82,19 @@ Deno.test("aboutMetricTiles: a withheld figure has no tile at all — never a da
 	assertEquals(tiles.map((t) => t.key), ["fee"]);
 });
 
+Deno.test("withheldNotice: a server that counts no money says so, not the threshold (#733)", () => {
+	assertEquals(
+		withheldNotice({
+			...FULL,
+			totalValueProtected: null,
+			stagesDelivered: null,
+			medianFundingToApprovalHours: null,
+			testMoney: true,
+		}),
+		"This server runs on test payments, so it counts no money — money protected, stages delivered and the funding-to-approval time appear on the live platform only.",
+	);
+});
+
 Deno.test("withheldNotice: names only what is hidden, and the threshold", () => {
 	assertEquals(withheldNotice(FULL), null);
 	assertEquals(

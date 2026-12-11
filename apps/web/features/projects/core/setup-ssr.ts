@@ -1,6 +1,7 @@
 import { ProjectBackendService } from "@server/services/projects/ProjectBackendService.ts";
 import type { ProjectSetup } from "../types/projects-types.ts";
 import type { ReadActor } from "@server/services/read-actor.ts";
+import { type ProjectReadFailure, readFailureOf } from "./project-read-failure.ts";
 
 /**
  * setup-ssr — the SERVER-ONLY bootstrap for the owner's Stage-2 workspace on `/projects/[projectId]`.
@@ -32,6 +33,12 @@ export interface ProjectSetupBootstrap {
 	 * and it dresses an ordinary "no such project" up as a system fault.
 	 */
 	slug: string;
+	/**
+	 * Why the read failed — a refused session's `401`, an unreachable database's `503` — or `null`
+	 * when it answered. Set, the page says the project can't be loaded, never "Project not found"
+	 * (PRD-B8).
+	 */
+	failure: ProjectReadFailure | null;
 }
 
 /**
@@ -47,5 +54,9 @@ export async function resolveProjectSetup(
 	actor: ReadActor,
 ): Promise<ProjectSetupBootstrap> {
 	const res = await ProjectBackendService.setup(slug, actor);
-	return { setup: res.ok && res.data ? res.data.setup : null, slug };
+	return {
+		setup: res.ok && res.data ? res.data.setup : null,
+		slug,
+		failure: readFailureOf(res),
+	};
 }

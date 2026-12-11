@@ -19,7 +19,9 @@ import {
 	type MoneyPart,
 	planProtectedTotal,
 	sumConvertedParts,
+	withholdCountedMoney,
 } from "./public-metrics-model.ts";
+import { stripeSettings } from "../../core/stripe.ts";
 
 /**
  * PublicMetricsService — the public site's live platform figures (Decision #277): money protected
@@ -35,6 +37,17 @@ import {
  * fold here holds every figure to the same threshold again. No row of any table is read here.
  * With `FINANCE_BACKEND_LIVE` off the same fold runs over {@link PUBLIC_METRICS_FIXTURE}, an
  * aggregate frozen from the seeded database.
+ *
+ * ## Real money only (Y4)
+ *
+ * The figures count real money only (Decision #733, ruling #303 (c)). Escrow funded from a wallet
+ * cannot be traced back to a test-mode or seeded top-up, so the guarantee is the environment's, and
+ * this service enforces it: the counted figures — value protected, stages delivered, the median —
+ * are published only from the live database on a server holding a LIVE Stripe key. On a test key,
+ * with no key, or on the fixture road every counted figure is withheld and the platform fee (a
+ * rate, not money anybody moved) is published alone. `deploy:check` holds the production target
+ * to live keys, a live key cannot boot outside production (`assertStripeKeyAllowed`), and hosted
+ * targets never load the seeds (#512 (h)).
  *
  * ## Currencies
  *
@@ -64,6 +77,11 @@ export const PUBLIC_METRICS_FAILURE_HOLD_MS = 30_000;
 export interface PublicMetricsDeps {
 	/** Whether to read the database (`isFinanceBackendLive`). */
 	live(): boolean;
+	/**
+	 * Whether this server's money is real: it holds a LIVE Stripe secret key (Decision #733, Y4).
+	 * False on a test key or none, so development and staging publish no counted figure.
+	 */
+	realMoney(): boolean;
 	/** Call `finance.public_metrics()`; resolves to the RPC's `data`, rejects on any error. */
 	readAggregate(): Promise<unknown>;
 	/** The fixture aggregate for the gate-off path. */
@@ -93,6 +111,7 @@ async function readLiveAggregate(): Promise<unknown> {
 
 const DEFAULT_DEPS: PublicMetricsDeps = {
 	live: isFinanceBackendLive,
+	realMoney: () => stripeSettings()?.mode === "live",
 	readAggregate: readLiveAggregate,
 	// Production never publishes the seed's figures: off, the read refuses and the band is hidden (LD4).
 	fixture: () => (assertFixtureRoad("marketing"), PUBLIC_METRICS_FIXTURE),
@@ -182,11 +201,23 @@ export function createPublicMetricsService(
 			);
 			return fail(502, { message: "Live figures are unavailable right now." });
 		}
-		const aggregate = parsed.data;
-		if (live) { for (const warning of aggregateWarnings(aggregate)) deps.warn(warning); }
+		// Counted money is published only from the live database on a live key (Decision #733, Y4):
+		// the fixture is the seed's money, and a test key's database holds test-mode money.
+		const counted = live && deps.realMoney();
+		const aggregate = counted ? parsed.data : withholdCountedMoney(parsed.data);
+		if (live) {
+			for (const warning of aggregateWarnings(aggregate)) deps.warn(warning);
+			if (!counted) {
+				deps.warn(
+					"this server holds no live Stripe key, so the counted figures (value protected, stages " +
+						"delivered, the funding-to-approval median) are withheld; only the platform fee is published",
+				);
+			}
+		}
 
 		const total = await protectedTotal(aggregate, deps);
-		const folded = PublicMetricsSchema.safeParse(foldPublicMetrics(aggregate, total, deps.now()));
+		const fold = foldPublicMetrics(aggregate, total, deps.now());
+		const folded = PublicMetricsSchema.safeParse(counted ? fold : { ...fold, testMoney: true });
 		if (!folded.success) {
 			deps.warn(`the folded figures failed their schema: ${folded.error.message}`);
 			return fail(500, { message: "Live figures are unavailable right now." });

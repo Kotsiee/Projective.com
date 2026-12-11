@@ -49,6 +49,7 @@ function harness(read: () => Promise<unknown>, extra: Partial<PublicMetricsDeps>
 		},
 		deps: {
 			live: () => true,
+			realMoney: () => true,
 			readAggregate: () => {
 				reads++;
 				return read();
@@ -195,3 +196,42 @@ Deno.test("get: the gate off serves the frozen fixture, with no read and no warn
 	assertEquals(h.reads(), 0);
 	assertEquals(h.warnings, []);
 });
+
+// #region Real money only (Decision #733, Y4)
+Deno.test("Y4: a live read on a server with no live Stripe key withholds every counted figure, keeps the fee", async () => {
+	const h = harness(() => Promise.resolve(aggregate()), { realMoney: () => false });
+	const result = await createPublicMetricsService(h.deps).get();
+	assertEquals(result.ok, true);
+	assertEquals(result.data?.platformFeeBp, 500);
+	assertEquals(result.data?.totalValueProtected, null);
+	assertEquals(result.data?.stagesDelivered, null);
+	assertEquals(result.data?.medianFundingToApprovalHours, null);
+	assertEquals(result.data?.testMoney, true);
+	assertEquals(h.warnings.some((w) => w.includes("no live Stripe key")), true);
+});
+
+Deno.test("Y4: the same aggregate on a live key publishes the counted figures", async () => {
+	const h = harness(() => Promise.resolve(aggregate()), { realMoney: () => true });
+	const result = await createPublicMetricsService(h.deps).get();
+	assertEquals(result.data?.stagesDelivered, 12);
+	assertEquals(result.data?.medianFundingToApprovalHours, 40);
+	assertEquals(result.data?.totalValueProtected?.amountMinor, 900_000);
+	assertEquals(result.data?.testMoney, undefined);
+});
+
+Deno.test("Y4: the fixture road never publishes counted money, even on a live key", async () => {
+	const rich = aggregate();
+	const h = harness(() => Promise.reject(new Error("must not read")), {
+		live: () => false,
+		realMoney: () => true,
+		fixture: () => rich,
+	});
+	const result = await createPublicMetricsService(h.deps).get();
+	assertEquals(result.ok, true);
+	assertEquals(result.data?.platformFeeBp, 500);
+	assertEquals(result.data?.stagesDelivered, null);
+	assertEquals(result.data?.totalValueProtected, null);
+	assertEquals(result.data?.testMoney, true);
+	assertEquals(h.reads(), 0);
+});
+// #endregion

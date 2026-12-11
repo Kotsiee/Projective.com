@@ -79,6 +79,12 @@ export const PublicMetricsSchema = z.object({
 	stagesDelivered: z.number().int().nonnegative().nullable(),
 	/** Median hours from a delivered stage's first funding to its last release. */
 	medianFundingToApprovalHours: z.number().nonnegative().nullable(),
+	/**
+	 * Set when this server counts no money at all (Decision #733, Y4): it holds no live Stripe key, so
+	 * every counted figure above is `null` whatever its count, and only the fee is published. Absent on
+	 * the live platform, where a `null` figure means only that it is below `minN`.
+	 */
+	testMoney: z.literal(true).optional(),
 });
 export type PublicMetrics = z.infer<typeof PublicMetricsSchema>;
 // #endregion

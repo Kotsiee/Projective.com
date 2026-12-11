@@ -42,7 +42,8 @@ import { resolveSettingsSection } from "../core/console-settings.ts";
  * being the catalogue console itself (Decision #312); a module that DELEGATES to an existing surface
  * (a business's `/projects`) gets a placeholder that hands off rather than a second implementation
  * of that surface; Finance draws the entity's wallet through the wallet's own reads, components and
- * dialogs (Decision #722), never a second wallet; a module that is genuinely next says so plainly.
+ * dialogs (Decision #722), never a second wallet. Every module has a body — the switch is
+ * exhaustive, so none can ship as a "next" panel (PRD-A3) — and a read that failed says so.
  *
  * The dispatcher is deliberately dumb about permissions: `resolveWorkspaceConsole` has already
  * corrected the module key to one the viewer may open, so by the time we are here the question is
@@ -198,7 +199,13 @@ export function ModuleScreen(props: ModuleScreenProps): JSX.Element {
 							: (props.benchError ?? "The bench couldn't be read just now. Try again in a moment.")}
 					/>
 				)
-				: <ModulePlaceholder kind={ws.kind} module={mod!} />;
+				: (
+					<ModulePlaceholder
+						kind={ws.kind}
+						module={mod!}
+						note="The bench is a business's: a team keeps no Talent list."
+					/>
+				);
 
 		case "files":
 			// The entity's shared drive (Decisions #306, #315): the `/files` hub, owned by this entity.
@@ -290,21 +297,27 @@ export function ModuleScreen(props: ModuleScreenProps): JSX.Element {
 					section={resolveSettingsSection(ws.kind, ws.viewerCapabilities, props.view ?? null)}
 				/>
 			);
-		// --- Modules that are next -------------------------------------------------------------------
-		default:
+		// --- Modules with routes of their own -------------------------------------------------------
+		case "catalogue":
+		case "channels":
+			// Their static routes win over `[module]` (a team's catalogue console, Decision #312; the
+			// channel routes, Decision #308), so this segment never draws them. Reached anyway, it hands
+			// off to the module's own address rather than drawing a second, empty one.
 			return (
 				<ModulePlaceholder
 					kind={ws.kind}
-					module={mod ?? {
-						key: module,
-						label: "Section",
-						group: "Admin",
-						glyph: <span />,
-						kinds: ["team", "business"],
-						permission: () => null,
-						blurb: "",
-					}}
+					module={mod!}
+					href={workspaceHref(ws.kind, ws.handle, module)}
+					linkLabel={`Open ${mod?.label.toLowerCase() ?? module}`}
+					note={`${mod?.label ?? "This module"} lives at its own address.`}
 				/>
 			);
+
+		default: {
+			// Every module has a body (PRD-A3): a key added to the registry without one fails to compile
+			// here, so no module can ship as an empty "next" panel again.
+			const unhandled: never = module;
+			throw new Error(`ModuleScreen: no body for module "${String(unhandled)}"`);
+		}
 	}
 }

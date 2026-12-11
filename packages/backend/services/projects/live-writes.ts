@@ -90,6 +90,7 @@ import { clearPublicCopyWrite, type PublicCopyWriteDeps } from "../moderation/pu
 import { AutoFundMode, PrepaidStageRowSchema } from "@projective/types/finance";
 import { resolveChannelRef, UUID_RE } from "./live-support.ts";
 import { fetchMessageAttachments } from "./message-attachments.ts";
+import { isStaleBearer } from "./stale-bearer.ts";
 import { screenSurface, surfacePorts } from "../messaging/surface-screen.ts";
 import { linkSourceRefusal, type ResolvedLink, resolveLinkSource } from "./live-links.ts";
 import { prepareLinkShares } from "../files/link-shares.ts";
@@ -1317,12 +1318,7 @@ export function refusalFrom(message: string, field?: string, detail?: string | n
 	// Passing the 401 through is what re-arms that interceptor. Nothing here is a decision about
 	// ACCESS — RLS has not been consulted yet at this point — so it says only that the credential
 	// needs renewing, in words a reader can act on.
-	const stale = message.includes("JWT expired") ||
-		message.includes("JWSError") ||
-		message.includes("PGRST301") ||
-		message.includes("No suitable key") ||
-		message.includes("invalid claim") ||
-		message.includes("jwt malformed");
+	const stale = isStaleBearer(message);
 	if (stale) {
 		return {
 			status: 401,

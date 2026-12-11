@@ -2,6 +2,11 @@ import type { UserContext } from "@projective/types/auth";
 import { ProjectBackendService } from "@server/services/projects/ProjectBackendService.ts";
 import type { ProjectDetail } from "../types/projects-types.ts";
 import type { ReadActor } from "@server/services/read-actor.ts";
+import {
+	PROJECT_READ_FAILED,
+	type ProjectReadFailure,
+	readFailureOf,
+} from "./project-read-failure.ts";
 
 /**
  * detail-ssr — the SERVER-ONLY bootstrap the `(dashboard)` layout uses to paint the Project Details
@@ -23,10 +28,16 @@ export interface ProjectDetailBootstrap {
 	 * project can't be loaded, never "Project not found" (PRD-B1).
 	 */
 	loadError: string | null;
+	/**
+	 * The same failure with its status, for a page that must answer it rather than draw a miss
+	 * (`project-access.ts`, PRD-B8): `401`, `429` or a `5xx`. `null` when the read answered — a
+	 * `403` or `404` is an answer.
+	 */
+	failure: ProjectReadFailure | null;
 }
 
 /** The sidebar's words for a detail read that failed without a message of its own. */
-const DETAIL_UNAVAILABLE = "This project can't be loaded right now — please try again.";
+const DETAIL_UNAVAILABLE = PROJECT_READ_FAILED;
 
 /** Resolve the Project Details sidebar bootstrap for a routed slug + the acting user context. */
 export async function resolveProjectDetail(
@@ -39,5 +50,6 @@ export async function resolveProjectDetail(
 		detail: res.ok && res.data ? res.data.detail : null,
 		slug,
 		loadError: res.ok || res.status === 404 ? null : res.message ?? DETAIL_UNAVAILABLE,
+		failure: readFailureOf(res),
 	};
 }

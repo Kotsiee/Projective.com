@@ -19,7 +19,10 @@ import {
  * Reads only (`GET`/`HEAD`): a write is the API's to authorise, and redirecting a form post would
  * silently drop its body. `/preview` keeps its own two-sided guard — review authority only, everyone
  * else sent to the root — so it is passed through untouched rather than asked twice.
- * A project that resolves to nothing is left to each route's existing miss path.
+ * A project that resolves to nothing is left to each route's existing miss path, and a read that
+ * FAILED (a refused session, an unreachable database) to each route's own answer: the failure is
+ * memoised with the access, and the page says it can't load the project, never that it does not
+ * exist (PRD-B8).
  */
 export default define.middleware(async (ctx) => {
 	if (ctx.req.method !== "GET" && ctx.req.method !== "HEAD") return ctx.next();
