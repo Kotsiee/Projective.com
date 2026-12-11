@@ -163,7 +163,7 @@
 
 /*
  * The meta line and its parts clip the inline axis alone: the ellipsis holds, and a link's target
- * padding (`.wlt-lrow__link`) reaches past the text above and below instead of being cut to it.
+ * padding (`.wlt-lrow__link`) reaches below the text instead of being cut to it.
  */
 .wlt-lrow__meta {
 	display: flex;
