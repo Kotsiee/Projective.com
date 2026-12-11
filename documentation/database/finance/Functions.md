@@ -1457,10 +1457,11 @@ under the schedule's lock and writes the sitting, the escrow and the call (`prop
 `confirmed` under the host's `auto_confirm`). A promo code never discounts it (an escrow line).
 Probe `supabase/probes/paid_consultation.sql`.
 
-**One-Off and Task lines (Decision #457).** A `one_off_service` / `single_service_task` line buys a
-listing's scoped engagement, and the payment creates it. While it is priced, the line is refused
-`PU422` from any account but a person's own (no business, team or enterprise buys one yet) or on the
-buyer's own listing, and `PC409` when the listing is no longer a published One-Off or Direct
+**One-Off and Task lines (Decisions #457, #751).** A `one_off_service` / `single_service_task` line
+buys a listing's scoped engagement, and the payment creates it. A person buys one for themselves and
+a business for itself (Decision #751). While it is priced, the line is refused `PU422` from a team or
+enterprise basket, for a quote offer's line in any basket but a personal one, or on the buyer's own
+listing, and `PC409` when the listing is no longer a published One-Off or Direct
 Deliverable, is priced in another currency, carries no `metadata.requirements` brief, or carries a
 `metadata.targetDate` that has passed. It is priced by `marketplace.fn_scoped_service_price(listing,
 metadata.fundingScope = 'whole_project')`: milestone 1, or every milestone under the whole-project
@@ -1474,6 +1475,17 @@ refusal rolls the whole order back. The order line records `fulfilment = 'engage
 milestone as `stage_id`, the master ticket, the new `project_id` and the held `escrow_id`, and the
 answers the door kept as `intake_answers`. Its subtitle is "Every milestone funded" under the
 prepay, else "Escrow held". Probe `supabase/probes/one_off_checkout.sql` §8.
+
+A business basket's line is paid from the business wallet under the basket's one spend gate
+(`fn_assert_business_spend` on the order total: KYB, the buying member's envelope, the approval
+threshold). The line counts once there and not again at its hold, so while a spend approval for the
+basket is pending the line waits unpaid (`PA403`), and once another member approves it the basket pays
+and spends the approval. The door is called with the basket's business as `p_client_business_id`:
+the engagement's `client_business_id` is the business and its held escrow's `payer_business_id` the
+business wallet, and the member who bought it is `client_user_id`. Its later milestones are funded by
+any member `fn_can_fund_project` admits, each under the same gate as that member. A card payment
+places the same order as the payer (`settle_card_payment`), so the card path needs nothing of its
+own. Probe `supabase/probes/business_one_off_checkout.sql`.
 
 **Quote offer lines (Decisions #458, #491).** A `one_off_service` line carrying
 `metadata.quoteOfferId` (put there by `marketplace.accept_quote_offer`) is priced from the OFFER,

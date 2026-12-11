@@ -848,8 +848,17 @@ date without it carries no bonus. An accepted quote offer, bought as a One-Off o
 takes the same choice when the buyer accepts it (Decision #582 (a)): its delivery date is the target. The seller starts the work by claiming the ticket. A payment that fails leaves
 no engagement behind, and an engagement that cannot be funded takes no payment: a card payment
 refused after it was captured stays in the buyer's wallet (Decision #200). The order's confirmation
-links the new engagement. **Not built yet:** a business account cannot buy a One-Off or a Task
-(checkout says so before Pay); a person buys it for themselves.
+links the new engagement.
+
+**A business buys a One-Off or a Task for itself (Decision #751).** A member who may purchase for
+the business buys it from the business's account. The business wallet pays under the business spend
+gate, the one that funding a stage uses: the business is verified (KYB), and the charge counts
+against the buying member's own spending limit and the approval threshold. A charge over either
+waits until another member approves it, then pays. The business becomes the engagement's client and
+the member its client person, who reviews the work. Every member of the business can read the
+engagement, and its funders fund the later milestones. The whole-project prepay, the target date and
+the deadline bonus work as for a person. A team or an enterprise does not buy one, and a custom offer
+is bought from the personal account it was made to.
 
 **A team's service is worked by its team (Decision #456).** When a team sells a service, the team
 holds every stage's seat, so every active member of that team sees the funded tickets on those stages

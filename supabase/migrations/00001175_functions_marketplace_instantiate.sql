@@ -781,7 +781,8 @@ COMMENT ON FUNCTION marketplace.fn_instantiate_service_blueprint (uuid, jsonb, t
 
 -- ---------------------------------------------------------------------------------------------
 -- marketplace.fn_buy_scoped_service(p_blueprint_id, p_brief, p_answers, p_target_date, p_whole,
---                                   p_idempotency_key, p_terms, p_deadline_bonus) -> jsonb
+--                                   p_idempotency_key, p_terms, p_deadline_bonus,
+--                                   p_client_business_id) -> jsonb
 --
 -- A One-Off or a Task paid at checkout becomes a funded engagement (Decision #457), inside the
 -- order's own transaction and AS ITS BUYER (`auth.uid()`). `finance.place_wallet_order` calls it for
@@ -789,9 +790,19 @@ COMMENT ON FUNCTION marketplace.fn_instantiate_service_blueprint (uuid, jsonb, t
 -- `fn_scoped_service_price`; any refusal here rolls the whole order back, so no engagement outlives a
 -- failed payment and no payment outlives a failed engagement.
 --
+-- A business basket buys one too (Decision #751, lifting #457's "individuals only"): the order passes
+-- `p_client_business_id`, and the business becomes the engagement's client exactly as a hand-built
+-- business project is one — `client_business_id` the paying entity, the buying member the client
+-- person (`client_user_id`: the reviewer and the ticket's author). Every active member then reads it
+-- (`org.is_active_business_member`), each escrow names the business as payer, an unclaimed or Fair Exit
+-- refund returns to the business wallet, and a later milestone is funded by whoever
+-- `projects.fn_can_fund_project` admits (vault `spend` on the business wallet), through the business
+-- spend gate (`finance.fn_assert_business_spend`: KYB, the funder's envelope, the approval threshold).
+--
 -- WHAT IT WRITES:
 --   1. `projects.projects` — owned by the listing's seller (`owner_team_id` for a team listing), the
---      buyer its client (`client_user_id`, Decision #427), `format = 'one_off'` with
+--      buyer its client (`client_user_id`, Decision #427) and, bought by a business, that business its
+--      paying client (`client_business_id`, Decision #751), `format = 'one_off'` with
 --      `structure_variation` `one_off` (milestones) or `single_task` (a Direct Deliverable), draft and
 --      unlisted until step 5. `budget_amount_cents` is every stage's price, the one-off's escrow
 --      budget. `allow_deadline_bonuses` is the buyer's choice at checkout (`p_deadline_bonus`, Decision
@@ -809,14 +820,19 @@ COMMENT ON FUNCTION marketplace.fn_instantiate_service_blueprint (uuid, jsonb, t
 --   5. `projects.fund_ticket` as the buyer: the first stage is held; under the whole-project prepay
 --      every later stage is reserved and held when the ticket arrives (Decision #430). Otherwise each
 --      later stage locks when the previous one is approved (the Chain Reaction, Decision #210) or
---      waits as Needs funding. Then `projects.set_project_status(…, 'active')`.
+--      waits as Needs funding. A business's hold draws on the business wallet and passes the spend
+--      gate on the cover the basket's own count left (so the buying member is counted once, at the
+--      basket). Then `projects.set_project_status(…, 'active')`.
 --
 -- CALLER CHECKS (SECURITY DEFINER and internal — no client role may execute it): signed in (28000),
 -- an adult (PM403), a key of 8–120 characters (22023), a published (P0002) One-Off or Direct
 -- Deliverable (22023) — any listing when `p_terms` is given, because a quote offer may answer a
 -- Pipeline or a private cohort and is bought as a One-Off all the same (Decision #458 (a); CK7) —
 -- with at least one priced stage (22023), not the buyer's own or their team's
--- (PU422), an adult seller (P0002), a brief (22023), a target date not in the past (22007).
+-- (PU422), an adult seller (P0002), a brief (22023), a target date not in the past (22007). With
+-- `p_client_business_id` (checked again here, though the order checked it first): the business is
+-- published (55000 `business_not_active:`) and the buyer an active member who may `purchase` with it
+-- (PK403 `missing_permission: purchase`); a quote offer's terms are a person's (PU422).
 --
 -- RETURNS {project_id, project_slug, ticket_id, stage_ids, escrow_id, amount_cents, currency,
 -- reserved_stage_ids, intake_answers}.
@@ -829,7 +845,8 @@ CREATE OR REPLACE FUNCTION marketplace.fn_buy_scoped_service (
     p_whole boolean DEFAULT false,
     p_idempotency_key text DEFAULT NULL,
     p_terms jsonb DEFAULT NULL,
-    p_deadline_bonus boolean DEFAULT false
+    p_deadline_bonus boolean DEFAULT false,
+    p_client_business_id uuid DEFAULT NULL
 )
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -883,6 +900,20 @@ BEGIN
     IF org.fn_is_minor(v_bp.freelancer_profile_id) THEN
         RAISE EXCEPTION 'That service is not available.' USING ERRCODE = 'P0002';
     END IF;
+    -- Bought for a business (Decision #751): its own purchasing act, asked again here as the order
+    -- asked it (BB2, BB5). A quote offer is made to a person, so it is never bought for a business.
+    IF p_client_business_id IS NOT NULL THEN
+        IF p_terms IS NOT NULL THEN
+            RAISE EXCEPTION 'A custom offer is bought from your personal account.' USING ERRCODE = 'PU422';
+        END IF;
+        PERFORM org.fn_assert_business_active(p_client_business_id);
+        IF NOT org.is_active_business_member(p_client_business_id)
+           OR NOT org.fn_member_can('business', p_client_business_id, 'purchase') THEN
+            RAISE EXCEPTION 'missing_permission: purchase'
+                USING ERRCODE = 'PK403',
+                      HINT = 'Ask the business owner or an admin for the "purchase" permission.';
+        END IF;
+    END IF;
     IF v_brief = '' THEN
         RAISE EXCEPTION 'Describe what you need before paying for this service.' USING ERRCODE = '22023';
     END IF;
@@ -912,12 +943,12 @@ BEGIN
     LOOP
         BEGIN
             INSERT INTO projects.projects (
-                id, owner_user_id, owner_team_id, client_user_id, title, description, description_text,
-                format, structure_variation, session_kind, status, visibility, currency,
+                id, owner_user_id, owner_team_id, client_user_id, client_business_id, title, description,
+                description_text, format, structure_variation, session_kind, status, visibility, currency,
                 budget_type, budget_amount_cents, source_blueprint_id, allow_deadline_bonuses,
                 last_activity_at
             ) VALUES (
-                v_project_id, v_bp.freelancer_profile_id, v_bp.owner_team_id, v_client,
+                v_project_id, v_bp.freelancer_profile_id, v_bp.owner_team_id, v_client, p_client_business_id,
                 pg_catalog.left(v_bp.title, 200),
                 COALESCE(v_bp.description, '{}'::jsonb), COALESCE(v_bp.description_text, ''),
                 'one_off'::project_format,
@@ -997,8 +1028,8 @@ BEGIN
 END;
 $$;
 
-COMMENT ON FUNCTION marketplace.fn_buy_scoped_service (uuid, text, jsonb, date, boolean, text, jsonb, boolean) IS
-'A One-Off or Task paid at checkout becomes a funded engagement in the order''s transaction, as its buyer (Decision #457): the seller-owned project with the buyer as client, its stages, seats and rooms, the one master ticket, the instantiation record, projects.fund_ticket (first stage held; every stage under p_whole) and draft -> active. With p_terms (a quote offer''s, Decision #458 (a)) any listing the seller sells is bought as a One-Off on those terms. With p_deadline_bonus and a target date each milestone holds its deadline bonus too (Decision #468 (B), FBP DB13b). Internal: called by finance.place_wallet_order.';
+COMMENT ON FUNCTION marketplace.fn_buy_scoped_service (uuid, text, jsonb, date, boolean, text, jsonb, boolean, uuid) IS
+'A One-Off or Task paid at checkout becomes a funded engagement in the order''s transaction, as its buyer (Decision #457): the seller-owned project with the buyer as client, its stages, seats and rooms, the one master ticket, the instantiation record, projects.fund_ticket (first stage held; every stage under p_whole) and draft -> active. With p_terms (a quote offer''s, Decision #458 (a)) any listing the seller sells is bought as a One-Off on those terms. With p_deadline_bonus and a target date each milestone holds its deadline bonus too (Decision #468 (B), FBP DB13b). With p_client_business_id (a business basket, Decision #751) the business is the paying client (client_business_id) and the buying member, who must be able to purchase with it, the client person; never with p_terms. Internal: called by finance.place_wallet_order.';
 
 -- ---------------------------------------------------------------------------------------------
 -- marketplace.archive_service_draft(p_project_slug text, p_reason text) -> jsonb

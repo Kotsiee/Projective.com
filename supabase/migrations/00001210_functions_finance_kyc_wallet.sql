@@ -1886,6 +1886,11 @@ and KYB verification (PK403 kyb_required).';
 --     the buyer's answers to the listing's own intake (`metadata.answers`) on its order line, reduced
 --     to the questions the listing asks (projects.fn_session_intake_answers, Decision #453). Every
 --     other kind (a whole project, a service) is still refused (PS501) rather than paid into nowhere.
+--   * A One-Off or Task line (Decision #457) settles by creating its funded engagement
+--     (marketplace.fn_buy_scoped_service): a person's basket makes the buyer its client, a business's
+--     (Decision #751) the business its paying client and the buying member its client person. The
+--     business basket's spend gate counts the whole charge once, so the engagement's holds pass on its
+--     cover; a team or enterprise basket is refused (PU422).
 --   * A One-Off line that names an accepted quote offer (`metadata.quoteOfferId`, Decision #458; CK7)
 --     is priced from the OFFER, never from its listing or the line's snapshot: the buyer's own offer,
 --     accepted, not superseded, not yet paid for, in this order's currency, and not past its expiry —
@@ -2187,18 +2192,29 @@ BEGIN
             );
             CONTINUE;
         END IF;
-        -- A One-Off or a Task (Decision #457): bought by a person for themselves, priced NOW from the
-        -- listing's own milestones (milestone 1, or every one under the whole-project prepay), and made
-        -- a funded engagement below by marketplace.fn_buy_scoped_service as this buyer. Checked here in
-        -- checkout's own words, so the door's refusals are a backstop a buyer never reads.
+        -- A One-Off or a Task (Decision #457): bought by a person for themselves, or by a business
+        -- (Decision #751), priced NOW from the listing's own milestones (milestone 1, or every one under
+        -- the whole-project prepay), and made a funded engagement below by
+        -- marketplace.fn_buy_scoped_service as this buyer — for a business, with the business as the
+        -- engagement's paying client. A business basket's line is paid like its other lines: the spend
+        -- gate counts the buying member ONCE for the whole charge below (KYB, their envelope, the
+        -- threshold), and while an approval bound to the basket is pending the line simply waits in the
+        -- basket unpaid — nothing is created or held until the approved charge is paid. A team or an
+        -- enterprise does not buy one. Checked here in checkout's own words, so the door's refusals are
+        -- a backstop a buyer never reads.
         IF v_line.item_type IN ('one_off_service', 'single_service_task') THEN
-            IF v_basket.owner_type NOT IN ('user', 'freelancer') THEN
-                RAISE EXCEPTION '% can only be bought from a personal account for now — switch to your personal account to buy it', v_line.title
+            IF v_basket.owner_type NOT IN ('user', 'freelancer', 'business') THEN
+                RAISE EXCEPTION '% can only be bought from a personal or business account — switch accounts to buy it', v_line.title
                     USING ERRCODE = 'PU422';
             END IF;
             -- A line that buys an accepted quote offer (Decision #458; CK7): priced from the offer and
             -- made its one-milestone engagement through the offer's own terms. Any listing the seller
-            -- sells may be quoted, so the listing's delivery model is not this line's to match.
+            -- sells may be quoted, so the listing's delivery model is not this line's to match. An offer
+            -- is made to a person, so a business basket never pays one (Decision #751 (b)).
+            IF v_line.metadata ? 'quoteOfferId' AND v_basket.owner_type NOT IN ('user', 'freelancer') THEN
+                RAISE EXCEPTION '% is a custom offer made to you — buy it from your personal account', v_line.title
+                    USING ERRCODE = 'PU422';
+            END IF;
             IF v_line.metadata ? 'quoteOfferId' THEN
                 v_offer := NULL;
                 v_request := NULL;
@@ -2914,14 +2930,17 @@ BEGIN
         END IF;
         -- A One-Off or a Task: the engagement is created and funded now, in this transaction, so a refused
         -- hold refuses the order and an order never exists without its engagement (Decision #457). A quote
-        -- offer's line carries the offer's own terms (CK7); every other line builds from its listing's.
+        -- offer's line carries the offer's own terms (CK7); every other line builds from its listing's. A
+        -- business basket's engagement has the business as its paying client (Decision #751), so its
+        -- hold draws on the business wallet under the cover the basket's count left.
         IF v_line.l ? 'scoped' THEN
             v_bought := marketplace.fn_buy_scoped_service(
                 (v_line.l ->> 'item_id')::uuid, v_line.l ->> 'brief', v_line.l -> 'answers',
                 (v_line.l ->> 'target_date')::date, (v_line.l ->> 'whole')::boolean,
                 'order:' || (v_line.l ->> 'id'),
                 v_line.l -> 'terms',
-                COALESCE((v_line.l ->> 'deadline_bonus')::boolean, false)
+                COALESCE((v_line.l ->> 'deadline_bonus')::boolean, false),
+                CASE WHEN v_basket.owner_type = 'business' THEN v_basket.owner_id END
             );
             IF (v_bought ->> 'amount_cents')::bigint IS DISTINCT FROM (v_line.l ->> 'gross')::bigint THEN
                 RAISE EXCEPTION 'The price of % changed while you were paying — review the total and try again', v_line.l ->> 'title'
@@ -3226,9 +3245,11 @@ membership and a seat escrow (projects.fn_confirm_seat), and 1-1 sessions and se
 (Decision #211), which settle into a one-seat cohort with one escrow per sitting
 (projects.fn_book_session_slot); a seat, session or block order line keeps the buyer''s intake answers
 (projects.fn_session_intake_answers, Decision #453); and One-Offs and Tasks bought by a person for
-themselves (Decision #457), priced from the listing''s milestones (marketplace.fn_scoped_service_price)
-and settled by creating the funded engagement in this transaction (marketplace.fn_buy_scoped_service),
-the line linking its project and held escrow; a One-Off line naming an accepted quote offer (Decision
+themselves (Decision #457) or by a business (Decision #751: the business the engagement''s paying client,
+under the spend gate''s one count of the basket), priced from the listing''s milestones
+(marketplace.fn_scoped_service_price) and settled by creating the funded engagement in this transaction
+(marketplace.fn_buy_scoped_service), the line linking its project and held escrow; a team or enterprise
+basket is refused PU422; a One-Off line naming an accepted quote offer (Decision
 #458; CK7) is priced from the offer — the buyer''s own, accepted, not superseded, unpaid, in this
 currency and not past its expiry — and becomes one milestone held at that price through the offer''s
 terms (marketplace.fn_quote_offer_terms as p_terms); every other kind is refused. The net must equal p_expected_minor (the
@@ -3243,7 +3264,7 @@ Idempotent on the key, re-checked after the basket lock. Refusal SQLSTATEs: 4250
 verification · PB404 basket gone · PC409 basket/price/promo/seat hold changed, price_changed (the net is
 not p_expected_minor), promo_exhausted (the cap was reached), a session time that passed, or a quote
 offer no longer on offer, already paid for or past its expiry · PD422 a
-line needs a delivery address · PU422 your own listing (yours, or your team''s), or a ticket not purchasable / not this account''s · PS409 the cohort filled or closed, or the
+line needs a delivery address · PU422 your own listing (yours, or your team''s), or a ticket not purchasable / not this account''s, or a One-Off or Task in a team or enterprise basket (a custom offer in any but a personal one) · PS409 the cohort filled or closed, or the
 session time was taken · PS501 not payable here · PF402 wallet · PA403 spend limit/approval · 22023 bad
 attempt key, or a line''s intake answers malformed or over 32 KB.';
 

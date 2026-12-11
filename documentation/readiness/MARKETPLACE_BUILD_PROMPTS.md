@@ -189,7 +189,8 @@ check, #447). Record each run in its row's evidence; MKZ step 1 checks them.
   (`FOUNDER_QUESTIONNAIRE.md` Part D).
 - **MK-41's screening** is built (T&S SN3, #645); it holds in a hosted environment once that
   environment's safety node answers (PRD-D10; the node lives outside this repo).
-- **MK-56** (a business buys a One-Off) is ruled individuals-only for now (#457).
+- **MK-56** (a business buys a One-Off or Task) was ruled individuals-only by #457; the owner lifted
+  that on 2026-12-11 and it is built (#751).
 - **PRD-M5's seller tax forms** (1099 / W-9) were a payout-side question: LEGAL LG6 landed
   (Decision #527, Stripe first). CK4 covers checkout and invoice tax only.
 

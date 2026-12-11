@@ -19,6 +19,8 @@ import {
 	CheckoutBackendService,
 	type CheckoutIo,
 	payingWalletOf,
+	scopedBuyerAllowed,
+	scopedBuyerRefusal,
 	setCheckoutIoForTesting,
 	walletStandingOf,
 } from "./CheckoutBackendService.ts";
@@ -1140,18 +1142,51 @@ Deno.test("a One-Off or Task with no brief is not refused as unpayable: it is se
 	}
 });
 
-Deno.test("a business account is told before Pay that a One-Off is bought from a personal account", async () => {
-	const world: World = { lines: [oneOff()], ownerType: "business" };
-	await withCheckout(world, async (spy) => {
-		const session = await sessionOf();
-		const blocker = session.blockers.find((b) => b.itemId === "line-one-off");
-		assertEquals(blocker?.code, "no_provider");
-		assertStringIncludes(blocker?.message ?? "", "personal account");
-		const result = await create(
-			payFor(world, { expectedCharge: { minor: 40_000, currency: "GBP" } }),
-		);
-		assertEquals([result.status, spy.orders.length, spy.charges.length], ["failed", 0, 0]);
-	});
+Deno.test("a business account pays a One-Off or Task from its wallet: no blocker, the order door re-prices it (Decision #751)", async () => {
+	for (const kind of ["one_off_service", "single_service_task"] as const) {
+		const world: World = { lines: [oneOff({ kind })], ownerType: "business" };
+		await withCheckout(world, async (spy) => {
+			const session = await sessionOf();
+			assertEquals(session.blockers, []);
+			const result = await create(
+				payFor(world, { expectedCharge: { minor: 40_000, currency: "GBP" } }),
+			);
+			assertEquals(result.status, "succeeded");
+			assertEquals(
+				spy.orders.map((
+					{ door, args },
+				) => [door, (args.p_units as Record<string, number>)["line-one-off"]]),
+				[["place_wallet_order", 40_000]],
+			);
+		});
+	}
+});
+
+Deno.test("a team or enterprise account is told before Pay that a One-Off is bought from a personal or business account", async () => {
+	for (const ownerType of ["team", "enterprise"] as const) {
+		const world: World = { lines: [oneOff()], ownerType };
+		await withCheckout(world, async (spy) => {
+			const session = await sessionOf();
+			const blocker = session.blockers.find((b) => b.itemId === "line-one-off");
+			assertEquals(blocker?.code, "no_provider");
+			assertEquals(blocker?.message, scopedBuyerRefusal("Brush pack"));
+			const result = await create(
+				payFor(world, { expectedCharge: { minor: 40_000, currency: "GBP" } }),
+			);
+			assertEquals([result.status, spy.orders.length, spy.charges.length], ["failed", 0, 0]);
+		});
+	}
+});
+
+Deno.test("scopedBuyerAllowed: a person or a business buys a One-Off or Task, a team or an enterprise does not", () => {
+	assertEquals(
+		(["user", "freelancer", "business", "team", "enterprise"] as const).map(scopedBuyerAllowed),
+		[true, true, true, false, false],
+	);
+	assertStringIncludes(
+		scopedBuyerRefusal("Logo sprint"),
+		"Logo sprint can only be bought from a personal or business account",
+	);
 });
 
 Deno.test("no promo code applies beside a One-Off: it is an escrow line", async () => {

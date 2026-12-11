@@ -951,8 +951,9 @@ Governs shared wallets (Business / Team / Enterprise).
   requires an **active** business (`org.fn_assert_business_active`, `55000 business_not_active`,
   Decision #236) that is **KYB-verified**, counts the spend against the envelope of the **member who
   acts** (never the project owner's, unless no person acts: a claim, the Chain Reaction or the
-  auto-fund drain spends as the project owner) **once** per spend (a basket's ticket line counts
-  against the buyer at the basket, not again at its hold), and applies the approval threshold. The
+  auto-fund drain spends as the project owner) **once** per spend (a basket's ticket line, and its
+  One-Off or Task line (Decision #751), counts against the buyer at the basket, not again at its
+  hold), and applies the approval threshold. The
   threshold is the wallet's own `approval_threshold_cents`, else the platform's
   `vault_approval_threshold_cents` in the wallet's currency — one resolver, `fn_business_threshold`,
   for every reader. The platform default is a **per-currency map** in each currency's minor units,

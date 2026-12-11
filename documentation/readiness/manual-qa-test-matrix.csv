@@ -699,8 +699,11 @@ Ref: finance-model 15 (#172)","","","",""
 "BIZ-17","Businesses & Enterprise","The Bench & re-hire","Built","Business member (Helia, Atlas)","/businesses/:h/talent, /api/workspace/bench","1. Open Talent; re-hire someone","* Every freelancer and team hired, with project counts
 * Re-hire opens an invitation; erased accounts leave the bench
 Ref: MW-48","","","",""
-"BIZ-18","Businesses & Enterprise","A business buys a One-Off or Task service","Not Built / Planned","Business member","/view/:id -> /checkout","1. Add a One-Off service as the business; go to Pay","* Ruled individuals-only for now (#457): checkout says so before Pay
-* place_wallet_order refuses a business basket PU422
+"BIZ-18","Businesses & Enterprise","A business buys a One-Off or Task service","Built","Business member who may purchase, with vault spend on a KYB-verified business wallet","/view/:id -> /checkout","1. Switch to the business; scope a One-Off from its listing; go to Pay; pay from the business wallet
+2. Once the seller has delivered milestone 1, approve its stage","* The business wallet pays; the business is the engagement's client and the buyer its client person (#751)
+* Over the member's limit or the approval threshold, Pay waits for another member's approval
+* A team or enterprise account is told before Pay to switch; a custom offer is bought from the personal account
+* Approving milestone 1 opens milestone 2 held on the business wallet, counted on the buyer's limit (the Chain Reaction)
 Ref: MK-56","","","",""
 "BIZ-19","Businesses & Enterprise","Business settings: visibility, archive, restore","Partial","Business owner","/businesses/:h/settings","1. Change visibility; archive; restore","* Spec: archive names its blockers; restore to active if ever published
 * Gap: settings unbuilt; a published business stays invite-only

@@ -19,6 +19,7 @@ import type {
 	MonthlyInvoicing,
 	ProviderAvailability,
 	ProviderContext,
+	PurchaseOwnerType,
 	SaveBuyerDetails,
 	SavedCard,
 	SpendLimitBlock,
@@ -132,6 +133,20 @@ const SCOPED_KINDS: ReadonlySet<BasketItem["itemType"]> = new Set([
 	"one_off_service",
 	"single_service_task",
 ]);
+
+/**
+ * Whose basket may buy a One-Off or Task: a person's own (Decision #457) or a business's, which
+ * becomes the engagement's paying client (Decision #751) — the twin of
+ * `finance.place_wallet_order`'s PU422. A team or an enterprise does not buy one.
+ */
+export function scopedBuyerAllowed(ownerType: PurchaseOwnerType): boolean {
+	return ownerType === "user" || ownerType === "freelancer" || ownerType === "business";
+}
+
+/** What a team or enterprise basket's One-Off or Task line says before Pay. */
+export function scopedBuyerRefusal(title: string): string {
+	return `${title} can only be bought from a personal or business account. Switch accounts to buy it, or save it for later.`;
+}
 
 /** Whether a One-Off or Task line carries the brief its engagement is created from. */
 function hasBrief(item: BasketItem): boolean {
@@ -312,15 +327,12 @@ function blockersFor(
 				itemId: item.id,
 			});
 		}
-		// Bought by a person for themselves (Decision #457): a business account cannot buy one yet.
-		if (
-			SCOPED_KINDS.has(item.itemType) && owner.ownerType !== "user" &&
-			owner.ownerType !== "freelancer"
-		) {
+		// Bought by a person for themselves (Decision #457) or by a business, which becomes the
+		// engagement's client (Decision #751); a team or an enterprise does not buy one.
+		if (SCOPED_KINDS.has(item.itemType) && !scopedBuyerAllowed(owner.ownerType)) {
 			blockers.push({
 				code: "no_provider",
-				message:
-					`${item.title} can only be bought from your personal account for now. Switch to your personal account to buy it, or save it for later.`,
+				message: scopedBuyerRefusal(item.title),
 				itemId: item.id,
 			});
 		}

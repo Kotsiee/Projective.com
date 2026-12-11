@@ -30,9 +30,9 @@ describe a draft three different ways.
 | `fn_write_blueprint_stages(p_project_id uuid, p_bp marketplace.service_blueprints, p_terms jsonb)` | INVOKER (internal) | Writes the stages of `p_terms`, else of `fn_blueprint_stage_terms(p_bp)`, into a new engagement and returns their ids in order. `p_terms` is a JSON array of rows in that shape, the seam another terms source writes through. Per stage: the row (its name, else `Stage N` or a Task's `Delivery`; its brief as HTML via `fn_plain_text_html`, a Task's falling back to the listing's; its deliverables as a default checklist and milestone line; its skills as `org.skills` slugs where a label matches; `status = 'assigned'`; its price and intensity terms, which `trg_stage_intensity_terms` freezes; its **CREATE category**, the listing's `catalogue.listings.create_category` (the blueprint has none of its own; were two listings ever to publish one blueprint, the published one, then the newest), copied whatever priced the stages, so every caller gets it, as a label of the work and never a weight on $W_i$ (#338 P4; #417 (c), SC2); NULL stays NULL); its **start trigger** (below); the seller's `accepted` seat (a freelancer seat, or the team's for a team listing), so the seller claims a funded ticket with no hire step — inserted directly rather than through the hire door, whose overlapping-stage refusal does not apply to a service sold to many buyers at once (Decision #427); and the stage's room. Revision terms arrive through `trg_stage_revision_terms`, which reads `source_blueprint_id`. **Start triggers** (Decision #217), mapped as `stageTriggerToDb` maps them: the first stage, and any stage whose `startTrigger` is `on_project_start`, gets `start_trigger_type = on_project_start` with no dependency; `after_previous` (the default, also for a missing or unknown value) and `fixed_offset` get `dependent_on_stage` with `start_dependency_stage_id` = the previous stage and `start_dependency_lag_days` = `lagDays` (clamped 0–90) for `fixed_offset`, else 0; `chain_reaction` = `chainReaction` (default true). No terms is refused `22023`. |
 | `fn_intake_answers(p_fields jsonb, p_intake jsonb)` | IMMUTABLE (internal) | The buyer's answers reduced to the listing's own `intake_fields` ids. A non-object or an answer set over 32 KB is refused `22023`. |
 | `fn_scoped_service_price(p_blueprint_id uuid, p_whole boolean)` | STABLE SQL (internal) | What checkout charges for a One-Off or a Task: the first milestone's `price`, or every milestone's when `p_whole` (the buyer's whole-project prepay); a Task's one stage either way. NULL for any other delivery model or when a charged milestone has no price. |
-| `fn_buy_scoped_service(p_blueprint_id uuid, p_brief text, p_answers jsonb, p_target_date date, p_whole boolean, p_idempotency_key text, p_terms jsonb)` | DEFINER (internal) | A One-Off or Task paid at checkout becomes a funded engagement (below); with `p_terms` (a quote offer's, Decision #491), any listing the seller sells. |
+| `fn_buy_scoped_service(p_blueprint_id uuid, p_brief text, p_answers jsonb, p_target_date date, p_whole boolean, p_idempotency_key text, p_terms jsonb, p_deadline_bonus boolean, p_client_business_id uuid)` | DEFINER (internal) | A One-Off or Task paid at checkout becomes a funded engagement (below); with `p_terms` (a quote offer's, Decision #491), any listing the seller sells; with `p_client_business_id`, the business is its paying client (Decision #751). |
 
-### A One-Off or Task bought at checkout (Decision #457)
+### A One-Off or Task bought at checkout (Decisions #457, #751)
 
 A One-Off or a Task is scoped in the configure dialog and **paid at checkout**, so the payment
 creates it already funded. `finance.place_wallet_order` calls `fn_buy_scoped_service` for a
@@ -42,7 +42,12 @@ back: no engagement outlives a failed payment, and no payment outlives a failed 
 transaction it writes:
 
 1. **The project.** Owned by the listing's seller (filed under `owner_team_id` for a team listing),
-   with the buyer as `client_user_id` (Decision #427). `format = 'one_off'` with
+   with the buyer as `client_user_id` (Decision #427). A business basket's purchase
+   (`p_client_business_id`, Decision #751) also files the business as `client_business_id`: the
+   business is the paying client, and the member who bought it is the client person and reviewer.
+   Its members read the engagement, its funders (`fn_can_fund_project`: vault `spend` on the business
+   wallet in the project's currency) fund the later milestones, and its refunds return to the
+   business wallet, as on any business engagement. `format = 'one_off'` with
    `structure_variation` `one_off` (milestones) or `single_task` (a Direct Deliverable),
    `budget_amount_cents` = every stage's price, `source_blueprint_id`, and `allow_deadline_bonuses`
    the buyer's choice at checkout (`p_deadline_bonus`, Decision #468 (B), FBP DB13b), and only beside a
@@ -58,7 +63,9 @@ transaction it writes:
    target date is the final stage's `due_at`. It is created in New and unclaimed.
 4. **The `projects.service_instantiations` row.**
 5. **`projects.fund_ticket` as the buyer.** The first stage is held, which places the ticket there
-   prepaid; the seller binds it by claiming. Under the whole-project prepay every later stage is
+   prepaid; the seller binds it by claiming. A business purchase is held on the business wallet
+   (`payer_business_id`) and passes the spend gate on the basket's cover: `place_wallet_order` has
+   already counted the order total against the buyer's envelope once. Under the whole-project prepay every later stage is
    `reserved` and held on arrival (Decision #430). Otherwise each later stage locks when the
    previous one is approved (the Chain Reaction) or waits as Needs funding. Then
    `projects.set_project_status` moves it `draft → active`.
@@ -76,10 +83,13 @@ Pipeline projects only.
 | Unknown or unpublished listing, or a minor seller | `P0002` |
 | Not a One-Off or Direct Deliverable (checked only without `p_terms`: a quote offer may answer a Pipeline or a group-session listing and is bought as a one-milestone One-Off, Decision #491), an unpriced stage, no brief, a key outside 8–120 characters, malformed or oversized answers | `22023` |
 | A target date in the past | `22007` |
-| The buyer's own listing, or their team's | `PU422` |
+| The buyer's own listing, or their team's; a quote offer's terms bought for a business (an offer is made to a person) | `PU422` |
+| `p_client_business_id` names a business that is not active | `55000` |
+| The buyer is not an active member of that business who may `purchase` | `PK403` (`missing_permission: purchase`) |
 | The wallet cannot cover the hold (`fund_ticket`) | `PF402` |
 
-Probe: [`supabase/probes/one_off_checkout.sql`](../../../supabase/probes/one_off_checkout.sql).
+Probes: [`supabase/probes/one_off_checkout.sql`](../../../supabase/probes/one_off_checkout.sql) and,
+for a business buyer, [`supabase/probes/business_one_off_checkout.sql`](../../../supabase/probes/business_one_off_checkout.sql).
 
 ### Idempotency
 

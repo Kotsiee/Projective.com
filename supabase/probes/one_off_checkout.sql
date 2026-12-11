@@ -17,7 +17,8 @@
 --   6. A Task: one stage, single_task, held at the listing price, no due date and no bonus terms.
 --   7. A refused hold rolls everything back: no project, no ticket, no escrow, the wallet untouched.
 --   8. finance.place_wallet_order: the line is re-priced, the order line links the engagement, a
---      business basket and a moved price are refused with nothing written.
+--      moved price is refused with nothing written (a business basket buys one too, Decision #751:
+--      business_one_off_checkout.sql).
 --   9. Conservation (finance.v_conservation_identity, FBP DB16): every purchase and refusal above
 --      leaves each currency's imbalance where it was, measured after each of the fixture's own moves.
 --
@@ -490,7 +491,6 @@ DECLARE
     v_b0 bigint;
     v_projects bigint;
     v_orders bigint;
-    v_biz record;
 BEGIN
     SELECT jsonb_array_length(stage_template) INTO v_n FROM marketplace.service_blueprints WHERE id = v_oneoff;
     PERFORM pg_temp.act(v_buyer);
@@ -587,28 +587,8 @@ BEGIN
     END IF;
     RAISE NOTICE 'PASS 8 refused checkouts left no project and no order';
 
-    -- Individuals only (owner ruling): a business basket is refused before anything is written.
-    SELECT b.id, b.owner_user_id INTO v_biz
-      FROM org.business_profiles b
-      JOIN finance.wallets w ON w.owner_type = 'business' AND w.owner_id = b.id AND w.currency = 'USD'
-     WHERE b.kyb_status = 'verified' AND b.status = 'active' AND b.owner_user_id IS NOT NULL
-       AND b.owner_user_id <> current_setting('probe.seller')::uuid
-     ORDER BY b.id LIMIT 1;
-    IF v_biz.id IS NULL THEN
-        RAISE NOTICE 'SKIP 8 no verified business with a USD wallet in the seed';
-    ELSE
-        PERFORM pg_temp.act(v_biz.owner_user_id);
-        v_line := pg_temp.scoped_line('business', v_biz.id, v_oneoff, 'one_off_service', '{}');
-        SELECT basket_id INTO v_basket FROM finance.basket_items WHERE id = v_line;
-        BEGIN
-            PERFORM finance.place_wallet_order(v_basket, ARRAY[v_line], 'USD',
-                jsonb_build_object(v_line::text, 120000), NULL, 'probe-lv2-8e', 120000);
-            RAISE EXCEPTION 'FAIL 8 a business bought a One-Off';
-        EXCEPTION WHEN SQLSTATE 'PU422' THEN
-            RAISE NOTICE 'PASS 8 a business basket refused PU422 (%)', SQLERRM;
-        END;
-        PERFORM pg_temp.act(v_buyer);
-    END IF;
+    -- A business basket buys one too (Decision #751, lifting #457's individuals-only clause): its money
+    -- path — who pays, the escrow, the envelope and its refusals — is business_one_off_checkout.sql's.
 
     -- A Task through checkout, at the listing price.
     v_line := pg_temp.scoped_line(v_owner_type, v_buyer, current_setting('probe.task')::uuid, 'single_service_task', '{}');
