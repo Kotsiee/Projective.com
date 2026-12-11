@@ -73,7 +73,7 @@ export function deriveEffectiveContext(base: UserContext, seam: DevSeamState | n
 	const { isClient, isFreelancer } = personaCapabilities(seam.persona);
 	const restricted = !seam.ageRestriction || seam.ageRestriction === "auto"
 		? base.restricted
-		: seam.ageRestriction === "minor";
+		: seam.ageRestriction !== "adult";
 	const isOperator = !seam.operatorMode || seam.operatorMode === "auto"
 		? base.isOperator
 		: seam.operatorMode === "on";

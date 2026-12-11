@@ -83,7 +83,10 @@ once) and **the actor is never notified about their own action**.
 
 ### `comms.fn_resolve_channels(p_user_id, p_type_key) → comms.notification_channel[]`
 
-The routing matrix in one function. Precedence, highest first:
+The routing matrix in one function. **Under 16, Marketing goes nowhere** (Decision #336, ruling
+I4): a `marketing`-category type resolves to no channel when `comms.fn_marketing_barred` holds,
+before every rule below (a Marketing type is never mandatory, by the catalog's CHECK). Otherwise,
+precedence, highest first:
 
 1. **catalog `mandatory`** — returns `default_channels`, ignoring every preference and the snooze;
    inside quiet hours it drops `push`/`sms` unless the type sets `overrides_quiet_hours` (Decision
@@ -122,6 +125,19 @@ router (item 4 above), the unread escalation and the digests; Settings → Notif
 switches through the same rule (`categoryChannelOn`, `apps/web/features/settings/core/`). A global
 toggle clears every category's value for its channel (`resetChannels`), so it withdraws a Marketing
 yes rather than granting one.
+
+### `comms.fn_marketing_barred(p_user_id uuid) → boolean`
+
+Whether Marketing must not reach a person: true unless their age is provably 16 or over
+(`org.fn_age_years(dob, timezone) >= 16` on `org.users_public`), so an unknown person or a missing
+date of birth is barred too. The one global rule of Decision #336, ruling I4 (no marketing email
+under 16, on a non-consent lawful basis), read at every point the engine decides a channel: the
+router (above), the unread escalation, the digest build and the digest claim; and by
+`community.fn_newsletter_age_barred` for the newsletter. A 16th birthday lifts it on the person's
+own date, as every age turns over. `STABLE`, `search_path = ''`, invoker, no grant: only those
+definers call it. Settings → Notifications hides the Marketing row under 16 and refuses a save that
+turns it on (`isUnder16`, `packages/backend/services/user/marketing-age.ts`). Pinned by
+`supabase/probes/under16_marketing.sql` and `notify_engine.sql` §6.
 
 ### `comms.fn_resolve_type_key(p_key) → text`
 
@@ -203,7 +219,8 @@ the first five through `NotificationInboxBackendService` (`/api/notifications/*`
 
 **Not granted to `authenticated`:** `fn_notify`, `fn_notify_many`, `fn_enqueue`, `fn_cancel_queued`,
 `fn_process_queue`, `fn_resolve_channels`, `fn_is_quiet_hours`, `fn_is_suppressed`,
-`fn_category_channel_on`, `fn_enqueue_basket_nudges`. A client that could call `fn_notify` could
+`fn_category_channel_on`, `fn_marketing_barred`, `fn_enqueue_basket_nudges`. A client that could
+call `fn_notify` could
 spoof any notification to any user; one that could call `fn_process_queue` could force-send every
 pending reminder.
 
@@ -233,13 +250,14 @@ pending reminder.
 delivery row is what stops every tick sending another copy. It adds the email only where the
 person's email channel for that type is on, read in the router's order: a snooze withholds it unless
 the event is `critical`, then a live mute of the type that covers email, then the category's email
-toggle, else the global one — Marketing only by its own yes (CAS N9; `fn_category_channel_on`).
+toggle, else the global one — Marketing only by its own yes (CAS N9; `fn_category_channel_on`),
+and never for a person under 16 (`fn_marketing_barred`).
 `fn_build_digests` is idempotent by the unique index on
 `(user_id, period, window_start)`. It picks every person whose cadence for some category is this
 period — the category row's `digest_frequency`, else the global one, as the router defers on — and
 rolls up the digestible rows of only those categories whose email is on (read through
-`fn_category_channel_on`, so Marketing joins a digest only by its own yes), so a per-category digest
-is no longer lost (CAS N10).
+`fn_category_channel_on`, so Marketing joins a digest only by its own yes, and never under 16 by
+`fn_marketing_barred`), so a per-category digest is no longer lost (CAS N10).
 
 **The digest is mailed (PROJECTS NO2, PRD-E15).** Two service-role definers (`search_path = ''`)
 behind the `comms-digest-send` job:
@@ -252,7 +270,8 @@ behind the `comms-digest-send` job:
   (built more than 24 hours ago), `no_target` (no primary verified address), `suppressed_destination`
   (a hard bounce, ruling N3 (b)), `snoozed` (`muted_until` ahead), or `no_items`. It first drops each
   notice since archived, of a category whose email is now off (`fn_category_channel_on`), of a type
-  now muted for email, and Marketing for an address that unsubscribed. A sender that died holding the
+  now muted for email, Marketing for an address that unsubscribed, and Marketing for a person
+under 16 (`fn_marketing_barred`). A sender that died holding the
   fifth lease closes it `failed` (`lease_lapsed`). Otherwise it leases the digest for 15 minutes
   (`attempts + 1`) and returns its address, its `counts` by category and up to 50 `items`
   (`title`, `action_url`, `category`). It never returns a body or a payload, and `marketing` says a

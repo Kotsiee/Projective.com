@@ -18,6 +18,7 @@ import {
 	type PrefsRow,
 	resetPatch,
 	summariseCatalog,
+	turnsMarketingOn,
 	writeFailure,
 } from "./notification-center.ts";
 
@@ -227,5 +228,19 @@ Deno.test("writeFailure — session problems are 401; anything unknown is an out
 		assertEquals(result.ok, false);
 		assertEquals(result.status, 503);
 	}
+});
+// #endregion
+
+// #region Under 16 (Decision #336, ruling I4)
+Deno.test("turnsMarketingOn — only a Marketing row switching a channel on; off, null and other categories are not", () => {
+	assertEquals(turnsMarketingOn({ categories: [{ category: "marketing", email: true }] }), true);
+	assertEquals(turnsMarketingOn({ categories: [{ category: "marketing", inApp: true }] }), true);
+	assertEquals(
+		turnsMarketingOn({ categories: [{ category: "marketing", email: false, push: null }] }),
+		false,
+	);
+	assertEquals(turnsMarketingOn({ categories: [{ category: "work", email: true }] }), false);
+	assertEquals(turnsMarketingOn({ prefs: { email: true } }), false);
+	assertEquals(turnsMarketingOn({}), false);
 });
 // #endregion

@@ -21,6 +21,13 @@
  * | `pj_contact_receipt`                | `features/contact/core/contact-form.ts` `receiptCookie` (Path=/contact, HttpOnly, 10 minutes) |
  * | `pj.dev.*`                          | the Dev Context Switcher (`features/devtools/`), development only    |
  *
+ * **Every cookie here is essential or a preference; none is non-essential** (`cookies.test.ts` pins
+ * each one's class). A new non-essential cookie — analytics, advertising, anything a person could
+ * refuse and still get the service they asked for — must check the age band first: nobody under 16
+ * gets one, on the same one global rule that keeps Marketing from them (Decision #336, ruling I4;
+ * `isUnder16`, `packages/backend/services/user/marketing-age.ts`). It then needs its own section here
+ * and its own class in the test, which fails until both exist.
+ *
  * Browser storage (the "Storage in your browser" clause): `utils/storage-keys.ts` `LocalKeys` /
  * `SessionKeys`, and the design system's own layout keys (`packages/ui`: `theme`, splitter, calendar
  * and table state); the IndexedDB database `pj-offline` (`CacheKeys.OFFLINE_DB`, written by

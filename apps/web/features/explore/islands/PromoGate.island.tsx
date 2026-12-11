@@ -71,7 +71,7 @@ export default function PromoGate(
 			? personaCapabilities(seam.value.persona).isFreelancer
 			: viewerFreelancer,
 		viewerRestricted: seam.value?.ageRestriction && seam.value.ageRestriction !== "auto"
-			? seam.value.ageRestriction === "minor"
+			? seam.value.ageRestriction !== "adult"
 			: viewerRestricted,
 		mode: seam.value?.promoDismissal ?? "auto",
 	});

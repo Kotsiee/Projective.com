@@ -84,7 +84,8 @@ COMMENT ON FUNCTION editorial.fn_guard_release_version_immutable() IS
 -- from packages/backend/services/newsletter/:
 --
 --   fn_newsletter_pending_topics      what a confirmation would apply to a row, or NULL (the one rule);
---   fn_newsletter_suppressed          whether the suppression list refuses the address for marketing;
+--   fn_newsletter_age_barred          whether a person under 16 holds the address (ruling I4);
+--   fn_newsletter_suppressed          whether the address is refused for marketing: listed, or barred;
 --   subscribe_newsletter              the public form: records the request, reports a mail as due;
 --   read_newsletter_link              what the mailed link's pages show, writing nothing (a GET);
 --   confirm_newsletter                the Confirm button's POST: applies the pending request;
@@ -120,10 +121,33 @@ AS $$
     END;
 $$;
 
--- community.fn_newsletter_suppressed — whether comms.fn_is_suppressed refuses this address for
--- marketing email: a hard bounce blocks every category, a complaint or an unsubscribe Marketing, and
--- the newsletter is Marketing (ruling N3 (b)). SECURITY DEFINER so the newsletter's doors need
--- nothing of `comms` but this one boolean for one address, whatever USAGE the service role holds
+-- community.fn_newsletter_age_barred — whether a person under 16 holds this address (Decision #336,
+-- ruling I4: no marketing email under 16, and the newsletter is Marketing): a verified address of an
+-- account comms.fn_marketing_barred bars, compared case-insensitively. Only a verified address
+-- counts, so nobody can bar an address they do not own by adding it to their own account. SECURITY
+-- DEFINER because the service role holds no column of a date of birth; it answers one boolean.
+CREATE OR REPLACE FUNCTION community.fn_newsletter_age_barred(p_email text)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT EXISTS (
+        SELECT 1
+          FROM org.user_emails ue
+         WHERE lower(ue.email) = lower(btrim(p_email))
+           AND ue.verified_at IS NOT NULL
+           AND comms.fn_marketing_barred(ue.user_id)
+    );
+$$;
+
+-- community.fn_newsletter_suppressed — whether this address is refused for marketing email:
+-- comms.fn_is_suppressed refuses it (a hard bounce blocks every category, a complaint or an
+-- unsubscribe Marketing, and the newsletter is Marketing, ruling N3 (b)), or a person under 16 holds
+-- it (fn_newsletter_age_barred, ruling I4). So a subscription recorded before its holder's account
+-- existed is never mailed and never pushed to the provider. SECURITY DEFINER so the newsletter's doors
+-- need nothing of `comms` but this one boolean for one address, whatever USAGE the service role holds
 -- there (00002500); nothing else of `comms` is reachable through it.
 CREATE OR REPLACE FUNCTION community.fn_newsletter_suppressed(p_email text)
 RETURNS boolean
@@ -136,7 +160,7 @@ AS $$
         'email'::comms.notification_channel,
         p_email,
         'marketing'::comms.notification_category
-    );
+    ) OR community.fn_newsletter_age_barred(p_email);
 $$;
 
 -- community.subscribe_newsletter — the public form's writer. Its TypeScript twin is
@@ -162,6 +186,11 @@ $$;
 -- stamps confirmation_sent_at, and only that column: it is not a change of the subscription, so
 -- updated_at is left alone. The answer carries the token and the topics to confirm only when the mail
 -- is due; the service sends it after this transaction commits.
+--
+-- An address a person under 16 holds (fn_newsletter_age_barred) is refused with PM403 before anything
+-- is read or written (ruling I4). The service answers a signed-in account under 16 with the sentence
+-- Settings shows, and the public form with its usual success, so the form never tells who holds an
+-- address.
 --
 -- `already_subscribed` is true exactly for `unchanged`. The service answers every outcome with the
 -- same public success, so neither field reaches the form. The row is locked before it is read, and a
@@ -192,6 +221,10 @@ DECLARE
 BEGIN
     IF v_email IS NULL OR v_email !~ '^[^\s@]+@[^\s@]+\.[^\s@]+$' OR char_length(v_email) > 254 THEN
         RAISE EXCEPTION 'A valid email address is required.' USING ERRCODE = '22023';
+    END IF;
+
+    IF community.fn_newsletter_age_barred(v_email) THEN
+        RAISE EXCEPTION 'newsletter: marketing email starts at 16' USING ERRCODE = 'PM403';
     END IF;
 
     LOOP

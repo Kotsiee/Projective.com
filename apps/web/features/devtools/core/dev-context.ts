@@ -746,9 +746,10 @@ export interface DevOverrides {
 	 */
 	emailConfirmation: DevEmailConfirmation;
 	/**
-	 * The age guardrail (Decision #190): follow the token's `isRestricted` claim, act as a 13–17
-	 * account (every buy/sell route answers the age 403), or skip the routes' mirror so a real minor
-	 * meets the database's own refusal. Server-side, through the `pj.dev.age` cookie.
+	 * The age guardrail (Decision #190): follow the token's `isRestricted` claim, act as a 13–15 or a
+	 * 16–17 account (every buy/sell route answers the age 403; 13–15 also loses Marketing, ruling I4),
+	 * or skip the routes' mirror so a real minor meets the database's own refusal. Server-side,
+	 * through the `pj.dev.age` cookie.
 	 */
 	ageRestriction: DevAgeRestriction;
 	/**
@@ -1708,10 +1709,14 @@ export const DEV_EMAIL_CONFIRMATIONS: ReadonlyArray<DevOption<DevEmailConfirmati
 	{ value: "confirmed_signed_in", label: "Signed in" },
 ];
 
-/** Age guardrail positions (Decision #190). `Token` follows the session's `isRestricted` claim. */
+/**
+ * Age guardrail positions (Decision #190). `Token` follows the session's `isRestricted` claim and the
+ * stored date of birth; `13–15` is the no-Marketing band (Decision #336, ruling I4).
+ */
 export const DEV_AGE_RESTRICTIONS: ReadonlyArray<DevOption<DevAgeRestriction>> = [
 	{ value: "auto", label: "Token" },
-	{ value: "minor", label: "Minor (13–17)" },
+	{ value: "under16", label: "13–15" },
+	{ value: "minor", label: "16–17" },
 	{ value: "adult", label: "Adult" },
 ];
 
@@ -2570,7 +2575,7 @@ export function applyDevContext(base: UserContext): UserContext {
 	// Single-sourced from `personaCapabilities` so the chrome deriver and the `/projects` seam consumer
 	// agree — notably a **business is buyer-only** (`isFreelancer: false`, Decisions #9/#10/#16).
 	const { isClient, isFreelancer } = personaCapabilities(o.accountType);
-	const restricted = o.ageRestriction === "auto" ? base.restricted : o.ageRestriction === "minor";
+	const restricted = o.ageRestriction === "auto" ? base.restricted : o.ageRestriction !== "adult";
 	const isOperator = o.operatorMode === "auto" ? base.isOperator : o.operatorMode === "on";
 
 	return {

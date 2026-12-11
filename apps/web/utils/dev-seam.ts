@@ -651,12 +651,15 @@ export type DevContextRanking = "auto" | ContextRankingOverride;
 export type DevEmailConfirmation = "auto" | "pending" | "confirmed" | "confirmed_signed_in";
 
 /**
- * The age guardrail (Decision #190): `auto` follows the session token's `isRestricted` claim; `minor`
- * acts as a 13–17 account, so every buy/sell API route answers its age 403; `adult` skips the routes'
- * mirror for a real minor, so the database's own refusal (`PM403`) is what answers. Reaches the server
- * through the `pj.dev.age` cookie, which only a development build reads.
+ * The age guardrail (Decision #190): `auto` follows the session token's `isRestricted` claim and the
+ * stored date of birth; `under16` acts as a 13–15 account and `minor` as a 16–17 one, both
+ * restricted, so every buy/sell API route answers its age 403, and `under16` is also in the
+ * no-Marketing band (Settings hides the Marketing switches, the newsletter refuses; Decision #336,
+ * ruling I4); `adult` skips the routes' mirror for a real minor, so the database's own refusal
+ * (`PM403`) is what answers. Reaches the server through the `pj.dev.age` cookie, which only a
+ * development build reads; the database's own under-16 bar reads the stored date of birth only.
  */
-export type DevAgeRestriction = "auto" | "minor" | "adult";
+export type DevAgeRestriction = "auto" | "under16" | "minor" | "adult";
 
 /**
  * The earning gate (Decision #196): `auto` lets the database decide; `not_ready` acts as a person
@@ -1437,7 +1440,7 @@ const EMAIL_CONFIRMATIONS: readonly DevEmailConfirmation[] = [
 	"confirmed",
 	"confirmed_signed_in",
 ];
-const AGE_RESTRICTIONS: readonly DevAgeRestriction[] = ["auto", "minor", "adult"];
+const AGE_RESTRICTIONS: readonly DevAgeRestriction[] = ["auto", "under16", "minor", "adult"];
 const PAYOUT_READINESS: readonly DevPayoutReadiness[] = ["auto", "not_ready"];
 const BUSINESS_PLAN_GATES: readonly DevBusinessPlanGates[] = ["auto", "enforced", "free"];
 const OPERATOR_MODES: readonly DevOperatorMode[] = ["auto", "on", "off"];

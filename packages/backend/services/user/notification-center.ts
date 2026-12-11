@@ -324,6 +324,17 @@ export function isEmptyPlan(plan: CenterWritePlan): boolean {
 	return Object.keys(plan.prefs).length === 0 && Object.keys(plan.reset).length === 0 &&
 		plan.categories.length === 0;
 }
+
+/**
+ * Whether a save turns any channel of the Marketing category on — what a person under 16 is refused
+ * (Decision #336, ruling I4). Turning it off, or back to the master, is always allowed.
+ */
+export function turnsMarketingOn(update: NotificationCenterUpdate): boolean {
+	return (update.categories ?? []).some((row) =>
+		row.category === "marketing" &&
+		(row.inApp === true || row.push === true || row.email === true || row.sms === true)
+	);
+}
 // #endregion
 
 // #region Validation the schema cannot express

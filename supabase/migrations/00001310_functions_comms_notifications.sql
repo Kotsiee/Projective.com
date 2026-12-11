@@ -247,10 +247,36 @@ COMMENT ON FUNCTION comms.fn_category_channel_on(comms.notification_category, bo
     'Whether one category lets one channel through: the category''s own value, else the channel''s master toggle — except Marketing, which is opt-in and is off without an explicit yes (CK5). Read by fn_resolve_channels, fn_escalate_unread and fn_build_digests; Settings → Notifications mirrors it (categoryChannelOn).';
 -- #endregion
 
+-- #region 2c. Age — no Marketing under 16 (Decision #336, ruling I4; IDENTITY MIN1)
+-- One global rule on a non-consent lawful basis: nobody under 16 receives the Marketing category on
+-- any channel, whatever their switches say. The router, the unread escalation and both digest steps
+-- read this one predicate, so no sender reaches a person under 16 with Marketing by a path of its
+-- own. Age is counted on today's date in the person's own zone (org.fn_age_years), as every age gate
+-- counts it. It fails closed: a person whose age cannot be shown (no profile row, so no date of birth)
+-- is barred too. No client holds EXECUTE: only the engine's definers call it.
+CREATE OR REPLACE FUNCTION comms.fn_marketing_barred(p_user_id uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SET search_path = ''
+AS $$
+    SELECT NOT COALESCE(
+        (SELECT org.fn_age_years(u.dob, u.timezone) >= 16
+           FROM org.users_public u
+          WHERE u.user_id = p_user_id),
+        false
+    );
+$$;
+
+COMMENT ON FUNCTION comms.fn_marketing_barred(uuid) IS
+    'TRUE when the person may not receive the Marketing category on any channel: under 16 by their date of birth, counted in their own zone (org.fn_age_years), or of no provable age (no profile row). Decision #336, ruling I4. Read by fn_resolve_channels, fn_escalate_unread, fn_build_digests and fn_claim_digests, and per address by community.fn_newsletter_age_barred. No client grant.';
+-- #endregion
+
 -- #region 3. The router — resolve the channel fan-out for one (recipient, event)
 -- Precedence, highest first:
---   catalog.mandatory (quiet hours still apply)  >  global snooze (unless critical)  >
---   per-type mute  >  per-category toggles  >  global toggles  >  quiet hours  >  digest deferral
+--   Marketing under 16 (no channel at all, ruling I4)  >  catalog.mandatory (quiet hours still
+--   apply)  >  global snooze (unless critical)  >  per-type mute  >  per-category toggles  >
+--   global toggles  >  quiet hours  >  digest deferral
 CREATE OR REPLACE FUNCTION comms.fn_resolve_channels(p_user_id uuid, p_type_key text)
 RETURNS comms.notification_channel[]
 LANGUAGE plpgsql
@@ -277,6 +303,13 @@ BEGIN
     END IF;
 
     IF NOT v_type.enabled THEN
+        RETURN '{}'::comms.notification_channel[];
+    END IF;
+
+    -- (0) Under 16, the Marketing category reaches no channel: no switch turns it on (Decision #336,
+    -- ruling I4), and a Marketing type is never mandatory (notification_types_marketing_never_mandatory).
+    -- The row is still written.
+    IF v_type.category = 'marketing' AND comms.fn_marketing_barred(p_user_id) THEN
         RETURN '{}'::comms.notification_channel[];
     END IF;
 
@@ -365,7 +398,7 @@ END;
 $$;
 
 COMMENT ON FUNCTION comms.fn_resolve_channels(uuid, text) IS
-    'Resolves the delivery fan-out for one (recipient, event key) by intersecting the catalog default_channels with the recipient''s global, per-category and per-type preferences, quiet hours and digest cadence. Mandatory types bypass the preferences and the snooze; quiet hours still hold back their push and SMS unless the type overrides them. Never raises.';
+    'Resolves the delivery fan-out for one (recipient, event key) by intersecting the catalog default_channels with the recipient''s global, per-category and per-type preferences, quiet hours and digest cadence. A Marketing type reaches no channel for a recipient under 16 (comms.fn_marketing_barred, Decision #336 ruling I4), before anything else. Mandatory types bypass the preferences and the snooze; quiet hours still hold back their push and SMS unless the type overrides them. Never raises.';
 
 -- #endregion
 
@@ -977,7 +1010,8 @@ $$;
 -- Only for urgent, non-digestible events that were pushed but not read, and only where the person's
 -- email channel for that type is on as the router resolves it: the snooze (a critical event pierces
 -- it), then a live mute covering email, then the category toggle, then the global one (Marketing:
--- its own yes only, comms.fn_category_channel_on). The
+-- its own yes only, comms.fn_category_channel_on), and never Marketing to a person under 16
+-- (comms.fn_marketing_barred). The
 -- `NOT EXISTS` guard on an existing email delivery row is what stops every cron tick sending another
 -- copy.
 CREATE OR REPLACE FUNCTION comms.fn_escalate_unread(p_limit integer DEFAULT 500)
@@ -1008,6 +1042,7 @@ BEGIN
                 AND (COALESCE(cardinality(m.channels), 0) = 0 OR 'email' = ANY (m.channels))
           )
           AND comms.fn_category_channel_on(n.category, c.email, p.email)
+          AND (n.category <> 'marketing' OR NOT comms.fn_marketing_barred(n.user_id))
           AND p.escalate_after IS NOT NULL
           AND n.created_at <= now() - p.escalate_after
           -- Bounded window: an unread notification from last month is not escalated today.
@@ -1054,7 +1089,8 @@ $$;
 -- (b) Digest builder. Run hourly; picks the users whose LOCAL clock has just reached their
 -- digest hour (and, for weekly, their digest weekday), and rolls up only the categories whose cadence
 -- (the category row's, else the global one — the router's COALESCE) is this period and whose email
--- is on. The unique index on (user_id, period, window_start) makes a double tick a no-op.
+-- is on, never Marketing for a person under 16 (comms.fn_marketing_barred). The unique index on
+-- (user_id, period, window_start) makes a double tick a no-op.
 CREATE OR REPLACE FUNCTION comms.fn_build_digests(p_period comms.digest_frequency)
 RETURNS integer
 LANGUAGE plpgsql
@@ -1095,6 +1131,7 @@ BEGIN
           )
           AND COALESCE(c.digest_frequency, p.digest_frequency) = p_period
           AND comms.fn_category_channel_on(k.category, c.email, p.email)
+          AND (k.category <> 'marketing' OR NOT comms.fn_marketing_barred(p.user_id))
         GROUP BY p.user_id
     LOOP
         SELECT array_agg(n.id ORDER BY n.created_at DESC),
@@ -1138,7 +1175,8 @@ $$;
 -- is blocked by a hard bounce (suppressed_destination, ruling N3 (b)), its person is snoozed
 -- (snoozed), or nothing is left of it (no_items) once these drop out: each notice since archived, of a
 -- category whose email is now off (fn_category_channel_on), of a type now muted for email, and of
--- Marketing for an address that unsubscribed. Quiet hours do not hold it: they withhold push and SMS
+-- Marketing for an address that unsubscribed or a person now under 16 (fn_marketing_barred). Quiet
+-- hours do not hold it: they withhold push and SMS
 -- only (PRODUCT_SPEC rule 2). A lease that lapses at the fifth attempt closes it failed (lease_lapsed).
 -- A leased digest comes back with its address (for the send and nothing else), its counts by category
 -- and up to 50 items, each a title, a same-origin path and a category; never a body or a payload.
@@ -1219,7 +1257,8 @@ BEGIN
                       AND (m.muted_until IS NULL OR m.muted_until > pg_catalog.now())
                       AND (COALESCE(pg_catalog.cardinality(m.channels), 0) = 0 OR 'email' = ANY (m.channels))
                )
-               AND (n.category <> 'marketing' OR NOT comms.fn_is_suppressed('email', v_address, 'marketing'));
+               AND (n.category <> 'marketing' OR NOT comms.fn_is_suppressed('email', v_address, 'marketing'))
+               AND (n.category <> 'marketing' OR NOT comms.fn_marketing_barred(n.user_id));
             IF pg_catalog.cardinality(v_kept) = 0 THEN
                 v_reason := 'no_items';
             END IF;
@@ -1276,7 +1315,7 @@ END;
 $$;
 
 COMMENT ON FUNCTION comms.fn_claim_digests(integer) IS
-    'Claims up to p_limit (at most 500) pending notification digests with FOR UPDATE SKIP LOCKED while comms.dispatch_webhook is on, and decides each again: skipped when older than 24 hours (expired), with no primary verified address (no_target), with a hard-bounced address (suppressed_destination), while snoozed (snoozed), or when nothing is left (no_items) once archived notices, categories whose email is now off, types muted for email and, for an unsubscribed address, Marketing drop out; failed when a lease lapsed at the fifth attempt (lease_lapsed); otherwise leased for 15 minutes (attempts + 1) and returned with its address, counts by category and up to 50 items of title, action_url and category, never a body. Quiet hours do not hold an email. PROJECTS NO2. Service role only.';
+    'Claims up to p_limit (at most 500) pending notification digests with FOR UPDATE SKIP LOCKED while comms.dispatch_webhook is on, and decides each again: skipped when older than 24 hours (expired), with no primary verified address (no_target), with a hard-bounced address (suppressed_destination), while snoozed (snoozed), or when nothing is left (no_items) once archived notices, categories whose email is now off, types muted for email and, for an unsubscribed address or a person under 16, Marketing drop out; failed when a lease lapsed at the fifth attempt (lease_lapsed); otherwise leased for 15 minutes (attempts + 1) and returned with its address, counts by category and up to 50 items of title, action_url and category, never a body. Quiet hours do not hold an email. PROJECTS NO2. Service role only.';
 
 -- (b2) One digest send's outcome (PROJECTS NO2). Only a leased digest moves (pending, tried at least
 -- once): a send marks it sent with Resend's message id; a failure keeps it pending with the error's

@@ -3,6 +3,12 @@ import type { NotificationCenter, NotificationCenterUpdate } from "@projective/t
 import { fail, ok, type ServiceResult } from "../ServiceResult.ts";
 import { getUserClient, isAuthBackendLive } from "../../core/supabase.ts";
 import { canReadLive, type ReadActor } from "../read-actor.ts";
+import { isUnder16 } from "./marketing-age.ts";
+import {
+	type AgeOverride,
+	UNDER_16_MARKETING_REFUSAL,
+	UNDER_16_REASON,
+} from "@projective/types/auth";
 import {
 	buildCenter,
 	CATALOG_COLUMNS,
@@ -16,6 +22,7 @@ import {
 	PREFS_COLUMNS,
 	prefsFieldErrors,
 	type PrefsRow,
+	turnsMarketingOn,
 	writeFailure,
 } from "./notification-center.ts";
 
@@ -90,10 +97,14 @@ export class NotificationCenterBackendService {
 	 * A guest is refused (401), an expired session too; without a live backend the save is refused
 	 * (503) rather than echoed. An enabled quiet-hours window missing a bound — the table's CHECK — is a
 	 * 422 with a sentence, as are a time zone the router could not evaluate and a malformed snooze.
+	 * A save that turns a Marketing switch on for an account under 16 is a 403 with the sentence
+	 * Settings shows in place of those switches (Decision #336, ruling I4; `options.ageOverride` is the
+	 * development age position).
 	 */
 	static async updateCenter(
 		actor: ReadActor,
 		update: NotificationCenterUpdate,
+		options: { ageOverride?: AgeOverride | null } = {},
 	): Promise<ServiceResult<{ center: NotificationCenter }>> {
 		if (!actor.userId) {
 			return fail(401, { message: "Sign in to manage your notifications." });
@@ -112,6 +123,12 @@ export class NotificationCenterBackendService {
 		const fieldErrors = prefsFieldErrors(update.prefs);
 		const firstError = Object.values(fieldErrors)[0];
 		if (firstError) return fail(422, { message: firstError, errors: fieldErrors });
+		if (turnsMarketingOn(update) && await isUnder16(actor, options.ageOverride)) {
+			return fail(403, {
+				message: UNDER_16_MARKETING_REFUSAL,
+				details: { reason: UNDER_16_REASON },
+			});
+		}
 
 		const refusal = await NotificationCenterBackendService.applyPlan(actor, plan);
 		if (refusal) return refusal;

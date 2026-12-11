@@ -1,5 +1,11 @@
 import { assert, assertEquals, assertFalse } from "@std/assert";
-import { CAPTCHA_REFUSAL } from "@projective/types/auth";
+import {
+	CAPTCHA_REFUSAL,
+	UNDER_16_MARKETING_REFUSAL,
+	UNDER_16_REASON,
+	UNDER_16_SQLSTATE,
+} from "@projective/types/auth";
+import type { ReadActor } from "../read-actor.ts";
 import { SlidingWindowLimiter } from "../../core/rate-limit.ts";
 import { TURNSTILE_TEST_KEYS } from "../../core/turnstile.ts";
 import { checkJoinCaptcha } from "../auth/captcha.ts";
@@ -324,6 +330,67 @@ Deno.test("the per-address limit refuses the sixth attempt in the window with a 
 	assert(typeof refused.details?.retryAt === "string");
 	const other = await NewsletterBackendService.subscribe({ email: "calm@example.com" }, deps);
 	assert(other.ok, "another address is unaffected");
+});
+// #endregion
+
+// #region Under 16 (Decision #336, ruling I4)
+const KID: ReadActor = {
+	userId: "6f1c1f5e-1f0a-4d0e-9b7a-3c2d1e0f9a88",
+	contextId: "",
+	contextType: "personal",
+	accessToken: "token",
+};
+const GUEST: ReadActor = { userId: "", contextId: "", contextType: "personal" };
+
+Deno.test("a signed-in account under 16 is refused with the Settings sentence, before the bot check and the writer", async () => {
+	let captchaRan = false;
+	const { writer, deps } = live({
+		captcha: () => {
+			captchaRan = true;
+			return Promise.resolve(null);
+		},
+		account: { actor: KID, ageOverride: null },
+		under16: () => Promise.resolve(true),
+	});
+	const result = await NewsletterBackendService.subscribe({ email: "kid@example.com" }, deps);
+	assertEquals(result.status, 403);
+	assertEquals(result.message, UNDER_16_MARKETING_REFUSAL);
+	assertEquals(result.details, { reason: UNDER_16_REASON });
+	assertFalse(captchaRan);
+	assertEquals(writer.calls.length, 0);
+	assertEquals(writer.mails, []);
+});
+
+Deno.test("an account 16 or over, and a guest, are never asked an age and subscribe as usual", async () => {
+	const asked: (string | undefined)[] = [];
+	const under16 = (actor: ReadActor) => {
+		asked.push(actor.userId);
+		return Promise.resolve(false);
+	};
+	const adult = live({ account: { actor: KID }, under16 });
+	assert((await NewsletterBackendService.subscribe({ email: "a@example.com" }, adult.deps)).ok);
+	assertEquals(adult.writer.calls.length, 1);
+	const guest = live({ account: { actor: GUEST }, under16 });
+	assert((await NewsletterBackendService.subscribe({ email: "g@example.com" }, guest.deps)).ok);
+	assertEquals(guest.writer.calls.length, 1);
+	assertEquals(asked, [KID.userId], "a guest has no age to read");
+});
+
+Deno.test("the writer's under-16 refusal (PM403) answers the one public success, mailing nothing", async () => {
+	const { writer } = live();
+	const rpc: NewsletterSubscribeRpc = () =>
+		Promise.resolve({
+			data: null,
+			error: { code: UNDER_16_SQLSTATE, message: "newsletter: marketing email starts at 16" },
+		});
+	const result = await NewsletterBackendService.subscribe(
+		{ email: "Kid@Example.com" },
+		live({ rpc, mailer: writer.mailer }).deps,
+	);
+	assert(result.ok);
+	assertEquals(result.status, 200);
+	assertEquals(result.message, NEWSLETTER_SUBSCRIBED_MESSAGE);
+	assertEquals(writer.mails, []);
 });
 // #endregion
 

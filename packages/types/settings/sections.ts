@@ -204,6 +204,12 @@ export const NotificationsSectionSchema = z.object({
 	center: NotificationCenterSchema.nullable(),
 	/** Which outbound channels deliver here, so the section never promises one that sends nothing. */
 	delivery: ChannelLivenessSchema,
+	/**
+	 * `true` when the account is provably under 16, read from its own date of birth on the server
+	 * (Decision #336, ruling I4): the section then has no Marketing switches, only the sentence saying
+	 * when they start. The engine bars Marketing under 16 whatever is stored.
+	 */
+	under16: z.boolean(),
 });
 
 export const MessagingSectionSchema = z.object({

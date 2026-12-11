@@ -3,6 +3,7 @@ import { define } from "@web/utils/state.ts";
 import { readActor } from "@web/utils/api-session.ts";
 import { asAuthenticatedContext } from "@projective/types/auth";
 import { isPayoutNotReadyRequest } from "@web/utils/payout-gate.ts";
+import { ageOverrideOf } from "@web/utils/age-gate.ts";
 import { DEFAULT_SETTINGS_SECTION, isSettingsSectionKey } from "@projective/types/settings";
 import {
 	attentionFactsFor,
@@ -48,6 +49,7 @@ export const handler = define.handlers({
 				deliveryOverride: deliveryOverrideOf(ctx.req),
 				deliverabilityOverride: deliverabilityOverrideOf(ctx.req),
 				payoutNotReady: isPayoutNotReadyRequest(ctx.req),
+				ageOverride: ageOverrideOf(ctx.req),
 			}),
 			attentionFactsFor(ctx.state, actor),
 		]);

@@ -16,5 +16,5 @@ export function useRestricted(base: boolean): boolean {
 		});
 	}, []);
 	const axis = seam.value?.ageRestriction;
-	return axis && axis !== "auto" ? axis === "minor" : base;
+	return axis && axis !== "auto" ? axis !== "adult" : base;
 }

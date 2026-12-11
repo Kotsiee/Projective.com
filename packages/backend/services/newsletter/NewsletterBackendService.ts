@@ -6,6 +6,14 @@ import { isUnstorableInputError } from "../../core/text.ts";
 import { resolveTurnstileKeys } from "../../core/turnstile.ts";
 import { checkJoinCaptcha } from "../auth/captcha.ts";
 import { communityRpc } from "../community/community-source.ts";
+import type { ReadActor } from "../read-actor.ts";
+import { isUnder16 } from "../user/marketing-age.ts";
+import {
+	type AgeOverride,
+	UNDER_16_MARKETING_REFUSAL,
+	UNDER_16_REASON,
+	UNDER_16_SQLSTATE,
+} from "@projective/types/auth";
 import {
 	type NewsletterConfirmOutcome,
 	NewsletterConfirmRpcResultSchema,
@@ -43,6 +51,12 @@ import {
  * hands that mail to the transport without waiting for it, so the answer's timing says nothing
  * either. Every accepted subscribe answers the same success, whatever the address held and whether
  * a mail went out: the form never learns who is on the list.
+ *
+ * **Under 16** (Decision #336, ruling I4: no marketing email under 16, and the newsletter is
+ * Marketing). A signed-in account under 16, by its own date of birth on the server, is refused with
+ * the sentence Settings shows in place of its Marketing switches, before the bot check. The writer
+ * refuses an address a person under 16 holds (PM403) whoever types it; a guest or an adult who typed
+ * it gets the usual success with nothing stored or mailed, so the form never tells who holds it.
  *
  * **The link.** The mail's token is the only credential. Its pages read (`linkView`) and write
  * nothing, because mail scanners open every link (Decisions #445, #478); the person's press of
@@ -125,6 +139,13 @@ export interface NewsletterSubscribeDeps {
 	mailer?: NewsletterMailer;
 	/** The origin the mailed links are built on; defaults to `APP_URL`. */
 	appUrl?: string;
+	/**
+	 * The signed-in caller (the route passes it from the session, never from the body) and the
+	 * development age position; absent for a guest, who is never asked an age.
+	 */
+	account?: { actor: ReadActor; ageOverride?: AgeOverride | null };
+	/** Whether the account is under 16; defaults to {@link isUnder16} (a server read). */
+	under16?: (actor: ReadActor, override?: AgeOverride | null) => Promise<boolean>;
 }
 
 /** Overrides for the link's three calls. */
@@ -237,6 +258,17 @@ export class NewsletterBackendService {
 			});
 		}
 
+		const account = deps.account;
+		if (
+			account?.actor.userId &&
+			await (deps.under16 ?? isUnder16)(account.actor, account.ageOverride)
+		) {
+			return fail(403, {
+				message: UNDER_16_MARKETING_REFUSAL,
+				details: { reason: UNDER_16_REASON },
+			});
+		}
+
 		const refused = await (deps.captcha ?? environmentCaptcha)(captchaToken);
 		if (refused) return refused;
 
@@ -251,6 +283,11 @@ export class NewsletterBackendService {
 			p_topic: topic,
 		});
 		if (error) {
+			// An address a person under 16 holds (ruling I4): nothing was stored and no mail goes out,
+			// and the answer is the one public success, so the form never tells who holds an address.
+			if (error.code === UNDER_16_SQLSTATE) {
+				return ok({ email, topic }, { message: NEWSLETTER_SUBSCRIBED_MESSAGE });
+			}
 			// 22023 is the writer's own address guard (malformed, or over NEWSLETTER_EMAIL_MAX); 22P05
 			// (a NUL Postgres cannot store) and PGRST102 (a body PostgREST cannot read, e.g. a lone
 			// surrogate) are malformed input too. The schema above should make all three unreachable.

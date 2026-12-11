@@ -32,17 +32,28 @@ topics. `IMMUTABLE`, reads only its argument. The one rule the three doors below
 ### `community.fn_newsletter_suppressed(p_email text) → boolean`
 
 Whether `comms.fn_is_suppressed('email', p_email, 'marketing')` refuses the address: a hard bounce
-blocks every category, a complaint or unsubscribe Marketing, and the newsletter is Marketing.
+blocks every category, a complaint or unsubscribe Marketing, and the newsletter is Marketing. It
+also refuses an address a person under 16 holds (`fn_newsletter_age_barred`, below), so no
+confirmation is mailed to one and `newsletter_sync_batch` never hands one to the provider.
 `SECURITY DEFINER`, so the newsletter's doors need nothing of `comms` but this one boolean for one
 address, whatever `USAGE` the service role holds there (`00002500`).
+
+### `community.fn_newsletter_age_barred(p_email text) → boolean`
+
+Whether a verified address on `org.user_emails` (matched case-blind, trimmed) belongs to a person
+`comms.fn_marketing_barred` bars: Marketing never reaches anyone under 16 (Decision #336, ruling
+I4), and the newsletter is Marketing. Only a verified address counts, so an unverified claim cannot
+keep an adult's address off the list. `SECURITY DEFINER`, `search_path = ''`, `EXECUTE` to
+`service_role` only (`00002510`). Pinned by `supabase/probes/under16_marketing.sql` §4.
 
 ### `community.subscribe_newsletter(p_email text, p_source text DEFAULT 'footer', p_topic text DEFAULT 'general') → jsonb`
 
 The public form's writer. `SECURITY INVOKER`, `search_path = ''`, **service role only** — called by
 `NewsletterBackendService` (`packages/backend/services/newsletter/`) behind
 `NEWSLETTER_BACKEND_LIVE`. It lowercases and trims the address (`22023` when it is not an address or
-is longer than 254 characters, `NEWSLETTER_EMAIL_MAX`), locks the address's row, and decides one of
-five outcomes:
+is longer than 254 characters, `NEWSLETTER_EMAIL_MAX`), refuses an address a person under 16 holds
+(`PM403`, `fn_newsletter_age_barred`; nothing written, nothing mailed), locks the address's row,
+and decides one of five outcomes:
 
 | Outcome         | When                                         | Writes                                                                                                                                                                                                                                                                                                                                                                                                             |
 | :-------------- | :------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -63,6 +74,10 @@ subscribe of the same address is folded in, not raised (`INSERT … ON CONFLICT 
 to lock the winner's row). `p_source` and `p_topic` are checked by the table's CHECKs (`23514`);
 NULL falls back to the defaults. Topic sets are sorted `COLLATE "C"` (code point), the order the
 TypeScript twin's `normalizeTopics` produces.
+
+The service refuses a signed-in account under 16 itself, before the bot check, with the sentence
+Settings shows (`UNDER_16_MARKETING_REFUSAL`, a 403), and answers `PM403` with the one public
+success, so the form never tells anyone else whose address it is.
 
 Its TypeScript twin is `planNewsletterSubscription` (`subscription-plan.ts`, unit-tested); the
 probes `community_editorial_schemas.sql` and `newsletter_double_opt_in.sql` pin the same five

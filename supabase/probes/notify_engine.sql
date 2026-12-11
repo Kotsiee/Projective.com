@@ -13,8 +13,10 @@
 --      every category but one set to another cadence.
 --   5. Collapse: two dblink sessions emit one group_key at once; the second waits on the first's lock,
 --      and the pair ends as one row with group_count 2.
+--   6. Age: an adult who turned Marketing on gets it; at 15 the same switches reach no channel
+--      (Decision #336, ruling I4; the full contract is under16_marketing.sql).
 --
--- Sections 1–4 each run in a transaction that is ROLLED BACK. Section 5 COMMITS its race (and then
+-- Sections 1–4 and 6 each run in a transaction that is ROLLED BACK. Section 5 COMMITS its race (and then
 -- archives the row), so the file refuses to start without `-v disposable=1`: run it only against a
 -- database about to be reset, as `deno task test:probes:fresh` does.
 --   docker exec -i supabase_db_Projective psql -U supabase_admin -d postgres -X -q -v disposable=1 \
@@ -272,4 +274,25 @@ BEGIN
     -- Keep the committed row out of the seeded person's inbox.
     UPDATE comms.notifications SET archived_at = now() WHERE user_id = v_user AND group_key = v_key;
 END $$;
+-- #endregion
+
+-- #region 6. Age — Marketing reaches nobody under 16 (Decision #336, ruling I4)
+BEGIN;
+DO $$
+DECLARE
+    v_user uuid := pg_temp.person(1);
+BEGIN
+    PERFORM pg_temp.reset_prefs(ARRAY[v_user]);
+    INSERT INTO comms.notification_category_prefs (user_id, category, in_app, push, email, sms)
+    VALUES (v_user, 'marketing', true, true, true, true);
+    UPDATE org.users_public SET dob = (org.fn_today_in(timezone) - interval '30 years')::date
+     WHERE user_id = v_user;
+    PERFORM pg_temp.ok(comms.fn_resolve_channels(v_user, 'marketing.product_update') = '{in_app,email}',
+        'age: an adult who turned Marketing on gets it');
+    UPDATE org.users_public SET dob = (org.fn_today_in(timezone) - interval '15 years 2 months')::date
+     WHERE user_id = v_user;
+    PERFORM pg_temp.ok(comms.fn_resolve_channels(v_user, 'marketing.product_update') = '{}',
+        'age: at 15 the same switches reach no channel');
+END $$;
+ROLLBACK;
 -- #endregion

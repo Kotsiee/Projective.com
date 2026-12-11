@@ -279,6 +279,8 @@ REVOKE ALL ON FUNCTION community.fn_newsletter_pending_topics (community.newslet
 GRANT EXECUTE ON FUNCTION community.fn_newsletter_pending_topics (community.newsletter_subscriptions) TO service_role;
 REVOKE ALL ON FUNCTION community.fn_newsletter_suppressed (text) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION community.fn_newsletter_suppressed (text) TO service_role;
+REVOKE ALL ON FUNCTION community.fn_newsletter_age_barred (text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION community.fn_newsletter_age_barred (text) TO service_role;
 -- #endregion
 
 

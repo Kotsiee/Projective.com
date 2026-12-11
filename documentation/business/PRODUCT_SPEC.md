@@ -5301,8 +5301,12 @@ Birth**, and the join form, the API and the database all enforce:
 classification only: the platform applies one restricted rule set to both, and the EU's national
 digital-consent ages (13 to 16) are not applied separately — a minor's data is processed on a basis
 other than consent, under one global rule, and nobody under 16 receives marketing email or
-non-essential cookies (Decision #336, ruling I4; **Not built yet** for the under-16 rule). A 13th or
-18th birthday changes the state automatically. None of this adds a column to the work/delivery
+non-essential cookies (Decision #336, ruling I4). Under 16 the notification router gives the
+Marketing category no channel whatever the person's switches say, the newsletter refuses a signed-in
+account and any address its holder has verified, Settings shows one sentence in place of the
+Marketing switches, and every cookie is strictly necessary or a preference (a new non-essential one
+must check the age band first). A 13th or 18th birthday changes the state automatically, and a 16th
+lifts the Marketing bar the same way. None of this adds a column to the work/delivery
 status machine in `PRODUCT_MANAGEMENT.md`.
 
 **Birthdays turn over on the person's own date.** An age is whole years counted on today's date in

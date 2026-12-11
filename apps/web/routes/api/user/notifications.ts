@@ -1,5 +1,6 @@
 import { define } from "@web/utils/state.ts";
 import { readActor } from "@web/utils/api-session.ts";
+import { ageOverrideOf } from "@web/utils/age-gate.ts";
 import { NotificationCenterUpdateSchema } from "@projective/types/comms";
 import { NotificationCenterBackendService } from "@server/services/user/NotificationCenterBackendService.ts";
 import type { ServiceResult } from "@server/services/ServiceResult.ts";
@@ -54,7 +55,9 @@ export const handler = define.handlers({
 			);
 		}
 		return respond(
-			await NotificationCenterBackendService.updateCenter(readActor(ctx), parsed.data),
+			await NotificationCenterBackendService.updateCenter(readActor(ctx), parsed.data, {
+				ageOverride: ageOverrideOf(ctx.req),
+			}),
 		);
 	},
 });

@@ -5,7 +5,7 @@ import {
 	RESTRICTED_REFUSAL,
 	type UserContext,
 } from "@projective/types/auth";
-import { isRestrictedRequest, refuseIfRestricted } from "./age-gate.ts";
+import { ageOverrideOf, isRestrictedRequest, refuseIfRestricted } from "./age-gate.ts";
 
 const adult: UserContext = { ...GUEST_CONTEXT, role: "member", userId: "u1", restricted: false };
 const minor: UserContext = { ...adult, restricted: true };
@@ -46,6 +46,8 @@ Deno.test(
 	"age gate: the switcher cookie overrides the token in development, both ways",
 	withEnv("development", () => {
 		assert(isRestrictedRequest(request("pj.dev.age=minor"), adult));
+		assert(isRestrictedRequest(request("pj.dev.age=under16"), adult), "13–15 is restricted too");
+		assertEquals(ageOverrideOf(request("pj.dev.age=under16")), "under16");
 		assertEquals(isRestrictedRequest(request("pj.dev.age=adult"), minor), false);
 		assert(isRestrictedRequest(request("pj.dev.age=maybe"), minor), "an unknown value is ignored");
 	}),
@@ -63,5 +65,6 @@ Deno.test(
 	withEnv("production", () => {
 		assertEquals(isRestrictedRequest(request("pj.dev.age=minor"), adult), false);
 		assert(isRestrictedRequest(request("pj.dev.age=adult"), minor));
+		assertEquals(ageOverrideOf(request("pj.dev.age=under16")), null, "never read in production");
 	}),
 );

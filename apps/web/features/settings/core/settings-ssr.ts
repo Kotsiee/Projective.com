@@ -1,4 +1,4 @@
-import type { UserContext } from "@projective/types/auth";
+import type { AgeOverride, UserContext } from "@projective/types/auth";
 import type {
 	SettingsAttentionFacts,
 	SettingsSectionData,
@@ -10,6 +10,7 @@ import { SettingsBackendService } from "@server/services/user/SettingsBackendSer
 import { UserBackendService } from "@server/services/user/UserBackendService.ts";
 import { EmailsBackendService } from "@server/services/user/EmailsBackendService.ts";
 import { NotificationCenterBackendService } from "@server/services/user/NotificationCenterBackendService.ts";
+import { isUnder16 } from "@server/services/user/marketing-age.ts";
 import { MessagingBackendService } from "@server/services/messaging/MessagingBackendService.ts";
 import { ProfileBackendService } from "@server/services/profile/ProfileBackendService.ts";
 import { PaymentBackendService } from "@server/services/finance/PaymentBackendService.ts";
@@ -65,6 +66,8 @@ export interface SettingsReadInput {
 	deliverabilityOverride?: EmailDeliverabilityOverride | null;
 	/** The Dev Context Switcher's `payoutReadiness: not_ready` (`isPayoutNotReadyRequest`). */
 	payoutNotReady?: boolean;
+	/** The Dev Context Switcher's age position (`ageOverrideOf`), development only. */
+	ageOverride?: AgeOverride | null;
 }
 
 /**
@@ -214,12 +217,16 @@ async function readSection(
 			};
 		}
 		case "notifications": {
-			const res = await NotificationCenterBackendService.center(actor);
+			const [res, under16] = await Promise.all([
+				NotificationCenterBackendService.center(actor),
+				isUnder16(actor, input.ageOverride),
+			]);
 			return {
 				data: {
 					section: "notifications",
 					center: res.ok && res.data ? res.data.center : null,
 					delivery: await channelLiveness(input.deliveryOverride ?? null),
+					under16,
 				},
 				error: res.ok
 					? res.message && res.data?.center.live === false ? res.message : null
@@ -305,7 +312,7 @@ function emptySection(key: SettingsSectionKey, input: SettingsReadInput): Settin
 		case "shortcuts":
 			return { section: "shortcuts", uiSettings: deviceUi(input), live: false };
 		case "notifications":
-			return { section: "notifications", center: null, delivery: NO_LIVE_CHANNELS };
+			return { section: "notifications", center: null, delivery: NO_LIVE_CHANNELS, under16: false };
 		case "messaging":
 			return { section: "messaging", settings: DEFAULT_MESSAGING_SETTINGS };
 		case "scheduling":

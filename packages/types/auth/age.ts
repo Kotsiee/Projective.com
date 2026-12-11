@@ -156,12 +156,45 @@ export const JOIN_AGE_LOCK_COOKIE = "pj_join_age_lock";
 /** The join-form copy for a date of birth under {@link MIN_AGE}. */
 export const UNDER_MINIMUM_REFUSAL = `You need to be at least ${MIN_AGE} to join Projective.`;
 
+// #region Marketing under 16 (Decision #336, ruling I4)
 /**
- * The Dev Context Switcher's override of the session's restriction: `minor` acts as a 13–17 account,
- * `adult` as an unrestricted one. Absent = follow the token. The API routes' mirror honours it in
- * development only; the database never reads it.
+ * The age at which Marketing may reach a person: one global rule on a non-consent lawful basis, so
+ * nobody under 16 gets the Marketing category on any channel or the newsletter, whatever their
+ * switches say. The database enforces it (`comms.fn_marketing_barred`,
+ * `community.fn_newsletter_age_barred`); the screens only follow it.
  */
-export type AgeOverride = "minor" | "adult";
+export const MARKETING_MIN_AGE = 16;
+
+/**
+ * Whether a computed age is provably under {@link MARKETING_MIN_AGE}. An unknown age answers `false`:
+ * a screen that cannot read the age shows what it would show anyway, while the database bars an
+ * unprovable age on its own.
+ */
+export function isUnderMarketingAge(age: number | null): boolean {
+	return age !== null && age < MARKETING_MIN_AGE;
+}
+
+/**
+ * What a person under 16 is told where Marketing would be: under Settings → Notifications in place of
+ * the Marketing switches, and as the newsletter door's refusal of a signed-in account under 16.
+ */
+export const UNDER_16_MARKETING_REFUSAL =
+	`Marketing emails and the newsletter start on your ${MARKETING_MIN_AGE}th birthday.`;
+
+/** The reason key that refusal carries (`details.reason`). */
+export const UNDER_16_REASON = "under_16";
+
+/** The SQLSTATE the newsletter door raises for an address a person under 16 holds. */
+export const UNDER_16_SQLSTATE = "PM403";
+// #endregion
+
+/**
+ * The Dev Context Switcher's override of the session's age: `under16` acts as a 13–15 account,
+ * `minor` as a 16–17 one (both restricted, Decision #190; only `under16` is in the no-Marketing band,
+ * ruling I4), `adult` as an unrestricted one. Absent = follow the token and the stored date of birth.
+ * The server honours it in development only; the database never reads it.
+ */
+export type AgeOverride = "under16" | "minor" | "adult";
 
 /** The cookie that carries {@link AgeOverride}. */
 export const AGE_OVERRIDE_COOKIE = "pj.dev.age";
@@ -169,5 +202,10 @@ export const AGE_OVERRIDE_COOKIE = "pj.dev.age";
 /** Read the override from a cookie value; anything unrecognised means "no override". */
 export function parseAgeOverride(raw: string | null | undefined): AgeOverride | null {
 	const value = raw?.trim();
-	return value === "minor" || value === "adult" ? value : null;
+	return value === "under16" || value === "minor" || value === "adult" ? value : null;
+}
+
+/** Whether an override acts as a restricted (13–17) account: either minor position. */
+export function overrideRestricted(override: AgeOverride): boolean {
+	return override !== "adult";
 }

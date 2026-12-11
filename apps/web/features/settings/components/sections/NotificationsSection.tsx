@@ -11,6 +11,7 @@ import {
 	type PersonalChannel,
 } from "@projective/types/comms";
 import type { SettingsSectionDataOf } from "@projective/types/settings";
+import { UNDER_16_MARKETING_REFUSAL } from "@projective/types/auth";
 import {
 	IDLE,
 	type SaveState,
@@ -43,6 +44,10 @@ import {
  *
  * A channel's copy claims delivery only while the server's liveness map (`data.delivery`) says it
  * delivers; until then it says nothing is sent yet, and its switch still saves.
+ *
+ * Under 16 (`data.under16`, read from the account's own date of birth on the server) the matrix has
+ * no Marketing row, only the sentence saying when it starts (Decision #336, ruling I4): the engine
+ * sends no Marketing on any channel under 16, so a switch there would promise nothing.
  */
 
 // #region Vocabulary
@@ -158,6 +163,7 @@ export interface NotificationsSectionProps {
 export function NotificationsSection(props: NotificationsSectionProps): JSX.Element {
 	const meta = sectionMeta("notifications");
 	const delivery = props.data.delivery;
+	const under16 = props.data.under16;
 	const center = useSignal<NotificationCenter | null>(props.data.center);
 	const status = useSignal<SaveState>(IDLE);
 	const c = center.value;
@@ -257,6 +263,7 @@ export function NotificationsSection(props: NotificationsSectionProps): JSX.Elem
 
 	const zone = deviceZone();
 	const required = c.required.filter((r) => r.mandatory > 0);
+	const rows = under16 ? c.categories.filter((row) => row.category !== "marketing") : c.categories;
 
 	return (
 		<div class="stg-section">
@@ -312,7 +319,7 @@ export function NotificationsSection(props: NotificationsSectionProps): JSX.Elem
 							</tr>
 						</thead>
 						<tbody>
-							{c.categories.map((row) => {
+							{rows.map((row) => {
 								const all = fullyRequired(row.category);
 								const r = requiredOf(row.category);
 								return (
@@ -367,6 +374,7 @@ export function NotificationsSection(props: NotificationsSectionProps): JSX.Elem
 						</tbody>
 					</table>
 				</div>
+				{under16 ? <p class="stg-note">{UNDER_16_MARKETING_REFUSAL}</p> : null}
 			</SettingsBlock>
 
 			{required.length > 0

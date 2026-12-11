@@ -1433,7 +1433,7 @@ export function DevContextPanel(props: DevContextPanelProps): JSX.Element {
 					/>
 				</Field>
 
-				<Field label="Age" hint="buy/sell 403">
+				<Field label="Age" hint="buy/sell 403 · Marketing 16+">
 					<Segment
 						name="Age"
 						options={DEV_AGE_RESTRICTIONS}

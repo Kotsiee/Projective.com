@@ -3,8 +3,8 @@
 --
 --   1. The doors are the service role's alone: anon and authenticated may EXECUTE none of
 --      subscribe_newsletter, read_newsletter_link, confirm_newsletter, unsubscribe_newsletter,
---      fn_newsletter_pending_topics or fn_newsletter_suppressed; the service role may EXECUTE
---      every one.
+--      fn_newsletter_pending_topics, fn_newsletter_suppressed or fn_newsletter_age_barred; the
+--      service role may EXECUTE every one.
 --   2. A new subscribe is unconfirmed and its mail is due (token + topics in the answer, and
 --      confirmation_sent_at stamped); a second inside 10 minutes is not due; one after 10 minutes
 --      is due again. A hard-suppressed address (every category) and a Marketing-only one (a
@@ -38,7 +38,8 @@ BEGIN
         'community.confirm_newsletter(uuid)',
         'community.unsubscribe_newsletter(uuid,text)',
         'community.fn_newsletter_pending_topics(community.newsletter_subscriptions)',
-        'community.fn_newsletter_suppressed(text)'
+        'community.fn_newsletter_suppressed(text)',
+        'community.fn_newsletter_age_barred(text)'
     ] LOOP
         FOREACH v_role IN ARRAY ARRAY['anon', 'authenticated'] LOOP
             IF has_function_privilege(v_role, v_fn, 'EXECUTE') THEN
