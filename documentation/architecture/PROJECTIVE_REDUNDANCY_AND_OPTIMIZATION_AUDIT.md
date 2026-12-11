@@ -152,6 +152,9 @@ say.
   claim and read the account chrome's identity, preferences and personal handle from the verified
   token: no GoTrue `getUser` and no preferences select per hydration (D-07, D-10, D-11, QW-6). Its
   inventory of claim reads that decide more than presentation is under §2.3 Q9.
+- **2026-12-11:** the fix closed Q9 step 6's convert item: `finance.convert_between_own_wallets` and
+  `preview_own_wallet_conversion` assert an adult at the door (`org.fn_assert_adult`), not only
+  through the route's `restricted` claim.
 - **2026-12-11:** WP16 (`f1500f46`) deleted `Overlay` and extracted `useAppModal()`; eight of the
   ten app modals use it, and `TicketView` and `SubmissionReviewModal` follow WP4 (Q17, G-1, SC-10).
 - **Still open:** the `/wallet` fan-out (D-01–D-03), the inbox N+1 (D-04–D-06, track M), the chrome
@@ -502,22 +505,26 @@ the claim. A direction save re-issues the session like a locale save. Proved by
 worst-case Google sign-in, at about 2.5 KB of the 4 KB cookie, and by
 `packages/backend/services/user/user-chrome-reads.test.ts`.
 
-**Claim reads that decide more than presentation (Q9 step 6; flagged, not fixed).** Q9 added none.
-An inventory of the server-side reads of the role and capability claims found these resting on the
-claim alone:
+**Claim reads that decide more than presentation (Q9 step 6; flagged, the convert item since fixed).**
+Q9 added none. An inventory of the server-side reads of the role and capability claims found these
+resting on the claim alone:
 
-- **`restricted` is the only age gate on the wallet's `convert`** (`apps/web/routes/api/wallet/action.ts`).
-  `finance.convert_between_own_wallets` (00001240) asserts no adult, so a 13–17 account that calls
-  the RPC directly is not refused. A money move, locked behind `fx_checkout_enabled` today (#586),
-  so it opens when the lock lifts: the door wants `org.fn_assert_adult`, as `begin_payout` has.
+- **Fixed 2026-12-11: `restricted` was the only age gate on the wallet's `convert`**
+  (`apps/web/routes/api/wallet/action.ts`). `finance.convert_between_own_wallets` (00001240)
+  asserted no adult, so a 13–17 account calling the RPC directly was priced before any refusal, and
+  `finance.preview_own_wallet_conversion` priced it outright. PRD-C37's wallet trigger (`85668015`,
+  after Q9) already stopped the money at the target wallet's insert, but only after the pricing ran.
+  Both doors now call `org.fn_assert_adult` first (`PM403`), as `begin_payout` does: the conversion
+  right after its sign-in check, before the attempt key, the wallet or the price is read. The money
+  move stays locked behind `fx_checkout_enabled` (#586). Proved by `supabase/probes/wallet_conversion.sql`
+  §12 (a minor whose wallets predate a corrected date of birth) and `age_guardrails.sql`.
 - **`twoStep` and `aal` decide whether sign-in releases the session or holds it for the code**
   (`features/auth/core/two-step-signin.ts` `needsTwoStep`, from the password sign-in, the OAuth
   callback and One Tap). The token is one GoTrue has just minted and `twoStep` comes from
   `auth.mfa_factors`, but no door or policy requires `aal2` (`readSessionAssurance` has no caller),
   so the hold is the only enforcement of the code step. Already tracked as PRD-C40.
-- Lower stakes, each failing closed (a refusal, never a grant): `restricted` alone refuses the own
-  wallets' conversion preview (`api/wallet/conversion.ts`), blackout writes
-  (`api/scheduling/blackouts.ts`), unpublished availability saves
+- Lower stakes, each failing closed (a refusal, never a grant): `restricted` alone refuses blackout
+  writes (`api/scheduling/blackouts.ts`), unpublished availability saves
   (`api/profile/[handle]/availability.ts`; the trigger checks only publishing) and the adult-only
   Settings payloads (`refuseRestrictedSection`).
 

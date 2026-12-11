@@ -98,7 +98,9 @@ BEGIN
         'SELECT projects.fund_stage(gen_random_uuid(), gen_random_uuid(), 0)',
         'SELECT projects.fund_ticket(gen_random_uuid(), gen_random_uuid())',
         'SELECT projects.fund_paid_revision(gen_random_uuid())',
-        'SELECT finance.begin_payout(gen_random_uuid(), 100, ''GBP'', false, ''ageprobe-payout-1'')'
+        'SELECT finance.begin_payout(gen_random_uuid(), 100, ''GBP'', false, ''ageprobe-payout-1'')',
+        'SELECT finance.preview_own_wallet_conversion(gen_random_uuid(), ''EUR'', 1000)',
+        'SELECT finance.convert_between_own_wallets(gen_random_uuid(), ''EUR'', 1000, 1150, ''ageprobe-convert-1'')'
     ] LOOP
         BEGIN
             EXECUTE v_door;

@@ -21,12 +21,16 @@
 --      finance.v_fx_own_conversion_net reports the net per currency.
 --  11. The operator's finance.get_ledger_health() carries that read as `conversions_net` (FBP DB18 step
 --      4): the GBP converted out and its margin, and the EUR converted in, each in its own currency.
+--  12. A 13–17 account is refused at both doors (PM403, org.fn_assert_adult; Decision #190), not only by
+--      the route's `isRestricted` claim: a caller straight through PostgREST, with the switch on, fresh
+--      rates and money in its own wallet, neither prices nor converts, and nothing moves.
 --
 -- Rollback-safe: one transaction, ends in ROLLBACK, writes nothing. Run against a migrated local DB:
 --   deno task test:probes wallet_conversion
 --
 -- Fixture: a seeded adult person, a GBP wallet credited inside the transaction, fresh GBP-based rates for
--- EUR, USD and JPY (CHF keeps its stale seed row). A clean run prints only PASS notices.
+-- EUR, USD and JPY (CHF keeps its stale seed row), and a 16-year-old provisioned inside the transaction
+-- with a credited GBP wallet of their own. A clean run prints only PASS notices.
 -- =============================================================================================
 
 \set ON_ERROR_STOP on
@@ -101,6 +105,9 @@ DECLARE
     v_sql text;
     v_op uuid;
     v_h jsonb;
+    v_teen uuid := gen_random_uuid();
+    v_teen_type text;
+    v_teen_gbp uuid;
 BEGIN
     -- #region Fixture (as postgres)
     SELECT up.user_id INTO v_me FROM org.users_public up
@@ -267,6 +274,50 @@ BEGIN
     v_r := pg_temp.try_as(v_me, 'SELECT finance.get_ledger_health()');
     PERFORM pg_temp.assert(v_r LIKE '42501:%' OR EXISTS (SELECT 1 FROM ops.admin_users au WHERE au.user_id = v_me),
         '11b a person who is not an operator cannot read it');
+    -- #endregion
+
+    -- #region 12. A 13–17 account is refused at the door, whatever its claim says
+    -- No personal wallet can be created for a minor (finance.trg_wallet_owner_adult, PRD-C37), so the
+    -- minor here is an adult whose wallet predates a corrected date of birth: they hold GBP and EUR.
+    INSERT INTO auth.users (id, email, aud, role, raw_user_meta_data, email_confirmed_at)
+    VALUES (v_teen, 'fx-age-probe-' || v_teen || '@projective.invalid', 'authenticated', 'authenticated', '{}'::jsonb,
+            pg_catalog.now());
+    PERFORM pg_temp.act(v_teen);
+    PERFORM public.complete_onboarding(pg_catalog.jsonb_build_object(
+        'legal_acceptance', pg_catalog.jsonb_build_object(
+            'terms', org.fn_current_legal_version('terms'),
+            'acceptable-use', org.fn_current_legal_version('acceptable-use'),
+            'privacy', org.fn_current_legal_version('privacy')),
+        'username', 'fxageprobe_' || pg_catalog.substr(pg_catalog.md5(v_teen::text), 1, 8),
+        'dob', (current_date - interval '30 years')::date));
+    PERFORM pg_temp.act(NULL);
+    v_teen_type := finance.fn_person_wallet_type(v_teen);
+    v_teen_gbp := finance.fn_ensure_wallet(v_teen_type, v_teen, 'GBP');
+    PERFORM finance.fn_ensure_wallet(v_teen_type, v_teen, 'EUR');
+    PERFORM finance.fn_wallet_credit(v_teen, v_teen_type, 'GBP', 20000, 'topup', 'probe', NULL);
+    UPDATE org.users_public SET dob = (current_date - interval '16 years')::date WHERE user_id = v_teen;
+    PERFORM pg_temp.assert(org.fn_is_minor(v_teen) AND pg_temp.balance(v_teen_gbp) = 20000
+        AND finance.fn_fx_checkout_enabled(),
+        'fixture: a 16-year-old holding 20000 GBP minor and an EUR wallet, with conversion switched on');
+
+    v_r := pg_temp.try_as(v_teen, format(
+        'SELECT finance.preview_own_wallet_conversion(%L, ''EUR'', 10000)', v_teen_gbp));
+    PERFORM pg_temp.assert(v_r LIKE 'PM403: age:%',
+        '12a a 16-year-old calling the preview door is refused PM403 (' || v_r || ')');
+    v_r := pg_temp.try_as(v_teen, format(
+        'SELECT finance.convert_between_own_wallets(%L, ''EUR'', 10000, 11528, ''probe-db18-minor'')', v_teen_gbp));
+    PERFORM pg_temp.assert(v_r LIKE 'PM403: age:%' AND pg_temp.balance(v_teen_gbp) = 20000
+        AND NOT EXISTS (SELECT 1 FROM finance.fx_conversions c WHERE c.owner_id = v_teen)
+        AND NOT EXISTS (SELECT 1 FROM finance.wallets w WHERE w.owner_id = v_teen AND w.balance_cents <> 0
+                         AND w.currency = 'EUR')
+        AND NOT EXISTS (SELECT 1 FROM finance.idempotency_keys k WHERE k.key = 'probe-db18-minor'),
+        '12b a 16-year-old calling the conversion door is refused PM403, nothing moved (' || v_r || ')');
+    -- The door's own gate runs first, before it reads the wallet or prices: a rate too stale to price is
+    -- never reached (without it, the pricing's fx_rate_stale answers, to a minor, about their wallet).
+    v_r := pg_temp.try_as(v_teen, format(
+        'SELECT finance.convert_between_own_wallets(%L, ''CHF'', 10000, 1, ''probe-db18-minor-chf'')', v_teen_gbp));
+    PERFORM pg_temp.assert(v_r LIKE 'PM403: age:%',
+        '12c the conversion door refuses the minor before pricing (' || v_r || ')');
     -- #endregion
 END $$;
 

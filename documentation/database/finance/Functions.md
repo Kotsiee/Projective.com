@@ -3040,9 +3040,14 @@ off until counsel answers #435 (a), and the Dev Context Switcher's `fxCheckout` 
   (`available_minor` = `fn_available_cents`, the balance less active pots).
 - **`finance.preview_own_wallet_conversion(p_from_wallet, p_to_currency, p_amount)` → jsonb** (user
   door, `authenticated`): that answer, writing nothing, so the dialog states the margin, rate, rate date
-  and amount received before the commit.
+  and amount received before the commit. **Age gate:** a caller under 18 is refused `PM403` first
+  (`org.fn_assert_adult`, Decision #190), so a 13–17 account straight through PostgREST is priced
+  nothing, as the route's `isRestricted` refusal already says.
 - **`finance.convert_between_own_wallets(p_from_wallet, p_to_currency, p_amount,
-  p_expected_receive_minor, p_idempotency_key)` → jsonb** (user door, `authenticated`): prices again
+  p_expected_receive_minor, p_idempotency_key)` → jsonb** (user door, `authenticated`). **Age gate:** a
+  caller under 18 is refused `PM403` right after the sign-in check (`org.fn_assert_adult`, Decision
+  #190), before the attempt key, the wallet or the price is read: the route's `isRestricted` claim is not
+  the gate (O·Q9 step 6). Then it prices again
   under both wallets' locks (taken in id order; the target is `fn_ensure_wallet`'d for the same owner),
   then refuses `PC409 rate_changed` (DETAIL `{to_minor, to_currency, from_minor, from_currency,
   mid_rate, rate_as_of}`) when the amount received is no longer `p_expected_receive_minor`. A business or

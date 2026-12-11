@@ -3413,20 +3413,24 @@ $$;
 
 -- What converting `p_amount` of this wallet into `p_to_currency` would give, right now (user door): the
 -- rate, its date, the margin and the amount received, and what the wallet has Available, so the dialog
--- states the margin before the commit. Writes nothing; refused as finance.fn_price_own_wallet_conversion
--- refuses.
+-- states the margin before the commit. Writes nothing. A 13–17 account is refused first (PM403,
+-- org.fn_assert_adult), as the conversion refuses it, so a minor straight through PostgREST is priced
+-- nothing; then refused as finance.fn_price_own_wallet_conversion refuses.
 CREATE OR REPLACE FUNCTION finance.preview_own_wallet_conversion(
     p_from_wallet uuid,
     p_to_currency text,
     p_amount bigint
 )
 RETURNS jsonb
-LANGUAGE sql
+LANGUAGE plpgsql
 STABLE
 SECURITY DEFINER
 SET search_path = ''
 AS $$
-    SELECT finance.fn_price_own_wallet_conversion(p_from_wallet, p_to_currency, p_amount);
+BEGIN
+    PERFORM org.fn_assert_adult(auth.uid());
+    RETURN finance.fn_price_own_wallet_conversion(p_from_wallet, p_to_currency, p_amount);
+END;
 $$;
 
 -- Convert `p_amount` of the wallet `p_from_wallet` into the same account's wallet in `p_to_currency`
@@ -3440,6 +3444,9 @@ $$;
 -- (`fx_conversion`) and the margin (`fx_spread`) debited from the source and `to_minor` (`fx_conversion`)
 -- credited to the account's target wallet (created if missing), every leg stamped `fx_base` · `fx_rate` ·
 -- `fx_as_of`. Idempotent on `p_idempotency_key`: a replay answers with the first result and moves nothing.
+-- A 13–17 account is refused first (PM403, org.fn_assert_adult; Decision #190), before the wallet is
+-- read or priced: the route's `isRestricted` claim is not the gate, since this door is reachable
+-- straight through PostgREST.
 CREATE OR REPLACE FUNCTION finance.convert_between_own_wallets(
     p_from_wallet uuid,
     p_to_currency text,
@@ -3468,6 +3475,7 @@ BEGIN
     IF v_uid IS NULL THEN
         RAISE EXCEPTION 'auth: sign in to convert' USING ERRCODE = '42501';
     END IF;
+    PERFORM org.fn_assert_adult(v_uid);
     IF p_idempotency_key IS NULL OR pg_catalog.length(p_idempotency_key) < 8
        OR pg_catalog.length(p_idempotency_key) > 120 THEN
         RAISE EXCEPTION 'idempotencyKey: a conversion needs an attempt key between 8 and 120 characters'
