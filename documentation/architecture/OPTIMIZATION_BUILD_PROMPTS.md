@@ -43,7 +43,7 @@ these with their `O·` prefix (Decision #412).
 | Q12       | Every catalogue load measured; `CATALOG_BUDGET` (32 MiB of JSON or a 1 s p95 reload, #740) warns the ops log once a day             | `ec0b5f3d`, `be8c80f8`        | `ec0b5f3d^` |
 | WP5a      | Parity-tested homes: pipeline range, IQR floor, even split, work sets, Chain Reaction default, `ticketHref`, money/rate/% text      | `7598b916`                    | `7598b916^` |
 | WP4       | 13 menus on `ActionMenu` (a locked row reads its reason); money radios on `SelectButton`; `Select`, `CurrencySelect`, `TabStrip`, `AutoComplete`, `Textarea`; the header's Escape on the shared stack; U-26 | `a93dc688` | `a93dc688^` |
-| WP5b      | SQL `fn_is_work_status`, `fn_is_work_locked_status`, `fn_is_held_status`; 00001140 reads them; one probe matrix, two runners        | `WP5B_SHA`                    | `WP5B_SHA^` |
+| WP5b      | SQL `fn_is_work_status`, `fn_is_work_locked_status`, `fn_is_held_status`; 00001140 reads them; one probe matrix, two runners        | `df23f51a`                    | `df23f51a^` |
 | RED WP3   | D-09 keyset paging past `max_rows`, articles without `body`, SWR on expiry, parallel `byIds`, QW-8, QW-9                            | `92c7941f` (merge `b91de658`) | — (Wave 0) |
 | RED WP15  | QW-10's registry glyphs and one brand-marks module; QW-11's dead CSS (its search half went to RED WP14)                             | `e30b4111` (merge `8c825070`) | — (Wave 0) |
 | QW-1–QW-3 | `formatTicketMoney` takes a currency and its exponent; no sheet uses the four undefined tokens; `QuoteRequestModal` on `MoneyInput` | `660c9658`                    | — (Wave 0) |
@@ -56,7 +56,7 @@ Fixed outside any prompt: U-09's shared scope picker (`ScopeSelect`, `21309eeb`)
 | Phase                               | Prompts                           | Why this order                                                                                                                                                                                            |
 | :---------------------------------- | :-------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **2 — Read paths**                  | WP2 → WP11; ✅ WP13                | WP2 memoised the wallet context (`e43fab18`); its Q13 check found two shown figures from the 1,000-row window, so WP11 is **P0**. WP2's step 5 is runnable: WP5a landed ticketHref() (`7598b916`). WP13 landed (`3ae0cf84`); its badge step is COMMS NT6 (#726). |
-| **3 — Shared rules & server flags** | ✅ WP5b → WP6; Q15                | WP5b landed the status-set predicates (`WP5B_SHA`); WP6 follows it on the projects function files. Q15 follows WP2 (the wallet DTO) and F·UI3/UI4 (the wallet literals).                                  |
+| **3 — Shared rules & server flags** | ✅ WP5b → WP6; Q15                | WP5b landed the status-set predicates (`df23f51a`); WP6 follows it on the projects function files. Q15 follows WP2 (the wallet DTO) and F·UI3/UI4 (the wallet literals).                                  |
 | **4 — UI & design system**          | WP16; WP7; ✅ WP8 → WP9            | WP7 follows the finance UI prompts that edit the same files. WP8 landed the stylesheet gate (`ec1ead02`) that WP9 drives to zero. WP16's last step is ready: WP4 has landed.                                            |
 | **Last**                            | Z1                                | Docs sweep and the audit's status column.                                                                                                                                                                 |
 
@@ -369,7 +369,7 @@ and a permissive client is never acceptable on a money path (Decision #338, ruli
 Decision #341 flag (n); ADC Q14 B). The move matrix (L-03, canMove / canDrag) is PM-WP6's.
 
 WAITS: P·WP6 merged (it owns the move matrix and edits live-board.ts, types/projects/{board,
-workspace}.ts and 00001140). WP5a merged (met, `7598b916`) and WP5b merged (met, `WP5B_SHA`:
+workspace}.ts and 00001140). WP5a merged (met, `7598b916`) and WP5b merged (met, `df23f51a`:
 your SQL reads projects.fn_is_held_status / fn_is_work_status, never a list). Not beside WP7
 (stage-funding.ts) or another 00002510 writer.
 

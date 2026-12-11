@@ -76,7 +76,7 @@ the rows its session updates (§1's readiness duty).
 
 | Prompt                                      | Waits for                                | Why                                                                                                                                                                                                                                                                                                                                |
 | :------------------------------------------ | :--------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| O·WP5b ✅ (`WP5B_SHA`), O·WP6               | WP6 ✅ (`4be0dc3e`)                         | WP6 owns the move matrix end to end (RED L-03): the SQL rule, its TS mirror in `board.ts` with the parity test, and the board's `canMove` flag. O·WP5b (`fn_is_work_status` and its two siblings, `00001110` / `00001140`, landed) and O·WP6 (claimable, the funding rollup, walletCovers) share its files and reuse its rule.     |
+| O·WP5b ✅ (`df23f51a`), O·WP6               | WP6 ✅ (`4be0dc3e`)                         | WP6 owns the move matrix end to end (RED L-03): the SQL rule, its TS mirror in `board.ts` with the parity test, and the board's `canMove` flag. O·WP5b (`fn_is_work_status` and its two siblings, `00001110` / `00001140`, landed) and O·WP6 (claimable, the funding rollup, walletCovers) share its files and reuse its rule.     |
 | M·search (the load and reliability weights) | WP5b ✅ (#609)                            | finance-model §16.7's "Load and reliability" row reads `org.entity_standing.reliability_efficiency`, the one 0–1 composite at this track's Standing weights and baseline (#587); the wait is met                                                                                                                                  |
 | T·P2 hardening triggers                     | WP4b ✅ (#605)                            | they touch ticket text (B.3); WP4b has landed, so the wait is met                                                                                                                                                                                                                                                                  |
 | I·IW-M13                                    | every SQL prompt here                    | it touches the project readers (B.3)                                                                                                                                                                                                                                                                                               |
@@ -105,7 +105,7 @@ Inside this track:
 - `00000015`, `00001120`, `00001110`: no open prompt here (WP6 landed).
 - The board files (`packages/types/projects/board.ts`, `live-board.ts`, `ProjectBoard.island.tsx`,
   `board-state.ts`): no open prompt here; O·WP6 may run (WP6 landed). O·WP5b's predicates are in
-  `00001110` and `00001140` (`WP5B_SHA`).
+  `00001110` and `00001140` (`df23f51a`).
 - `ProjectBackendService.ts`: no open prompt here (WP6 landed).
 
 ### 0.5 Open decisions (🧑)
