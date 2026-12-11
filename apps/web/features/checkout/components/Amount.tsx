@@ -1,6 +1,11 @@
 import type { JSX } from "preact";
 import { cx } from "@ui/core/cx.ts";
-import { type MoneyReference, type MoneySize, MoneyView } from "@projective/ui/display/money";
+import {
+	type MoneyEstimate,
+	type MoneyReference,
+	type MoneySize,
+	MoneyView,
+} from "@projective/ui/display/money";
 import { useMaskFigures } from "@projective/ui/utils/screen-share";
 import type { MoneyView as MoneyViewValue } from "../types/checkout-types.ts";
 
@@ -56,6 +61,16 @@ export interface AmountProps {
 	srLabel?: string;
 	/** Suppress the origin disclosure — for a dense block that discloses once in its own header. */
 	hideOrigin?: boolean;
+	/**
+	 * Suppress the estimate note (the rate's date, its staleness, what was left out) — for a block that
+	 * states it once in a `MoneyNote`. The figure keeps its `≈`.
+	 */
+	hideNote?: boolean;
+	/**
+	 * The estimate marks of the sum this figure is (a checkout settlement's, `settlementEstimate`), for a
+	 * figure summed over several currencies that has no single origin to mark it.
+	 */
+	marks?: MoneyEstimate | null;
 	/**
 	 * Stack the origin disclosure BELOW the converted figure instead of trailing it inline.
 	 *
@@ -124,13 +139,14 @@ export function Amount(props: AmountProps): JSX.Element {
 			data-struck={tone === "struck" ? "true" : undefined}
 		>
 			<MoneyView
-				value={value}
+				value={props.marks ? { ...value, ...props.marks } : value}
 				size={SIZE[size]}
 				// `struck` and `muted` are both "not what you are being charged"; `credit` is a real
 				// direction the shared component already models.
 				tone={tone === "credit" ? "credit" : tone === "default" ? "default" : "muted"}
 				sign={sign}
 				hideOrigin={props.hideOrigin}
+				hideNote={props.hideNote}
 				displayCurrency={props.pinned ? value.currency : undefined}
 				exact={props.exact}
 				reference={props.reference}

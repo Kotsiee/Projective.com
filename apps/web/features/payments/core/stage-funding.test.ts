@@ -104,3 +104,25 @@ Deno.test("each outcome says where the money is", () => {
 	);
 	assertStringIncludes(stageLockSentence("timeout"), "as soon as it clears");
 });
+
+Deno.test("the plan's figures are exact MoneyView values: the charge and the wallet's Available", () => {
+	const plan = stageFundingPlan(quote(), charge(quote(), true));
+	assertEquals(plan.amount, {
+		minor: 120_000,
+		currency: "USD",
+		display: formatMoney(120_000, "USD"),
+		origin: null,
+	});
+	assertEquals(plan.amountLabel, plan.amount.display);
+	assertEquals(plan.walletName, "Business wallet");
+	assertEquals(plan.walletAvailable, {
+		minor: 500_000,
+		currency: "USD",
+		display: formatMoney(500_000, "USD"),
+		origin: null,
+	});
+	assertEquals(plan.walletLabel, `Business wallet · ${formatMoney(500_000, "USD")} available`);
+	// An overdrawn wallet reads as nothing available, never a negative figure.
+	const short = stageFundingPlan(quote({ walletBalanceMinor: -2_500 }));
+	assertEquals(short.walletAvailable.minor, 0);
+});

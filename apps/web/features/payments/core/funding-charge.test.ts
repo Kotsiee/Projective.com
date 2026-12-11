@@ -104,6 +104,9 @@ Deno.test("#436/#730: a converted stage offers the wallet on the server's wallet
 	const plan = stageFundingPlan(stage, converted());
 	assertEquals([plan.amountLabel, plan.methods], ["£78.07", ["wallet", "card"]]);
 	assertEquals(plan.walletLabel.includes("£100.00"), true);
+	// The figure shown is the charge itself, in the payer's currency, exactly.
+	assertEquals([plan.amount.minor, plan.amount.currency, plan.amount.origin], [7_807, "GBP", null]);
+	assertEquals(plan.walletAvailable.currency, "GBP");
 	// The server judged a GBP 7,806 Available short of the GBP 7,807 charge (O·WP6, L-20).
 	assertEquals(
 		stageFundingPlan(stage, converted({ walletAvailableMinor: 7_806, walletCovers: false }))

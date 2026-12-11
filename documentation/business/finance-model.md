@@ -717,8 +717,9 @@ The abstract intent ("price and be paid in your own currency; see prices in your
   `finance.fn_fx_market_hours`, mirrored by `fxMarketAgeMs`). The quote door and FxService age a rate
   this way now. Each quote ages on its own: a rate is read newest per currency, and a figure converted
   through two quotes is as old as the older. Every converted figure carries the mark from the server
-  (its origin's `asOf`, `stale` and `provider`; FBP SV5); rendering it is **Not built yet** (Decision
-  #337, ruling M5 (f); FBP UI5).
+  (its origin's `asOf`, `stale` and `provider`; FBP SV5), and every money surface renders it: the figure
+  opens with `≈`, and its rate's date follows, "At stale rates from 1 Aug 2026" once stale (`MoneyView`,
+  Decision #337, ruling M5 (f); FBP UI5).
 - **Which display currency a page is drawn in: GBP-first** (Decision #674; `resolveDisplayPreferences`,
   `apps/web/utils/currency-resolution.ts`). Resolved on the server before the first figure, in this
   order, the first that answers winning:

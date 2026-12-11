@@ -1,7 +1,12 @@
 import type { JSX } from "preact";
+import { MoneyNote } from "@projective/ui/display/money";
 import { Skeleton } from "@projective/ui/feedback";
-import { useMaskFigures } from "@projective/ui/utils/screen-share";
-import { feeDisclosure, listedReference } from "../core/checkout-model.ts";
+import {
+	feeDisclosure,
+	listedReference,
+	settlementEstimate,
+	settlementRateLabels,
+} from "../core/checkout-model.ts";
 import { Amount } from "./Amount.tsx";
 import { FxBreakdown } from "./FxBreakdown.tsx";
 import type { CheckoutSessionContext } from "../types/checkout-types.ts";
@@ -41,11 +46,24 @@ export function PendingAmount(props: { size: "body" | "hero"; width: string }): 
  * and rate open from its {@link FxBreakdown} (Decisions #153, #433). When it is converted into the
  * buyer's own currency (Decision #435), the disclosed margin and the exact charge follow the total, with
  * what the order is listed at and the locked rate beside it.
+ *
+ * A figure converted into the settlement currency is an estimate (Decision #337, ruling M5 (f)): each
+ * carries its `≈` and the settlement's marks, and the block states once, under the total, the date of the
+ * rates it was priced at (stale when it is) and each rate.
  */
 export function OrderTotals(props: OrderTotalsProps): JSX.Element {
 	const { view, id = "cko-summary", pending = false } = props;
-	const mask = useMaskFigures();
 	const { totals } = view;
+	const estimate = settlementEstimate(view.settlement);
+	const rates = settlementRateLabels(view.settlement);
+	const note = pending ? null : (
+		<MoneyNote
+			values={[{ ...totals.total, ...estimate }]}
+			extra={rates}
+			size="xs"
+			class="cko-rail__listed"
+		/>
+	);
 	const fee = feeDisclosure(totals);
 	const hasTax = totals.taxes.minor > 0 || totals.taxNote !== null;
 	/*
@@ -73,7 +91,7 @@ export function OrderTotals(props: OrderTotalsProps): JSX.Element {
 					<dd class="cko-rail__value">
 						{pending
 							? <PendingAmount size="body" width="4.5rem" />
-							: <Amount value={totals.subtotal} hideOrigin />}
+							: <Amount value={totals.subtotal} marks={estimate} hideOrigin hideNote />}
 					</dd>
 				</div>
 
@@ -81,9 +99,16 @@ export function OrderTotals(props: OrderTotalsProps): JSX.Element {
 					<div class="cko-rail__row" data-kind="discount">
 						<dt class="cko-rail__label">Seller discounts</dt>
 						<dd class="cko-rail__value">
-							{pending
-								? <PendingAmount size="body" width="3.5rem" />
-								: <Amount value={totals.creatorDiscounts} tone="credit" sign="−" hideOrigin />}
+							{pending ? <PendingAmount size="body" width="3.5rem" /> : (
+								<Amount
+									value={totals.creatorDiscounts}
+									marks={estimate}
+									tone="credit"
+									sign="−"
+									hideOrigin
+									hideNote
+								/>
+							)}
 						</dd>
 					</div>
 				)}
@@ -92,9 +117,16 @@ export function OrderTotals(props: OrderTotalsProps): JSX.Element {
 					<div class="cko-rail__row" data-kind="discount">
 						<dt class="cko-rail__label">{view.promo.label}</dt>
 						<dd class="cko-rail__value">
-							{pending
-								? <PendingAmount size="body" width="3.5rem" />
-								: <Amount value={totals.promoDiscount} tone="credit" sign="−" hideOrigin />}
+							{pending ? <PendingAmount size="body" width="3.5rem" /> : (
+								<Amount
+									value={totals.promoDiscount}
+									marks={estimate}
+									tone="credit"
+									sign="−"
+									hideOrigin
+									hideNote
+								/>
+							)}
 						</dd>
 					</div>
 				)}
@@ -115,8 +147,10 @@ export function OrderTotals(props: OrderTotalsProps): JSX.Element {
 						{pending ? <PendingAmount size="body" width="3.5rem" /> : (
 							<Amount
 								value={totals.platformFee}
+								marks={estimate}
 								tone={fee.charged ? "default" : "muted"}
 								hideOrigin
+								hideNote
 								srLabel={fee.charged
 									? undefined
 									: `${totals.platformFee.display}, paid by the seller, not added to your total`}
@@ -134,7 +168,7 @@ export function OrderTotals(props: OrderTotalsProps): JSX.Element {
 						<dd class="cko-rail__value">
 							{pending
 								? <PendingAmount size="body" width="3.5rem" />
-								: <Amount value={totals.taxes} hideOrigin />}
+								: <Amount value={totals.taxes} marks={estimate} hideOrigin hideNote />}
 						</dd>
 					</div>
 				)}
@@ -143,9 +177,14 @@ export function OrderTotals(props: OrderTotalsProps): JSX.Element {
 					<div class="cko-rail__row" data-kind="contribution">
 						<dt class="cko-rail__label">Processing fee</dt>
 						<dd class="cko-rail__value">
-							{pending
-								? <PendingAmount size="body" width="3.5rem" />
-								: <Amount value={totals.processingContribution} hideOrigin />}
+							{pending ? <PendingAmount size="body" width="3.5rem" /> : (
+								<Amount
+									value={totals.processingContribution}
+									marks={estimate}
+									hideOrigin
+									hideNote
+								/>
+							)}
 						</dd>
 					</div>
 				)}
@@ -167,7 +206,7 @@ export function OrderTotals(props: OrderTotalsProps): JSX.Element {
 								<dd class="cko-rail__value">
 									{pending
 										? <PendingAmount size="body" width="4.5rem" />
-										: <Amount value={totals.total} hideOrigin />}
+										: <Amount value={totals.total} marks={estimate} hideOrigin hideNote />}
 								</dd>
 							</div>
 							<div class="cko-rail__row" data-kind="margin">
@@ -179,6 +218,7 @@ export function OrderTotals(props: OrderTotalsProps): JSX.Element {
 								</dd>
 							</div>
 						</dl>
+						{note}
 						<p class="cko-rail__grand" data-kind="charge">
 							<span class="cko-rail__grand-label">You pay</span>
 							<span class="cko-rail__grand-figure">
@@ -198,8 +238,8 @@ export function OrderTotals(props: OrderTotalsProps): JSX.Element {
 						</p>
 						{!pending && (
 							<p class="cko-rail__listed">
-								Listed at {mask(reference.value.display)} {reference.value.currency} at{" "}
-								{reference.rateLabel}
+								Listed at <Amount value={reference.value} size="micro" exact />{" "}
+								{reference.value.currency} at {reference.rateLabel}
 							</p>
 						)}
 					</>
@@ -209,14 +249,21 @@ export function OrderTotals(props: OrderTotalsProps): JSX.Element {
 						<p class="cko-rail__grand">
 							<span class="cko-rail__grand-label">Order Total</span>
 							<span class="cko-rail__grand-figure">
-								{pending
-									? <PendingAmount size="hero" width="7rem" />
-									: <Amount value={totals.total} size="hero" hideOrigin />}
+								{pending ? <PendingAmount size="hero" width="7rem" /> : (
+									<Amount
+										value={totals.total}
+										marks={estimate}
+										size="hero"
+										hideOrigin
+										hideNote
+									/>
+								)}
 								<span class="cko-rail__grand-code" aria-hidden="true">
 									{view.settlement.currency}
 								</span>
 							</span>
 						</p>
+						{note}
 
 						{
 							/*

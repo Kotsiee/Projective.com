@@ -4,7 +4,7 @@ import { Tooltip } from "@projective/ui/feedback";
 import { ActionMenu, type MenuItem } from "@projective/ui/navigation";
 import { Icon } from "@projective/ui/icons";
 import { MetaLine } from "@projective/ui/display";
-import { MoneyView } from "@projective/ui/display/money";
+import { estimateNoteItems, MoneyView, useMoneyEstimate } from "@projective/ui/display/money";
 import type {
 	FundState,
 	MoneyView as Money,
@@ -134,14 +134,18 @@ function MetricMark({ state }: { state: FundState }): JSX.Element {
 }
 
 /**
- * The compact banner's one line under the page's name: the balance, and where the money is held when
- * the page is drawn in another currency. The figure is a `MoneyView` node, so Screen Sharing hides it.
+ * The compact banner's one line under the page's name: the balance, where the money is held when the
+ * page is drawn in another currency, and, when the balance is an estimate, the date of its rates (stale
+ * when it is) and the currencies left out of it (Decision #337, ruling M5 (f)). The figure is a
+ * `MoneyView` node, so Screen Sharing hides it; the note carries no figure.
  */
 function CompactMeta(
 	{ overview, label }: { overview: WalletOverview; label: string },
 ): JSX.Element | null {
 	const shown = overview.capital.currency.toUpperCase();
 	const held = overview.available.origin?.currency.toUpperCase();
+	const { estimate, locale } = useMoneyEstimate([overview.capital]);
+	const note = estimateNoteItems(estimate, locale, "line").map((text) => ({ text, tabular: true }));
 	return (
 		<MetaLine
 			class="wlt-hero__meta"
@@ -150,11 +154,12 @@ function CompactMeta(
 					text: `${label} ${overview.capital.display}`,
 					node: (
 						<>
-							{label} <MoneyView value={overview.capital} size="body" hideOrigin />
+							{label} <MoneyView value={overview.capital} size="body" hideOrigin hideNote />
 						</>
 					),
 				},
 				held && held !== shown && `Held in ${held}`,
+				...note,
 			]}
 		/>
 	);
@@ -353,7 +358,7 @@ export function WalletHero(props: WalletHeroProps): JSX.Element {
 												<span class="ui-visually-hidden">: {m.hint}</span>
 											</dt>
 											<dd class="wlt-metric__value">
-												<MoneyView value={m.value} size="body" hideOrigin />
+												<MoneyView value={m.value} size="body" hideOrigin hideNote />
 											</dd>
 										</div>
 									))}

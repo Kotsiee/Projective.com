@@ -2715,12 +2715,14 @@ Projective is currency-global by design.
   held in several currencies is summed in each currency and converted once, marked as an estimate
   with the date of the oldest rate it used, and a currency no rate can convert is named beside the
   total, never silently left out (FA C13; ruling M5 (f)). The server carries these marks on every
-  wallet total (FBP SV5); showing them is **Not built yet** (FBP UI5).
+  wallet total (FBP SV5), and every money surface shows them: `≈` before the figure, the date of its
+  rates beneath it ("At stale rates from …" once stale), and "Excludes JPY · KRW" as text (FBP UI5).
 
 "Converting a balance is disclosed" and "Rates are fresh, and say so" are **Not built yet**
 (Decision #337, ruling M5): conversion is built only inside a purchase the payer confirms, switched
 off (Decision #435), and the hourly feed has no App ID yet, so rates are still the seeded ones
-(`finance-model.md` §11). (The base-currency choice, rate-snapshot
+(`finance-model.md` §11). Saying so is built: every converted figure states its rate's date and
+marks it stale (FBP UI5). (The base-currency choice, rate-snapshot
 mechanics, display-conversion service, the settlement currencies, the country map, the conversion
 margin and the staleness rule are in `finance-model.md` §11 Multi-Currency & FX.)
 

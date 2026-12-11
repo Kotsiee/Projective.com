@@ -140,6 +140,12 @@
 	color: var(--text-secondary);
 }
 
+/* A list's estimate note: the date of its rates, stated once beneath the figures it qualifies. */
+.wlt-glance__note {
+	padding-block-start: var(--space-2);
+	padding-inline-end: var(--space-2);
+}
+
 .wlt-glance__empty {
 	margin: 0;
 	padding-block: var(--space-1);

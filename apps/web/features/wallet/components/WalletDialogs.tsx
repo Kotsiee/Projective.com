@@ -225,7 +225,10 @@ function parseKey(key: string): { scope: WalletScope; id: string } {
 	return { scope: key.slice(0, at) as WalletScope, id: key.slice(at + 1) };
 }
 
-function Done({ amount, message }: { amount: string | null; message: string | null }): JSX.Element {
+/** A finished dialog: the figure it moved, as a `MoneyView` node, and what happened. */
+function Done(
+	{ amount, message }: { amount: ComponentChildren; message: string | null },
+): JSX.Element {
 	return (
 		<div class="wlt-dlg__done" role="status">
 			<span class="wlt-dlg__donemark" aria-hidden="true">
@@ -366,6 +369,8 @@ function MoveDialog(
 		: (toMinorUnits(amount.value, currency) ?? 0);
 	const mask = useMaskFigures();
 	const figure = mask(formatMoney(minor, currency));
+	/** The figure on screen: exact in its own currency, so never re-projected or marked `≈`. */
+	const amountFigure = <MoneyView value={exactValue(minor, currency)} exact size="figure" />;
 
 	const source = { scope: overview.ref.scope, id: overview.ref.id };
 	const walletName = overview.ref.scope === "personal" ? "Your wallet" : overview.ref.name;
@@ -912,7 +917,7 @@ function MoveDialog(
 			{action !== "convert" &&
 				(step.value === "review" || step.value === "sending" || step.value === "error") && (
 				<CommitReviewBody
-					total={figure}
+					total={amountFigure}
 					rows={[
 						{ label: "From", value: fromLabel },
 						{ label: "To", value: toLabel },
@@ -927,7 +932,7 @@ function MoveDialog(
 
 			{step.value === "card" && handoff.value && (
 				<div class="wlt-review">
-					<p class="wlt-dlg__amount">{figure}</p>
+					<p class="wlt-dlg__amount">{amountFigure}</p>
 					<StripeElementPanel
 						mode="payment"
 						clientSecret={handoff.value.clientSecret}
@@ -942,12 +947,12 @@ function MoveDialog(
 
 			{step.value === "settling" && (
 				<div class="wlt-review" role="status" aria-live="polite">
-					<p class="wlt-dlg__amount">{figure}</p>
+					<p class="wlt-dlg__amount">{amountFigure}</p>
 					<p class="wlt-dlg__lead">Confirming the payment with your bank…</p>
 				</div>
 			)}
 
-			{step.value === "done" && <Done amount={figure} message={outcome.value} />}
+			{step.value === "done" && <Done amount={amountFigure} message={outcome.value} />}
 			{action === "fund_escrow" && (
 				<CommitAcceptanceDialog request={escrowAsk} onAccept={(stamp) => void commit(stamp)} />
 			)}
@@ -1375,7 +1380,6 @@ function LineDialog(
 	{ id, line, position }: { id: number; line: LedgerLine; position: Position },
 ): JSX.Element {
 	const closing = useClosing(id);
-	const mask = useMaskFigures();
 	const credit = line.direction === "credit";
 	const when = new Date(line.at);
 	const origin = line.amount.origin;
@@ -1446,8 +1450,19 @@ function LineDialog(
 						<div class="wlt-dlg__fact">
 							<dt>Original</dt>
 							<dd>
-								{mask(origin.display)} {origin.currency} · 1 {origin.currency} ={" "}
-								{origin.fxRate.toLocaleString("en-GB", { maximumFractionDigits: 4 })} {line.amount.currency}
+								<MoneyView
+									value={{
+										minor: origin.minor,
+										currency: origin.currency,
+										display: origin.display,
+										origin: null,
+									}}
+									exact
+									size="micro"
+								/>{" "}
+								{origin.currency} · 1 {origin.currency} ={" "}
+								{origin.fxRate.toLocaleString("en-GB", { maximumFractionDigits: 4 })}{" "}
+								{line.amount.currency}
 							</dd>
 						</div>
 					)}

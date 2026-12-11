@@ -1,5 +1,6 @@
 import { destinationEmail, isCheckoutEligible, itemKindMeta } from "@projective/types/finance";
 import type { IconName } from "@ui/icons/core/paths.tsx";
+import type { MoneyEstimate } from "@ui/display/core/currency-store.ts";
 import type {
 	BasketItem,
 	CheckoutBlocker,
@@ -437,6 +438,25 @@ export function feeDisclosure(totals: CheckoutTotals): FeeDisclosure {
 			note: "Paid by the seller out of their earnings. It is not added to your total.",
 			charged: false,
 		};
+}
+
+/**
+ * The estimate marks a checkout's settlement puts on its figures (Decision #337, ruling M5 (f)): an
+ * estimate when any price was converted into the settlement currency, as old as the oldest rate it used,
+ * and stale when any of those rates is. A same-currency checkout is exact.
+ */
+export function settlementEstimate(
+	settlement: Pick<CheckoutSettlement, "rates" | "fxAsOf" | "stale">,
+): MoneyEstimate {
+	if (settlement.rates.length === 0) {
+		return { estimated: false, asOf: null, stale: false, excluded: [] };
+	}
+	return { estimated: true, asOf: settlement.fxAsOf, stale: settlement.stale, excluded: [] };
+}
+
+/** Each rate a settlement converted at, as the server stated it (`1 USD = 0.7874 GBP`), in price order. */
+export function settlementRateLabels(settlement: Pick<CheckoutSettlement, "rates">): string[] {
+	return settlement.rates.map((rate) => rate.label);
 }
 
 /** The FX quote fields an {@link fxBreakdownLines} breakdown reads, all server-composed strings. */

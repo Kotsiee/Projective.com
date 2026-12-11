@@ -1389,6 +1389,20 @@ function toItem(line: LineRow, facts: LineFacts, money: MoneyProjector): BasketI
 		: 0;
 	// Already converted and clamped to the line, so it is a DERIVED figure in the display currency.
 	const discount = money.derived(discountMinor);
+	/*
+	 * A converted line keeps its origin (N10): the line's own total in the currency it is listed in, so
+	 * the figure is marked `≈` and says what it was priced at. Disclosure only: the line's figure stays
+	 * the converted unit times the quantity, less the discount, exactly as before. A discount stored in
+	 * another currency cannot be stated in the listing's, so that line states no origin.
+	 */
+	const discountInSource = storedDiscount > 0 ? line.currency === unitSource.currency : true;
+	const sourceTotal = unitSource.minor * line.quantity;
+	const lineOrigin = unit.origin && discountInSource
+		? money.price(
+			Math.max(0, sourceTotal - Math.min(storedDiscount, sourceTotal)),
+			unitSource.currency,
+		).origin
+		: null;
 	const original = line.original_price_minor !== null && money.canConvert(line.currency)
 		? money.price(Number(line.original_price_minor), line.currency)
 		: null;
@@ -1434,7 +1448,10 @@ function toItem(line: LineRow, facts: LineFacts, money: MoneyProjector): BasketI
 		quantity: line.quantity,
 		discountCode: line.discount_code ? clip(line.discount_code, 40) : null,
 		discountAmount: discount,
-		lineTotal: money.derived(unit.minor * line.quantity - discount.minor),
+		lineTotal: {
+			...money.derived(unit.minor * line.quantity - discount.minor),
+			origin: lineOrigin,
+		},
 		isSelectedForCheckout: line.is_selected_for_checkout,
 		savedForLater: line.saved_for_later,
 		destinationEmail: line.destination_email,

@@ -1041,7 +1041,8 @@ Ref: MW-18","","","",""
 Ref: PRODUCT_SPEC Safety Hold (#529)","","","",""
 "FIN-22","Wallets, Escrow & Payouts","Display currency switcher","Built","Any (noor displays AED)","Header currency switcher","1. Switch to AED, JPY, GBP","* Prices converted for display only; charged in the listing currency
 * JPY shown with no decimals
-* Gap: seeded rates; no staleness mark yet (UI5)
+* A converted price reads ≈, with "At stale rates from <date>" once its rate is stale (UI5)
+* Gap: seeded rates until the FX App ID is set (a human step)
 Ref: MK-28","","","",""
 "FIN-23","Wallets, Escrow & Payouts","Nine settlement currencies","Built","Seller pricing a listing","/catalogue/:slug Pricing; wallets","1. Price in GBP, then try AED, INR, NGN","* Settles in GBP USD EUR CAD AUD JPY SGD CHF ZAR
 * AED, INR, NGN are display-only: pricing in them refused (22023)

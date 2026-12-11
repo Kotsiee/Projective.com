@@ -11,6 +11,7 @@ import {
 	type LegalCommitStamp,
 	readLegalAcceptanceRequired,
 } from "@projective/types/legal";
+import { MoneyView } from "@projective/ui/display/money";
 import { Alert, Dialog } from "@projective/ui/feedback";
 import { Button, SelectButton } from "@projective/ui/fields";
 import { CommitAcceptanceDialog } from "@features/legal/components/CommitAcceptanceDialog.tsx";
@@ -227,7 +228,9 @@ export function FundStageDialog(props: FundStageDialogProps): JSX.Element {
 					(step.value === "choose" || step.value === "sending" || step.value === "error") && (
 					<>
 						<p class="sfd__name">{q.stageName}</p>
-						<p class="sfd__amount">{plan.amountLabel}</p>
+						<p class="sfd__amount">
+							<MoneyView value={plan.amount} exact size="figure" />
+						</p>
 						{notice.value && <Alert severity="warning">{notice.value}</Alert>}
 						{funding.value && (
 							<FundingConversion
@@ -250,7 +253,12 @@ export function FundStageDialog(props: FundStageDialogProps): JSX.Element {
 								)}
 								<p class="sfd__meta">
 									{method.value === "wallet"
-										? plan.walletLabel
+										? (
+											<>
+												{plan.walletName} ·{" "}
+												<MoneyView value={plan.walletAvailable} exact size="body" /> available
+											</>
+										)
 										: `Charged to a card you enter next, then held from ${
 											q.payer.scope === "business" ? "the business wallet" : "your wallet"
 										}.`}
@@ -269,7 +277,9 @@ export function FundStageDialog(props: FundStageDialogProps): JSX.Element {
 
 				{step.value === "card" && handoff.value && plan && (
 					<>
-						<p class="sfd__amount">{plan.amountLabel}</p>
+						<p class="sfd__amount">
+							<MoneyView value={plan.amount} exact size="figure" />
+						</p>
 						<StripeElementPanel
 							mode="payment"
 							clientSecret={handoff.value.clientSecret}

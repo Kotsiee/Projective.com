@@ -6,10 +6,15 @@ import {
 	SCREEN_SHARE_MASK,
 	useScreenShareActive,
 } from "../../utils/core/screen-share.ts";
+import { MetaLineMarkup } from "./meta-line.tsx";
 import {
 	BASE_CURRENCY,
 	type CurrencyRateTable,
+	type EstimateNoteForm,
+	estimateNoteItems,
 	formatMoney,
+	type MoneyEstimate,
+	moneyEstimate,
 	type MoneyParts,
 	type MoneyValue,
 	originText,
@@ -36,17 +41,27 @@ import {
  *
  * ## The dual-currency rule
  *
- * The viewer's currency is the PRIMARY text. When the figure was priced in a different currency, an
- * estimate indicator follows it carrying the origin: `£78.50 (~€90.00 EUR)`.
+ * The viewer's currency is the PRIMARY text. When the figure was priced in a different currency, it
+ * is an estimate: `≈` stands before it and the origin follows it: `≈£78.50 (€90.00 EUR)`.
  *
- * The origin is always shown, never hidden behind a hover — a hover is not available on touch, is not
- * discoverable, and this is the fact that tells a reader whether the number they are looking at is
- * exact. The visible marker is the tilde; the full statement ("approximately £78.50, converted from
- * €90.00 EUR at 0.872") lives in the accessible label and the `title`, because the compact form has
- * room for the two amounts but not for which of them is authoritative.
+ * The mark and the origin are always shown, never hidden behind a hover — a hover is not available on
+ * touch, is not discoverable, and this is the fact that tells a reader whether the number they are
+ * looking at is exact. The full statement ("approximately £78.50, converted from €90.00 EUR at a rate
+ * of 0.872 from 1 Aug 2026") lives in the accessible label and the `title`.
  *
  * A same-currency figure renders with no marker at all. Nothing about it is approximate, and a
- * "(~£12.00 GBP)" tail beside £12.00 would manufacture doubt about an exact number.
+ * "(£12.00 GBP)" tail beside £12.00 would manufacture doubt about an exact number.
+ *
+ * ## Estimates and their rate (Decision #337, ruling M5 (f); FA C6, C13, D30)
+ *
+ * A total over several currencies (a `MoneyAggregate`) is an estimate when any part was converted,
+ * and it takes the same `≈`. Every estimate carries a note, a `MetaLine` of facts in `tabular-nums`:
+ * standalone (`hero`, `figure`, `key`) it sits on its own line under the figure, "At rates from
+ * 1 Aug 2026", "At stale rates from 1 Aug 2026" once the rate is past the freshness window, and
+ * "Excludes JPY · KRW" for the currencies a total leaves out because no rate converts them. Inline
+ * (`body`, `micro`) only a stale rate and a left-out currency earn visible words; the date stays in
+ * the label. `hideNote` drops the note where the surface states it once for many figures
+ * (`MoneyNote`); the `≈` is never dropped.
  *
  * ## The data attributes
  *
@@ -107,8 +122,19 @@ export interface MoneyViewProps {
 	/** Suppress the origin disclosure (a dense table that discloses once in its own header). */
 	hideOrigin?: boolean;
 	/**
+	 * Suppress the estimate note (the rate's date, a stale rate, the currencies left out) where the
+	 * surface states it once for a group of figures, through `MoneyNote`. The `≈` mark stays.
+	 */
+	hideNote?: boolean;
+	/**
+	 * With the {@link minor} + {@link currency} shorthand: the estimate marks of the total the figure
+	 * restates (a negative net printed by its magnitude with `sign="−"`), so the restatement is marked
+	 * exactly as the total was.
+	 */
+	marks?: Pick<MoneyValue, "estimated" | "asOf" | "stale" | "excluded"> | null;
+	/**
 	 * The figure is exact in its own currency: a charge, not an estimate. It is printed as given, never
-	 * converted or marked `~`, and carries no `data-money`, so the currency sweep leaves it alone.
+	 * converted or marked `≈`, and carries no `data-money`, so the currency sweep leaves it alone.
 	 */
 	exact?: boolean;
 	/** With {@link exact}: the figure it was listed at in another currency, and the rate between them. */
@@ -121,7 +147,36 @@ function toValue(props: MoneyViewProps, locale: string): MoneyValue {
 	if (props.value) return props.value;
 	const currency = (props.currency ?? BASE_CURRENCY).toUpperCase();
 	const minor = props.minor ?? 0;
-	return { minor, currency, display: formatMoney(minor, currency, locale), origin: null };
+	const marks = props.marks;
+	return {
+		minor,
+		currency,
+		display: formatMoney(minor, currency, locale),
+		origin: null,
+		...(marks
+			? {
+				estimated: marks.estimated,
+				asOf: marks.asOf,
+				stale: marks.stale,
+				excluded: marks.excluded,
+			}
+			: {}),
+	};
+}
+
+/** Standalone sizes put the estimate note on a line of its own; the rest keep it inline. */
+function noteForm(size: MoneySize): EstimateNoteForm {
+	return size === "hero" || size === "figure" || size === "key" ? "line" : "inline";
+}
+
+/** The estimate note: a `MetaLine` of tabular facts, hidden from assistive tech (the label says it). */
+function EstimateNote({ items }: { items: readonly string[] }): JSX.Element | null {
+	if (items.length === 0) return null;
+	return (
+		<span class="ui-money__note" aria-hidden="true">
+			<MetaLineMarkup as="span" items={items.map((text) => ({ text, tabular: true }))} />
+		</span>
+	);
 }
 
 /**
@@ -129,8 +184,13 @@ function toValue(props: MoneyViewProps, locale: string): MoneyValue {
  * compact visual cannot: a screen-reader user hears "approximately £78.50, converted from €90.00
  * EUR" and knows immediately that the euro amount is the agreed one.
  */
-function spokenLabel(projected: ProjectedMoney): string {
-	return spokenMoneyLabel(projected.display, projected.origin, projected.rate);
+function spokenLabel(
+	projected: ProjectedMoney,
+	origin: ProjectedMoney["origin"],
+	estimate: MoneyEstimate,
+	locale: string,
+): string {
+	return spokenMoneyLabel(projected.display, origin, projected.rate, estimate, locale);
 }
 
 function referenceText(reference: MoneyReference): string {
@@ -204,6 +264,7 @@ export function MoneyView(props: MoneyViewProps): JSX.Element {
 	const projected = projectMoney(value, view.displayCurrency, view.locale, view.table);
 	const origin = props.hideOrigin || exact ? null : projected.origin;
 	const reference = exact ? props.reference ?? null : null;
+	const estimate = moneyEstimate(value, projected);
 
 	const { size = "body", tone = "default", sign = null } = props;
 
@@ -280,10 +341,23 @@ export function MoneyView(props: MoneyViewProps): JSX.Element {
 		);
 	}
 
+	const noteItems = props.hideNote ? [] : estimateNoteItems(estimate, view.locale, noteForm(size));
+	const spoken = spokenLabel(projected, origin, estimate, view.locale);
+	const excluded = value.excluded ?? [];
+	// A sum's marks travel only when it has no single origin: a figure with one is re-derived from that
+	// origin by the sweep, and shown in the origin's own currency it is exact again.
+	const summed = (value.estimated ?? false) && value.origin === null;
+
 	return (
 		<span
 			ref={host}
-			class={cx("ui-money", `ui-money--${size}`, `ui-money--${tone}`, props.class)}
+			class={cx(
+				"ui-money",
+				`ui-money--${size}`,
+				`ui-money--${tone}`,
+				estimate.estimated && "ui-money--estimate",
+				props.class,
+			)}
 			// The bridge's contract: the immutable origin, so a re-projection never converts a
 			// conversion. Read by `apps/web/features/shell/islands/CurrencyBridge` — see the class doc.
 			data-money=""
@@ -292,9 +366,16 @@ export function MoneyView(props: MoneyViewProps): JSX.Element {
 			data-money-size={size}
 			// Carried so a re-projection cannot re-introduce a disclosure the caller suppressed.
 			data-money-hide-origin={props.hideOrigin ? "1" : undefined}
-			title={origin ? spokenLabel(projected) : undefined}
+			data-money-hide-note={props.hideNote ? "1" : undefined}
+			// A total's own marks, so a re-projected total is still marked as the server marked it.
+			data-money-estimated={summed ? "1" : undefined}
+			data-money-as-of={summed ? value.asOf ?? undefined : undefined}
+			data-money-stale={summed && value.stale ? "1" : undefined}
+			data-money-excluded={excluded.length > 0 ? excluded.join(" ") : undefined}
+			title={origin || estimate.estimated || excluded.length > 0 ? spoken : undefined}
 		>
 			<span class="ui-money__amount ui-money__num" aria-hidden="true">
+				{estimate.estimated ? <span class="ui-money__approx">≈</span> : null}
 				{sign ? <span class="ui-money__sign">{sign}</span> : null}
 				{parts.symbol ? <span class="ui-money__symbol">{parts.symbol}</span> : null}
 				<span class="ui-money__major">{parts.major}</span>
@@ -304,11 +385,12 @@ export function MoneyView(props: MoneyViewProps): JSX.Element {
 			{origin
 				? (
 					<span class="ui-money__origin ui-money__num" aria-hidden="true">
-						(~{originText(origin)})
+						({originText(origin)})
 					</span>
 				)
 				: null}
-			<span class="ui-visually-hidden">{spokenLabel(projected)}</span>
+			<EstimateNote items={noteItems} />
+			<span class="ui-visually-hidden">{spoken}</span>
 		</span>
 	);
 }

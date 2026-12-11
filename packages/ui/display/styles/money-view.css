@@ -7,7 +7,7 @@
  *    rows, so the root is `inline-flex` with `baseline` alignment — it sits on the text baseline of
  *    whatever contains it rather than pushing the line box around — and the amount itself never
  *    wraps. The origin disclosure MAY wrap away from the amount on a narrow container, because
- *    breaking "£78.50" across two lines is unreadable while breaking before "(~€90.00 EUR)" is not.
+ *    breaking "£78.50" across two lines is unreadable while breaking before "(€90.00 EUR)" is not.
  *
  * 2. **Digits must be comparable down a column.** `font-variant-numeric: tabular-nums` +
  *    `font-feature-settings` so every glyph occupies one advance width; a ledger where the digits
@@ -98,9 +98,10 @@
 /* #endregion */
 
 /*
- * The estimate indicator. Sized and toned DOWN from the amount, never hidden: it is the fact that
- * tells the reader whether the figure above it is exact, and a fact that only appears on hover is a
- * fact touch users never get. `--text-secondary` keeps it legible while making the hierarchy obvious.
+ * The origin: what a converted figure was priced at. Sized and toned DOWN from the amount, never
+ * hidden: with the `≈` before the amount it tells the reader the figure is not exact, and a fact that
+ * only appears on hover is a fact touch users never get. `--text-secondary` keeps it legible while
+ * making the hierarchy obvious.
  */
 .ui-money__origin {
 	font-size: 0.8125em;
@@ -118,6 +119,63 @@
 	color: var(--text-secondary);
 	line-height: 1.15;
 }
+
+/*
+ * #region The estimate (Decision #337, ruling M5 (f))
+ *
+ * `≈` opens the amount's own run, so it can never wrap away from the figure it qualifies, and it
+ * takes the amount's ink: it is part of what the figure says, not a footnote to it. The note is a
+ * `MetaLine` in the meta register: inline it tracks the step it sits beside (like the origin), and
+ * under a standalone figure it takes a line of its own.
+ */
+.ui-money__approx {
+	margin-inline-end: 0.125em;
+	font-weight: var(--fw-normal);
+}
+
+.ui-money .ui-money__note {
+	font-size: 0.8125em;
+	font-weight: var(--fw-normal);
+	line-height: 1.15;
+	color: var(--text-secondary);
+}
+
+/* The line takes the note's ink, so a surface that inks its figures (a hero on a dark ground) inks it. */
+.ui-money__note .ui-meta-line {
+	font-size: inherit;
+	line-height: inherit;
+	color: inherit;
+	font-variant-numeric: tabular-nums;
+	font-feature-settings: "tnum" 1;
+}
+
+/*
+ * Under a standalone figure the note takes a line of its own, and the figure is as wide as the WIDER
+ * of its two lines. Left a wrapping flex row, its box is as wide as both lines laid end to end, so
+ * the amount sits at the start of a box the note then drifts across. Lines of a block instead, each
+ * following the surrounding `text-align`: centred under a hero, at the end of a row's value cell. In
+ * a flex row the figure still aligns on its first line, the amount.
+ */
+.ui-money--hero:has(> .ui-money__note),
+.ui-money--figure:has(> .ui-money__note),
+.ui-money--key:has(> .ui-money__note) {
+	display: inline-block;
+}
+
+.ui-money--hero:has(> .ui-money__note) > .ui-money__origin,
+.ui-money--figure:has(> .ui-money__note) > .ui-money__origin,
+.ui-money--key:has(> .ui-money__note) > .ui-money__origin {
+	margin-inline-start: var(--space-1);
+}
+
+.ui-money--hero > .ui-money__note,
+.ui-money--figure > .ui-money__note,
+.ui-money--key > .ui-money__note {
+	display: block;
+	margin-block-start: var(--space-1);
+	font-size: var(--text-sm);
+}
+/* #endregion */
 
 .ui-money--hero .ui-money__reference,
 .ui-money--figure .ui-money__reference {

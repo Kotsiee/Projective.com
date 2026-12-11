@@ -5,8 +5,11 @@ import type { CommitReviewRow } from "../core/commit-review.ts";
 // #region Props
 /** Props for {@link CommitReviewBody}. */
 export interface CommitReviewBodyProps {
-	/** The amount being committed, server-formatted ("US$640.00"); omitted renders no figure. */
-	total?: string | null;
+	/**
+	 * The amount being committed: a `MoneyView` (exact, in the charge's currency) so the screen-share
+	 * mask covers it, or a server-formatted string ("US$640.00"); omitted renders no figure.
+	 */
+	total?: ComponentChildren;
 	/** The facts the reader confirms, in reading order. */
 	rows: readonly CommitReviewRow[];
 	/** What committing does, in one sentence ("This can't be reversed."). */

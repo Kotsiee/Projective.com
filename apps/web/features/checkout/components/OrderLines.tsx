@@ -32,7 +32,8 @@ export interface OrderLinesProps {
 
 /**
  * OrderLines — the lines an order pays for, one figure each, as the checkout rail and Buy now both
- * list them. A line the server closed says why on the line itself, never in a second banner.
+ * list them. A line the server closed says why on the line itself, never in a second banner. A
+ * converted line keeps its `≈`; the rate's date is stated once under the order's total.
  */
 export function OrderLines(props: OrderLinesProps): JSX.Element {
 	const { items, lineIdPrefix } = props;
@@ -89,6 +90,7 @@ export function OrderLines(props: OrderLinesProps): JSX.Element {
 							value={item.lineTotal}
 							size="body"
 							hideOrigin
+							hideNote
 							tone={item.available ? "default" : "muted"}
 						/>
 					</span>

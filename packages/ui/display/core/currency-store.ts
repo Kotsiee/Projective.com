@@ -40,17 +40,32 @@ export interface MoneyOriginValue {
 	display: string;
 	/** The rate applied to reach the display amount (`display = origin × fxRate`). */
 	fxRate: number;
+	/** When that rate was observed (ISO-8601), when the server says. */
+	asOf?: string;
+	/** Whether that rate is older than the freshness window (Decision #337, ruling M5 (f)). */
+	stale?: boolean;
+	/** Who published that rate; `seed` is reference data, not a live observation. */
+	provider?: string;
 }
 
 /**
  * A money figure as the server resolved it. Structurally identical to the Zod
- * `@projective/types/finance` `MoneyView`, so a caller passes one straight in.
+ * `@projective/types/finance` `MoneyView`, so a caller passes one straight in, and to its
+ * `MoneyAggregate` (a total over several currencies), whose four marks are the optional fields.
  */
 export interface MoneyValue {
 	minor: number;
 	currency: string;
 	display: string;
 	origin: MoneyOriginValue | null;
+	/** An aggregate: whether any part was converted, so the figure is an estimate. */
+	estimated?: boolean;
+	/** An aggregate: the OLDEST rate the conversion used; `null` when nothing was converted. */
+	asOf?: string | null;
+	/** An aggregate: whether any rate it used is stale. */
+	stale?: boolean;
+	/** An aggregate: the currencies held but left out because no rate converts them. */
+	excluded?: readonly string[];
 }
 
 /** `quote code → multiplier from base`. */
@@ -88,6 +103,8 @@ export interface ProjectedMoney {
 	rate: number;
 	/** The observation instant the rate came from, when known. */
 	asOf: string | null;
+	/** Whether that rate is older than the freshness window. */
+	stale: boolean;
 }
 // #endregion
 
@@ -172,16 +189,180 @@ export function fxRateLabel(rate: number): string {
  * because the compact visual cannot: a screen-reader user hears "approximately £78.50, converted from
  * €90.00 EUR at a rate of 0.872222" and knows the euro amount is the agreed one. With no origin it is
  * the display text alone. `MoneyView` and the app's DOM sweep both speak through it.
+ *
+ * Given the figure's {@link MoneyEstimate}, it also says what the visible marks say: the rate's date,
+ * whether that rate is stale, and the currencies a total leaves out ("approximately £1,234.56 at
+ * rates from 1 Aug 2026, now stale; excludes JPY and KRW").
  */
 export function spokenMoneyLabel(
 	display: string,
 	origin: { display: string; currency: string } | null,
 	rate: number,
+	estimate: MoneyEstimate | null = null,
+	locale: string = BASE_LOCALE,
 ): string {
-	if (!origin) return display;
-	return `approximately ${display}, converted from ${originText(origin)} at a rate of ${
-		fxRateLabel(rate)
-	}`;
+	const approximate = origin !== null || (estimate?.estimated ?? false);
+	let text = !approximate
+		? display
+		: origin
+		? `approximately ${display}, converted from ${originText(origin)} at a rate of ${
+			fxRateLabel(rate)
+		}`
+		: `approximately ${display}`;
+	if (estimate?.estimated && estimate.asOf) {
+		text += `${origin ? "" : " at rates"} from ${rateDateLabel(estimate.asOf, locale)}`;
+		if (estimate.stale) text += ", now stale";
+	}
+	if (estimate && estimate.excluded.length > 0) {
+		text += `; excludes ${spokenList(estimate.excluded)}`;
+	}
+	return text;
+}
+
+/** "JPY", "JPY and KRW", "AED, JPY and KRW". */
+function spokenList(codes: readonly string[]): string {
+	if (codes.length < 2) return codes.join("");
+	return `${codes.slice(0, -1).join(", ")} and ${codes[codes.length - 1]}`;
+}
+// #endregion
+
+// #region Estimates
+/**
+ * What a figure is honest about (FA C6, C13; Decision #337, ruling M5 (f)): whether it is an estimate
+ * reached through a conversion, the date of the OLDEST rate behind it, whether any of those rates is
+ * stale, and the currencies a total leaves out because no rate converts them.
+ */
+export interface MoneyEstimate {
+	estimated: boolean;
+	asOf: string | null;
+	stale: boolean;
+	excluded: readonly string[];
+}
+
+/** A figure with nothing to disclose. */
+export const EXACT_ESTIMATE: MoneyEstimate = Object.freeze({
+	estimated: false,
+	asOf: null,
+	stale: false,
+	excluded: Object.freeze([]) as readonly string[],
+});
+
+/** Whether ISO instant `a` was observed before `b`; an unparseable instant never wins. */
+function observedEarlier(a: string, b: string): boolean {
+	const ta = Date.parse(a);
+	const tb = Date.parse(b);
+	if (Number.isNaN(ta)) return false;
+	return Number.isNaN(tb) || ta < tb;
+}
+
+/** The older of two observation instants, either of which may be unknown. */
+function olderOf(a: string | null, b: string | null): string | null {
+	if (a === null) return b;
+	if (b === null) return a;
+	return observedEarlier(b, a) ? b : a;
+}
+
+/**
+ * The estimate behind one projected figure: the value's own marks (a `MoneyAggregate`'s), joined
+ * with the conversion {@link projectMoney} applied to reach the viewer's currency.
+ *
+ * - A figure shown in the currency it was priced in is exact, whatever it was summed from.
+ * - A figure the server converted states its origin's rate date and staleness.
+ * - A figure converted here, from a newer table, is as old as the older of the value's marks and the
+ *   table's, and stale when either is.
+ *
+ * `excluded` always survives: a currency a total left out is still left out in any currency.
+ */
+export function moneyEstimate(value: MoneyValue, projected: ProjectedMoney): MoneyEstimate {
+	const excluded = value.excluded ?? [];
+	const originCurrency = value.origin?.currency.toUpperCase() ?? null;
+	const inOrigin = !projected.converted && originCurrency !== null &&
+		projected.currency === originCurrency;
+	const summed = !inOrigin && (value.estimated ?? false);
+	const estimated = projected.converted || summed;
+	if (!estimated) {
+		return excluded.length > 0 ? { ...EXACT_ESTIMATE, excluded } : EXACT_ESTIMATE;
+	}
+	return {
+		estimated: true,
+		asOf: olderOf(summed ? value.asOf ?? null : null, projected.converted ? projected.asOf : null),
+		stale: (summed && (value.stale ?? false)) || (projected.converted && projected.stale),
+		excluded,
+	};
+}
+
+/**
+ * Several figures' estimates as one disclosure (a strip of totals noted once): an estimate if any
+ * is, as old as the oldest, stale if any is, and every currency any of them leaves out, sorted.
+ */
+export function combineEstimates(list: readonly MoneyEstimate[]): MoneyEstimate {
+	let estimated = false;
+	let asOf: string | null = null;
+	let stale = false;
+	const excluded = new Set<string>();
+	for (const item of list) {
+		if (item.estimated) {
+			estimated = true;
+			asOf = olderOf(asOf, item.asOf);
+			stale ||= item.stale;
+		}
+		for (const code of item.excluded) excluded.add(code.toUpperCase());
+	}
+	return { estimated, asOf, stale, excluded: [...excluded].sort() };
+}
+
+/**
+ * A rate's observation date as an estimate note names it, in the viewer's locale and in UTC (so the
+ * server's render and the hydrated one print the same day): "1 Aug 2026". An unparseable instant is
+ * printed as given.
+ */
+export function rateDateLabel(asOf: string, locale: string): string {
+	const at = Date.parse(asOf);
+	if (Number.isNaN(at)) return asOf;
+	const options: Intl.DateTimeFormatOptions = {
+		day: "numeric",
+		month: "short",
+		year: "numeric",
+		timeZone: "UTC",
+	};
+	try {
+		return new Intl.DateTimeFormat(locale, options).format(at);
+	} catch {
+		return new Intl.DateTimeFormat(BASE_LOCALE, options).format(at);
+	}
+}
+
+/**
+ * Where an estimate note sits: `line`, a meta line of its own under a standalone figure; `inline`,
+ * after a figure inside a sentence, a row or a cell, where only a stale rate or a left-out currency
+ * earns visible words (the rate's date stays in the figure's accessible name and title).
+ */
+export type EstimateNoteForm = "line" | "inline";
+
+/**
+ * The facts an estimate note states, in reading order, each a `MetaLine` item (Decision #337, ruling
+ * M5 (f); FA D30): "At rates from 1 Aug 2026" (or "At stale rates from …"), then "Excludes JPY · KRW".
+ * Empty when there is nothing to say.
+ */
+export function estimateNoteItems(
+	estimate: MoneyEstimate,
+	locale: string,
+	form: EstimateNoteForm = "line",
+): string[] {
+	const items: string[] = [];
+	if (estimate.estimated) {
+		if (form === "line" && estimate.asOf) {
+			items.push(
+				`At ${estimate.stale ? "stale " : ""}rates from ${rateDateLabel(estimate.asOf, locale)}`,
+			);
+		} else if (estimate.stale) {
+			items.push("stale rate");
+		}
+	}
+	if (estimate.excluded.length > 0) {
+		items.push(`${form === "line" ? "Excludes" : "excludes"} ${estimate.excluded.join(" · ")}`);
+	}
+	return items;
 }
 // #endregion
 
@@ -463,7 +644,8 @@ export function projectMoney(
 				: null,
 			converted: Boolean(disclose),
 			rate: value.origin?.fxRate ?? 1,
-			asOf: null,
+			asOf: disclose ? value.origin!.asOf ?? null : null,
+			stale: disclose ? value.origin!.stale ?? false : false,
 		};
 	}
 
@@ -477,6 +659,7 @@ export function projectMoney(
 			converted: false,
 			rate: 1,
 			asOf: null,
+			stale: false,
 		};
 	}
 
@@ -491,6 +674,7 @@ export function projectMoney(
 			converted: false,
 			rate: 1,
 			asOf: null,
+			stale: false,
 		};
 	}
 
@@ -513,6 +697,7 @@ export function projectMoney(
 		converted: true,
 		rate,
 		asOf: table?.asOf ?? null,
+		stale: table?.stale ?? false,
 	};
 }
 // #endregion

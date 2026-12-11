@@ -67,7 +67,7 @@ closing sweep). Paste §1.1, then the prompt, then §1.2 with the rows given und
 | MK-25 | ✅ · Normal · UAT  | COMMS NT3 (email)                       | The approval notice also emails (note clears)                                                                                          |
 | MK-26 | ✅ · Normal · UAT  | CK2 ✅ (#536)                           | A seller issues a code; a seller's code discounts only their lines; the route is throttled                                             |
 | MK-27 | ⏸                  | — (#435, counsel)                       | Excluded                                                                                                                               |
-| MK-28 | 🟡 · Normal · PROD | the FX App ID (human; #573) → UI5       | A live feed with a staleness mark                                                                                                      |
+| MK-28 | 🟡 · Normal · PROD | the FX App ID (human; #573)             | A live feed with a staleness mark                                                                                                      |
 | MK-29 | 🟡 · Crit · UAT    | CK1 ✅ + the live run (§0.4)            | The live run is recorded                                                                                                               |
 | MK-31 | ✅ · Crit · UAT   | FBP MR3 ✅ (#589; DB21 ✅, #543)          | A buyer cancels an undownloaded line, disputes a defective one, an operator refunds a card; lines and orders read refunded / cancelled |
 
@@ -139,7 +139,7 @@ is running. It shares that slot with SBP S1–S4 and the IDENTITY prompts.
 | `00005060` (jobs)                                | —                     | —                                                                 |
 | `00002500` / `00002510` / `00002520` (grants)    | every SQL prompt here | one writer at a time across all tracks                            |
 | `supabase/seeds/gen/*` (+ `db:seed:generate`)    | —                     | —                                                                 |
-| `features/checkout/**`, `live-orders.ts`         | —                     | FBP UI5                                                           |
+| `features/checkout/**`, `live-orders.ts`         | —                     | —                                                                 |
 | `USER_FLOWS.md`, `PRODUCTION_READINESS.md`       | every prompt          | every readiness track: edit your rows and the computed lines only |
 
 ### 0.3 Human stops on this path

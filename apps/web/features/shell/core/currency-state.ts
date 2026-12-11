@@ -3,8 +3,10 @@ import {
 	type CurrencyRateTable,
 	displayCurrency,
 	displayLocale,
+	estimateNoteItems,
 	formatMoney,
 	fxTable,
+	moneyEstimate,
 	type MoneyValue,
 	originText,
 	projectMoney,
@@ -149,13 +151,20 @@ export function reprojectServerMoney(
 		// Seeding `""` here therefore blanked every figure the moment a viewer switched TO the origin
 		// currency (measured: USD went empty). The node's own truth in its own currency is exactly
 		// `formatMoney(minor, currency, locale)`, so that is what gets passed.
+		const excluded = (node.dataset.moneyExcluded ?? "").split(" ").filter(Boolean);
 		const value: MoneyValue = {
 			minor,
 			currency,
 			display: formatMoney(minor, currency, locale),
 			origin: null,
+			// A total's own marks, as `MoneyView` wrote them, so the re-projection is marked as it was.
+			estimated: node.dataset.moneyEstimated === "1",
+			asOf: node.dataset.moneyAsOf ?? null,
+			stale: node.dataset.moneyStale === "1",
+			excluded,
 		};
 		const projected = projectMoney(value, code, locale, table);
+		const estimate = moneyEstimate(value, projected);
 
 		/*
 		 * Rebuild the SAME part structure `MoneyView` renders (symbol / major / minor / suffix), not a
@@ -169,6 +178,12 @@ export function reprojectServerMoney(
 		 * the class of divergence this sweep exists to prevent.
 		 */
 		amountEl.textContent = "";
+		if (estimate.estimated) {
+			const approx = document.createElement("span");
+			approx.className = "ui-money__approx";
+			approx.textContent = "≈";
+			amountEl.append(approx);
+		}
 		if (sign) {
 			const span = document.createElement("span");
 			span.className = "ui-money__sign";
@@ -196,21 +211,67 @@ export function reprojectServerMoney(
 				originEl.setAttribute("aria-hidden", "true");
 				amountEl.after(originEl);
 			}
-			originEl.textContent = `(~${originText(projected.origin!)})`;
+			originEl.textContent = `(${originText(projected.origin!)})`;
 		} else {
 			originEl?.remove();
 		}
+		node.classList.toggle("ui-money--estimate", estimate.estimated);
+		writeEstimateNote(node, originEl?.isConnected ? originEl : amountEl, estimate, locale);
 
 		const label = spokenMoneyLabel(
 			projected.display,
 			wantOrigin ? projected.origin : null,
 			projected.rate,
+			estimate,
+			locale,
 		);
 		const srEl = node.querySelector<HTMLElement>(".ui-visually-hidden");
 		if (srEl) srEl.textContent = label;
-		if (wantOrigin) node.title = label;
+		if (wantOrigin || estimate.estimated || excluded.length > 0) node.title = label;
 		else node.removeAttribute("title");
 	}
+}
+
+/**
+ * Rebuild a swept figure's estimate note exactly as `MoneyView` renders it: a `.ui-money__note` span
+ * holding a `MetaLine` of tabular items joined by an `aria-hidden` middot, after the origin (or the
+ * amount), in the form its size takes. Removed when there is nothing to say or the caller hid it.
+ */
+function writeEstimateNote(
+	node: HTMLElement,
+	after: HTMLElement,
+	estimate: ReturnType<typeof moneyEstimate>,
+	locale: string,
+): void {
+	const size = node.dataset.moneySize ?? "body";
+	const form = size === "hero" || size === "figure" || size === "key" ? "line" : "inline";
+	const items = node.dataset.moneyHideNote === "1" ? [] : estimateNoteItems(estimate, locale, form);
+	const existing = node.querySelector<HTMLElement>(".ui-money__note");
+	if (items.length === 0) {
+		existing?.remove();
+		return;
+	}
+	const note = document.createElement("span");
+	note.className = "ui-money__note";
+	note.setAttribute("aria-hidden", "true");
+	const line = document.createElement("span");
+	line.className = "ui-meta-line";
+	items.forEach((text, i) => {
+		if (i > 0) {
+			const sep = document.createElement("span");
+			sep.className = "ui-meta-line__sep";
+			sep.setAttribute("aria-hidden", "true");
+			sep.textContent = "·";
+			line.append(sep);
+		}
+		const item = document.createElement("span");
+		item.className = "ui-meta-line__item ui-meta-line__item--tabular";
+		item.textContent = text;
+		line.append(item);
+	});
+	note.append(line);
+	if (existing) existing.replaceWith(note);
+	else after.after(note);
 }
 // #endregion
 

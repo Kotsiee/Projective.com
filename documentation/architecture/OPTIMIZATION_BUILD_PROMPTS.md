@@ -7,7 +7,7 @@
 > Decision #341 (E1–E3).
 >
 > **Verified against code 2026-11-23 at `f2e25929`.** 4 open, 1 partly done, 17 done (§0 ledger).
-> Runnable now: WP2 (step 5).
+> Runnable now: WP2 (step 5), WP9.
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -71,7 +71,7 @@ read (`271a2c06`).
 | Prompt                 | Waits for                                                                     | Status on 2026-11-23                                                                  |
 | :--------------------- | :---------------------------------------------------------------------------- | :------------------------------------------------------------------------------------ |
 | WP2                    | F·SV5 (`live-wallet.ts` / `wallet-scope.ts`)                                  | Met: F·SV5 merged (#588). Its flag (a), the newest-rate-per-quote view, landed outside a prompt (`271a2c06`). |
-| WP7                    | F·UI5, S·S5 (and F·UI3, which edits `WalletDialogs.tsx`)                      | Open: on 2026-12-11 F·UI3 and F·UI5 had not started; S5 is done (`44fdc428`), and WP7 leaves `PlanBlock.tsx`. Its 🧑 is ruled (#727). |
+| WP7                    | F·UI5, S·S5 (and F·UI3, which edits `WalletDialogs.tsx`)                      | Open: F·UI5 is done (`UI5SHA`) and S5 is done (`44fdc428`); F·UI3 had not started on 2026-12-11, and WP7 leaves `PlanBlock.tsx`. Its 🧑 is ruled (#727). |
 | Q15                    | WP2; F·UI3, F·UI4 (`wallet-home.ts`, `AnalyticsView.tsx`)                     | Open: WP2's `home()` landed (`e43fab18`); F·UI4 landed (`eef09c07`); F·UI3 is open.                     |
 | WP9                    | PM-WP8 and PM-WP9, while they are open on the modal files                     | Met: PM-WP8 (#601) and PM-WP9 (#604) have landed.                                     |
 
@@ -357,7 +357,7 @@ N10, #337; Part C row E2 settles it, so this prompt owns it). formatTicketMoney 
 formatMoney and Intl.NumberFormat; strings only in aria and sentences (Decision #341, ruling E2;
 ADC Q16 A + C).
 
-WAITS: F·UI5 and S·S5 merged (S5 fixes PlanBlock.tsx: leave it); F·UI3 merged
+WAITS: F·UI5 merged (met, `UI5SHA`) and S·S5 merged (met; S5 fixes PlanBlock.tsx: leave it); F·UI3 merged
 (WalletDialogs.tsx). Not while P·WP6/WP9 are open on the ticket
 components or ProjectBoard.island.tsx.
 
@@ -411,7 +411,7 @@ ACCEPTANCE:
 
 ### WP9 — No brand washes, no boxed facts, no metadata pills, one device per split pane
 
-> **Status 2026-12-11:** Open; waits on F·UI5 (not started). F·UI6 step 1 has landed (`05654653`), as
+> **Status 2026-12-11:** Open, and runnable: F·UI5 has landed (`UI5SHA`), and F·UI6 step 1 (`05654653`), as
 > have PM-WP9 (#604) and WP8 (`ec1ead02`). Ruled (Decision #728): F·UI6 step 1 owned every
 > translucent fill in the checkout sheets (`.cko-contract` in `checkout-payment.css`,
 > `checkout-body.css`) and the checkout kind labels, so WP9 fixes only the checkout rows WP8's gate
@@ -438,7 +438,7 @@ a layout region inside an elevated panel carries one tonal step or one hairline,
 never both, and the list is refreshed (ruling E3 Q5). Audit SC-7, SC-8.
 
 WAITS: WP8 merged (the gate and its baseline; met, `ec1ead02`); F·UI5 merged (the checkout
-components); F·UI6 step 1 merged (met, `05654653`; it owned the checkout sheets' fills and kind labels,
+components; met, `UI5SHA`); F·UI6 step 1 merged (met, `05654653`; it owned the checkout sheets' fills and kind labels,
 Decision #728). PM-WP9 has landed (#604).
 Re-read DESIGN_SYSTEM.md from main first.
 

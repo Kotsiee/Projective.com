@@ -1,6 +1,7 @@
 import {
 	formatMoney,
 	type FundingCharge,
+	type MoneyView,
 	type StageFundingQuote,
 	unpricedTicketsSentence,
 } from "@projective/types/finance";
@@ -21,11 +22,26 @@ export interface StageFundingPlan {
 	blocked: string | null;
 	/** The methods on offer, best first; empty when blocked. */
 	methods: StageFundMethod[];
+	/**
+	 * What the stage costs the payer, exactly, in the currency they pay in: the figure the dialog shows,
+	 * through `MoneyView exact` (Decision #341 ruling E2).
+	 */
+	amount: MoneyView;
+	/** {@link amount} as a string, for the commit button's label and the spoken form only. */
 	amountLabel: string;
-	/** "Business wallet · $1,200.00 available" — the wallet the escrow is held from. */
+	/** "Business wallet" or "Your wallet": the wallet the escrow is held from. */
+	walletName: string;
+	/** That wallet's Available in the charge's currency, never below zero. */
+	walletAvailable: MoneyView;
+	/** "Business wallet · $1,200.00 available" — {@link walletName} and {@link walletAvailable} as a string. */
 	walletLabel: string;
 	/** "3 tickets at their agreed prices". */
 	ticketsLine: string;
+}
+
+/** A figure stated exactly in its own currency: no origin, so nothing re-projects or marks it. */
+function exactFigure(minor: number, currency: string, display: string | null = null): MoneyView {
+	return { minor, currency, display: display ?? formatMoney(minor, currency), origin: null };
 }
 
 /**
@@ -49,16 +65,24 @@ export function stageFundingPlan(
 	const charge = funding?.charge ?? { minor: quote.amountMinor, currency: quote.currency };
 	const available = funding ? funding.walletAvailableMinor : quote.walletBalanceMinor;
 	const covers = funding?.walletCovers === true;
+	const amount = exactFigure(
+		funding ? funding.charge.minor : quote.amountMinor,
+		funding ? funding.charge.currency : quote.currency,
+		funding ? funding.charge.display : null,
+	);
+	const walletName = quote.payer.scope === "business" ? "Business wallet" : "Your wallet";
+	const walletAvailable = exactFigure(Math.max(0, available), charge.currency);
 	const methods: StageFundMethod[] = blocked
 		? []
 		: [...(covers ? ["wallet" as const] : []), "card"];
 	return {
 		blocked,
 		methods,
-		amountLabel: funding ? funding.charge.display : formatMoney(quote.amountMinor, quote.currency),
-		walletLabel: `${quote.payer.scope === "business" ? "Business wallet" : "Your wallet"} · ${
-			formatMoney(Math.max(0, available), charge.currency)
-		} available`,
+		amount,
+		amountLabel: amount.display,
+		walletName,
+		walletAvailable,
+		walletLabel: `${walletName} · ${walletAvailable.display} available`,
 		ticketsLine: `${quote.ticketCount} ${
 			quote.ticketCount === 1 ? "ticket" : "tickets"
 		} at their agreed prices`,

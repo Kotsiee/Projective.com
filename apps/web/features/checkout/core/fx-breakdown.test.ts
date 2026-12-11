@@ -4,6 +4,8 @@ import {
 	conversionBreakdownLines,
 	fxBreakdownLines,
 	listedReference,
+	settlementEstimate,
+	settlementRateLabels,
 } from "./checkout-model.ts";
 import type { BuyerCharge, CheckoutFxQuote, MoneyView } from "../types/checkout-types.ts";
 
@@ -104,4 +106,33 @@ Deno.test("#435/#730: the listed reference and the write's witness come from the
 	assertEquals(listedReference(plain), null);
 	assertEquals(chargeWitness(plain), { expectedCharge: { minor: 9_000, currency: "EUR" } });
 	assertEquals(chargeWitness({ buyerCharge: null }), { expectedCharge: null });
+});
+
+Deno.test("a converted settlement marks its figures with the oldest rate's date, stale when it is", () => {
+	const settlement = {
+		rates: [
+			{ currency: "USD", rate: 0.7874, label: "1 USD = 0.7874 GBP" },
+			{ currency: "EUR", rate: 0.8722, label: "1 EUR = 0.8722 GBP" },
+		],
+		fxAsOf: "2026-08-01T00:00:00Z",
+		stale: true,
+	};
+	assertEquals(settlementEstimate(settlement), {
+		estimated: true,
+		asOf: "2026-08-01T00:00:00Z",
+		stale: true,
+		excluded: [],
+	});
+	assertEquals(settlementRateLabels(settlement), ["1 USD = 0.7874 GBP", "1 EUR = 0.8722 GBP"]);
+});
+
+Deno.test("a same-currency settlement is exact and states no rate", () => {
+	const settlement = { rates: [], fxAsOf: null, stale: false };
+	assertEquals(settlementEstimate(settlement), {
+		estimated: false,
+		asOf: null,
+		stale: false,
+		excluded: [],
+	});
+	assertEquals(settlementRateLabels(settlement), []);
 });

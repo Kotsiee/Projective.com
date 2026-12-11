@@ -1,7 +1,7 @@
 import type { JSX } from "preact";
 import { useSignal } from "@preact/signals";
 import { Icon } from "@projective/ui/icons";
-import { MoneyView } from "@projective/ui/display/money";
+import { MoneyNote, MoneyView } from "@projective/ui/display/money";
 import { LaneIconButton, LaneSection } from "@projective/ui/navigation";
 import type { WalletOverview, WalletPotView } from "../types/wallet-types.ts";
 import { scheduleRows } from "../core/wallet-home.ts";
@@ -56,23 +56,27 @@ function Pots(
 		>
 			{pots.length > 0
 				? (
-					<ul class="wlt-glance">
-						{pots.map((pot) => {
-							const meta = potMeta(pot);
-							return (
-								<li key={pot.id} class="wlt-glance__row">
-									<span class="wlt-glance__name">{pot.name}</span>
-									<MoneyView
-										value={pot.balance}
-										size="micro"
-										hideOrigin
-										class="wlt-glance__amount"
-									/>
-									{meta && <span class="wlt-glance__meta">{meta}</span>}
-								</li>
-							);
-						})}
-					</ul>
+					<>
+						<ul class="wlt-glance">
+							{pots.map((pot) => {
+								const meta = potMeta(pot);
+								return (
+									<li key={pot.id} class="wlt-glance__row">
+										<span class="wlt-glance__name">{pot.name}</span>
+										<MoneyView
+											value={pot.balance}
+											size="micro"
+											hideOrigin
+											hideNote
+											class="wlt-glance__amount"
+										/>
+										{meta && <span class="wlt-glance__meta">{meta}</span>}
+									</li>
+								);
+							})}
+						</ul>
+						<MoneyNote values={pots.map((pot) => pot.balance)} size="xs" class="wlt-glance__note" />
+					</>
 				)
 				: <p class="wlt-glance__empty">Set money aside for tax or a goal.</p>}
 		</LaneSection>
@@ -94,26 +98,30 @@ function Scheduled(
 		>
 			{rows.length > 0
 				? (
-					<ul class="wlt-glance">
-						{rows.map((row) => (
-							<li
-								key={row.id}
-								class="wlt-glance__row"
-								data-paused={row.paused ? "true" : undefined}
-							>
-								<span class="wlt-glance__name">{row.title}</span>
-								{row.amount && (
-									<MoneyView
-										value={row.amount}
-										size="micro"
-										hideOrigin
-										class="wlt-glance__amount"
-									/>
-								)}
-								{row.when && <span class="wlt-glance__meta">{row.when}</span>}
-							</li>
-						))}
-					</ul>
+					<>
+						<ul class="wlt-glance">
+							{rows.map((row) => (
+								<li
+									key={row.id}
+									class="wlt-glance__row"
+									data-paused={row.paused ? "true" : undefined}
+								>
+									<span class="wlt-glance__name">{row.title}</span>
+									{row.amount && (
+										<MoneyView
+											value={row.amount}
+											size="micro"
+											hideOrigin
+											hideNote
+											class="wlt-glance__amount"
+										/>
+									)}
+									{row.when && <span class="wlt-glance__meta">{row.when}</span>}
+								</li>
+							))}
+						</ul>
+						<MoneyNote values={rows.map((row) => row.amount)} size="xs" class="wlt-glance__note" />
+					</>
 				)
 				: (
 					<p class="wlt-glance__empty">
@@ -127,7 +135,8 @@ function Scheduled(
 /**
  * The wallet at a glance, beneath the page links: the money set aside in pots (a personal wallet's,
  * the only ones the overview projects), then the standing schedules — recurring deposits and the
- * automatic payout, each with its next run. Rows of facts in the meta register, never boxed or
+ * automatic payout, each with its next run. A converted figure keeps its `≈`; each list states its rates'
+ * date once beneath it. Rows of facts in the meta register, never boxed or
  * pressable; the one control is a pot trigger, drawn only while pots are locked so it opens the
  * sentence that says why. Nothing for the read-only rollup, which holds no pots or schedules.
  */

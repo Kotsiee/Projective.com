@@ -52,3 +52,38 @@ Deno.test("a figure with no origin speaks its own text", () => {
 	assertEquals(spokenMoneyLabel("£78.50", null, 1), "£78.50");
 });
 // #endregion
+
+// #region The estimate (Decision #337, ruling M5 (f))
+Deno.test("spokenMoneyLabel states a converted figure's rate date, and that it is stale", () => {
+	assertEquals(
+		spokenMoneyLabel("£78.50", { display: "€90.00", currency: "EUR" }, 0.872222, {
+			estimated: true,
+			asOf: "2026-08-01T00:00:00Z",
+			stale: true,
+			excluded: [],
+		}),
+		"approximately £78.50, converted from €90.00 EUR at a rate of 0.872222 from 1 Aug 2026, now stale",
+	);
+});
+
+Deno.test("spokenMoneyLabel states a total's estimate and the currencies it leaves out", () => {
+	assertEquals(
+		spokenMoneyLabel("£1,234.56", null, 1, {
+			estimated: true,
+			asOf: "2026-12-10T09:00:00Z",
+			stale: false,
+			excluded: ["AED", "JPY", "KRW"],
+		}),
+		"approximately £1,234.56 at rates from 10 Dec 2026; excludes AED, JPY and KRW",
+	);
+	assertEquals(
+		spokenMoneyLabel("£12.00", null, 1, {
+			estimated: false,
+			asOf: null,
+			stale: false,
+			excluded: ["JPY"],
+		}),
+		"£12.00; excludes JPY",
+	);
+});
+// #endregion

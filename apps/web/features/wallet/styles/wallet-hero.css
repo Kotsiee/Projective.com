@@ -466,6 +466,11 @@
 	color: var(--wlt-hero-ink-soft);
 }
 
+/* The estimate's note reads in the hero's own soft ink, as the conversion line beneath it does. */
+.wlt-hero .ui-money .ui-money__note {
+	color: var(--wlt-hero-ink-soft);
+}
+
 .wlt-currencies {
 	display: flex;
 	flex-wrap: wrap;

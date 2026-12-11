@@ -28,6 +28,11 @@
 	text-align: center;
 }
 
+/* The figure keeps this plate's medium weight over `MoneyView`'s bold figure step, as the wallet dialogs do. */
+.sfd__amount .ui-money--figure .ui-money__amount {
+	font-weight: var(--fw-medium);
+}
+
 .sfd__meta {
 	margin: 0;
 	font-size: var(--text-sm);
