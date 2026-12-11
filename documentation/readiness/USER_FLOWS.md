@@ -35,7 +35,7 @@ signed-in person).
 | :--------------- | ------: | ------------: | -: | --: | -: | --------------: |
 | **Investor MVP** | **93%** |            61 | 53 |   8 |  0 |               6 |
 | **UAT**          | **88%** |           194 | 147 |  45 |  2 |              11 |
-| **Production**   | **82%** |           257 | 169 |  72 | 16 |              18 |
+| **Production**   | **82%** |           257 | 170 |  72 | 15 |              18 |
 
 Seven ⏸ flows are excluded. The flow scores run higher than PRODUCTION_READINESS.md's because most
 flows complete end to end today; what they lack sits mostly in the platform layer that file tracks
@@ -46,7 +46,7 @@ flows complete end to end today; what they lack sits mostly in the platform laye
 | ID — Identity, account, profile & public site    |    56 | 36 | 17 |  1 |  2 |   83% |
 | MK — Discovery, marketplace, checkout & sessions |    66 | 40 | 21 |  4 |  1 |   81% |
 | PJ — Projects, collaboration, files & calendar   |    78 | 60 | 15 |  1 |  2 |   90% |
-| MW — Money, workspaces, legal & operator         |    64 | 33 | 19 | 10 |  2 |   71% |
+| MW — Money, workspaces, legal & operator         |    64 | 34 | 19 |  9 |  2 |   72% |
 
 **Critical flows not yet ✅, by the tier they gate:**
 
@@ -458,7 +458,7 @@ Public pricing is ID-04.
 | MW-38 | Team payout splits and distribution                        | Team admin                  | `/teams/:h/payouts`, `/api/workspace/payout`      | 🟡     | Critical | MVP  | Co-op split works; Finder's fee and Benevolent dictator need Pro Team (bought on `/pricing`, SBP S4); a team below Pro is paid as Co-op and a departed finder gets 0 (DB20, #579) |
 | MW-39 | Transfer ownership                                         | Team admin, Business member | `/api/workspace/transfer-ownership`               | ✅     | High     | UAT  | — (atomic; the owner gives a fresh code first: MFA2, #729)                                      |
 | MW-40 | Archive or restore a team                                  | Team admin                  | Settings, `/api/workspace/update`                 | ✅     | High     | UAT  | — (ARC1, `580a4a89`: wallet, clearing and withdrawal blockers; the vault read-only while archived)                |
-| MW-41 | Team verification, analytics, Standing modules             | Team admin                  | `/teams/:h/{verification,analytics,standing}`     | ❌     | Normal   | PROD | `ModulePlaceholder` "Not built yet" (`ModuleScreen.tsx:224-240`; PRD-A3)                        |
+| MW-41 | Team verification, analytics, Standing modules | Team admin | `/teams/:h/{verification,analytics,standing}` | ✅ | Normal | PROD | — (#713: Standing is a section of Analytics, Verification a section of Settings, and their segments 308 there; PRD-A3, `438f63bf`) |
 
 ### Businesses & enterprise
 
@@ -678,3 +678,4 @@ editing (MK-48), session cancel and attendance (MK-52, MK-53) and the operator's
 | 2026-12-11 | ARC1 (`580a4a89`): MW-40 🟡 → ✅ (a team's archive now waits for money in, clearing into or leaving its wallets, and an archived team's vault is read-only until a restore) | 92% | 87% |  81% |
 | 2026-12-11 | T&S P2c (#742, `8644b602`): PJ-57 🟡 → ✅ (counterparty masking built: every text one side of a protected engagement writes for the other is masked while the phase holds, refused first at its write service and queued for Tier 3; Tiers 1–3, the marketplace window and the cooling-off were already built) | 93% | 87% | 81% |
 | 2026-12-11 | IDENTITY MFA2 (#729, `22b3a386` + `94da491d`) and MFA3 (`34e5c526`): ID-24 🟡 → ✅ and MW-39 🟡 → ✅ (a fresh code and a live session before the six sensitive actions, the payout doors included; a two-step reset holds withdrawals 72 hours); MW-12 and MW-15 lose their step-up gap; ID-30 stays ⏸, its flag built off by MIN2 (`5dc3eac9`) | 93% | 88% |  82% |
+| 2026-12-11 | PRD-A3 (`438f63bf`): MW-41 ❌ → ✅ (Standing and Verification live in Analytics and Settings since #713; no console module shows "Not built yet") | 93% | 88% | 82% |
