@@ -38,8 +38,17 @@
 	pointer-events: none;
 }
 
+/*
+ * The panel is POSITIONED so it paints above the scrim. `.ui-backdrop` is `position: absolute`, and a
+ * positioned box paints after every in-flow block of the same stacking context. A static panel stays
+ * above it only while the enter transition holds it as a stacking context (opacity < 1, a transform).
+ * Once it settles (`opacity: 1; transform: none`) it drops into the in-flow layer beneath the scrim:
+ * blurred by the scrim's `backdrop-filter`, and every press on it lands on the scrim and dismisses
+ * (PJ-66). `relative` re-bases nothing here; tooltips and field panels reach the body by BodyPortal.
+ */
 .fsh__panel,
 .drv__panel {
+	position: relative;
 	pointer-events: auto;
 	display: flex;
 	flex-direction: column;

@@ -17,6 +17,11 @@
  *    stacked above, so a press on it can only belong to this modal; an outside-pointer listener as
  *    well would fire twice for one gesture and read a press in a portalled child as "outside".
  *
+ * One rule stays with each modal's sheet, because the hook renders no layout: the panel must be
+ * positioned (`position: relative` at least). The scrim is `position: absolute`, so a static panel
+ * paints beneath it once its enter transition settles: blurred by the scrim, with every press
+ * landing on the scrim and dismissing.
+ *
  * @example
  * const modal = useAppModal({ open, onClose, label: "Share" });
  * if (!modal.mounted) return null;

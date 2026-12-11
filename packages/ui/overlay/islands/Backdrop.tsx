@@ -38,6 +38,10 @@ export interface BackdropProps {
  * opened it. The one sanctioned step above that is the `heavy` {@link BackdropProps.intensity} tier,
  * which reads its own pair of tokens (`--scrim-tint-heavy` / `--scrim-blur-heavy`) and exists for a
  * modal whose subject is that the page beneath is unusable.
+ *
+ * The scrim is `position: absolute`, so the surface it dims must be rendered after it AND positioned
+ * (or be a stacking context). A static sibling paints beneath the scrim: blurred, and every press
+ * on it lands on the scrim.
  */
 export function Backdrop(props: BackdropProps): JSX.Element {
 	const { visible, onClick, intensity = "standard", class: className } = props;
