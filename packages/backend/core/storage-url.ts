@@ -1,4 +1,4 @@
-import { serverEnv } from "./env.ts";
+import { supabasePublicUrlEnv } from "./env.ts";
 
 /**
  * storage-url.ts — the ONE place a browser-facing Supabase Storage URL is built.
@@ -47,9 +47,11 @@ export function isPublicBucket(bucket: string | null | undefined): boolean {
 /**
  * The origin the browser reaches Supabase on, without a trailing slash, or `null` when the project is
  * not configured. `SUPABASE_PUBLIC_URL` wins over `SUPABASE_URL` (see `ServerEnv.supabasePublicUrl`).
+ * It reads those two variables and no others: it runs once per image URL, thousands of times in one
+ * catalogue load.
  */
 export function storagePublicBase(): string | null {
-	const base = serverEnv().supabasePublicUrl;
+	const base = supabasePublicUrlEnv();
 	return base ? base.replace(/\/+$/, "") : null;
 }
 
@@ -101,7 +103,9 @@ export function objectUrlOf(ref: StoredObjectRef | null | undefined): string | n
  * how a URL a page hands back (a picked gallery image) becomes a stored-file reference again, so the
  * row keeps pointing at the file rather than at one rendering of its address.
  */
-export function parsePublicObjectUrl(url: string | null | undefined): { bucket: string; path: string } | null {
+export function parsePublicObjectUrl(
+	url: string | null | undefined,
+): { bucket: string; path: string } | null {
 	const base = storagePublicBase();
 	if (!url || !base) return null;
 	const prefix = `${base}/storage/v1/object/public/`;

@@ -632,13 +632,24 @@ export interface ServerEnv {
 	fxFeedApiKey: string | undefined;
 }
 
+/**
+ * {@link ServerEnv.supabasePublicUrl} on its own: `SUPABASE_PUBLIC_URL`, else `SUPABASE_URL`.
+ *
+ * For a per-row path that needs only this one fact. Every public image URL is built on it
+ * (`core/storage-url.ts`), and the catalogue builds thousands per load; resolving the whole contract
+ * for each one was most of that load's CPU (O·Q12).
+ */
+export function supabasePublicUrlEnv(): string | undefined {
+	return firstEnv("SUPABASE_PUBLIC_URL", "SUPABASE_URL");
+}
+
 /** Resolve the current server environment from the canonical Environment Variable Contract names. */
 export function serverEnv(): ServerEnv {
 	return {
 		appEnv: firstEnv("DENO_ENV") ?? "production",
 		appUrl: firstEnv("APP_URL") ?? `http://localhost:${firstEnv("PORT") ?? "3000"}`,
 		supabaseUrl: firstEnv("SUPABASE_URL"),
-		supabasePublicUrl: firstEnv("SUPABASE_PUBLIC_URL", "SUPABASE_URL"),
+		supabasePublicUrl: supabasePublicUrlEnv(),
 		supabaseAnonKey: firstEnv("SUPABASE_ANON_KEY"),
 		supabaseServiceRoleKey: firstEnv("SUPABASE_SERVICE_ROLE_KEY"),
 		supabaseJwtSecret: firstEnv("SUPABASE_JWT_SECRET"),

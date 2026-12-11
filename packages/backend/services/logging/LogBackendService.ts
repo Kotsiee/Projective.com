@@ -12,6 +12,8 @@ import {
 
 const MAX_SERVER_MESSAGE = 4000;
 const MAX_SERVER_STACK = 8000;
+/** `LogEntrySchema.scope`'s bound. */
+const MAX_SCOPE = 64;
 
 /** A Zod failure as the `422` envelope every ingest returns. */
 function invalid(
@@ -31,7 +33,9 @@ function invalid(
  * history in the browser for the Dev Tools inspector and never calls the server. In production it
  * forwards only the durable levels (`warn`/`error`) to `POST /api/logs`, the shell's
  * `WebVitalsBridge` beacons one Core Web Vitals sample per metric per page view to
- * `POST /api/logs/vitals`, and `routes/_error.tsx` records server-side 5xx failures. Every path lands
+ * `POST /api/logs/vitals`, `routes/_error.tsx` records server-side 5xx failures, and a service records
+ * a warning about itself through {@link LogBackendService.recordServerWarning} (the explore catalogue
+ * past its budget). Every path lands
  * in `ops.log_entries`, inserted as the caller under RLS (anonymous rows are the normal case).
  * Islands never reach this directly — the boundary forbids it (SYSTEM_ARCHITECTURE.md §2).
  *
@@ -108,6 +112,32 @@ export class LogBackendService {
 			},
 		};
 		return await LogBackendService.persist(toLogRows([entry], { path: context.path }), actor);
+	}
+
+	/**
+	 * Record a warning the server raises about itself: a budget passed, a path degraded. No request
+	 * caused it, so it carries no path. Always written to the console; also stored as a
+	 * `source: "server"` `warn` row, under `scope`, when the backend is live. The caller decides how
+	 * often to raise it.
+	 */
+	static async recordServerWarning(
+		message: string,
+		context: { scope: string; data?: unknown },
+		actor: ReadActor = ANONYMOUS_READER,
+	): Promise<ServiceResult<LogIngestResult>> {
+		console.warn(`[server:warn] ${context.scope}: ${message}`);
+		if (!isLoggingBackendLive()) return ok({ accepted: 0 });
+
+		const entry: LogEntry = {
+			id: crypto.randomUUID(),
+			level: "warn",
+			message: message.slice(0, MAX_SERVER_MESSAGE),
+			at: Date.now(),
+			source: "server",
+			scope: context.scope.slice(0, MAX_SCOPE),
+			data: context.data,
+		};
+		return await LogBackendService.persist(toLogRows([entry], undefined), actor);
 	}
 
 	private static async persist(

@@ -9,9 +9,13 @@ import {
 	type ArticleRow,
 	assemble,
 	type Catalog,
+	CATALOG_BUDGET,
+	type CatalogBudgetBreach,
+	catalogBudgetBreaches,
 	catalogBytes,
 	type CatalogInputs,
 	catalogJson,
+	type CatalogMeasure,
 	invalidateCatalog,
 	lastCatalogMeasure,
 	loadCatalog,
@@ -21,6 +25,8 @@ import {
 	primeCatalogForTesting,
 	type ProjectRow,
 	readAllPages,
+	reloadP95,
+	setCatalogBudgetForTesting,
 	setCatalogReaderForTesting,
 } from "./live-catalog.ts";
 
@@ -28,8 +34,10 @@ import {
  * live-catalog-budget_test — every catalogue load is measured (Decision #341, ruling E1 Q12): its
  * items per type, the rows held beside them, and its size as JSON, each shared item or row counted
  * once.
- * The measure is what the in-isolate memory budget will be held against, so it must count what the
- * load holds, grow with the marketplace, and survive the keyset paging past `max_rows`.
+ * The measure is what the in-isolate memory budget is held against (Decision #740: 32 MiB of JSON or
+ * a 1 s p95 reload over twelve loads), so it must count what the load holds, grow with the
+ * marketplace, and survive the keyset paging past `max_rows`; and a load past the budget warns the
+ * ops log once a day, not once a load.
  *
  * The fake source is the paging test's: every table behind a reader that, like PostgREST, never
  * returns more than PAGE_ROWS rows a page. The marketplace is one unit of the seller fixtures,
@@ -312,3 +320,155 @@ Deno.test("loadCatalog — a load past max_rows records its measure", async () =
 		primeCatalogForTesting(null);
 	}
 });
+
+// #region Budget
+
+/** A measure of `bytes`, for the pure budget rule. */
+const measureOf = (bytes: number, loadMs = 0): CatalogMeasure => ({
+	items: {} as CatalogMeasure["items"],
+	rows: { profiles: 0, placements: 0, skills: 0 },
+	bytes,
+	loadMs,
+	at: 0,
+});
+
+/** Load the catalogue again through the fake source, as of `loadedAt`. */
+function reloader(source: Catalog) {
+	let loadedAt = source.loadedAt;
+	setCatalogReaderForTesting(() => Promise.resolve({ ...source, loadedAt }));
+	return async (at: number) => {
+		loadedAt = at;
+		primeCatalogForTesting(null);
+		await loadCatalog();
+	};
+}
+
+const HOUR = 3_600_000;
+/** 2026-12-11 09:00 UTC. */
+const MORNING = Date.UTC(2026, 11, 11, 9);
+
+Deno.test("CATALOG_BUDGET — the ruled budget: 32 MiB of JSON, or a 1 s p95 over twelve loads", () => {
+	assertEquals({ ...CATALOG_BUDGET }, { bytes: 32 * 1024 * 1024, reloadP95Ms: 1000, window: 12 });
+});
+
+Deno.test("reloadP95 — interpolated between the two nearest ranks", () => {
+	assertEquals(reloadP95([]), 0);
+	assertEquals(reloadP95([420]), 420);
+	const ramp = Array.from({ length: 12 }, (_, i) => (i + 1) * 100);
+	assertAlmostEquals(reloadP95(ramp), 1145, 1e-9);
+	const oneSlow = [...Array(11).fill(100), 3000];
+	assertAlmostEquals(reloadP95(oneSlow), 100 + 0.45 * 2900, 1e-9);
+	assertEquals(reloadP95([...Array(10).fill(100), 1000, 1000]), 1000, "two slow loads set it");
+});
+
+Deno.test("catalogBudgetBreaches — the size at its budget, the p95 once the window is full", () => {
+	const budget = CATALOG_BUDGET;
+	assertEquals(catalogBudgetBreaches(measureOf(budget.bytes - 1), []), []);
+	assertEquals(catalogBudgetBreaches(measureOf(budget.bytes), []), [
+		{ measure: "bytes", value: budget.bytes, budget: budget.bytes },
+	]);
+	const slow = Array(budget.window).fill(1234.4);
+	assertEquals(
+		catalogBudgetBreaches(measureOf(0), slow.slice(1)),
+		[],
+		"eleven loads do not judge the p95",
+	);
+	assertEquals(catalogBudgetBreaches(measureOf(0), slow), [
+		{ measure: "reload_p95_ms", value: 1234, budget: 1000 },
+	]);
+	assertEquals(
+		catalogBudgetBreaches(measureOf(0), [5000, 5000, ...Array(budget.window).fill(200)]),
+		[],
+		"only the newest window counts",
+	);
+});
+
+Deno.test("loadCatalog — past the budget, the isolate warns once that day and once the next", async () => {
+	const source = await marketplace(2);
+	const bytes = catalogBytes({ ...source, loadedAt: MORNING });
+	const warnings: { message: string; breaches: CatalogBudgetBreach[] }[] = [];
+	const warn = (message: string, breaches: CatalogBudgetBreach[]) => {
+		warnings.push({ message, breaches });
+	};
+	const load = reloader(source);
+	try {
+		setCatalogBudgetForTesting({ budget: { bytes: bytes + 1 }, warn });
+		await load(MORNING);
+		assertEquals(warnings, [], "within budget, no warning");
+
+		setCatalogBudgetForTesting({ budget: { bytes }, warn });
+		await load(MORNING);
+		assertEquals(warnings.length, 1);
+		assertEquals(warnings[0].breaches, [{ measure: "bytes", value: bytes, budget: bytes }]);
+		assert(warnings[0].message.includes(`${bytes} bytes of JSON (budget ${bytes})`));
+		assert(warnings[0].message.includes("per-query search"));
+
+		await load(MORNING + HOUR);
+		await load(MORNING + 14 * HOUR + 59 * 60_000);
+		assertEquals(warnings.length, 1, "not again that day (UTC)");
+
+		await load(MORNING + 15 * HOUR);
+		assertEquals(warnings.length, 2, "the next day, once more");
+		await load(MORNING + 16 * HOUR);
+		assertEquals(warnings.length, 2);
+	} finally {
+		setCatalogBudgetForTesting(null);
+		setCatalogReaderForTesting(null);
+		primeCatalogForTesting(null);
+	}
+});
+
+Deno.test("loadCatalog — a slow window of reloads warns, naming the p95", async () => {
+	const source = await marketplace(1);
+	const warnings: CatalogBudgetBreach[][] = [];
+	setCatalogReaderForTesting(() =>
+		new Promise((resolve) => setTimeout(() => resolve({ ...source, loadedAt: MORNING }), 5))
+	);
+	try {
+		setCatalogBudgetForTesting({
+			budget: { bytes: Number.MAX_SAFE_INTEGER, reloadP95Ms: 1, window: 3 },
+			warn: (_message, breaches) => warnings.push(breaches),
+		});
+		for (let i = 0; i < 2; i++) {
+			primeCatalogForTesting(null);
+			await loadCatalog();
+		}
+		assertEquals(warnings, [], "the window is not full yet");
+		primeCatalogForTesting(null);
+		await loadCatalog();
+		assertEquals(warnings.length, 1);
+		assertEquals(warnings[0].map((b) => b.measure), ["reload_p95_ms"]);
+		assert(warnings[0][0].value >= 1);
+	} finally {
+		setCatalogBudgetForTesting(null);
+		setCatalogReaderForTesting(null);
+		primeCatalogForTesting(null);
+	}
+});
+
+Deno.test("loadCatalog — by default the warning goes to the ops log as a server warning", async () => {
+	const source = await marketplace(1);
+	const lines: string[] = [];
+	const warn = console.warn;
+	const live = Deno.env.get("LOGGING_BACKEND_LIVE");
+	Deno.env.set("LOGGING_BACKEND_LIVE", "false");
+	console.warn = (...args: unknown[]) => lines.push(args.map(String).join(" "));
+	const load = reloader(source);
+	try {
+		setCatalogBudgetForTesting({ budget: { bytes: 1 } });
+		await load(MORNING);
+		await load(MORNING + HOUR);
+		const budgetLines = lines.filter((l) => l.startsWith("[server:warn] explore.catalogue: "));
+		assertEquals(budgetLines.length, 1);
+		assert(budgetLines[0].includes("past its in-isolate budget"));
+	} finally {
+		console.warn = warn;
+		if (live === undefined) Deno.env.delete("LOGGING_BACKEND_LIVE");
+		else Deno.env.set("LOGGING_BACKEND_LIVE", live);
+		setCatalogBudgetForTesting(null);
+		setCatalogReaderForTesting(null);
+		primeCatalogForTesting(null);
+	}
+});
+
+// #endregion

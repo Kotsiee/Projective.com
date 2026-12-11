@@ -55,6 +55,7 @@ import {
 	mediaRowsByListing,
 } from "../catalogue/listing-media.ts";
 import { checkListingRow } from "../catalogue/listing-rows.ts";
+import { LogBackendService } from "../logging/LogBackendService.ts";
 
 export { displayPrice } from "@projective/types/explore";
 
@@ -117,8 +118,10 @@ export { displayPrice } from "@projective/types/explore";
  * thousand listings the filtering belongs in SQL (the `search.*_index` tables and their `fts`
  * vectors exist for exactly that). The seam is {@link loadCatalog} — the query layer consumes a list
  * and does not care where it came from. Every load that lands is measured ({@link measureCatalog}:
- * its items per type, its JSON size and its read time) and logged at debug, so the switch to
- * per-query search is taken on a measured budget (Decision #341, ruling E1 Q12).
+ * its items per type, its JSON size and its read time) and logged at debug, and held to
+ * {@link CATALOG_BUDGET}: 32 MiB of JSON, or a 1 s p95 reload over the last twelve loads. Past
+ * either, the isolate warns the ops log once a day that the switch to per-query search is due
+ * (Decision #341, ruling E1 Q12; Decision #740).
  */
 
 // #region Row shapes (the columns this module selects)
@@ -826,11 +829,15 @@ function describeMeasure(m: CatalogMeasure): string {
 	return `[explore] catalogue load: ${ms} ms, ${m.bytes} bytes; items ${items}; rows ${rows}`;
 }
 
-/** Measure a load that landed and log it at debug. A measure that throws never fails the load. */
+/**
+ * Measure a load that landed, log it at debug and hold it to the budget ({@link checkBudget}). A
+ * measure that throws never fails the load.
+ */
 function recordMeasure(catalog: Catalog, loadMs: number): void {
 	try {
 		lastMeasure = measureCatalog(catalog, loadMs);
 		console.debug(describeMeasure(lastMeasure));
+		checkBudget(lastMeasure);
 	} catch (error) {
 		console.warn(`[explore] catalogue measure failed: ${error}`);
 	}
@@ -839,6 +846,145 @@ function recordMeasure(catalog: Catalog, loadMs: number): void {
 /** The newest successful load's measure ({@link measureCatalog}); `null` before the first load lands. */
 export function lastCatalogMeasure(): CatalogMeasure | null {
 	return lastMeasure;
+}
+
+// #endregion
+
+// #region Load budget
+
+/** The in-isolate catalogue budget's numbers ({@link CATALOG_BUDGET}). */
+export interface CatalogBudget {
+	/** The JSON size ({@link CatalogMeasure.bytes}) a load reaches the budget at, in bytes. */
+	bytes: number;
+	/** The reload p95 ({@link reloadP95}) that reaches the budget, in ms. */
+	reloadP95Ms: number;
+	/** How many recent loads the p95 is taken over; it is judged only once that many have landed. */
+	window: number;
+}
+
+/**
+ * The in-isolate catalogue budget (Decision #740, ruling O·Q12 step 3; Decision #341, ruling E1 Q12):
+ * 32 MiB of JSON per isolate, or a 1 s p95 reload over the last twelve loads, whichever comes first.
+ * 32 MiB of JSON is about 48 MiB of heap, and about 96 MiB while {@link withheldCatalog}'s variant is
+ * held beside it: under a tenth of the 1 GiB container it was sized against. At the seed's mix it is
+ * about 11,000 items. Twelve loads are at least an hour at {@link CATALOG_TTL_MS}.
+ *
+ * A load at or past it still lands and is served. The isolate warns the ops log once a day
+ * ({@link LogBackendService.recordServerWarning}) that the switch to per-query search is due, as
+ * SYSTEM_ARCHITECTURE.md §Caching Strategy plans it.
+ */
+export const CATALOG_BUDGET: Readonly<CatalogBudget> = Object.freeze({
+	bytes: 32 * 1024 * 1024,
+	reloadP95Ms: 1000,
+	window: 12,
+});
+
+/** One measure at or past its budget, as the warning names it. */
+export interface CatalogBudgetBreach {
+	measure: "bytes" | "reload_p95_ms";
+	value: number;
+	budget: number;
+}
+
+/** Writes the day's one warning: the ops log, or a test's capture. */
+export type CatalogBudgetWarner = (
+	message: string,
+	breaches: CatalogBudgetBreach[],
+	measure: CatalogMeasure,
+) => void;
+
+/**
+ * The 95th percentile of `samples`, interpolated between the two nearest ranks (a spreadsheet's
+ * `PERCENTILE.INC`). Over twelve loads it sits between the two slowest: one slow load alone moves it
+ * by under half its excess, and two set it. `0` for no samples.
+ */
+export function reloadP95(samples: readonly number[]): number {
+	if (samples.length === 0) return 0;
+	const sorted = [...samples].sort((a, b) => a - b);
+	const rank = 0.95 * (sorted.length - 1);
+	const low = Math.floor(rank);
+	const high = Math.ceil(rank);
+	return sorted[low] + (sorted[high] - sorted[low]) * (rank - low);
+}
+
+/**
+ * The measures at or past `budget`: the load's JSON size, and the reload p95 over the newest window of
+ * `recentLoadMs` once it is full. Empty within budget.
+ */
+export function catalogBudgetBreaches(
+	measure: CatalogMeasure,
+	recentLoadMs: readonly number[],
+	budget: CatalogBudget = CATALOG_BUDGET,
+): CatalogBudgetBreach[] {
+	const breaches: CatalogBudgetBreach[] = [];
+	if (measure.bytes >= budget.bytes) {
+		breaches.push({ measure: "bytes", value: measure.bytes, budget: budget.bytes });
+	}
+	if (recentLoadMs.length >= budget.window) {
+		const p95 = reloadP95(recentLoadMs.slice(-budget.window));
+		if (p95 >= budget.reloadP95Ms) {
+			breaches.push({
+				measure: "reload_p95_ms",
+				value: Math.round(p95),
+				budget: budget.reloadP95Ms,
+			});
+		}
+	}
+	return breaches;
+}
+
+/** The budget this isolate holds its loads to: {@link CATALOG_BUDGET}, or a test's. */
+let isolateBudget: CatalogBudget = CATALOG_BUDGET;
+/** The read times of this isolate's recent loads, newest last, at most one window. */
+let recentLoadMs: number[] = [];
+/** The UTC day (`YYYY-MM-DD`) this isolate last warned on; `null` before its first warning. */
+let warnedOn: string | null = null;
+
+/** The ops-log warning: one `warn` row, `source: "server"`, scope `explore.catalogue`. */
+const warnOpsLog: CatalogBudgetWarner = (message, breaches, measure) => {
+	void LogBackendService.recordServerWarning(message, {
+		scope: "explore.catalogue",
+		data: { breaches, measure },
+	});
+};
+let warnBudget: CatalogBudgetWarner = warnOpsLog;
+
+/** The warning's line, naming each measure past its budget and its value. */
+function describeBreaches(breaches: CatalogBudgetBreach[]): string {
+	const parts = breaches.map((b) =>
+		b.measure === "bytes"
+			? `${b.value} bytes of JSON (budget ${b.budget})`
+			: `a reload p95 of ${b.value} ms over the last ${isolateBudget.window} loads (budget ${b.budget} ms)`
+	);
+	return `[explore] the catalogue is past its in-isolate budget: ${parts.join("; ")}. ` +
+		"The switch to per-query search is due (Decision #341 E1 Q12, #740).";
+}
+
+/** Note a landed load's read time, and warn once per UTC day while a load is past the budget. */
+function checkBudget(measure: CatalogMeasure): void {
+	recentLoadMs.push(measure.loadMs);
+	if (recentLoadMs.length > isolateBudget.window) {
+		recentLoadMs = recentLoadMs.slice(-isolateBudget.window);
+	}
+	const breaches = catalogBudgetBreaches(measure, recentLoadMs, isolateBudget);
+	if (breaches.length === 0) return;
+	const day = new Date(measure.at).toISOString().slice(0, 10);
+	if (warnedOn === day) return;
+	warnedOn = day;
+	warnBudget(describeBreaches(breaches), breaches, measure);
+}
+
+/**
+ * Swap the budget and the warning's writer for a test's, and forget the recent loads and the day's
+ * warning. `null` restores {@link CATALOG_BUDGET} and the ops log. Tests only.
+ */
+export function setCatalogBudgetForTesting(
+	options: { budget?: Partial<CatalogBudget>; warn?: CatalogBudgetWarner } | null,
+): void {
+	isolateBudget = { ...CATALOG_BUDGET, ...options?.budget };
+	warnBudget = options?.warn ?? warnOpsLog;
+	recentLoadMs = [];
+	warnedOn = null;
 }
 
 // #endregion

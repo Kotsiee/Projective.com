@@ -6,8 +6,8 @@
 > its §4 remediation map, and §2's questions Q1–Q17, formerly ADC) under the owner's rulings on
 > Decision #341 (E1–E3).
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 12 open, 2 partly done, 8 done (§0 ledger).
-> Runnable now: WP13, WP5a. Q12's 🧑 step 3 is with the owner (§0.2).
+> **Verified against code 2026-11-23 at `f2e25929`.** 12 open, 1 partly done, 9 done (§0 ledger).
+> Runnable now: WP13, WP5a.
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -38,6 +38,7 @@ these with their `O·` prefix (Decision #412).
 | WP17      | SA §Caching Strategy: four tiers and their rules, Q11's placement table, version keys; `cachedGlobal` replaces `withCache`          | `568d2d22`                    | `568d2d22^` |
 | WP10b     | FX memory → KV → DB under `["fx"]`; guest profile and similar-rail caches; a 1 h reference memo; the lane's seats in one entry      | `f17bad74`                    | `f17bad74^` |
 | Q9        | Hook stamps `layoutDirection` and `timezone`; `me` and `setup` read identity, preferences and a personal handle from the token      | `cdda7adb`                    | `cdda7adb^`   |
+| Q12       | Every catalogue load measured; `CATALOG_BUDGET` (32 MiB of JSON or a 1 s p95 reload, #740) warns the ops log once a day             | `ec0b5f3d`, `Q12BSHA`         | `ec0b5f3d^` |
 | RED WP3   | D-09 keyset paging past `max_rows`, articles without `body`, SWR on expiry, parallel `byIds`, QW-8, QW-9                            | `92c7941f` (merge `b91de658`) | — (Wave 0) |
 | RED WP15  | QW-10's registry glyphs and one brand-marks module; QW-11's dead CSS (its search half went to RED WP14)                             | `e30b4111` (merge `8c825070`) | — (Wave 0) |
 | QW-1–QW-3 | `formatTicketMoney` takes a currency and its exponent; no sheet uses the four undefined tokens; `QuoteRequestModal` on `MoneyInput` | `660c9658`                    | — (Wave 0) |
@@ -49,7 +50,7 @@ Fixed outside any prompt: U-09's shared scope picker (`ScopeSelect`, `21309eeb`)
 
 | Phase                               | Prompts                           | Why this order                                                                                                                                                                                            |
 | :---------------------------------- | :-------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **2 — Read paths**                  | WP2 → WP11; Q12; WP13             | WP2 memoises the wallet context and runs the Q13 check that sets WP11's priority (**P0** if a shown figure comes from the 1,000-row window). WP13 reads Q9's claims (its badge step is COMMS NT6, #726).  |
+| **2 — Read paths**                  | WP2 → WP11; WP13                  | WP2 memoises the wallet context and runs the Q13 check that sets WP11's priority (**P0** if a shown figure comes from the 1,000-row window). WP13 reads Q9's claims (its badge step is COMMS NT6, #726).  |
 | **3 — Shared rules & server flags** | WP5a → WP5b → WP6; Q15            | WP5b and WP6 write the projects function files, so they follow PM-WP6. Q15 follows WP2 (the wallet DTO) and F·UI3/UI4 (the wallet literals).                                                              |
 | **4 — UI & design system**          | WP4 → WP16; WP7; WP8 → WP9        | WP4 and WP7 follow the finance UI prompts that edit the same files. WP8 lands the stylesheet gate that WP9 drives to zero. WP16's last step follows WP4, which edits both of its modal files.             |
 | **Last**                            | Z1                                | Docs sweep and the audit's status column.                                                                                                                                                                 |
@@ -111,14 +112,10 @@ These cannot run in parallel because they edit the same files:
 | WP11  | DB-2 (D-03, D-20)                                                          | #341 E1 Q13                 |
 | WP13  | DB-5 (D-08)                                                                | #341 E1 Q9; #339 N2         |
 | WP16  | SC-10 (G-1)                                                                | #341 E3 Q17                 |
-| Q12   | DB-4's measured switch                                                     | #341 E1 Q12                 |
 | Q15   | L-15, L-18, L-19                                                           | #341 E1 Q15                 |
 
 ### 0.2 Open decisions in this file
 
-- **🧑 Q12:** the in-isolate catalogue budget's value, put to the owner on 2026-12-11 with step 2's
-  measurements (the commit message of `ec0b5f3d`). Recommendation: 32 MiB serialised per isolate or
-  a 1 s p95 reload, whichever trips first.
 - **🧑 Roadmap, no prompt: E3 Q3, the keyboard focus ring.** Accepted in principle; the owner is
   still choosing the design (Decision #341, ruling E3 Q3). Until then #245 (a)'s no-ring rule and
   the FA D20 allocation-ring exception stand, and no prompt here adds a ring. When the owner rules,
@@ -380,47 +377,6 @@ ACCEPTANCE:
   - grep -n "LEDGER_WINDOW" packages/backend/services/finance/live-wallet.ts → no use that feeds a
     figure.
   - finance_invariants.sql and function_grants.sql pass; `deno task test:probes:fresh` is clean.
-```
-
-### Q12 — Measure the in-memory catalogue and name the switch
-
-> **Status 2026-12-11:** steps 1–2 landed in `ec0b5f3d`. Every load is measured and logged at debug
-> (`measureCatalog`, `lastCatalogMeasure()`: items per type, rows, JSON bytes, read time), tested
-> on the paged fake source, and the scale table is in that commit's message. Step 3 is with the
-> owner (§0.2); step 4 waits on its ruling.
-
-```text
-PROMPT Q12: Measure the in-memory catalogue and name the switch to per-query search
-
-ROLE: Backend engineer + architect. Code + docs. 🧑 DECISION before the budget is encoded.
-
-CONTEXT: The public catalogue is held whole in every isolate (live-catalog.ts), so memory grows
-linearly with the marketplace (ADC Q11, Q12). Ruled: in memory now, loaded correctly (D-09, built
-in Wave 0), with a measured switch to per-query search later (Decision #341, ruling E1 Q12), and a
-memory budget for the in-isolate catalogue (ADC Q11).
-
-WAITS: step 3's ruling (🧑, §0.2).
-
-FILES:
-  - packages/backend/services/explore/live-catalog.ts (the warning past the budget, from
-    lastCatalogMeasure())
-  - packages/backend/services/logging/LogBackendService.ts (the ops.log_entries writer)
-  - packages/backend/services/explore/live-catalog-budget.test.ts (the warning's test)
-  - documentation/architecture/SYSTEM_ARCHITECTURE.md §Caching Strategy (the budget row WP17 left)
-
-STEPS:
-  3. 🧑 DECISION — STOP and put the threshold to me. Options: (a) an entity-count budget per type;
-     (b) a serialised-size budget per isolate; (c) a reload-latency budget (p95 of the keyset
-     reload). Recommendation: (b) plus (c), whichever trips first, sized from step 2 against the
-     per-isolate memory of the deploy target, with the numbers proposed.
-  4. After the ruling: when the projection passes the budget, write one warning per isolate per
-     day to the ops log, naming the measure and its value. Write the budget and the switch plan
-     into SA: the per-query path is Q12 option B (search.* per request, HNSW for semantic, keyset
-     pages, first pages cached under the anonymous tenant), marked "**Planned** (Decision #341,
-     ruling E1 Q12)". The switch itself is not built here.
-
-ACCEPTANCE: the warning fires once past the budget and not again that day; SA names the budget and
-the trigger.
 ```
 
 ### WP13 — One cached chrome read per navigation

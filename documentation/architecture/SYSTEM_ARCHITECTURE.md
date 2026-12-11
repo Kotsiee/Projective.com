@@ -4055,7 +4055,34 @@ here in the same change.
 | Version keys                                                                          | KV                                                                            | Read at most once a second per isolate | `["cache","v",...scope]`                                                                                                              | They are the invalidation                                                                           | `core/kv.ts`                                                                                                                                                                                                                   |
 | Rate-limit counters                                                                   | KV is permitted                                                               | —                                      | —                                                                                                                                     | —                                                                                                   | Not used: `core/rate-limit.ts` counts per process (Decision #508 flag (h))                                                                                                                                                     |
 | Aggregates: inbox order, wallet flow                                                  | **Postgres**, not a cache                                                     | —                                      | —                                                                                                                                     | Always fresh                                                                                        | Rule 5 above                                                                                                                                                                                                                   |
-| The in-isolate catalogue budget                                                       | —                                                                             | —                                      | —                                                                                                                                     | —                                                                                                   | **Not built yet** (Decision #341, ruling E1 Q12). O·Q12 measures the projection and fills this row                                                                                                                             |
+| The in-isolate catalogue budget                                                       | The discovery catalogue's one entry per isolate, measured on every load       | —                                      | One isolate: its own load and its last 12 read times                                                                                  | —                                                                                                   | `CATALOG_BUDGET` in `services/explore/live-catalog.ts`: 32 MiB of JSON or a 1 s p95 reload, whichever comes first; past it, one ops-log warning a day (Decision #740; §The catalogue's budget and the switch to per-query search) |
+
+### The catalogue's budget and the switch to per-query search
+
+The discovery catalogue is the one read held whole in memory: in memory now, loaded correctly, and a
+measured switch to per-query search later (Decision #341, ruling E1 Q12). Every load that lands is
+measured (`measureCatalog`: its items per type, the rows held beside them, its JSON size and its read
+time), logged at debug, and held to `CATALOG_BUDGET` (Decision #740):
+
+- **Size: 32 MiB of JSON per isolate** (`catalogBytes`, each shared object counted once). That is
+  about 48 MiB of heap, and about 96 MiB while a withheld viewer's variant is held beside it: under a
+  tenth of the 1 GiB container it was sized against (the app host is still open, Decision #512 (a);
+  a 512 MiB container halves it). At the seed's mix, about 2.9 KB of JSON an item, it is about 11,000
+  items.
+- **Reload: a 1 s p95 over the isolate's last 12 loads**, an hour or more at the 5 min TTL. The p95
+  is interpolated between the two slowest loads and judged only once 12 have landed.
+
+**The trigger.** A load at or past either budget still lands and is served. The isolate writes one
+`warn` row a UTC day to `ops.log_entries` (`LogBackendService.recordServerWarning`, `source` `server`,
+scope `explore.catalogue`), naming each measure past its budget and its value. That row is the
+signal to build the switch.
+
+**The switch.** **Planned** (Decision #341, ruling E1 Q12): each discovery request reads `search.*`
+itself instead of filtering the whole load. Full text runs over the `search.*_index` `fts` vectors,
+semantic neighbours over HNSW (`search.fn_nearest`), results come in keyset pages, and the first
+pages are cached under the anonymous tenant (`ArcCache`, by the rules above). `loadCatalog` is the
+seam: the query layer (`services/explore/query.ts`) consumes a list and does not care where it came
+from.
 
 ### Deno KV: small, global and optional
 
