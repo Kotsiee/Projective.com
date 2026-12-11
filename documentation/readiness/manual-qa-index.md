@@ -42,19 +42,19 @@ a live walk is still owed.
 
 | Built | Built - Feature Flag Off | Partial | Not Built / Planned | Total |
 | ----: | -----------------------: | ------: | ------------------: | ----: |
-|   331 |                       12 |      14 |                  29 |   386 |
+|   333 |                       13 |      14 |                  26 |   386 |
 
 ## Domain index
 
 | Domain                                   | IDs                   | Rows | Built | Flag off | Partial | Not built | Main entry points                                                      |
 | :--------------------------------------- | :-------------------- | ---: | ----: | -------: | ------: | --------: | :--------------------------------------------------------------------- |
-| Auth & Age Guardrails                    | `AUTH-01`-`AUTH-30`   |   30 |    25 |        1 |       2 |         2 | /join, /verify, /login, /forgot-password, Settings > Account           |
+| Auth & Age Guardrails                    | `AUTH-01`-`AUTH-30`   |   30 |    27 |        1 |       2 |         0 | /join, /verify, /login, /forgot-password, Settings > Account           |
 | Profiles & Onboarding                    | `PROF-01`-`PROF-26`   |   26 |    24 |        0 |       2 |         0 | /features, /pricing, /help, /home, /become-partner, /[handle]          |
 | Discovery & Search                       | `DISC-01`-`DISC-16`   |   16 |    13 |        1 |       2 |         0 | /, /explore, /view/:id, /saved, /share/[slug]                          |
 | Projects & Ticketing                     | `PROJ-01`-`PROJ-42`   |   42 |    38 |        0 |       1 |         3 | /projects, /projects/:slug/{details,board,timeline,submissions}        |
 | Hiring & Proposals                       | `HIRE-01`-`HIRE-22`   |   22 |    18 |        4 |       0 |         0 | /view/:id?intent=apply, /projects/:slug/members, /invite/:token        |
 | Teams & Micro-Agencies                   | `TEAM-01`-`TEAM-21`   |   21 |    20 |        0 |       0 |         1 | /teams/create, /teams/:h/{payouts,channels,catalogue,settings}         |
-| Businesses & Enterprise                  | `BIZ-01`-`BIZ-25`     |   25 |    17 |        0 |       1 |         7 | /businesses/create, /businesses/:h/{finance,spend,billing,talent}      |
+| Businesses & Enterprise                  | `BIZ-01`-`BIZ-25`     |   25 |    17 |        1 |       1 |         6 | /businesses/create, /businesses/:h/{finance,spend,billing,talent}      |
 | Sessions & Calendar                      | `SESS-01`-`SESS-38`   |   38 |    35 |        0 |       0 |         3 | /calendar, /rsvp/[token], /meet/:roomSlug, session workspace           |
 | Digital Marketplace & Checkout           | `MKT-01`-`MKT-34`     |   34 |    30 |        2 |       1 |         1 | /catalogue, /view/:id, /checkout -> details -> payment -> confirmation |
 | Wallets, Escrow & Payouts                | `FIN-01`-`FIN-31`     |   31 |    26 |        2 |       0 |         3 | /wallet, /settings/verification, /pricing, ticket funding              |
@@ -107,6 +107,7 @@ a live walk is still owed.
 | `aml_safety_hold_enabled`                                | The 72-hour Safety Hold on withdrawals                                                                      |
 | Pay-in currency (#435), Convert (DB18, #586)             | Paying in the buyer's own currency, and converting between wallets                                          |
 | `AUTH_SSO_ENABLED` (env)                                 | Enterprise SSO                                                                                              |
+| `org.minor_workspace_proxy`                              | The adult proxy for minors in a business (pending counsel)                                                  |
 
 Rows marked Built - Feature Flag Off:
 
@@ -116,6 +117,7 @@ Rows marked Built - Feature Flag Off:
 - `HIRE-05` Rolling 10-hour buffer
 - `HIRE-06` Team proposal pools
 - `HIRE-13` Email invitation to an address with no account
+- `BIZ-25` Adult proxy for minors in a business
 - `MKT-13` Request to Sell & client royalty (0-50%)
 - `MKT-29` Pay in the buyer's own currency
 - `FIN-21` AML Safety Hold (72h)
@@ -128,7 +130,6 @@ Rows marked Built - Feature Flag Off:
 - Email, push and SMS reach nobody from a hosted environment. Notices are in-app only (PRD-E4 to E9,
   CD2).
 - Malware scanning needs its node in a hosted environment (PRD-D3).
-- There is no step-up (a fresh second-factor code) before money or ownership moves (MFA2, PRD-C17).
 - Zoom, Microsoft Teams / Outlook and a live Google run are unproven on real provider accounts
   (#386, #392).
 - Locally the Web Risk key is refused, so every link reads "not checked" and opens through `/exit`.
@@ -165,8 +166,6 @@ Rows marked Partial:
 
 Rows marked Not Built / Planned:
 
-- `AUTH-16` 72h withdrawal hold after a two-step reset
-- `AUTH-17` Step-up before money & ownership moves
 - `PROJ-19` Round Robin, Parallel Stream, Global Workload Kanban
 - `PROJ-34` Workload report: 'keep' answer & moderator verdict
 - `PROJ-37` Change a due date by agreement
@@ -177,7 +176,6 @@ Rows marked Not Built / Planned:
 - `BIZ-22` Enterprise console & departmental controls
 - `BIZ-23` Enterprise KYB & vault money
 - `BIZ-24` Cross-department invoicing & negotiated rates
-- `BIZ-25` Adult proxy for minors in a business
 - `SESS-25` Join a cohort that has started (continuous enrolment)
 - `SESS-30` Provider reads a booking's intake answers
 - `SESS-38` A group cohort completes after its last sitting

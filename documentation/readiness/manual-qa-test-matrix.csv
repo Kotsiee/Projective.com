@@ -87,13 +87,11 @@ Ref: ID-24","","","",""
 * Operator re-verifies (a payout-verified person against their identity check) before turning two-step off
 * Person notified; can add an authenticator again
 Ref: ID-24 (#612 (A))","","","",""
-"AUTH-16","Auth & Age Guardrails","72h withdrawal hold after a two-step reset","Not Built / Planned","Persona just reset by an operator; available balance","Wallet hero > Withdraw","1. Complete an operator reset
-2. Withdraw at once","* Spec: withdrawals wait 72h after a reset, whatever the Safety Hold switch says
-* Today not built (MFA3): expect no hold
-Ref: ID-24 (MFA3, #612 (B))","","","",""
-"AUTH-17","Auth & Age Guardrails","Step-up before money & ownership moves","Not Built / Planned","Persona with two-step on","Withdraw, payout-account change, ownership transfer, role grants","1. Start a withdrawal or an ownership transfer","* Spec: a fresh code before each of the six sensitive actions
-* Today not built (MFA2): no step-up prompt
-Ref: ID-24, PRD-C17","","","",""
+"AUTH-16","Auth & Age Guardrails","72h withdrawal hold after a two-step reset","Built","Persona just reset by an operator; available balance","Wallet hero > Withdraw","1. Complete an operator reset
+2. Withdraw at once","* Withdrawals wait 72h after a reset, whatever the Safety Hold switch says: refused with the time it can be tried again, and no money moves
+Ref: ID-24 (MFA3, 34e5c526, #612 (B))","","","",""
+"AUTH-17","Auth & Age Guardrails","Step-up before money & ownership moves","Built","Persona with two-step on","Withdraw, payout-account change, ownership transfer, role grants","1. Start a withdrawal or an ownership transfer","* A fresh code (from the last 10 minutes) before each of the six sensitive actions; a session signed out elsewhere is refused
+Ref: ID-24, PRD-C17 (MFA2 #729, MFA3)","","","",""
 "AUTH-18","Auth & Age Guardrails","Under-13 hard block","Built","Guest; DOB making the person 12 (e.g. 12y 364d)","/join","1. Fill /join with an under-13 DOB
 2. Submit","* Refused before anything is written: no profile, no email, no account
 * Only the minimum-age message shows
@@ -717,8 +715,9 @@ Ref: MW-52","","","",""
 Ref: MW-53","","","",""
 "BIZ-24","Businesses & Enterprise","Cross-department invoicing & negotiated rates","Not Built / Planned","Enterprise owner, operator","Enterprise billing","1. Look for negotiated-rate contracts","* Not built; nothing writes finance.negotiated_rates
 Ref: MW-54","","","",""
-"BIZ-25","Businesses & Enterprise","Adult proxy for minors in a business","Not Built / Planned","Business owner; a 13-17 account","Business members","1. Try to seat a minor","* Pending counsel; switch off; the DB refuses every minor seat
-Ref: ID-30 (#611)","","","",""
+"BIZ-25","Businesses & Enterprise","Adult proxy for minors in a business","Built - Feature Flag Off","Business owner; a 13-17 account","Business members","1. Try to seat a minor","* Pending counsel; org.minor_workspace_proxy is off, and the DB refuses every minor seat
+* With the flag on locally: a member's seat on a verified business only, with no money right; a team or enterprise seat still refused
+Ref: ID-30 (#611, MIN2 5dc3eac9)","","","",""
 "SESS-01","Sessions & Calendar","Calendar: events vs reminders","Built","Any","/calendar, /api/scheduling/{events,reminders}","1. Create an event (a time block) and a reminder (a moment)
 2. Switch day, week and month views","* An event occupies time; a reminder notifies at a moment (in-app)
 * Up to five alerts; default ten minutes before; one of twelve colours

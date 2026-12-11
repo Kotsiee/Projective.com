@@ -34,8 +34,8 @@ signed-in person).
 | Tier             |   Score | Flows counted | ✅ |  🟡 | ❌ | Critical not ✅ |
 | :--------------- | ------: | ------------: | -: | --: | -: | --------------: |
 | **Investor MVP** | **93%** |            61 | 53 |   8 |  0 |               6 |
-| **UAT**          | **87%** |           194 | 146 |  46 |  2 |              11 |
-| **Production**   | **81%** |           257 | 167 |  74 | 16 |              19 |
+| **UAT**          | **88%** |           194 | 147 |  45 |  2 |              11 |
+| **Production**   | **82%** |           257 | 169 |  72 | 16 |              18 |
 
 Seven ⏸ flows are excluded. The flow scores run higher than PRODUCTION_READINESS.md's because most
 flows complete end to end today; what they lack sits mostly in the platform layer that file tracks
@@ -43,16 +43,16 @@ flows complete end to end today; what they lack sits mostly in the platform laye
 
 | Cluster                                          | Flows | ✅ | 🟡 | ❌ |  ⏸ | Score |
 | :----------------------------------------------- | ----: | -: | -: | -: | -: | ----: |
-| ID — Identity, account, profile & public site    |    56 | 35 | 18 |  1 |  2 |   81% |
+| ID — Identity, account, profile & public site    |    56 | 36 | 17 |  1 |  2 |   83% |
 | MK — Discovery, marketplace, checkout & sessions |    66 | 40 | 21 |  4 |  1 |   81% |
 | PJ — Projects, collaboration, files & calendar   |    78 | 60 | 15 |  1 |  2 |   90% |
-| MW — Money, workspaces, legal & operator         |    64 | 32 | 20 | 10 |  2 |   71% |
+| MW — Money, workspaces, legal & operator         |    64 | 33 | 19 | 10 |  2 |   71% |
 
 **Critical flows not yet ✅, by the tier they gate:**
 
 - **MVP:** PJ-17, 49 · MW-01, 15, 33, 38
 - **UAT:** ID-16, 20 · MK-29 · PJ-60 · MW-59
-- **PROD:** ID-11, 15, 24, 29 · MK-20, 41 · MW-19, 61 ❌
+- **PROD:** ID-11, 15, 29 · MK-20, 41 · MW-19, 61 ❌
 
 ## What breaks the most flows
 
@@ -66,7 +66,7 @@ PRODUCTION_READINESS.md.
 | ~~`/home` built (#633), not yet walked signed in~~ — walked 2026-12-01 | PRD-A1 ✅              | None now                                                                      |
 | ~~Fixtures served under a live gate~~ — closed by LD1 (#495)     | PRD-B1 ✅              | None now. A failed read in PJ-01 – PJ-42 is a 401 / 503 with Try again, never fixtures; no row's status rested on it alone |
 | No malware scan (the link scan fails closed since LK1, PRD-D4 ✅) | PRD-D3                 | ID-50 · PJ-56, 63 · MK-37                                                     |
-| No MFA or step-up before money and ownership moves               | PRD-C17                | ID-24 · MW-12, 15, 39                                                         |
+| ~~No MFA or step-up before money and ownership moves~~ — closed by MFA2 + MFA3 | PRD-C17 ✅ | None now |
 | Escrow can strand (no ghosting timer, archive)                   | F22, F23               | PJ-21, 31, 41, 42                                                             |
 
 ---
@@ -105,13 +105,13 @@ PRODUCTION_READINESS.md.
 | ID-21 | Return-path redirect (`redirectTo`)                     | Any              | every auth surface                                                 | ✅     | Normal   | PROD | — (`safeRedirect` refuses every `/api` door but the two download doors a signed-out navigation returns to; LOW1 item 7, `78b2ea3b`)        |
 | ID-22 | Legacy auth aliases                                     | Guest            | `/register`, `/reset`, `/onboarding`                               | ✅     | Normal   | PROD | — (`/register` and `/onboarding` answer 308 to `/join`, `/reset` to `/forgot-password`, the query kept; the sitemap says so; LOW1 item 6, `78b2ea3b`) |
 | ID-23 | Enterprise SSO                                          | Enterprise owner | `/login` SsoPanel, `/api/auth/sso`                                 | ⏸      | Normal   | UAT  | Ruled hidden (#336 S7 (b)); hidden behind `AUTH_SSO_ENABLED` since SSO1 (#613; PRD-C18 closed); the SAML roadmap is X1                    |
-| ID-24 | Two-step verification (TOTP) and step-up                | Any              | Settings → Account                                                 | 🟡     | Critical | PROD | Built (MFA1, #612, `9e1f5ccc`): turn on an authenticator from Settings → Account (a backup offered), the code at sign-in, removal behind a code, recovery by an operator reset after re-verification. Left: the step-up and the live-session check on the six actions (MFA2), AAL2 in the payout doors and the reset hold (MFA3) (PRD-C17) |
+| ID-24 | Two-step verification (TOTP) and step-up                | Any              | Settings → Account                                                 | ✅     | Critical | PROD | Built (MFA1, #612, `9e1f5ccc`): turn on an authenticator from Settings → Account (a backup offered), the code at sign-in, removal behind a code, recovery by an operator reset after re-verification. MFA2 (#729, `22b3a386` + `94da491d`): a code from the last 10 minutes and a live session before the six sensitive actions. MFA3 (`34e5c526`): the payout doors ask it themselves, and a reset holds withdrawals 72 hours (PRD-C17 ✅) |
 | ID-25 | Individual onboarding wizard                            | Guest            | `/join`                                                            | ✅     | Critical | MVP  | Ends on `/home`, the command center (ID-31)                                                                                               |
 | ID-26 | Enterprise onboarding (multi-step, owner date of birth) | Guest            | `/join` (enterprise)                                               | 🟡     | High     | UAT  | Initial stakeholder invites missing from `EnterpriseJoinSchema`; no enterprise console (MW-52); KYB deferred                              |
 | ID-27 | An owner without a profile completes step 1.6           | Enterprise owner | `/join?complete=owner`                                             | ✅     | High     | UAT  | — (OWN1, OWN2)                                                                                                                            |
 | ID-28 | Under-13 block                                          | Guest            | `/join`                                                            | ✅     | Critical | PROD | — (`/join` reads the server's `pj_join_age_lock` cookie and renders the minimum-age message in every tab of that browser session, as `/api/auth/join` refuses every post; LOW1 item 5, `78b2ea3b`) |
 | ID-29 | 13–17 restricted experience                             | Minor            | app-wide (`restricted-surfaces.ts`, `age-gate.ts`, the DB)         | 🟡     | Critical | PROD | the adult-only Settings payloads are refused (`6b4cf32b`, IW-L5); under-16 marketing rule unbuilt (MIN1); private names readable (IW-M13) |
-| ID-30 | An adult proxy for minors in businesses                 | Minor            | —                                                                  | ⏸      | Normal   | PROD | Pending counsel (#336 I4); business seats only (#611); the DB refuses every minor seat                                                    |
+| ID-30 | An adult proxy for minors in businesses                 | Minor            | —                                                                  | ⏸      | Normal   | PROD | Pending counsel (#336 I4); built behind `org.minor_workspace_proxy`, off (MIN2, `5dc3eac9`): business seats only (#611); while it is off, the DB refuses every minor seat |
 | ID-31 | Post-login home                                         | Any              | `/home`                                                            | ✅     | Critical | MVP  | — (the command center, #633: walked signed in against the live database on 2026-12-01 as @noor (a client) and @marisdelacroix (a freelancer): `/home`, `/home/analytics` and `/home/activity` answer 200 with live data at 1440, 900 and 390 px and in dark, with no console error and no failed request) |
 | ID-32 | Switch acting context                                   | Any              | account menu, `/api/context/{switch,enterprises}`                  | ✅     | Critical | MVP  | Service and route unit-tested (`e8b563b8`, IW-L4)                                                                                                                     |
 | ID-33 | Become a freelancer / partner                           | Client           | `/become-partner`, `/api/user/freelancer`                          | ✅     | Critical | MVP  | —                                                                                                                                         |
@@ -409,10 +409,10 @@ Notification preferences are ID-42.
 
 | ID    | Flow                                                   | Persona                                 | Entry                                                     | Status | Crit     | Gate | What's missing                                                                                           |
 | :---- | :----------------------------------------------------- | :-------------------------------------- | :-------------------------------------------------------- | :----- | :------- | :--- | :------------------------------------------------------------------------------------------------------- |
-| MW-12 | Stripe Connect payout-account onboarding (Accounts v2) | Freelancer, Business member             | `/settings/verification`, `/api/finance/connect/*`        | ✅     | Critical | MVP  | No step-up on payout-account changes (IW-M12, PRD-C17)                                                   |
+| MW-12 | Stripe Connect payout-account onboarding (Accounts v2) | Freelancer, Business member             | `/settings/verification`, `/api/finance/connect/*`        | ✅     | Critical | MVP  | — (a payout-account change asks for a fresh code: MFA2 + MFA3, PRD-C17 ✅)                                |
 | MW-13 | Identity verification (Stripe Identity)                | Freelancer                              | `/settings/verification`, `/api/finance/identity/session` | ✅     | Critical | MVP  | —                                                                                                        |
 | MW-14 | The payout-ready earning gate ("no forever-escrow")    | Freelancer, Team admin                  | gig and seat doors                                        | ✅     | Critical | UAT  | — (DB15, `9329d713`; SV7: every refusal says who acts — a buyer reads `seller_unavailable` at checkout and a 403 at seat reservation, a seller "Verify to publish". Walked 2026-12-01: @noor paid from her wallet for a Studio Fern session while one shareholder's payout set-up had lapsed, and Pay answered "This seller can't take payments yet, so this can't be booked right now. It's still in your basket." Nothing was charged, the line stayed, and the panel now says it once (`refusalLines`). A one-off bought from a seller who isn't ready goes through and binds nobody until a gated claim, as PRODUCT_SPEC §5 rules) |
-| MW-15 | Withdraw to a bank                                     | Freelancer, Team admin, Business member | wallet hero, job `/api/finance/cron/payouts`              | 🟡     | Critical | MVP  | No step-up (PRD-C17); nothing is priced in AED, INR or NGN (#423, FBP DB9 done), and a payout in each other currency needs that settlement currency enabled in the Stripe Dashboard (a human act); a short-balance Transfer is returned and alerts (DB9); the stale-payout sweep is an HTTP job     |
+| MW-15 | Withdraw to a bank                                     | Freelancer, Team admin, Business member | wallet hero, job `/api/finance/cron/payouts`              | 🟡     | Critical | MVP  | Nothing is priced in AED, INR or NGN (#423, FBP DB9 done), and a payout in each other currency needs that settlement currency enabled in the Stripe Dashboard (a human act); a short-balance Transfer is returned and alerts (DB9); the stale-payout sweep is an HTTP job                           |
 | MW-16 | A failed or cancelled bank payout                      | Freelancer, Team admin, Business member | webhook `payout.failed`                                   | 🟡     | High     | UAT  | SV8 steps 1–2: a team's, business's or enterprise's owner and withdrawers are told, the notice links to the payout details; open: no wallet notice (SV8 step 3); money left in Stripe pending counsel (M9) |
 | MW-17 | Payout schedules (weekly, monthly, threshold)          | Freelancer, Team admin                  | wallet config, job `/api/finance/cron/payout-schedules`   | 🟡     | Normal   | UAT  | Built (DB4), awaiting re-verification; the HTTP job skips without the FINANCE cron secret                |
 | MW-18 | Instant payouts                                        | Freelancer                              | —                                                         | ⏸      | Normal   | PROD | Ruled (#337 P3 (d)); refused `instant_payout_planned`                                                    |
@@ -456,7 +456,7 @@ Public pricing is ID-04.
 | MW-36 | Roster: change role, remove, leave, stake redistribution   | Team admin, Business member | `/api/workspace/{member,roster}`                  | ✅     | High     | MVP  | Scheduling an erasure leaves every seat and the stake redistributes by the split rule (ERA3, #623, `1f5c2e86`); payout readiness is on the roster (SV7)              |
 | MW-37 | Team and business channels                                 | Team admin, Business member | `/teams/:h/channels/*`                            | ✅     | Normal   | UAT  | — (#306)                                                                                        |
 | MW-38 | Team payout splits and distribution                        | Team admin                  | `/teams/:h/payouts`, `/api/workspace/payout`      | 🟡     | Critical | MVP  | Co-op split works; Finder's fee and Benevolent dictator need Pro Team (bought on `/pricing`, SBP S4); a team below Pro is paid as Co-op and a departed finder gets 0 (DB20, #579) |
-| MW-39 | Transfer ownership                                         | Team admin, Business member | `/api/workspace/transfer-ownership`               | 🟡     | High     | UAT  | Atomic, but no step-up (PRD-C17)                                                                |
+| MW-39 | Transfer ownership                                         | Team admin, Business member | `/api/workspace/transfer-ownership`               | ✅     | High     | UAT  | — (atomic; the owner gives a fresh code first: MFA2, #729)                                      |
 | MW-40 | Archive or restore a team                                  | Team admin                  | Settings, `/api/workspace/update`                 | ✅     | High     | UAT  | — (ARC1, `580a4a89`: wallet, clearing and withdrawal blockers; the vault read-only while archived)                |
 | MW-41 | Team verification, analytics, Standing modules             | Team admin                  | `/teams/:h/{verification,analytics,standing}`     | ❌     | Normal   | PROD | `ModulePlaceholder` "Not built yet" (`ModuleScreen.tsx:224-240`; PRD-A3)                        |
 
@@ -677,3 +677,4 @@ editing (MK-48), session cancel and attendance (MK-52, MK-53) and the operator's
 | 2026-12-01 | Google One Tap (#665): ID-17 narrowed (One Tap on `/login` and `/join`, its ID token exchanged through GoTrue with a server-held nonce, landing as the PKCE callback does); no row flips, still 🟡 on PRD-C14's hosted nonce and a live Google run | 92% | 87% | 81% |
 | 2026-12-11 | ARC1 (`580a4a89`): MW-40 🟡 → ✅ (a team's archive now waits for money in, clearing into or leaving its wallets, and an archived team's vault is read-only until a restore) | 92% | 87% |  81% |
 | 2026-12-11 | T&S P2c (#742, `8644b602`): PJ-57 🟡 → ✅ (counterparty masking built: every text one side of a protected engagement writes for the other is masked while the phase holds, refused first at its write service and queued for Tier 3; Tiers 1–3, the marketplace window and the cooling-off were already built) | 93% | 87% | 81% |
+| 2026-12-11 | IDENTITY MFA2 (#729, `22b3a386` + `94da491d`) and MFA3 (`34e5c526`): ID-24 🟡 → ✅ and MW-39 🟡 → ✅ (a fresh code and a live session before the six sensitive actions, the payout doors included; a two-step reset holds withdrawals 72 hours); MW-12 and MW-15 lose their step-up gap; ID-30 stays ⏸, its flag built off by MIN2 (`5dc3eac9`) | 93% | 88% |  82% |

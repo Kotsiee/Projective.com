@@ -4931,7 +4931,7 @@ never sees it, and nothing acts on it except the Safety Hold below.
   dials are in `finance-model.md` §13.1. Separately from that switch, a withdrawal also waits 72 hours
   after an operator resets the person's two-step verification (§Authentication, a lost
   authenticator; Decision #612 (B)). That wait is live whatever the switch says: it guards against an
-  account takeover, not money laundering. **Not built yet** (IDENTITY MFA3).
+  account takeover, not money laundering (IDENTITY MFA3, `mfa_reset_hold_hours`).
 - **Posture: not AML-obliged, AML-ready.** Projective operates as a platform that is not obliged
   under anti-money-laundering law, but it captures from day one the records an obliged platform
   would need — customer due-diligence and KYC references and the monitoring signals above — and

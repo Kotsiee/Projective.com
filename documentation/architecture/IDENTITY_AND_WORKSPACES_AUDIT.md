@@ -93,8 +93,8 @@
   and `pending_payouts`; an archived team takes no money in; probe `team_archive_money.sql`. One
   finance follow-up: `finance.settle_card_payment` still credits a team card top-up captured after
   the archive (a business's is held for reconciliation, #248 (k)).
-- **Open:** MFA2 → MFA3; MIN1; MIN2; RLS1 (last); the roadmap prompts X1 and X2; the Z1
-  docs sweep (§12).
+- **Open:** RLS1 (last); the roadmap prompts X1 and X2; the Z1 docs sweep (§12). MFA2, MFA3,
+  MIN1 and MIN2 landed (IDENTITY_BUILD_PROMPTS §0.0).
 
 ## 0. Premise corrections
 
@@ -176,7 +176,7 @@ Routes are `apps/web/routes/api/auth/*` unless noted. Service methods are in ABS
   row's ✅ held for email sign-in only; Fixed for `@handle` (#382).
 - **SSO:** Ruled → S7 (b), hide the panel; Fixed → SSO1 (#613, `AUTH_SSO_ENABLED` off); roadmap X1
   (§10 F6).
-- **MFA / step-up:** Ruled → I3 (a); TOTP, the sign-in code and recovery done (MFA1, #612); Open → MFA2 → MFA3 (§10 F7).
+- **MFA / step-up:** Ruled → I3 (a); TOTP, the sign-in code and recovery done (MFA1, #612); Fixed → MFA2 (#729, `22b3a386`, `94da491d`) and MFA3 (`34e5c526`) (§10 F7).
 
 ### 2.2 Cross-cutting controls
 
@@ -552,8 +552,8 @@ Status: IW-H7 Fixed (`81a108f0`: per-table grants in `00002520`, per-view in `00
   profile-less identity (enterprise owners; a future SSO identity). (Fixed since: `fn_is_minor`
   fails closed for an `auth.users` identity with no profile row, `81a108f0`; every enterprise owner
   gets a profile, OWN1 `96599cea`.)
-- **Minor seats (ruling I4):** the off state is `trg_workspace_member_adult`'s hard refusal; no
-  proxy flag exists yet, and MIN2 creates it, built ⚖️ off (§10 F8).
+- **Minor seats (ruling I4):** the off state is `trg_workspace_member_adult`'s hard refusal; the
+  proxy flag `org.minor_workspace_proxy` exists, built ⚖️ off (MIN2, `5dc3eac9`; §10 F8).
 
 ### 6.5 Account lifecycle & retention
 
@@ -715,9 +715,9 @@ taken, ✎ = the owner's own answer, ⚖️ = ruled, pending counsel, 🧑 = sti
 | F4     | Is an enterprise owner a person?                                              | I2 ⭐ A                                                                                        | #336 (d); closes #87 (b), (c) | Fixed (OWN1, `96599cea`; OWN2, `aaaeab07`)                                             |
 | F5     | Domain-colleague alerts                                                       | S7 (a) ⭐ rebuild later on DNS-verified domains with a free-mail denylist                      | #336 (e)                      | Disabled (IW-H1, `660c9658`); rebuild Open → X1 (🧑 when)                              |
 | F6     | Enterprise SSO: sequencing and packaging                                      | S7 (b) ⭐ hide the panel now, roadmap A; (c) ✎ Enterprise only                                 | #336 (f); #252                | Fixed (SSO1, #613): the panel; roadmap → X1                                            |
-| F7     | MFA and step-up                                                               | I3 (a) ⭐ A                                                                                    | #336 (g)                      | Recovery ruled and built (MFA1, #612); Open → MFA2, MFA3                                                  |
-| F8     | Minors in workspaces and the EU consent ages                                  | I4 ✎ ⚖️ build the proxy behind a flag that stays off; ⭐ one EU rule; ⭐ Art. 5(1)(c)          | #336 (h)                      | Partly fixed (PS wording, `94d22e84`); Open → MIN1, MIN2 (⚖️; team seats ruled out, #611) |
-| F9     | How long a revoked session may act                                            | I3 (b) ⭐ A                                                                                    | #336 (i)                      | Open → MFA2                                                                            |
+| F7     | MFA and step-up                                                               | I3 (a) ⭐ A                                                                                    | #336 (g)                      | Recovery ruled and built (MFA1, #612); Fixed → MFA2 (#729), MFA3 (`34e5c526`)                                                  |
+| F8     | Minors in workspaces and the EU consent ages                                  | I4 ✎ ⚖️ build the proxy behind a flag that stays off; ⭐ one EU rule; ⭐ Art. 5(1)(c)          | #336 (h)                      | Partly fixed (PS wording, `94d22e84`); Fixed → MIN1 (`2153d99a`); MIN2 built off (`5dc3eac9`; ⚖️; team seats ruled out, #611) |
+| F9     | How long a revoked session may act                                            | I3 (b) ⭐ A                                                                                    | #336 (i)                      | Fixed → MFA2 (#729)                                                                            |
 | Q0.2 b | Drop `security.refresh_tokens` and `security.turnstile_verifications` (IW-M6) | ⭐ Yes                                                                                         | #336 (G)                      | Built (HK1, #614): #335 (h) unruled, so no stop; #344 (h) closed                           |
 | Q0.2 c | RESTRICT on the four split tables (K11)                                       | ⭐ Yes                                                                                         | #336 (G)                      | Built (HK1, #614), plus `enterprise_members.user_id` (#410 (c))                                                                             |
 | Q0.4   | IDG §4's documentation patches                                                | ⭐ approve the sweep                                                                           | #336                          | Fixed (doc halves, Wave 1.1, `94d22e84`; §13)                                          |
@@ -942,10 +942,10 @@ Fix text stays in the §7 rows; the prompts are IBP's. Priority is the audit's s
 | F1                                                                                                                                                | High           | ERA4                    | Fixed (ERA4, `ERA4SHA`, #631; ⚖️ values) |
 | IW-M11, K8, F6 (the panel)                                                                                                                        | Medium         | SSO1                    | Fixed (SSO1, #613)                     |
 | IW-M5                                                                                                                                             | Medium         | ARC1                    | Fixed (ARC1)                           |
-| IW-M12, F7                                                                                                                                        | Medium         | MFA1 → MFA2 → MFA3      | MFA1 done (#612); Open → MFA2, MFA3 (⏳ F·DB) |
-| F9                                                                                                                                                | —              | MFA2                    | Open → MFA2                            |
-| F8 (ii), K9                                                                                                                                       | —              | MIN1                    | Open → MIN1                            |
-| F8 (the proxy), K9                                                                                                                                | —              | MIN2                    | Open → MIN2 (⚖️, 🧑)                   |
+| IW-M12, F7                                                                                                                                        | Medium         | MFA1 → MFA2 → MFA3      | Fixed → MFA1 (#612), MFA2 (#729), MFA3 (`34e5c526`) |
+| F9                                                                                                                                                | —              | MFA2                    | Fixed → MFA2 (#729)                    |
+| F8 (ii), K9                                                                                                                                       | —              | MIN1                    | Fixed → MIN1 (`2153d99a`)              |
+| F8 (the proxy), K9                                                                                                                                | —              | MIN2                    | Built off → MIN2 (`5dc3eac9`; ⚖️, #611) |
 | IW-M13                                                                                                                                            | Medium         | RLS1                    | Open → RLS1 (last)                     |
 | IW-L3, IW-L4, IW-L5, IW-L6 and five untagged Lows                                                                                                 | Low            | LOW1                    | Partly fixed (items 1–3, 8, 9); items 4–7 Open → LOW1 |
 | IW-H1 rebuild, F5, F6 roadmap, §6.6                                                                                                               | —              | X1                      | Open → X1 (🧑)                         |

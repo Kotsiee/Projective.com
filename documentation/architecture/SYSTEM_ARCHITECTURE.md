@@ -3813,8 +3813,8 @@ PostgreSQL RLS.
     `apiFetch` passes through untouched instead of refreshing. A token held at the
     `two_step_pending` role (Decision #736), which PostgREST refuses, is asked for the code without
     asking the database; the code mints an `aal2` session and the retry checks it. The stub backend
-    reads the Dev Context Switcher's `aal` axis: `aal1` asks for a code. The code inside the payout doors
-    (`finance.begin_payout`, `finance.record_payout_account`) is MFA3; their routes already ask.
+    reads the Dev Context Switcher's `aal` axis: `aal1` asks for a code. The payout doors
+    (`finance.begin_payout`, `finance.record_payout_account`) ask it themselves too (MFA3).
   - **Recovery (Decision #612 (A)).** A second authenticator is offered while there is only one. A
     person who lost every authenticator proves their password (GoTrue's grant, the sign-in-change
     precedent, its own session revoked) and a six-digit code mailed to the sign-in address
@@ -3830,8 +3830,8 @@ PostgreSQL RLS.
     `user.mfa_reset` audit row and a required `account.mfa_reset` notice BEFORE the service removes
     the factors with GoTrue's admin API, so a failed removal leaves the record rather than a silent
     reset; a retry within the hour records nothing again. The 72-hour withdrawal hold that row
-    starts (`mfa_reset_hold_hours`, its own dial, live whatever the ⚖️ AML switch says) is MFA3's,
-    in `finance.fn_safety_hold`. **Not built yet.**
+    starts (`mfa_reset_hold_hours`, its own dial, live whatever the ⚖️ AML switch says) is
+    `finance.fn_safety_hold`'s (MFA3).
   - **A token that has not given the code reads nothing (PRD-C40, Decision #736, closing #612 flag
     (a)).** The sign-in code step guards the app, and the database guards the rest: for a person
     with a verified authenticator, the access-token hook (`security.fn_two_step_hold`) puts the

@@ -116,7 +116,7 @@ workload-verdict appeal on R1's sink, R4's reversal and R3's desk (all landed: #
 | File                                                    | T writers                              | Other writers                                                     |
 | :------------------------------------------------------ | :------------------------------------- | :---------------------------------------------------------------- |
 | `00005060` (jobs)                                       | — (SN6 landed, #653; R5, #629)          | F, M, P, C, OPS (one writer at a time; PROJECTS FL1 landed, #564) |
-| `00001060` (erasure)                                    | none (P1d's arm landed with I·ERA4, #628, #631) | I (MFA2; ERA1–ERA4 landed, #616, #620, #623, #631), SEC G16 (landed) |
+| `00001060` (erasure)                                    | none (P1d's arm landed with I·ERA4, #628, #631) | I (none open: ERA1–ERA4 and MFA2 landed, #616, #620, #623, #631, #729), SEC G16 (landed) |
 | `00001300` (comms)                                      | — (P2c landed, #742; SN6, #653)                  | COMMS MS5 ✅ (#595); every CAS messaging step                     |
 | `00002510` (grants)                                     | — (SN6 landed, #653; R3, #632; SN4, #651) | many                                                              |
 | `features/devtools` + `dev-seam.ts`                     | — (SN3, #645; R3, #632)                  | identity MIN1; PROJECTS and PM (PROJECTS §0.2's list)       |

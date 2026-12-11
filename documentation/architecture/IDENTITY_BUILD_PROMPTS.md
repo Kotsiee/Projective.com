@@ -8,8 +8,9 @@
 > owns the open rows of [`PRODUCTION_READINESS.md`](../readiness/PRODUCTION_READINESS.md) §C
 > (Security & access control); §0.6 maps each row to its prompt.
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 7 open, 18 done (§0 ledger).
-> Runnable now: MFA2, X2 (its 🧑 ruled A, #529); X1 stops at its 🧑 at once.
+> **Verified against code 2026-11-23 at `f2e25929`.** 4 open, 21 done (§0 ledger).
+> Runnable now: X2 (its 🧑 ruled A, #529); X1 stops at its 🧑 at once. RLS1 waits on the F, P and C
+> SQL steps and RED WP2 (§0.4).
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -54,6 +55,9 @@ IW-M10 (§0.0).
 | LOW1 | The Low identity findings: IW-L3's comments, IW-L4's switch tests, IW-L5's restricted Settings refusal, the shared `readUserSession`, IW-L6's enterprise arm recorded (items 1–3, 8, 9); then `/join` reads its OAuth pre-fill from the verified session and its under-13 lock from the server's cookie, `/register` · `/onboarding` · `/reset` answer 308, and `safeRedirect` refuses every `/api` door but the two download doors (items 4–7; C24) | `75b39a6d`, `e8b563b8`, `6b4cf32b`, `77b44320` (+ `78b2ea3b` items 4–7) | `78b2ea3b^` |
 | MIN1 | Under 16, no Marketing on any channel and no newsletter, one global rule: `comms.fn_marketing_barred` at the notify engine's channel resolution, its unread escalation and both digest steps; the newsletter door refuses an address a person under 16 holds (`PM403`) and the service a signed-in account under 16, with the sentence Settings shows in place of its Marketing switches (hidden from a server-read age); every cookie classed essential or preference by a test; the dev axis's 13–15 position (K9, F8 (ii); #336 ruling I4) | `2153d99a` | `2153d99a` |
 | ARC1 | An archived team or business projects every member to `view`, re-synced on archive and restore; a team's archive waits for `wallet_balance`, `pending_funds` and `pending_payouts`; an archived team takes no money in (`org.fn_assert_team_not_archived` in the top-up, its replay, the transfer in, the deposit-rule doors and the simulator); probe `team_archive_money.sql` (IW-M5). One finance follow-up: §0.4 | `580a4a89` | `580a4a89^` |
+| MFA2 | The six sensitive actions ask for a code from the last 10 minutes (`step_up_window_minutes`) and a live session: the route guard with its 30-second session check and the step-up dialog on each action, and `security.fn_assert_step_up` inside the doors (ownership transfer, a reserved right added, erasure, the sign-in change); erasure and the sign-in change admit a person without an authenticator behind a password re-check (IW-M12, F9; #729) | `22b3a386` (app) + `94da491d` (SQL) | `22b3a386^` |
+| MFA3 | `finance.begin_payout` and `finance.record_payout_account` ask the step-up themselves (the service role passes: the payout-schedule sweep, the webhook's account sync); a two-step reset holds withdrawals `mfa_reset_hold_hours` (72) outside the ⚖️ AML switch, its wait named in the notice, the reset message, the operator console and the recovery panel (IW-M12; #336 I3 (a), #612 (B)) | `34e5c526` | `34e5c526^` |
+| MIN2 | The adult-proxy model behind `org.minor_workspace_proxy`, seeded off (⚖️ pending counsel): on, a minor takes only a business member's seat, on a business with an adult owner and a verified vault, with no money right (`org.fn_money_capabilities`) and `view` on the vault, through the invitation and invite-link doors too; team and enterprise seats stay refused (#336 I4, #611 (A)) | `5dc3eac9` | `5dc3eac9^` |
 
 ### 0.1 Run order
 
@@ -63,8 +67,8 @@ IW-M10 (§0.0).
 | **3 — The erasure chain** | ✅ ERA1 (#616) → ✅ ERA2 (#620) → ✅ ERA3 (#623) → ✅ ERA4 (#631) | SQL | Landed (§0.0): scope, windows, seats, then the vault, which captures the identity set before ERA1's erasure blanks it. |
 | **4 — SSO hidden**        | ✅ SSO1 (#613)            | app                    | Landed (§0.0).                                                                                                                                                      |
 | **5 — Archive**           | ✅ ARC1                   | SQL                    | Landed (§0.0).                                                                                                                                                                    |
-| **6 — MFA and the guard** | ✅ MFA1 (#612) → MFA2 → MFA3 | app · SQL+app · SQL    | MFA1 done (#612). MFA2 follows ARC1 (landed; ERA4 landed on `00001060`, #631). MFA3 runs inside the F·DB phase.                                        |
-| **7 — Minors**            | ✅ MIN1 (§0.0); MIN2      | app (+1 SQL step); SQL | MIN1 landed (§0.0). MIN2 after MFA2 (`00001020`), ⚖️ off; its 🧑 is ruled A (#611): business seats only.                                                                 |
+| **6 — MFA and the guard** | ✅ MFA1 → ✅ MFA2 → ✅ MFA3    | app · SQL+app · SQL    | Landed (§0.0; #612, #729).                                                                                                                             |
+| **7 — Minors**            | ✅ MIN1; ✅ MIN2 (§0.0)    | app (+1 SQL step); SQL | Landed (§0.0). MIN2's flag stays off until counsel approves it (⚖️).                                                                                                     |
 | **8 — Last**              | RLS1                      | SQL                    | It breaks every invoker reader of other people's names, so every other track's readers move first.                                                                  |
 | **Any time**              | ✅ LOW1                   | app                    | Landed (§0.0).                                                                                                                                                      |
 | **Any time (you)**        | The hosted auth runbook   | —                      | Not a prompt. SAC6 built `deno task auth:parity` and the runbook; you apply it once per hosted environment (PRD-G8). No agent changes a hosted setting. C13–C16.    |
@@ -75,30 +79,30 @@ IW-M10 (§0.0).
   - the erasure chain = ERA1 → ERA4 (all done, §0.0);
   - the F6 SSO-panel flag = SSO1 (done, §0.0);
   - IW-M5 = ARC1 (done, §0.0);
-  - MFA + session guard = MFA1 (done, §0.0) → MFA3;
+  - MFA + session guard = MFA1 → MFA2 → MFA3 (all done, §0.0);
   - IW-M13 = RLS1.
-  - Not in §B.3: HK1, LOW1 and MIN1 (done, §0.0), MIN2, X1 and X2.
+  - Not in §B.3: HK1, LOW1, MIN1 and MIN2 (done, §0.0), X1 and X2.
 - **One identity SQL session at a time.** The SQL chain (✅ ARC1 →
-  MFA2 → MIN2 → RLS1) is serial, so the track holds at most one of the two shared-DB slots (§B.0
+  ✅ MFA2 → ✅ MIN2 → RLS1) is serial, so the track holds at most one of the two shared-DB slots (§B.0
   rule 1). App-lane prompts (MIN1's app half) run beside it.
 
 ### 0.2 May not run in parallel (same files)
 
-- MFA2 / MIN2: `00001020`.
-- Every prompt that edits `00002510` (MFA2, MFA3, MIN2): one at a time, across **all** tracks.
+- None left: MFA2, MFA3 and MIN2 landed (§0.0). A later prompt that edits `00002510` still runs
+  alone, across **all** tracks.
 
 ### 0.3 Cross-track conflicts (§B.0 hot files)
 
 | Hot file                             | Identity prompts                       | Other writers (§B.0)                              | Rule                                                                                                                                        |
 | :----------------------------------- | :------------------------------------- | :------------------------------------------------ | :------------------------------------------------------------------------------------------------------------------------------------------ |
-| `00001240` (finance money)           | MFA3 (`finance.begin_payout`)          | FBP DB1–DB8, PM-WP4                               | MFA3 runs only in a slot of F's serial chain that the coordinator hands it.                                                                 |
+| `00001240` (finance money)           | none open (MFA3 landed, §0.0)          | FBP DB1–DB8, PM-WP4                               | —                                                                                                                                           |
 | `00005060` (jobs)                    | none open (ERA2's and ERA4's rows landed, #620, #631) | finance, comms, PM, scheduling, security | One writer at a time. Use the `to_regproc` dormant-row guard jobs-sql uses. `search-query-log-retention`, `security-log-retention` and `security-legal-hold-purge` are seeded: no edit. |
 | `00001155` (sessions)                | —                                      | every SCH work package                            | No identity prompt touches it.                                                                                                              |
-| `00001020` (workspaces)              | MFA2, MIN2 (ERA3's and ARC1's landed, #623) | SA G4 = F's payout gate (M4); also F·splits (M10) | Never at the same time as F's payout-gate or splits prompt.                                                                                 |
-| `00001060` (erasure)                 | MFA2 (ERA1–ERA4 landed, #631)          | SEC G16 (landed with ERA1, #616); T&S P1d's arm (landed with ERA4, #631) | The T track never writes this file: P1d's `ops.refusal_counts` arm landed in this chain.                                    |
+| `00001020` (workspaces)              | none open (ERA3, ARC1, MFA2 and MIN2 landed) | SA G4 = F's payout gate (M4); also F·splits (M10) | Never at the same time as F's payout-gate or splits prompt.                                                                                 |
+| `00001060` (erasure)                 | none open (ERA1–ERA4 and MFA2 landed)  | SEC G16 (landed with ERA1, #616); T&S P1d's arm (landed with ERA4, #631) | The T track never writes this file: P1d's `ops.refusal_counts` arm landed in this chain.                                    |
 | `00001300` (comms)                   | none open (ERA1 landed one exception, #616) | SEC L2/L4–L8, CAS messaging                  | The erasure's message clause lives in `00001060` and reads comms tables; ERA1 allowed it one change in `tg_message_revisions_append_only`. Its probe is the contract (§0.4). MIN1 edited `00001310`, M's notify file (landed, §0.0). |
-| `00002510` (grants)                  | MFA2, MFA3, MIN2                       | many                                              | One writer at a time; rebase on the latest main before editing.                                                                             |
-| `stripe-webhook.ts` + `00001230`     | MFA3 (`finance.record_payout_account`) | SBP S4 (FBP DB6 landed, #532)                     | MFA3 never at the same time as S4.                                                                                                       |
+| `00002510` (grants)                  | none open (MFA2, MFA3, MIN2 landed)    | many                                              | One writer at a time; rebase on the latest main before editing.                                                                             |
+| `stripe-webhook.ts` + `00001230`     | none open (MFA3 landed, §0.0)          | SBP S4 (FBP DB6 landed, #532)                     | —                                                                                                                                        |
 | `live-wallet.ts` / `wallet-scope.ts` | RLS1 (its `users_public` reads)        | RED WP2 (FBP SV5 merged, #588)                    | RLS1 after both.                                                                                                                            |
 | `features/devtools` + `dev-seam.ts`  | none open (MIN1 landed)                | FBP UI3; SBP S4, S6                               | One writer at a time.                                                                                                                       |
 
@@ -110,7 +114,7 @@ Shared files outside §B.0 that still collide:
   #620), because M·search (CAS S11/S14, RED WP14) edits `00001400`.
 - `00005001`: each prompt adds its own `#region` with its own statement (Decision #274), so these
   writes are parallel-safe.
-- `features/wallet/` dialogs: MFA2's withdrawal hook against F·UI2/UI3.
+- `features/wallet/` dialogs: MFA2's withdrawal hook landed (`22b3a386`); F·UI2/UI3 build on it.
 
 ### 0.4 Cross-track waits
 
@@ -127,12 +131,11 @@ Shared files outside §B.0 that still collide:
   captured after the archive, where a business's is held for reconciliation (`business_archived`,
   #248 (k)). The team's twin needs its reconciliation code in the ops view, the refund door and
   `ledger-health.ts`.
-- **MFA2 ⏳ F·UI2/UI3** for the withdrawal dialog's submit hook (`WalletDialogs.tsx`,
-  `WalletHome.island.tsx`), or MFA2 hands them the helper.
-- **MFA3 ⏳ the F·DB phase**: the `00001240` serial chain, and `00001230` (DB6 landed, #532), never with SBP
-  S4.
-- **F·E1 ⏳ MFA2/MFA3.** The money-lifecycle E2E must step up before it withdraws (TOTP codes
-  generated from the secret enrolled in the test).
+- **MFA2 → F·UI2/UI3.** Met: MFA2 wired the step-up into the withdrawal dialog (`WalletDialogs.tsx`,
+  `22b3a386`).
+- **MFA3.** Landed (`34e5c526`) on `00001240` and `00001230`.
+- **F·E1 ← MFA2/MFA3 (both landed).** The money-lifecycle E2E must step up before it withdraws
+  (TOTP codes generated from the secret enrolled in the test).
 - **MIN1 and the notify engine.** Landed (§0.0): the rule sits at the engine's channel resolution
   (`comms.fn_marketing_barred`, `00001310`).
 - **RLS1 ⏳** the F, P and C SQL steps, and RED WP2 (`live-wallet.ts`; F·SV5 merged, #588).
@@ -141,7 +144,7 @@ Shared files outside §B.0 that still collide:
 
 **⚖️ pending counsel on this track:** I1's retention values (dials built, ERA2, #620), the PITR
 statement and the legal hold's contents (built, ERA4, #631), the AML "No" (X2), and I4's proxy
-(MIN2).
+(built off, MIN2, §0.0).
 
 **🧑 stops in this file:**
 
@@ -155,9 +158,9 @@ statement and the legal hold's contents (built, ERA4, #631), the AML "No" (X2), 
    for #610 flag (a).
 4. **MFA1.** Recovery when an authenticator is lost. **Ruled A (#612)** and built: a second
    authenticator, plus an operator reset after re-verification; the reset's 72-hour withdrawal hold
-   is its own live dial, which MFA3 builds.
+   is its own live dial, which MFA3 built (§0.0).
 5. **MIN2.** Proxied minors on teams. **Ruled A (#611):** business seats only until counsel designs
-   team work.
+   team work. Built (MIN2, `5dc3eac9`).
 6. **X1.** When the verified-domain, SAML and JIT build starts. Recommended: when the first
    Enterprise customer asks.
 7. **X2.** Who builds the dormant AML programme. **Ruled A (#529):** LEGAL_COMPLIANCE LG7 built
@@ -183,7 +186,8 @@ statement and the legal hold's contents (built, ERA4, #631), the AML "No" (X2), 
 
 - **ERA4 (built as the default, #631).** The hold stores the dates its classes run from and the
   jurisdiction, never a computed purge date, so a changed dial applies at the next purge.
-- **MFA2.** The SQL step-up helper also checks that the session is live.
+- **MFA2 (built as the default, `94da491d`).** The SQL step-up helper also checks that the session
+  is live.
 - **ARC1 (built as the default).** A `pending_funds` team-archive blocker sits beside
   `wallet_balance`; ARC1 also added `pending_payouts`, the business's twin.
 
@@ -198,8 +202,6 @@ open. A prompt's session updates the rows named against it here (§1, READINESS)
 | PRD-C14 | UAT  | High     | You: the hosted auth runbook              | Parity green, and one dated live Google sign-in recorded                          |
 | PRD-C15 | PROD | High     | You: the hosted auth runbook              | Parity green; the hosted widget, keys and secret set; a dated refused token, live |
 | PRD-C16 | PROD | Normal   | You: the hosted auth runbook              | Parity green                                                                      |
-| PRD-C17 | PROD | Critical | MFA1 → MFA2 → MFA3 (§7)                   | MFA3 lands (⏳ the finance F·DB phase); 🟡 since MFA1 (#612)                      |
-| PRD-C20 | PROD | High     | MIN1 + MIN2 (§8); LOW1 item 3 done (`6b4cf32b`) | All three land (MIN2's flag built and **off**); MIN1 with LOW1 item 3 → 🟡        |
 | PRD-C21 | PROD | Normal   | RLS1 (§9), last of all                    | RLS1 lands                                                                        |
 | PRD-C24 | PROD | Normal   | ✅ LOW1 items 4–7 (`78b2ea3b`)             | Landed: ✅                                                                        |
 
@@ -207,9 +209,11 @@ open. A prompt's session updates the rows named against it here (§1, READINESS)
   [`TRUST_SAFETY_BUILD_PROMPTS.md`](TRUST_SAFETY_BUILD_PROMPTS.md) P2d step 4, is done with it), C8
   (SAC2), C11 (SAC3), C12 (SAC4), C22 and C25 (SAC5), C27 (`18e51318`, #482), C23 (HK1, #614),
   C18 (SSO1, #613), C19 (ERA1–ERA4, #616, #620, #623, #631), C34
-  (MARKETPLACE SC6, #655).
-- **No work order yet** (no prompt in their Track cells at `f2e25929`): C31 and C32 (#478 (d), (e)),
-  C33 (#482 (b)), C35 and C36; C41 (the other audit logs' sweep, found by ERA2, #620). C30 is ⏸ (#478 (a)).
+  (MARKETPLACE SC6, #655), C17 (MFA1–MFA3, #612, #729), C20 (MIN1, MIN2 and LOW1 item 3, #336 I4),
+  C31 (#478 (d), #730, `b1139724`), C32 (#478 (e), `462650a8`) and C41 (#741, `5546a7f7`).
+- **No work order yet** (no prompt in their Track cells at `f2e25929`): C33 (#482 (b)), C35 and
+  C36. C30 is ⏸ (#478 (a)). C42, a payout schedule saved without a code (found by MFA3), waits for
+  an owner ruling.
 - **What UAT needs from §C:** the hosted runbook for C13 and C14; outside this file, C35.
 - **Hosted rows (C13–C16)** need a hosted Supabase project (PRD-G8). Each goes to ✅ with that
   environment's parity output; C14's evidence also needs a dated live Google sign-in, and C15's a
@@ -343,250 +347,6 @@ commit as the work:
     PRODUCTION_READINESS / USER_FLOWS Track cells, the audit's Status column, other prompts' waits,
     §0.6's row map, and this file's row in documentation/reference/build-prompts.md §3.
   - If the file has no prompts left, delete it, log it in build-prompts.md §4 and repoint its links.
-```
-
----
-
-## 7. Phase 6 — MFA and the sensitive-route guard (ruling I3)
-
-### MFA2 — The sensitive-route guard: AAL2 step-up and a live-session check
-
-```text
-PROMPT MFA2: The sensitive-route guard: an AAL2 step-up and a live-session check on six actions
-
-ROLE: Auth and security engineer. SQL lane for steps 2 and 3 (00001001, 00001020, 00001060); app
-lane for the rest. MFA1 done (#612); ARC1 landed on 00001020. ERA4 landed on 00001060 (#631).
-
-CONTEXT:
-  Findings: IW-M12 and F9. Access tokens live 1 hour and are verified locally, so a banned, erased
-  or signed-out-elsewhere token keeps acting until it expires (SA:2197-2200).
-  Ruled (Decision #336, ruling I3 (a), (b)):
-  - a mandatory AAL2 step-up for withdrawals, payout-account changes, ownership transfer, co-owner
-    grants and erasure, and (Decision #451, amending I3) a change of sign-in address;
-  - keep the 1-hour JWT, and check auth.sessions (KV-cached) on the same money, authority and
-    erasure routes.
-  The AAL2 checks inside the money RPCs are MFA3, ⏳ the F·DB phase.
-  Built by MFA1 (#612, `9e1f5ccc`): StepUpDialog + useStepUp + runWithStepUp (features/auth),
-  `aal` and `twoStep` on UserContext, readSessionAssurance and lastProvedAt (core/access-token.ts),
-  the `two_step` throttle, the `aal` dev axis (utils/aal.ts requestAal), and the sign-in code step,
-  which HOLDS an enrolled person's session until the code is given, so an enrolled person's app
-  session is aal2 from sign-in. GoTrue revokes a person's other aal1 sessions when a factor is
-  verified (seen live, #612).
-
-🧑 DECISION — STOP before step 3 (#612 (C) left it to MFA2):
-  1. An enrolled person's session is aal2 for up to 30 days ("Keep me signed in"), so aal2 alone
-     proves a code was entered once, not now. Must the six actions ask for a RECENT code
-     (lastProvedAt(assurance, ["totp"]) within N minutes)? Recommended: yes, 10 minutes.
-  2. A person with NO authenticator: ruling I3 makes the code mandatory, so they would have to add
-     one to withdraw, transfer or erase. Recommended: erasure (a legal right) and the sign-in change
-     keep the password re-check for them; withdrawals, payout changes, ownership transfer and
-     co-owner grants require turning two-step on first, and StepUpDialog says so.
-
-THE SIX ACTIONS (routes → SQL doors):
-  - Withdrawal: POST /api/wallet/payouts, and /api/wallet/action with withdraw →
-    finance.begin_payout (00001240:312; MFA3).
-  - Payout-account change: /api/finance/connect/onboarding and /refresh →
-    finance.record_payout_account (00001230:1550; MFA3).
-  - Ownership transfer: /api/workspace/transfer-ownership → org.transfer_workspace_ownership
-    (00001020:3069).
-  - Co-owner grant, a reserved right given to a named admin (Decision #238): /api/workspace/member →
-    org.fn_assert_reserved_change (00001020:897). Only when the change ADDS a reserved right; giving
-    one up needs no step-up.
-  - Erasure: POST /api/user/lifecycle, account scope and ERA2's explicit freelancer erasure →
-    org.schedule_account_deletion and schedule_freelancer_removal(p_explicit) (00001060).
-  - Sign-in address change (Decision #451, built by ST1): POST /api/user/emails/:id/sign-in →
-    org.prepare_sign_in_change (00001050). ST1 re-authenticates with the current password through
-    GoTrue's password grant. MFA2 adds AAL2 for a person with a verified factor (auth.mfa_factors);
-    one without keeps the password check. SignInChangeDialog opens StepUpDialog on a stepUp answer.
-
-FILES:
-  - supabase/migrations/00001001_functions_security_context.sql, two helpers:
-    - security.fn_session_is_live(): the caller's session (auth.jwt()->>'session_id') is still in
-      auth.sessions and not past not_after, and the user is not banned;
-    - security.fn_assert_step_up(): a live session AND auth.jwt()->>'aal' = 'aal2'. A NULL
-      auth.uid() is the service role and passes (the fn_assert_adult convention). It raises a new
-      SQLSTATE that no migration uses yet (grep first; PT401 is free today), with the messages
-      step_up_required and session_revoked.
-  - supabase/migrations/00001020_functions_org_entities.sql and 00001060_…: PERFORM
-    security.fn_assert_step_up() in the three org doors above.
-  - supabase/migrations/00002510_permissions_function_grants.sql: fn_session_is_live to
-    authenticated; fn_assert_step_up stays internal.
-  - packages/backend/core/step-up.ts (new): maps the SQLSTATE to { stepUp: true } or to a revoked
-    session, after the age-gate.ts and payout-gate.ts precedent.
-  - packages/backend/services/auth/session-guard.ts (new): calls fn_session_is_live under the
-    user's JWT, cached in Deno KV (openSharedKv, packages/backend/core/kv.ts) for a short TTL, keyed
-    by session id. No cache when KV is unavailable. Logout deletes the key.
-  - apps/web/utils/sensitive-guard.ts (new; route-level, like utils/age-gate.ts):
-    requireLiveSession and requireStepUp, wired into the routes above. Thin routes stay thin.
-  - The islands that start the six actions open StepUpDialog on a stepUp answer, then retry:
-    - wallet withdraw (features/wallet). ⏳ F·UI2/UI3, who own WalletDialogs.tsx and
-      WalletHome.island.tsx: touch only the submit handler, or hand them the helper;
-    - Settings' payout account;
-    - the workspace transfer dialog;
-    - the member editor's reserved-grant confirm;
-    - the account-delete dialog;
-    - Settings' SignInChangeDialog (Email addresses → "Use to sign in").
-  - supabase/probes/step_up_guard.sql (new); unit tests for the mapper, the guard and the cache.
-  - Docs:
-    - SYSTEM_ARCHITECTURE.md §Authentication and §Session Integrity: the guard, the cache TTL, and
-      the revocation window that remains;
-    - PRODUCT_SPEC.md, the "Two-step verification" marker: built, except inside the payout doors,
-      which MFA3 finishes;
-    - ROUTING.md: the 401 step-up answer on the six routes.
-
-STEPS:
-  1. Reproduce: sign in twice, then sign out everywhere from one session. The other token still
-     withdraws for up to an hour, and an aal1 session can transfer ownership.
-  2. Write the SQL helpers and the three org doors. Probe them with request.jwt.claims set to aal1
-     and to aal2, and with the auth.sessions row deleted.
-  3. The route guard runs requireLiveSession first (cached), then requireStepUp.
-     - A revoked session answers 401 and clears the cookies.
-     - An aal1 session answers 401 { stepUp: true }.
-  4. The islands share one helper: it runs the action, opens StepUpDialog on stepUp, and retries
-     once.
-
-SQL SESSION RULES: run probes with `deno task test:probes`. At most 2 SQL sessions on the one
-local DB at once, on disjoint migration files; announce each reset first. Finish with your own
-clean `deno task test:probes:fresh`.
-
-SAME CHANGE: migrations in place; the docs; ROUTING. No new Dev Context Switcher axis beyond
-MFA1's `aal`, which the guard reads in stub mode.
-
-ACCEPTANCE:
-  - step_up_guard.sql:
-    - aal1 → PT401 on transfer, on a reserved grant and on account deletion;
-    - aal2 with a live session → passes;
-    - a deleted auth.sessions row → session_revoked;
-    - the service role passes.
-  - Live: each of the six actions asks for the code once, then completes. A session signed out
-    elsewhere is refused within the cache TTL.
-  - `deno task test:probes` green; your own clean `deno task test:probes:fresh`; check, lint and
-    test:unit green.
-```
-
-### MFA3 — AAL2 inside the payout doors (⏳ the F·DB phase)
-
-```text
-PROMPT MFA3: AAL2 inside the payout doors
-
-ROLE: Postgres payments engineer. SQL lane, inside the F track's DB window on 00001240 and
-00001230: run only when the coordinator hands this prompt the slot (§0.3).
-⏳ MFA2 (the helper) and the F track's serial chain on 00001240 (F·DB6 landed, #532).
-
-CONTEXT:
-  Findings: IW-M12.
-  Ruled: withdrawals and payout-account changes need AAL2 (Decision #336, ruling I3 (a)).
-  Why the SQL door matters: MFA2 guards the routes, but finance.begin_payout and
-  finance.record_payout_account are granted to authenticated, and PostgREST is exposed. A stolen
-  aal1 token can call them directly, so the SQL door is the real gate.
-
-FILES:
-  - supabase/migrations/00001240_functions_finance_money_movement.sql: begin_payout (:312).
-  - supabase/migrations/00001230_functions_finance_stripe.sql: record_payout_account (:1550).
-  - supabase/probes/step_up_guard.sql: extend it. Keep payout_lifecycle.sql and
-    identity_payout_doors.sql green, setting aal2 claims wherever they withdraw.
-  - packages/backend/services/finance/*: touch a call site only if a refusal needs mapping;
-    MFA2's step-up.ts already maps the SQLSTATE.
-  - Docs: documentation/database/finance/Functions.md; remove PRODUCT_SPEC's "Two-step
-    verification" marker.
-
-STEPS:
-  1. PERFORM security.fn_assert_step_up() first in both doors. The service role passes: the cron
-     payout sweeps and the webhook's sync_payout_account.
-  2. Update every probe that withdraws as a user so it carries aal2 claims.
-  3. The two-step reset hold (Decision #612 (B)): a withdrawal waits `mfa_reset_hold_hours` (72; a
-     new 00005001 #region dial) after the person's latest `user.mfa_reset` audit row
-     (security.record_mfa_reset, MFA1), in finance.fn_safety_hold but OUTSIDE the ⚖️
-     `aml_safety_hold_enabled` switch: it is an account-takeover guard, live whatever the switch
-     says. Probe it with the switch off. Then put the wait back into the copy MFA1 held back until it
-     existed: the account.mfa_reset notice (00001001), MfaBackendService.reset's message, the
-     operator console (TwoStepResets.island.tsx) and the recovery panel (TwoStepRecoveryPanel.tsx).
-     Docs: finance-model.md §13.1 and PRODUCT_SPEC's two "Not built yet" markers on the wait.
-
-SQL SESSION RULES: run probes with `deno task test:probes`. At most 2 SQL sessions on the one
-local DB at once, on disjoint migration files; announce each reset first. Finish with your own
-clean `deno task test:probes:fresh`.
-
-SAME CHANGE: migrations in place; the finance docs; the PRODUCT_SPEC marker.
-
-ACCEPTANCE:
-  - step_up_guard.sql: begin_payout and record_payout_account refuse aal1 with PT401 and pass
-    aal2.
-  - finance_invariants.sql and every payout probe green. `deno task test:probes` green, then your
-    own clean `deno task test:probes:fresh`.
-```
-
----
-
-## 8. Phase 7 — Minors (ruling I4)
-
-### MIN2 — The adult-proxy model, behind a flag that stays off (⚖️)
-
-```text
-PROMPT MIN2: The adult-proxy model for contributors aged 13 to 17, built behind a flag that stays
-off (⚖️)
-
-ROLE: Postgres workspace engineer. SQL lane. ⏳ MFA2 (00001020). ⚖️: never switch the flag on.
-
-CONTEXT:
-  Findings: F8 / K9.
-  Ruled: for workspaces the owner chose to BUILD the adult-proxy model. It is built behind its off
-  flag and switched on only after counsel signs off (Decision #336, ruling I4, ⚖️).
-  The spec (PRODUCT_SPEC §Age guardrails):
-  - an adult (18+) holds the verified Team or Business vault, executes the stage contracts, and
-    assumes full legal, contractual and IP-indemnification liability;
-  - the minor never holds money;
-  - no raw guardian ids are stored.
-  Today the "off" state is trg_workspace_member_adult's hard refusal (00001010:1011). Despite the
-  ruling's "existing off flag", NO flag exists (#336 corrected at the #344 merge): this prompt
-  creates it.
-
-Ruled, teams (Decision #611 (A); RULES #344 (i)): the proxy covers BUSINESS seats only, until
-counsel designs team work. Teams are the freelancer side of the market (Decision #228 (A),
-org.fn_assert_team_persona), and nobody under 18 holds a freelancer persona (Decisions #190, #192).
-So with the flag on, a minor's team seat is still refused PM403, and so is an enterprise seat
-(PRODUCT_SPEC's proxy names a Team or Business only). The business half needs no further ruling:
-build it.
-
-FILES:
-  - supabase/migrations/00005001_seed_platform_params.sql: a #region seeding
-    security.feature_flags ('org.minor_workspace_proxy', enabled = false).
-  - supabase/migrations/00001010_functions_org_onboarding.sql: trg_workspace_member_adult. While
-    the flag is off, refuse exactly as today. While it is on, admit a minor only to a business (per
-    the ruling) whose owner is an adult with a verified vault, at a member preset with no money
-    capability.
-  - supabase/migrations/00001020_functions_org_entities.sql: fn_member_capabilities and
-    fn_vault_capabilities_for.
-    - A minor's seat never carries contribute_funds, spend_funds, withdraw_funds, approve_spend,
-      manage_billing, purchase or hire, and it projects to 'view'.
-    - Invites, join requests and role edits refuse to grant those to a minor.
-    - A minor holds no contribution_agreements share.
-  - supabase/probes/minor_proxy_flag.sql (new):
-    - flag off → every minor seat refused PM403;
-    - flag on (inside the rollback) → a business seat admitted with 'view' only and no money right;
-    - flag on → a minor's team seat and enterprise seat are still refused PM403 (#611 (A)).
-  - Docs: documentation/database/org/{Functions,Policies}.md; PRODUCT_SPEC.md, the proxy
-    paragraph: "Not built yet" → built, switched off pending counsel; PRODUCT_MANAGEMENT.md if the
-    seat lifecycle notes change.
-
-STEPS:
-  1. Create the flag, off. Read it through one helper, org.fn_minor_proxy_enabled().
-  2. Build the admission rule and the capability caps above. The database stays the only gate.
-     There is no app axis, because the gate lives in Postgres (the workspace-axes precedent,
-     SA:1945-1947).
-  3. Probe both flag states inside rollback transactions.
-
-SQL SESSION RULES: run probes with `deno task test:probes`. At most 2 SQL sessions on the one
-local DB at once, on disjoint migration files; announce each reset first. Finish with your own
-clean `deno task test:probes:fresh`.
-
-SAME CHANGE: migrations in place; the docs; PRODUCT_SPEC. No Dev Context Switcher axis: say why in
-the commit message.
-
-ACCEPTANCE:
-  - minor_proxy_flag.sql green, with the flag off by default after a fresh reset.
-  - workspace_seats.sql and workspace_rank_rule.sql still green.
-  - `deno task test:probes` green; your own clean `deno task test:probes:fresh`.
 ```
 
 ---
