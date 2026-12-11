@@ -20,7 +20,8 @@
  *  - `live` — the gate passes (or the domain has none) and Supabase is configured.
  *
  * Off the database, a domain either has a fixture road (it answers fixtures, or acknowledges and
- * stores nothing) or it does not (it answers its own 503). {@link DataSourceReport.serves} says which,
+ * stores nothing) or it does not (it answers its own 503). In production a road the registry marks
+ * `refuses` is closed too (`core/fixture-road.ts`, LD4). {@link DataSourceReport.serves} says which,
  * because "mocked" alone hides the difference between a page that shows demo data and one that shows
  * an unavailable state. A gated domain's ungated sub-features ({@link MockDomainInfo.ungated}) read
  * live whatever its gate says; `serves` describes what the gate covers.
@@ -28,11 +29,13 @@
 
 import { serverEnv } from "./env.ts";
 import { isSupabaseConfigured, useMocks } from "./supabase.ts";
+import { fixtureRoadAllowed } from "./fixture-road.ts";
 import {
 	type BackendGate,
 	MOCK_DOMAINS,
 	MOCK_REGISTRY,
 	type MockDomain,
+	type MockDomainInfo,
 } from "../mocks/registry.ts";
 
 /** Why a domain is serving what it is serving. */
@@ -56,7 +59,10 @@ export interface DataSourceReport {
 	gate: BackendGate | null;
 	/** Whether a real Supabase path exists behind the gate at all (the registry's `liveImplemented`). */
 	reachesDatabase: boolean;
-	/** Whether the domain has a fixture road when it is off the database. */
+	/**
+	 * Whether the domain has a fixture road when it is off the database (the registry's `fixtureRoad`);
+	 * in production one that `refuses` is closed, and `serves` says `unavailable`.
+	 */
 	fixtureRoad: boolean;
 	/** What the gated part of the domain answers in this environment. */
 	serves: DataSourceServes;
@@ -95,10 +101,14 @@ function gateValue(gate: BackendGate): boolean {
 	}
 }
 
-/** What a request gets back, given where the gate resolved. */
-function servesFor(status: DataSourceStatus, reachesDatabase: boolean, fixtureRoad: boolean) {
-	if (status === "live") return reachesDatabase ? "database" : "fixtures";
-	return fixtureRoad ? "fixtures" : "unavailable";
+/**
+ * What a request gets back, given where the gate resolved. Off the database, a fixture road the
+ * registry marks `refuses` is closed in production (LD4), so the domain answers its unavailable state.
+ */
+function servesFor(status: DataSourceStatus, info: MockDomainInfo): DataSourceServes {
+	if (status === "live") return info.liveImplemented ? "database" : "fixtures";
+	if (!info.fixtureRoad) return "unavailable";
+	return info.production?.road === "refuses" && !fixtureRoadAllowed() ? "unavailable" : "fixtures";
 }
 
 /**
@@ -125,7 +135,7 @@ export function resolveDataSource(domain: MockDomain): DataSourceReport {
 		gate: info.gate,
 		reachesDatabase: info.liveImplemented,
 		fixtureRoad: info.fixtureRoad,
-		serves: servesFor(status, info.liveImplemented, info.fixtureRoad),
+		serves: servesFor(status, info),
 	};
 }
 
@@ -174,6 +184,77 @@ export function describeDataSources(): string {
 	];
 	return [...header, ...lines].join("\n");
 }
+
+// #region Boot report
+/** What a production boot prints (LD4): the {@link describeDataSources} table and its warnings. */
+export interface DataSourceBootReport {
+	table: string;
+	/** One line per gate that is off, plus one for `USE_MOCKS` or a missing Supabase config. */
+	warnings: string[];
+}
+
+/** Every gate a domain consults, its own and `alsoGatedBy`, with the domains behind it. */
+function domainsByGate(): Map<BackendGate, MockDomain[]> {
+	const byGate = new Map<BackendGate, MockDomain[]>();
+	for (const domain of MOCK_DOMAINS) {
+		const info = MOCK_REGISTRY[domain];
+		for (const gate of [info.gate, ...(info.alsoGatedBy ?? [])]) {
+			if (gate) byGate.set(gate, [...(byGate.get(gate) ?? []), domain]);
+		}
+	}
+	return byGate;
+}
+
+/**
+ * The report a production boot prints, or `null` outside production. A gate that is off is not a
+ * reason to refuse to boot: its domains fail closed per request (their fixture roads answer 503), so
+ * the warning says so loudly and the server starts.
+ */
+export function dataSourceBootReport(
+	appEnv: string = serverEnv().appEnv,
+): DataSourceBootReport | null {
+	if (fixtureRoadAllowed(appEnv)) return null;
+	const warnings: string[] = [];
+	if (useMocks()) {
+		warnings.push(
+			"[data] WARNING: USE_MOCKS is ON in production. No domain reaches the database: every request " +
+				"that needs one answers 503.",
+		);
+	} else if (!isSupabaseConfigured()) {
+		warnings.push(
+			"[data] WARNING: SUPABASE_URL or SUPABASE_ANON_KEY is missing in production. Every gated " +
+				"domain refuses with 503 and every always-live domain fails.",
+		);
+	}
+	for (const [gate, domains] of domainsByGate()) {
+		if (gateValue(gate)) continue;
+		const serving = domains.filter((d) => MOCK_REGISTRY[d].production?.road === "serves");
+		const refusing = domains.filter((d) => !serving.includes(d));
+		const parts = [
+			refusing.length > 0 ? `503 from ${refusing.join(", ")} for what it covers` : null,
+			serving.length > 0
+				? `${serving.join(", ")} still served (an honest answer, not demo data)`
+				: null,
+		].filter(Boolean);
+		warnings.push(`[data] WARNING: ${gate} is OFF in production: ${parts.join("; ")}.`);
+	}
+	return { table: describeDataSources(), warnings };
+}
+
+/** Print {@link dataSourceBootReport} once at startup; `apps/web/main.ts` calls it. Never throws. */
+export function reportDataSourcesAtBoot(): void {
+	try {
+		const report = dataSourceBootReport();
+		if (!report) return;
+		console.log(
+			`[data] Where each domain's data comes from (DENO_ENV=production):\n${report.table}`,
+		);
+		for (const warning of report.warnings) console.warn(warning);
+	} catch (error) {
+		console.warn("[data] The data-source report could not be built:", error);
+	}
+}
+// #endregion
 
 // #region CLI
 /**

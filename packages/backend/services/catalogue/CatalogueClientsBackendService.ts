@@ -4,6 +4,7 @@ import {
 	type ListingWaitlist,
 } from "@projective/types/projects";
 import { isCatalogueBackendLive } from "../../core/supabase.ts";
+import { refuseFixtures } from "../../core/fixture-road.ts";
 import { fail, ok, type ServiceResult } from "../ServiceResult.ts";
 import { canReadLive, type ReadActor } from "../read-actor.ts";
 import { fixtureScopedListings } from "./analytics-fixtures.ts";
@@ -68,6 +69,8 @@ export class CatalogueClientsBackendService {
 		const now = options.now ?? Date.now();
 		if (!isCatalogueBackendLive()) {
 			if (!actor.userId) return fail(401, { message: SIGNED_OUT });
+			const closed = refuseFixtures("catalogue");
+			if (closed) return closed;
 			const data = fixturePipeline(scope, effectivePipelineSim(options.sim), display, now);
 			return data ? ok(data) : fail(404, { message: NO_LISTING });
 		}
@@ -93,6 +96,8 @@ export class CatalogueClientsBackendService {
 		const now = options.now ?? Date.now();
 		if (!isCatalogueBackendLive()) {
 			if (!actor.userId) return fail(401, { message: SIGNED_OUT });
+			const closed = refuseFixtures("catalogue");
+			if (closed) return closed;
 			return ok(fixtureConversion(effectivePipelineSim(options.sim), now));
 		}
 		if (!canReadLive(actor)) return fail(401, { message: SIGNED_OUT });
@@ -121,6 +126,8 @@ export class CatalogueClientsBackendService {
 		if (!actor.userId) return fail(401, { message: SIGNED_OUT });
 		if (!key) return fail(404, { message: NO_CLIENT });
 		if (!isCatalogueBackendLive()) {
+			const closed = refuseFixtures("catalogue");
+			if (closed) return closed;
 			const data = fixtureClient(key, scope, effectivePipelineSim(options.sim), display, now);
 			return data ? ok(data) : fail(404, { message: NO_CLIENT });
 		}
@@ -147,6 +154,8 @@ export class CatalogueClientsBackendService {
 		const now = options.now ?? Date.now();
 		if (!isCatalogueBackendLive()) {
 			if (!actor.userId) return fail(401, { message: SIGNED_OUT });
+			const closed = refuseFixtures("catalogue");
+			if (closed) return closed;
 			const listing = fixtureScopedListings().find((l) => l.slug === listingSlug);
 			if (!listing) return fail(404, { message: NO_LISTING });
 			if (listing.model !== "group_session") return fail(422, { message: NOT_COHORT });

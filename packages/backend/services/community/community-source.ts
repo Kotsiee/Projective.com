@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "supabaseClient";
 import { fail, ok, type ServiceResult } from "../ServiceResult.ts";
 import { isCommunityBackendLive } from "../../core/supabase.ts";
+import { type FixturesRefusedResult, refuseFixtures } from "../../core/fixture-road.ts";
 import {
 	defineRowMapper,
 	recordsFromRows,
@@ -41,6 +42,17 @@ export { isCommunityBackendLive };
 /** The road a community read takes in this environment. */
 export function communitySource(): CommunitySource {
 	return isCommunityBackendLive() ? "live" : "fixture";
+}
+
+/**
+ * The road a community surface takes, or the 503 it answers instead: with the gate off, production
+ * refuses rather than serve the fixture road (LD4, `core/fixture-road.ts`). A pinned road (tests) is
+ * taken as given.
+ */
+export function communityRoad(pinned?: CommunitySource): CommunitySource | FixturesRefusedResult {
+	if (pinned) return pinned;
+	const source = communitySource();
+	return source === "fixture" ? refuseFixtures("community") ?? source : source;
 }
 // #endregion
 

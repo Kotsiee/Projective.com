@@ -10,6 +10,7 @@ import {
 	useMocks,
 } from "../../core/supabase.ts";
 import { serverEnv } from "../../core/env.ts";
+import { refuseFixtures } from "../../core/fixture-road.ts";
 import { type PublicCopyRefusal, publicCopyRefusal } from "../../core/public-copy.ts";
 import {
 	type AccessTokenVerifier,
@@ -461,6 +462,8 @@ export class AuthBackendService {
 		}
 
 		if (!isAuthBackendLive()) {
+			const closed = refuseFixtures("auth");
+			if (closed) return closed;
 			return ok({
 				requiresVerification: true,
 				verificationSent: true,
@@ -642,6 +645,8 @@ export class AuthBackendService {
 			return fail(422, { errors: { acceptTerms: LEGAL_ACCEPTANCE_REQUIRED } });
 		}
 		if (!isAuthBackendLive()) {
+			const closed = refuseFixtures("auth");
+			if (closed) return closed;
 			return bracket === "full"
 				? ok({ requiresVerification: false, redirectTo: input.redirectTo })
 				: AuthBackendService.refuseMinorOwner(bracket);
@@ -755,6 +760,8 @@ export class AuthBackendService {
 	 */
 	static async authenticate(input: AuthenticateInput): Promise<ServiceResult<AuthPayload>> {
 		if (!isAuthBackendLive()) {
+			const closed = refuseFixtures("auth");
+			if (closed) return closed;
 			return ok({ requiresVerification: false, redirectTo: input.redirectTo });
 		}
 		try {
@@ -865,6 +872,8 @@ export class AuthBackendService {
 			return fail(401, { message: SESSION_EXPIRED_MESSAGE });
 		}
 		if (!isAuthBackendLive()) {
+			const closed = refuseFixtures("auth");
+			if (closed) return closed;
 			return ok({}, {
 				session: { accessToken: refreshToken, refreshToken, expiresIn: 3600 },
 			});
@@ -915,6 +924,8 @@ export class AuthBackendService {
 			return fail(422, { message: "That code didn't match. Check the digits and try again." });
 		}
 		if (!isAuthBackendLive()) {
+			const closed = refuseFixtures("auth");
+			if (closed) return closed;
 			return ok({ redirectTo: input.redirectTo });
 		}
 		try {
@@ -946,6 +957,8 @@ export class AuthBackendService {
 	 */
 	static async confirmEmailLink(input: ConfirmEmailLinkInput): Promise<ServiceResult<AuthPayload>> {
 		if (!isAuthBackendLive()) {
+			const closed = refuseFixtures("auth");
+			if (closed) return closed;
 			return ok({ redirectTo: input.redirectTo });
 		}
 		try {
@@ -1035,6 +1048,10 @@ export class AuthBackendService {
 	static async resendVerification(
 		input: { email?: string; captchaToken?: string },
 	): Promise<ServiceResult<AuthPayload>> {
+		if (!isAuthBackendLive()) {
+			const closed = refuseFixtures("auth");
+			if (closed) return closed;
+		}
 		if (isAuthBackendLive() && input.email) {
 			const sent = await AuthBackendService.dispatchConfirmation(input.email, {
 				captchaToken: input.captchaToken,
@@ -1099,6 +1116,10 @@ export class AuthBackendService {
 	static async requestPasswordReset(
 		input: { email: string; redirectTo: string; captchaToken?: string; signedInUserId?: string },
 	): Promise<ServiceResult<AuthPayload>> {
+		if (!isAuthBackendLive()) {
+			const closed = refuseFixtures("auth");
+			if (closed) return closed;
+		}
 		if (isAuthBackendLive()) {
 			try {
 				const ownAddress = input.signedInUserId
@@ -1137,6 +1158,8 @@ export class AuthBackendService {
 			return fail(422, { message: "That code didn't match or has expired." });
 		}
 		if (!isAuthBackendLive()) {
+			const closed = refuseFixtures("auth");
+			if (closed) return closed;
 			return ok({ redirectTo: input.redirectTo });
 		}
 		try {

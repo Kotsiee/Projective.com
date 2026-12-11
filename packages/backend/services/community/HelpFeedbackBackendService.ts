@@ -10,7 +10,7 @@ import { fail, ok, type ServiceResult } from "../ServiceResult.ts";
 import { getAnonClient, getUserClient } from "../../core/supabase.ts";
 import { type RateLimitRule, SlidingWindowLimiter } from "../../core/rate-limit.ts";
 import { isUnstorableInputError } from "../../core/text.ts";
-import { communityRpc, communitySource } from "./community-source.ts";
+import { communityRoad, communityRpc } from "./community-source.ts";
 import { HELP_ARTICLES } from "../editorial/content/help.ts";
 
 /**
@@ -31,8 +31,9 @@ import { HELP_ARTICLES } from "../editorial/content/help.ts";
  *    the anon client for a guest. The writer refuses an unpublished article (`PH404` → 404), masks a
  *    comment through `comms.mask_pii` and quietly ignores a signed-in voter's second vote on an
  *    article inside a day; both answer the same thanks.
- *  - **The fixture road** (gate off): validated and answered, nothing stored — the article is checked
- *    against the help content source, so a vote on a missing article is the same 404 either way.
+ *  - **The fixture road** (gate off, development): validated and answered, nothing stored — the
+ *    article is checked against the help content source, so a vote on a missing article is the same
+ *    404 either way. Production refuses with a 503 instead (LD4).
  */
 
 // #region Limits
@@ -115,7 +116,9 @@ export class HelpFeedbackBackendService {
 		if (!decision.allowed) return tooMany(decision.retryAfterMs);
 
 		const result: HelpFeedbackResult = { slug: vote.slug, helpful: vote.helpful };
-		const live = deps.live ?? communitySource() === "live";
+		const road = deps.live === undefined ? communityRoad() : deps.live ? "live" : "fixture";
+		if (typeof road !== "string") return road;
+		const live = road === "live";
 		if (!live) {
 			const today = (deps.now ?? new Date()).toISOString().slice(0, 10);
 			const known = HELP_ARTICLES.some((a) =>

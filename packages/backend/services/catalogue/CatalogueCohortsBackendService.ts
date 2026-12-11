@@ -6,6 +6,7 @@ import type {
 	SaveGroupScheduleInput,
 } from "@projective/types/projects";
 import { getUserClient, isCatalogueBackendLive } from "../../core/supabase.ts";
+import { refuseFixtures } from "../../core/fixture-road.ts";
 import { fail, ok, type ServiceResult } from "../ServiceResult.ts";
 import { canReadLive, type ReadActor } from "../read-actor.ts";
 import { fixtureScopedListings } from "./analytics-fixtures.ts";
@@ -89,6 +90,8 @@ export class CatalogueCohortsBackendService {
 		const now = options.now ?? Date.now();
 		if (!isCatalogueBackendLive()) {
 			if (!actor.userId) return fail(401, { message: SIGNED_OUT });
+			const closed = refuseFixtures("catalogue");
+			if (closed) return closed;
 			const found = check(fixtureScopedListings().find((l) => l.slug === listingSlug));
 			if (found.kind === "missing") return fail(404, { message: NO_LISTING });
 			if (found.kind === "not_cohort") return fail(422, { message: NOT_COHORT });
@@ -127,6 +130,8 @@ export class CatalogueCohortsBackendService {
 	): Promise<ServiceResult<ListingCohorts>> {
 		if (!isCatalogueBackendLive()) {
 			if (!actor.userId) return fail(401, { message: SIGNED_OUT });
+			const closed = refuseFixtures("catalogue");
+			if (closed) return closed;
 			const found = check(fixtureScopedListings().find((l) => l.slug === input.listing));
 			if (found.kind === "missing") return fail(404, { message: NO_LISTING });
 			if (found.kind === "not_cohort") return fail(422, { message: NOT_COHORT });
@@ -184,6 +189,8 @@ export class CatalogueCohortsBackendService {
 	): Promise<ServiceResult<ListingCohorts>> {
 		if (!isCatalogueBackendLive()) {
 			if (!actor.userId) return fail(401, { message: SIGNED_OUT });
+			const closed = refuseFixtures("catalogue");
+			if (closed) return closed;
 			const found = check(fixtureScopedListings().find((l) => l.slug === input.listing));
 			if (found.kind === "missing") return fail(404, { message: NO_LISTING });
 			if (found.kind === "not_cohort") return fail(422, { message: NOT_COHORT });
@@ -228,6 +235,8 @@ export class CatalogueCohortsBackendService {
 	): Promise<ServiceResult<{ cancellation: CohortCancellation; cohorts: ListingCohorts }>> {
 		if (!isCatalogueBackendLive()) {
 			if (!actor.userId) return fail(401, { message: SIGNED_OUT });
+			const closed = refuseFixtures("catalogue");
+			if (closed) return closed;
 			const found = check(fixtureScopedListings().find((l) => l.slug === listingSlug));
 			if (found.kind === "missing") return fail(404, { message: NO_LISTING });
 			if (found.kind === "not_cohort") return fail(422, { message: NOT_COHORT });

@@ -1,6 +1,7 @@
 import { currentLegalVersions } from "@projective/types/legal";
 import { LEGAL_ACCEPTANCE_REQUIRED } from "@projective/types/auth";
 import { getUserClient, isAuthBackendLive } from "../../core/supabase.ts";
+import { refuseFixtures } from "../../core/fixture-road.ts";
 import { fail, ok, type ServiceResult } from "../ServiceResult.ts";
 
 // #region Contracts
@@ -45,7 +46,9 @@ export const LegalAcceptanceBackendService = {
 		if (input.acceptTerms !== true) {
 			return fail(422, { errors: { acceptTerms: LEGAL_ACCEPTANCE_REQUIRED } });
 		}
-		if (!isAuthBackendLive()) return ok({ redirectTo: input.redirectTo, recorded: 0 });
+		if (!isAuthBackendLive()) {
+			return refuseFixtures("legal") ?? ok({ redirectTo: input.redirectTo, recorded: 0 });
+		}
 		if (!input.accessToken) return fail(401, { message: SESSION_EXPIRED });
 
 		try {

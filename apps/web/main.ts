@@ -6,6 +6,7 @@ import { IS_DEV } from "@web/utils/dev.ts";
 import { assertStripeKeyAllowed } from "@server/services/finance/PaymentBackendService.ts";
 import { assertVaultKeyAllowed } from "@server/services/integrations/token-vault.ts";
 import { warnIfLinkReputationOff } from "@server/services/files/link-reputation.ts";
+import { reportDataSourcesAtBoot } from "@projective/backend/core/data-source.ts";
 
 // Populate Deno.env from the workspace `.env` before any route/service resolves the Environment
 // Variable Contract (packages/backend/core/env.ts). Without this the server only sees vars already
@@ -21,6 +22,7 @@ await load({ export: true });
 assertStripeKeyAllowed();
 assertVaultKeyAllowed();
 warnIfLinkReputationOff();
+reportDataSourcesAtBoot();
 
 /**
  * Projective server entry (Fresh 2.x + Vite).

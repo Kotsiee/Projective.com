@@ -2,6 +2,7 @@ import { isSlug, mintSlug } from "@projective/types/slugs";
 import { SLUG_MAX_ATTEMPTS } from "../../core/slug-retry.ts";
 import { fail, ok, type ServiceResult } from "../ServiceResult.ts";
 import { isProjectsBackendLive } from "../../core/supabase.ts";
+import { refuseFixtures } from "../../core/fixture-road.ts";
 import {
 	cachedRead,
 	cacheKey,
@@ -558,7 +559,10 @@ function liveGate(
 	road: "live";
 	actor: ReadActor & { accessToken: string };
 } {
-	if (!isProjectsBackendLive()) return { road: "off" };
+	if (!isProjectsBackendLive()) {
+		const closed = refuseFixtures("projects");
+		return closed ? { road: "refused", result: closed } : { road: "off" };
+	}
 	if (!actor || !canReadLive(actor)) return { road: "refused", result: sessionRequired() };
 	return { road: "live", actor };
 }
@@ -1229,7 +1233,7 @@ async function liveWrite<T>(
 	 */
 	project: string | null = isSlug(subject, "project") ? subject : null,
 ): Promise<ServiceResult<T> | undefined> {
-	if (!isProjectsBackendLive()) return undefined;
+	if (!isProjectsBackendLive()) return refuseFixtures("projects") ?? undefined;
 	if (!canReadLive(actor)) {
 		return fail<T>(401, { message: "Your session has expired — sign in again to save this." });
 	}
@@ -3083,6 +3087,8 @@ export class ProjectBackendService {
 				return fail(503, { message: "We couldn't load your proposals just now." });
 			}
 		}
+		const closed = refuseFixtures("projects");
+		if (closed) return closed;
 
 		const stubRows = listStubApplications(actor, query.project, query.team);
 		return ok(stubRows.map((row): SentApplication => {
@@ -5201,6 +5207,8 @@ export class ProjectBackendService {
 
 		// One flag decides both halves: the listing is read live exactly when the instantiation is.
 		const live = isProjectsBackendLive();
+		const closed = live ? null : refuseFixtures("projects");
+		if (closed) return closed;
 		const listing = await resolveListing(input.serviceId, live);
 		if (listing === undefined) {
 			return fail(503, { message: "That service could not be read just now — please try again." });

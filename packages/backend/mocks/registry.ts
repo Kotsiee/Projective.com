@@ -29,6 +29,9 @@
  *    acknowledgement that stores nothing, rather than refusing. Under `USE_MOCKS` that road is all a
  *    domain serves: everything else (an always-live domain, every `ungated` sub-feature) answers its
  *    own 503 "isn't available in this environment", because every Supabase client factory refuses.
+ *  - `production` — the road is a development affordance. Under `DENO_ENV=production` (or unset) a
+ *    road that `refuses` answers its 503 message instead (`core/fixture-road.ts`, LD4); one that
+ *    `serves` says why its gate-off answer is real or honest rather than demo data.
  *
  * The app-side `apps/web/features/shell/core/nav-fixtures.ts` (the `dev:mock` account facts the
  * navigation shell gates on) is not a service domain and reaches no database, so it is not listed.
@@ -82,6 +85,14 @@ export type MockDomain =
 	| "user"
 	| "workspace";
 
+/**
+ * A fixture road's production ruling (LD4). `refuses`: the gate-off branch answers this 503 message.
+ * `serves`: the gate-off answer is real or honest, not demo data, and `why` says so.
+ */
+export type ProductionRoad =
+	| { road: "refuses"; message: string }
+	| { road: "serves"; why: string };
+
 /** One domain of the registry. */
 export interface MockDomainInfo {
 	/** The domain key, which is its service directory's name. */
@@ -104,6 +115,12 @@ export interface MockDomainInfo {
 	liveImplemented: boolean;
 	/** Whether the `gated` sub-features answer something other than a refusal with the gate off. */
 	fixtureRoad: boolean;
+	/**
+	 * What the fixture road does under `DENO_ENV=production` (LD4, `core/fixture-road.ts`): `refuses`
+	 * with this 503 message, or `serves`, with why its gate-off answer is not demo data. Present
+	 * exactly when `fixtureRoad` is true; `registry.test.ts` holds both.
+	 */
+	production?: ProductionRoad;
 	/** The sub-features the gate covers. Empty for an always-live domain. */
 	gated: readonly string[];
 	/** The sub-features that read the database whatever the gate says (503 under `USE_MOCKS`). */
@@ -124,6 +141,7 @@ export const MOCK_REGISTRY: Readonly<Record<MockDomain, MockDomainInfo>> = Objec
 		gate: "AUTH_BACKEND_LIVE",
 		liveImplemented: true,
 		fixtureRoad: true,
+		production: { road: "refuses", message: "Signing in isn't available right now. Please try again later." },
 		gated: [
 			"sign-in, join, OAuth, verification, refresh and sign-out (off: stub sessions)",
 			"connected sign-in identities (IdentitiesBackendService)",
@@ -141,6 +159,7 @@ export const MOCK_REGISTRY: Readonly<Record<MockDomain, MockDomainInfo>> = Objec
 		gate: "PROJECTS_BACKEND_LIVE",
 		liveImplemented: true,
 		fixtureRoad: true,
+		production: { road: "refuses", message: "Booking isn't available right now. Please try again later." },
 		gated: ["the booking draft a stub project reads back (draft store)"],
 		ungated: [
 			"a listing's booking offer and its call offer",
@@ -158,6 +177,7 @@ export const MOCK_REGISTRY: Readonly<Record<MockDomain, MockDomainInfo>> = Objec
 		gate: "CATALOGUE_BACKEND_LIVE",
 		liveImplemented: true,
 		fixtureRoad: true,
+		production: { road: "refuses", message: "These figures aren't available right now. Please try again later." },
 		gated: [
 			"Analytics overview (CatalogueAnalyticsBackendService)",
 			"Clients pipeline, client detail and waitlist (CatalogueClientsBackendService)",
@@ -181,6 +201,7 @@ export const MOCK_REGISTRY: Readonly<Record<MockDomain, MockDomainInfo>> = Objec
 		gate: "AUTH_BACKEND_LIVE",
 		liveImplemented: true,
 		fixtureRoad: true,
+		production: { road: "refuses", message: "Notifications aren't available right now. Please try again later." },
 		gated: [
 			"the notification centre and the /api/notifications inbox (off: fixtures)",
 			"the notification dispatcher, delivery events and the one-click unsubscribe",
@@ -197,6 +218,7 @@ export const MOCK_REGISTRY: Readonly<Record<MockDomain, MockDomainInfo>> = Objec
 		gate: "COMMUNITY_BACKEND_LIVE",
 		liveImplemented: true,
 		fixtureRoad: true,
+		production: { road: "refuses", message: "Feedback isn't available right now. Please try again later." },
 		gated: [
 			"the help centre's helpfulness votes",
 			"the feedback board: ideas, votes, status history",
@@ -205,7 +227,7 @@ export const MOCK_REGISTRY: Readonly<Record<MockDomain, MockDomainInfo>> = Objec
 		modules: ["services/community/feedback-fixtures.ts", "services/community/feedback-store.ts"],
 		schemas: ["community"],
 		description:
-			"User-generated activity around the platform (Decision #274). Off, votes are validated and answered with nothing stored, and the board serves the seed's ideas from a per-process store that mirrors every door. The newsletter, also in `community`, keeps its own gate.",
+			"User-generated activity around the platform (Decision #274). Off in development, votes are validated and answered with nothing stored, and the board serves the seed's ideas from a per-process store that mirrors every door; off in production, both refuse. The newsletter, also in `community`, keeps its own gate.",
 	},
 	contact: {
 		domain: "contact",
@@ -213,6 +235,7 @@ export const MOCK_REGISTRY: Readonly<Record<MockDomain, MockDomainInfo>> = Objec
 		gate: "CONTACT_BACKEND_LIVE",
 		liveImplemented: true,
 		fixtureRoad: true,
+		production: { road: "refuses", message: "Contact requests can't be sent from here right now. Please try again later." },
 		gated: ["/contact submission and its attachments"],
 		ungated: [],
 		modules: [],
@@ -240,6 +263,7 @@ export const MOCK_REGISTRY: Readonly<Record<MockDomain, MockDomainInfo>> = Objec
 		gate: "EDITORIAL_BACKEND_LIVE",
 		liveImplemented: true,
 		fixtureRoad: true,
+		production: { road: "serves", why: "The content sources are the authored rows the seed writes, not demo data: they are the real help centre, changelog and articles, parsed and mapped exactly as the live read is." },
 		gated: ["help centre", "changelog", "Projective's articles"],
 		ungated: [],
 		modules: [
@@ -277,6 +301,7 @@ export const MOCK_REGISTRY: Readonly<Record<MockDomain, MockDomainInfo>> = Objec
 		gate: "FILES_BACKEND_LIVE",
 		liveImplemented: true,
 		fixtureRoad: true,
+		production: { road: "serves", why: "Off, an external link reads unscannable (\"not checked\") and opens through /exit, never a false safe: the honest answer production also gives without a Web Risk key (LK1)." },
 		gated: [
 			"link scanning: the Web Risk check, the guarded fetch and favicon/image re-hosting (off: stub verdicts)",
 		],
@@ -296,6 +321,7 @@ export const MOCK_REGISTRY: Readonly<Record<MockDomain, MockDomainInfo>> = Objec
 		gate: "FINANCE_BACKEND_LIVE",
 		liveImplemented: true,
 		fixtureRoad: true,
+		production: { road: "refuses", message: "Payments aren't available right now. Please try again later." },
 		gated: [
 			"every money write: wallet moves, funding, payouts, billing, checkout and order placement (off: 503)",
 			"the Stripe fiat rails, disputes, ledger health and escrow age",
@@ -338,6 +364,7 @@ export const MOCK_REGISTRY: Readonly<Record<MockDomain, MockDomainInfo>> = Objec
 		alsoGatedBy: ["PROJECTS_BACKEND_LIVE"],
 		liveImplemented: true,
 		fixtureRoad: true,
+		production: { road: "refuses", message: "This isn't available right now. Please try again later." },
 		gated: [
 			"re-accepting changed terms (off: answered, nothing stored)",
 			"the signed transfer records: issuing, a party's list, PDF and signed JSON, the public check (PROJECTS_BACKEND_LIVE; off: 503)",
@@ -355,6 +382,7 @@ export const MOCK_REGISTRY: Readonly<Record<MockDomain, MockDomainInfo>> = Objec
 		gate: "LOGGING_BACKEND_LIVE",
 		liveImplemented: true,
 		fixtureRoad: true,
+		production: { road: "serves", why: "Off, records echo to the console, which is the host's log drain. Nothing is shown or acknowledged to a person; the gate decides only whether ops.log_entries also keeps them." },
 		gated: ["warn/error ingest, web vitals and server 5xx records (off: console echo)"],
 		ungated: [],
 		modules: [],
@@ -368,6 +396,7 @@ export const MOCK_REGISTRY: Readonly<Record<MockDomain, MockDomainInfo>> = Objec
 		gate: "FINANCE_BACKEND_LIVE",
 		liveImplemented: true,
 		fixtureRoad: true,
+		production: { road: "refuses", message: "Live figures are unavailable right now." },
 		gated: [
 			"the thresholded platform figures on /about, the landing page and GET /api/public/metrics",
 		],
@@ -402,6 +431,7 @@ export const MOCK_REGISTRY: Readonly<Record<MockDomain, MockDomainInfo>> = Objec
 		alsoGatedBy: ["PROJECTS_BACKEND_LIVE"],
 		liveImplemented: true,
 		fixtureRoad: true,
+		production: { road: "refuses", message: "Messages aren't available right now. Please try again later." },
 		gated: [
 			"the /messages inbox, a conversation and its message pages, contacts, settings, files and roster",
 			"starring, muting, pinning and read markers (off: some refuse, some echo)",
@@ -427,6 +457,7 @@ export const MOCK_REGISTRY: Readonly<Record<MockDomain, MockDomainInfo>> = Objec
 		gate: "NEWSLETTER_BACKEND_LIVE",
 		liveImplemented: true,
 		fixtureRoad: true,
+		production: { road: "refuses", message: "Subscriptions can't be saved right now. Please try again later." },
 		gated: [
 			"subscribe, the confirmation link, confirm and unsubscribe (off: answered, nothing stored)",
 		],
@@ -475,6 +506,7 @@ export const MOCK_REGISTRY: Readonly<Record<MockDomain, MockDomainInfo>> = Objec
 		gate: "PROJECTS_BACKEND_LIVE",
 		liveImplemented: true,
 		fixtureRoad: true,
+		production: { road: "refuses", message: "Projects aren't available right now. Please try again later." },
 		gated: [
 			"every read: the feed, detail, overview, setup, board and tickets, timeline, members, files, messages, submissions",
 			"every write (off: the stub store)",
@@ -571,6 +603,7 @@ export const MOCK_REGISTRY: Readonly<Record<MockDomain, MockDomainInfo>> = Objec
 		gate: "EXPLORE_BACKEND_LIVE",
 		liveImplemented: true,
 		fixtureRoad: true,
+		production: { road: "refuses", message: "This isn't available right now. Please try again later." },
 		gated: ["the discovery query log and interest events (off: acknowledged, nothing stored)"],
 		ungated: [
 			"the embedding index, behind its own EMBEDDINGS_ENABLED switch (isEmbeddingsLive), and the backfill script",
@@ -586,6 +619,7 @@ export const MOCK_REGISTRY: Readonly<Record<MockDomain, MockDomainInfo>> = Objec
 		gate: "PROJECTS_BACKEND_LIVE",
 		liveImplemented: true,
 		fixtureRoad: true,
+		production: { road: "refuses", message: "Sessions aren't available right now. Please try again later." },
 		gated: ["seats, waitlist, the session workspace, lessons and sittings"],
 		ungated: ["the room presence webhook"],
 		modules: ["services/sessions/session-fixtures.ts"],
@@ -599,6 +633,7 @@ export const MOCK_REGISTRY: Readonly<Record<MockDomain, MockDomainInfo>> = Objec
 		gate: "AUTH_BACKEND_LIVE",
 		liveImplemented: true,
 		fixtureRoad: true,
+		production: { road: "refuses", message: "Your account isn't available right now. Please try again later." },
 		gated: [
 			"me, settings, emails, the notification centre preferences",
 			"account lifecycle, data export and the sign-in change",
@@ -618,6 +653,7 @@ export const MOCK_REGISTRY: Readonly<Record<MockDomain, MockDomainInfo>> = Objec
 		gate: "MESSAGING_BACKEND_LIVE",
 		liveImplemented: true,
 		fixtureRoad: true,
+		production: { road: "refuses", message: "This channel isn't available right now. Please try again later." },
 		gated: ["which conversation an entity channel opens (off: its fixture conversation id)"],
 		ungated: [
 			"the whole Teams & Businesses console: roster, detail, bench, create, update, members, roles",

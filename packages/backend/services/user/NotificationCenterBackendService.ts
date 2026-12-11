@@ -2,6 +2,7 @@ import type { SupabaseClient } from "supabaseClient";
 import type { NotificationCenter, NotificationCenterUpdate } from "@projective/types/comms";
 import { fail, ok, type ServiceResult } from "../ServiceResult.ts";
 import { getUserClient, isAuthBackendLive } from "../../core/supabase.ts";
+import { refuseFixtures } from "../../core/fixture-road.ts";
 import { canReadLive, type ReadActor } from "../read-actor.ts";
 import { isUnder16 } from "./marketing-age.ts";
 import {
@@ -70,6 +71,10 @@ export class NotificationCenterBackendService {
 	static async center(actor: ReadActor): Promise<ServiceResult<{ center: NotificationCenter }>> {
 		if (!actor.userId) {
 			return fail(401, { message: "Sign in to manage your notifications." });
+		}
+		if (!isAuthBackendLive()) {
+			const closed = refuseFixtures("user");
+			if (closed) return closed;
 		}
 		if (!isAuthBackendLive() || !canReadLive(actor)) return ok({ center: defaultCenter() });
 

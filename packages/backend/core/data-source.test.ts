@@ -1,5 +1,6 @@
 import { assert, assertEquals, assertFalse } from "@std/assert";
 import {
+	dataSourceBootReport,
 	describeDataSources,
 	isDomainLive,
 	resolveAllDataSources,
@@ -21,7 +22,8 @@ import { MOCK_DOMAINS, MOCK_REGISTRY } from "../mocks/registry.ts";
  *      single variable fire a half-wired money mutation at a real project.
  *
  * `serverEnv()` reads `Deno.env` lazily on every call and caches nothing, so mutating the environment
- * between assertions is enough to exercise each case — no module reloading needed.
+ * between assertions is enough to exercise each case — no module reloading needed. These run as
+ * development, where a fixture road is open; the production cases (LD4) say so by name.
  */
 
 /** Run `fn` with `vars` applied, restoring the previous environment afterwards. */
@@ -44,6 +46,7 @@ function withEnv(vars: Record<string, string | undefined>, fn: () => void): void
 
 /** A fully-configured, fully-live environment — the only state in which any domain can be live. */
 const ALL_LIVE: Record<string, string> = {
+	DENO_ENV: "development",
 	SUPABASE_URL: "https://example.supabase.co",
 	SUPABASE_ANON_KEY: "anon-key",
 	AUTH_BACKEND_LIVE: "true",
@@ -182,6 +185,55 @@ Deno.test("an unconfigured Supabase is reported distinctly from a closed gate", 
 		EXPLORE_BACKEND_LIVE: "false",
 	}, () => {
 		assertEquals(resolveDataSource("explore").status, "mock:gate-off");
+	});
+});
+
+Deno.test("production: a refusing road answers its unavailable state; a serving road still serves", () => {
+	withEnv({
+		...ALL_LIVE,
+		DENO_ENV: "production",
+		USE_MOCKS: "false",
+		COMMUNITY_BACKEND_LIVE: "false",
+		EDITORIAL_BACKEND_LIVE: "false",
+	}, () => {
+		assertEquals(resolveDataSource("community").status, "mock:gate-off");
+		assertEquals(resolveDataSource("community").serves, "unavailable");
+		assertEquals(resolveDataSource("editorial").serves, "fixtures");
+	});
+	withEnv({ ...ALL_LIVE, DENO_ENV: undefined, USE_MOCKS: "true" }, () => {
+		for (const report of resolveAllDataSources()) {
+			const serving = MOCK_REGISTRY[report.domain].production?.road === "serves";
+			assertEquals(report.serves, serving ? "fixtures" : "unavailable", report.domain);
+		}
+	});
+});
+
+Deno.test("the boot report: nothing outside production; in production the table and one warning per gate off", () => {
+	withEnv({ ...ALL_LIVE, COMMUNITY_BACKEND_LIVE: "false" }, () => {
+		assertEquals(dataSourceBootReport("development"), null);
+	});
+	withEnv({
+		...ALL_LIVE,
+		DENO_ENV: "production",
+		USE_MOCKS: "false",
+		COMMUNITY_BACKEND_LIVE: "false",
+	}, () => {
+		const report = dataSourceBootReport();
+		assert(report);
+		assertEquals(report.table, describeDataSources());
+		assertEquals(report.warnings.length, 1);
+		assert(report.warnings[0].includes("COMMUNITY_BACKEND_LIVE is OFF in production"));
+		assert(report.warnings[0].includes("503 from community"));
+	});
+	withEnv({ ...ALL_LIVE, DENO_ENV: undefined, USE_MOCKS: "false" }, () => {
+		assertEquals(
+			dataSourceBootReport()?.warnings,
+			[],
+			"unset DENO_ENV reports, and every gate is on",
+		);
+	});
+	withEnv({ ...ALL_LIVE, DENO_ENV: "production", USE_MOCKS: "true" }, () => {
+		assert(dataSourceBootReport()?.warnings[0].includes("USE_MOCKS is ON in production"));
 	});
 });
 

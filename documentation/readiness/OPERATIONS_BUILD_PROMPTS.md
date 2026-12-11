@@ -3,11 +3,11 @@
 > **Status: WORK ORDERS, not binding.** Claude Code prompts that close
 > [PRODUCTION_READINESS.md](PRODUCTION_READINESS.md) §B (live data paths and feature flags), §G
 > (scheduled jobs and operations) and §H (secrets and configuration): the hosted deployment (OPS6,
-> OPS7), the env contract and the vault key's rotation (CFG1, CFG2), and production's fixture rule
-> (LD4). Decision #512 rules the deployment and holds its open stops; #444 governs the tracker.
+> OPS7) and the env contract and the vault key's rotation (CFG1, CFG2). Decision #512 rules the
+> deployment and holds its open stops; #444 governs the tracker.
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 3 open, 2 partly done, 8 done (§0 ledger).
-> Runnable now: CFG1, CFG2, LD4.
+> **Verified against code 2026-11-23 at `f2e25929`.** 2 open, 2 partly done, 9 done (§0 ledger).
+> Runnable now: CFG1, CFG2.
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -39,6 +39,7 @@ runbook, linked and not restated.
 | LD1                      | A three-valued `liveRead`: a projects read under a live gate answers 401 or 503, never fixtures (#495)        | `322c4dc9`             | `f2e25929` (`LIVE_DATA_BUILD_PROMPTS.md`) |
 | LD2                      | `money-gate.ts`: every money write refuses 503 with `FINANCE_BACKEND_LIVE` off (#497)                         | `ac7d4348`, `1d9b6dc7` | `f2e25929` (`LIVE_DATA_BUILD_PROMPTS.md`) |
 | LD3                      | `MocksForcedError` under `USE_MOCKS`; the registry pinned by a test; `PROFILE_BACKEND_LIVE` retired (#505)    | `322c4dc9`, `b496f1df` | `f2e25929` (`LIVE_DATA_BUILD_PROMPTS.md`) |
+| LD4                      | Production never serves fixtures: one rule, a 503 per refusing domain, a boot report (#738)                   | `LD4SHA`               | `LD4SHA^`                                 |
 
 ### 0.1 Row → work order
 
@@ -46,7 +47,7 @@ PRD-B1–B4, G1–G5, H1 and H3 are ✅. The open rows:
 
 | Row     | Gate | Crit     | Work order                                                                        | The row flips to ✅ when                                                                                                          |
 | :------ | :--- | :------- | :-------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------- |
-| PRD-B5  | PROD | Normal   | **LD4**                                                                           | In production, every gated-off surface refuses instead of serving fixtures, and boot reports each domain's road                   |
+| PRD-B5  | PROD | Normal   | ✅ LD4 (#738, `LD4SHA`) — a gated-off domain answers 503 in production; three serve by ruling | In production, every gated-off surface refuses instead of serving fixtures, and boot reports each domain's road                   |
 | PRD-B6  | UAT  | Normal   | ✅ PM-WP4b (PM, #605) — a worked ticket and a touched stage archive after they settle         | A worked ticket archives (`tickets.archived_at`), and the old refusal is gone; USER_FLOWS PJ-34 moved to ✅ |
 | PRD-B7  | PROD | Normal   | ✅ #734 — ruled #497 (a), "Yes, refuse them": the settlement steps that move money answer the money gate's 503 | The owner rules whether the money switch also stops the money a project's lifecycle moves, and that ruling is built               |
 | PRD-B8  | UAT  | Normal   | — (found by LD1, #495; no work order)                                             | A project page whose read fails says so, instead of 303ing as "Project does not exist"                                            |
@@ -68,7 +69,6 @@ flips with OPS7. PRD-F9 stays MR4's; #507 (E)(3) holds it 🟡 until a hosted se
 | Lane   | Prompt             | Holds                                                                                  | When                                                                                                                       |
 | :----- | :----------------- | :------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------- |
 | App    | **CFG1**           | `env.ts`, `env-manifest.ts`, `.env.example`, SA's contract, the direct-read files      | Any time. Other prompts add keys to these files, so rebase right before you commit: the new test names any key they added. |
-| App    | **LD4**            | `packages/backend/core` (the fixture rule), each service's fixture road, the boot path | Any time, but not beside CFG1: both edit `.env.example`, SA's contract and the `DENO_ENV` read.                            |
 | SQL    | **CFG2**           | `00001500`, `00002510`, `00005060`                                                     | When the shared SQL lane hands it `00002510` and `00005060` (one writer each, across all tracks).                          |
 | Config | **OPS6** steps 4–6 | The host's files, `DEPLOYMENT_RUNBOOK.md`, SA §Deployment & environments               | After #512's stops (a)–(f) are ruled. No migration.                                                                        |
 | Hosted | **OPS7**           | — (you and a session)                                                                  | After OPS6, with a hosted staging project.                                                                                 |
@@ -97,8 +97,8 @@ flips with OPS7. PRD-F9 stays MR4's; #507 (E)(3) holds it 🟡 until a hosted se
 4. **PRD-B7** was ruled 2026-12-11 (#497 (a): yes, refuse them) and built (#734). **PRD-B9**
    (🧑 #734 (b)), the board's own escrow side effects, has no prompt here until the owner rules it.
 
-CFG1, CFG2 and LD4 have no stop. Their architect defaults are written in the prompts, for you to
-confirm or override:
+CFG1 and CFG2 have no stop. Their architect defaults are written in the prompts, for you to confirm
+or override:
 
 - **CFG1:** planned keys sit in `.env.example` as commented lines in a "Planned" block, so a copied
   file sets nothing that nothing reads; tooling variables are listed in the contract, marked as
@@ -720,59 +720,6 @@ Readiness rows: **PRD-H2 → ✅** (the drill is the evidence) and USER_FLOWS **
 on, so that gate is not PJ-75's gap. The first hosted rotation follows the runbook and needs no new
 code.
 
-### LD4 — Production never serves fixtures
-
-Closes PRD-B5.
-
-> **Status 2026-11-23:** open. Its wait on LD3 is met (LD3 landed with #505).
-
-```text
-PROMPT LD4: In production, a gated-off surface refuses instead of serving fixtures
-
-ROLE: Backend platform engineer. App lane. Not beside CFG1: both edit .env.example, SA's contract
-and the DENO_ENV read that CFG1 moves into env.ts.
-
-CONTEXT (verified at b7280787, spot-checked at f2e25929):
-  - Contact and Newsletter already refuse in production while their gate is off: 503 rather than
-    acknowledging something nobody stores (ContactBackendService.ts:151 isProduction; :346, :407).
-  - Community does not: with COMMUNITY_BACKEND_LIVE off, community-source.ts serves demo
-    helpfulness votes and feedback ideas from `<surface>-fixtures.ts` and stores nothing, even in
-    production. A visitor's vote "works" and vanishes.
-  - "Production" is DENO_ENV=production, and an unset DENO_ENV counts as production
-    (apps/web/utils/app-env.ts isProductionEnv; SA ~:2294). The backend has its own copies of this
-    check (Contact's isProduction(deps)).
-  - MOCK_REGISTRY (packages/backend/mocks/registry.ts, LD3, #505) lists every service directory
-    that reaches the database, with its gate, gated, ungated and fixtureRoad.
-    describeDataSources() (core/data-source.ts) already computes what each domain serves (fixtures
-    or unavailable); nothing calls it at boot.
-
-STEPS:
-  1. Red: a unit test that, with DENO_ENV=production and COMMUNITY_BACKEND_LIVE=false, a community
-     read and a community write each answer 503; today they answer fixtures and a fake success.
-  2. One shared rule in packages/backend/core (e.g. `fixtureRoadAllowed()`: false in production).
-     Every service's fixture road asks it first, and in production answers its domain's 503
-     "isn't available" message. Move Contact's and Newsletter's own checks onto it, keeping their
-     behaviour and their tests.
-  3. Sweep: for every MOCK_REGISTRY domain with a fixture road (LD3's list), route its fixture
-     branch through the rule. Exception: editorial's authored sources are real content, not demo
-     data. Decide per domain, and write the decision into the registry entry.
-  4. Boot: in production, print describeDataSources() once at startup, and print a loud warning for
-     any domain whose gate is off. Do not refuse to boot: a gate that is off now fails closed
-     per request, which is enough. Say so in SA.
-  5. A test over the registry: in production, no domain's fixture road is reachable (call each
-     domain's representative read with its gate off and expect a refusal).
-
-ACCEPTANCE: the step-1 and step-5 tests are green; in development nothing changes (fixtures still
-serve with gates off; `deno task dev:mock` as before); a production-mode boot (DENO_ENV=production,
-COMMUNITY_BACKEND_LIVE=false) prints the table and the warning, and /feedback shows its unavailable
-state rather than demo ideas; check, lint and test:unit green.
-SAME CHANGE: SYSTEM_ARCHITECTURE.md (the production rule for fixtures; the boot report);
-.env.example's COMMUNITY_BACKEND_LIVE comment ("off, it answers fixtures" becomes "off,
-development answers fixtures; production refuses").
-```
-
-Readiness rows: **PRD-B5**.
-
 ---
 
 ## Map of merged files
@@ -795,9 +742,9 @@ either with `git show f2e25929:documentation/readiness/<file>`.
 | SECRETS_CONFIG §2 (the keys other prompts make live)           | CFG1's CONTEXT; NT2–NT4, OPS5, MR4, SAC6 and OPS1 have made theirs live                            |
 | SECRETS_CONFIG §3 CFG1, CFG2                                   | §2                                                                                                 |
 | LIVE_DATA §0.1 (§B row map)                                    | §0.1                                                                                               |
-| LIVE_DATA §0.2 run order                                       | §0.2 (LD4 only)                                                                                    |
+| LIVE_DATA §0.2 run order                                       | §0.2 until LD4 landed (`LD4SHA`, §0.0)                                                             |
 | LIVE_DATA §0.3 stops                                           | Done: #505 ruled LD3's one default                                                                 |
 | LIVE_DATA §1 (pasted SECURITY_ACCESS's header)                 | §1                                                                                                 |
 | LIVE_DATA §2 (the PM-WP4b delta, PRD-B6)                       | §0.1's PRD-B6 row; PM-WP4b itself is in [PM_BUILD_PROMPTS.md](../architecture/PM_BUILD_PROMPTS.md) |
 | LIVE_DATA §3 LD1–LD3                                           | Done, §0.0                                                                                         |
-| LIVE_DATA §3 LD4                                               | §2                                                                                                 |
+| LIVE_DATA §3 LD4                                               | Done, §0.0 (`LD4SHA`)                                                                              |

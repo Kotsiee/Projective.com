@@ -5,6 +5,7 @@ import {
 	type SellerPromotions,
 } from "@projective/types/finance";
 import { getUserClient, isCatalogueBackendLive } from "../../core/supabase.ts";
+import { refuseFixtures } from "../../core/fixture-road.ts";
 import { fail, ok, type ServiceResult } from "../ServiceResult.ts";
 import { canReadLive, type ReadActor } from "../read-actor.ts";
 import { fixtureScopedListings } from "./analytics-fixtures.ts";
@@ -145,6 +146,8 @@ export class CataloguePromotionsBackendService {
 	static async list(actor: ReadActor): Promise<ServiceResult<SellerPromotions>> {
 		if (!isCatalogueBackendLive()) {
 			if (!actor.userId) return fail(401, { message: SIGNED_OUT });
+			const closed = refuseFixtures("catalogue");
+			if (closed) return closed;
 			return ok({ codes: [], listings: productOptions(fixtureScopedListings()) });
 		}
 		const issuer = issuerOf(actor);
@@ -174,6 +177,8 @@ export class CataloguePromotionsBackendService {
 	): Promise<ServiceResult<SellerPromoCode>> {
 		if (!isCatalogueBackendLive()) {
 			if (!actor.userId) return fail(401, { message: SIGNED_OUT });
+			const closed = refuseFixtures("catalogue");
+			if (closed) return closed;
 			const listings = fixtureScopedListings();
 			const scope = listingIdsFor(input.listings, listings);
 			if (!scope) return fail(422, { message: NOT_YOURS, errors: { listings: NOT_YOURS } });
@@ -225,6 +230,8 @@ export class CataloguePromotionsBackendService {
 	static async archive(id: string, actor: ReadActor): Promise<ServiceResult<SellerPromoCode>> {
 		if (!isCatalogueBackendLive()) {
 			if (!actor.userId) return fail(401, { message: SIGNED_OUT });
+			const closed = refuseFixtures("catalogue");
+			if (closed) return closed;
 			return fail(404, { message: "No such code." });
 		}
 		if (!canReadLive(actor)) return fail(401, { message: SIGNED_OUT });

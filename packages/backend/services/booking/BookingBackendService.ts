@@ -5,6 +5,7 @@ import {
 	isProjectsBackendLive,
 	useMocks,
 } from "../../core/supabase.ts";
+import { fixtureRoadAllowed } from "../../core/fixture-road.ts";
 import type {
 	AskQuestionInput,
 	BookingOutcome,
@@ -243,9 +244,10 @@ function isListing<T>(value: BookableListing | ServiceResult<T>): value is Booka
  * Live (`PROJECTS_BACKEND_LIVE` and a session token): `marketplace.get_service_draft`, the same
  * predicate the instantiate door dedupes on, so the control and the write agree. A failed read shows
  * no draft rather than failing the page: "Add to Projects" stays safe to press, because the door
- * returns the existing draft instead of minting a second. Stub otherwise: the draft store.
+ * returns the existing draft instead of minting a second. Stub otherwise: the draft store, in
+ * development only; production answers no draft (LD4). Exported for the registry's production test.
  */
-async function draftOf(
+export async function draftOf(
 	item: ExploreItem,
 	owner: ListingOwner,
 	actor: BookingActor,
@@ -262,6 +264,8 @@ async function draftOf(
 			return null;
 		}
 	}
+	// Production never reads the stub draft store back (LD4): no draft rather than a fixture one.
+	if (!fixtureRoadAllowed()) return null;
 	return findDraft(item.id, actor.userId, actor.workspaceId ?? null);
 }
 // #endregion

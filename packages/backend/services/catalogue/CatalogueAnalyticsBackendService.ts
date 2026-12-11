@@ -5,6 +5,7 @@ import type {
 	CatalogueDigest,
 } from "@projective/types/catalogue";
 import { isCatalogueBackendLive } from "../../core/supabase.ts";
+import { refuseFixtures } from "../../core/fixture-road.ts";
 import { fail, ok, type ServiceResult } from "../ServiceResult.ts";
 import { canReadLive, type ReadActor } from "../read-actor.ts";
 import {
@@ -50,6 +51,8 @@ export class CatalogueAnalyticsBackendService {
 		const now = options.now ?? new Date();
 		if (!isCatalogueBackendLive()) {
 			if (!actor.userId) return fail(401, { message: SIGNED_OUT });
+			const closed = refuseFixtures("catalogue");
+			if (closed) return closed;
 			const data = fixtureOverview(scope, period, effectiveAnalyticsSim(options.sim), display, now);
 			return data ? ok(data) : fail(404, { message: NO_LISTING });
 		}
@@ -81,6 +84,8 @@ export class CatalogueAnalyticsBackendService {
 		const now = options.now ?? new Date();
 		if (!isCatalogueBackendLive()) {
 			if (!actor.userId) return fail(401, { message: SIGNED_OUT });
+			const closed = refuseFixtures("catalogue");
+			if (closed) return closed;
 			return ok(fixtureDigest(effectiveAnalyticsSim(options.sim), display, now));
 		}
 		if (!canReadLive(actor)) return fail(401, { message: SIGNED_OUT });

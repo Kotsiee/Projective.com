@@ -9,6 +9,7 @@ import {
 } from "@projective/types/finance";
 import { fundingChargeFor, listedCharge } from "./funding-charge.ts";
 import { getUserClient, isFinanceBackendLive } from "../../core/supabase.ts";
+import { refuseFixtures } from "../../core/fixture-road.ts";
 import { fail, ok, type ServiceResult } from "../ServiceResult.ts";
 import { canReadLive, type ReadActor } from "../read-actor.ts";
 import { refuseUnlessMoneyLive } from "./money-gate.ts";
@@ -153,6 +154,8 @@ export class StageFundingBackendService {
 	): Promise<ServiceResult<{ quote: TicketFundingQuote }>> {
 		if (!actor.userId) return fail(401, { message: "Sign in to fund this ticket." });
 		if (!isFinanceBackendLive()) {
+			const closed = refuseFixtures("finance");
+			if (closed) return closed;
 			const read = await ProjectBackendService.ticket(query.ticket, actor);
 			if (!read.ok || !read.data) {
 				return fail(read.status === 401 ? 401 : 404, { message: "That ticket wasn't found." });

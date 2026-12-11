@@ -5,6 +5,7 @@ import {
 } from "@projective/types/projects";
 import { fail, ok, type ServiceResult } from "../ServiceResult.ts";
 import { isProjectsBackendLive } from "../../core/supabase.ts";
+import { refuseFixtures } from "../../core/fixture-road.ts";
 import { canReadLive, type ReadActor } from "../read-actor.ts";
 import { projectsDb } from "./live-support.ts";
 
@@ -46,7 +47,7 @@ export class ProjectWorkloadService {
 	/** The caller's own workload — `GET /api/projects/workload`. */
 	static async mine(actor: ReadActor): Promise<ServiceResult<WorkloadCapacity>> {
 		if (actor.userId.length === 0) return fail(401, { message: "Sign in to see your workload." });
-		if (!isProjectsBackendLive()) return ok(STUB_WORKLOAD);
+		if (!isProjectsBackendLive()) return refuseFixtures("projects") ?? ok(STUB_WORKLOAD);
 		if (!canReadLive(actor)) {
 			return fail(401, { message: "Your session has expired — sign in again." });
 		}

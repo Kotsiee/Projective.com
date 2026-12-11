@@ -759,7 +759,8 @@ in the route per §2; it consolidates into `@projective/types` with the Zod sche
 lands. Everything downstream of a validated request belongs to the service.
 
 **A live gate never serves fixtures (PRD-B1, Decision #495).** The gate alone picks the road. With
-it off, the fixture road answers (`dev:mock`, tests). With it on, a read answers from Postgres
+it off, the fixture road answers in development (`dev:mock`, tests) and production refuses (LD4,
+"Production never serves fixtures" below). With it on, a read answers from Postgres
 under the caller's JWT or refuses: no access token (a guest, or a lapsed session not yet refreshed)
 is a `401`, so `apiFetch` can renew and retry; a query that throws is a `503`; a row RLS withholds
 is a `404`. A live failure never falls through to the fixture corpus, because that shows a real
@@ -5415,8 +5416,9 @@ The application relies on a strict set of environment variables. The canonical s
 > `apps/web/utils/app-env.ts` both read a missing `DENO_ENV` as `production`. Every development-only
 > switch (the Dev Context Switcher's server-side cookies, stub token trust, simulations, the
 > relaxed CSP, insecure cookies on plain HTTP) therefore needs `DENO_ENV=development` by name, so a
-> deploy that forgets the variable fails closed. `deno task dev` and `deno task dev:mock` set it
-> themselves; `deno task serve` / `start` set nothing and run as production.
+> deploy that forgets the variable fails closed. `deno task dev`, `deno task dev:mock` and
+> `deno task test:unit` set it themselves (LD4); `deno task serve` / `start` set nothing and run as
+> production.
 
 > **`USE_MOCKS` — no database (LD3, PRD-B4).** The master switch over every `*_BACKEND_LIVE` gate,
 > one-way: it can only take a domain off the database. `true` (`deno task dev:mock`) means no
@@ -5435,6 +5437,34 @@ The application relies on a strict set of environment variables. The canonical s
 > database calls and the predicate it consults, and fails on a dead flag. `core/data-source.ts`
 > resolves a domain to `live` or one of three mock reasons and says what it then serves (`database`,
 > `fixtures` or `unavailable`); `npm run data:where` prints it, every count computed.
+
+> **Production never serves fixtures (LD4, PRD-B5, Decision #738).** A fixture road is for
+> development and the tests. In production (`DENO_ENV=production`, or unset, above) a domain whose
+> gate is off refuses rather than show demo data as real. `fixtureRoadAllowed()` in
+> `core/fixture-road.ts` is the one rule, and each domain's chokepoint answers
+> `fixturesRefused(domain)` before any fixture or stub row: a `503` whose `details` carry
+> `reason: "fixtures_refused"` and the domain, with the message its registry entry names, so a page
+> shows its own unavailable state (`/feedback` shows its board's error, never demo ideas). A helper
+> with no result to carry it in throws `FixturesRefusedError`, which `routes/_error.tsx` shows as
+> that 503, unlogged. A road a caller pins (a test's `source` or `live` dependency) is taken as
+> given. Contact and Newsletter keep their own production refusals, now read from the same rule. A
+> neutral empty answer (a `null` or `[]` its caller already reads as "nothing") shows no demo data
+> and is left alone. Every registry entry with a fixture road records its ruling in `production`:
+> `refuses`, with its message, or `serves`, with why that answer is honest. Three serve: editorial
+> (its authored rows are the real content), files (the "not checked" verdict, never a false safe)
+> and logging (the console is the host's log drain). Marketing refuses, so `/about` hides its
+> figures rather than print the seed's. `mocks/production-roads.test.ts` holds every refusing
+> domain to a 503 with `DENO_ENV` production or unset and to no refusal in development, and fails
+> on a fixture road with no ruling. `deno task test:unit` runs as development, like the dev tasks;
+> a test of production behaviour sets `DENO_ENV` itself, and a bare `deno test` of a fixture test
+> without `DENO_ENV=development` is refused.
+>
+> **The boot report.** In production `apps/web/main.ts` calls `reportDataSourcesAtBoot()`
+> (`core/data-source.ts`). It prints `describeDataSources()`'s table, one loud `[data] WARNING`
+> per gate that is off (which domains then answer 503 and which still serve an honest answer), and
+> a warning when `USE_MOCKS` is on or Supabase is not configured. It never refuses to boot: a gate
+> left off is a rollout state, not a fault, and the refusals already keep fixtures off every page.
+> Development prints nothing.
 
 ```env
 # Application
@@ -5751,8 +5781,9 @@ INTEGRATIONS_BACKEND_LIVE=false
 # migrations), so turning it on changes where the rows are read from, not what they say.
 EDITORIAL_BACKEND_LIVE=false
 # User-generated community activity — helpfulness votes and the feedback board (Decision #274). A
-# write surface open to signed-out visitors; off, it answers fixtures and writes nothing. The
-# newsletter, also in `community`, keeps NEWSLETTER_BACKEND_LIVE. Both schemas must be in
+# write surface open to signed-out visitors; off, development answers fixtures and writes nothing;
+# production refuses (503). The newsletter, also in `community`, keeps NEWSLETTER_BACKEND_LIVE.
+# Both schemas must be in
 # supabase/config.toml [api].schemas (then `supabase stop && supabase start`) or a hosted project's
 # Exposed schemas before either gate, or the newsletter's live path, can reach them.
 COMMUNITY_BACKEND_LIVE=false

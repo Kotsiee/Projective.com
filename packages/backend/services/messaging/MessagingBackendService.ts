@@ -55,6 +55,7 @@ import type {
 } from "@projective/types/projects";
 import { fail, ok, type ServiceResult } from "../ServiceResult.ts";
 import { isMessagingBackendLive, isProjectsBackendLive } from "../../core/supabase.ts";
+import { refuseFixtures } from "../../core/fixture-road.ts";
 import { type RateLimitRule, SlidingWindowLimiter } from "../../core/rate-limit.ts";
 import {
 	cachedRead,
@@ -329,7 +330,10 @@ async function liveRead<T>(
 	key: unknown,
 	run: (actor: ReadActor & { accessToken: string }) => Promise<T | null>,
 ): Promise<LiveAnswer<T> | undefined> {
-	if (!isMessagingBackendLive()) return undefined;
+	if (!isMessagingBackendLive()) {
+		const off = roadClosed(false);
+		return off ? { refused: off } : undefined;
+	}
 	if (!actor || !canReadLive(actor)) return { refused: sessionRequired() };
 	try {
 		return {
@@ -478,6 +482,14 @@ function stubRoomKey(projectId: string, channelId: string): string {
 /** A send the door refused before anything was written. */
 type Refused = { refused: ServiceResult<never> };
 
+/**
+ * The 503 a gated-off method answers in production instead of its fixture road (LD4,
+ * `core/fixture-road.ts`), else `null`: with `live` false, development keeps the fixture road.
+ */
+function roadClosed(live: boolean): ServiceResult<never> | null {
+	return live ? null : refuseFixtures("messaging");
+}
+
 /** The 429 a sender over {@link MESSAGE_SEND_RULE} receives; `details.retryAt` says when to retry. */
 function admitSend(actor: ReadActor, deps: SendDeps): ServiceResult<never> | null {
 	const now = Date.now();
@@ -522,6 +534,8 @@ async function threadTargetOf(
 	actor: ReadActor,
 	ref: Extract<ChatRef, { kind: "thread" }>,
 ): Promise<SendTarget | Refused> {
+	const off = roadClosed(isMessagingBackendLive());
+	if (off) return { refused: off };
 	if (isMessagingBackendLive()) {
 		if (!canReadLive(actor)) return { refused: sessionRequired() };
 		const failed = () =>
@@ -652,6 +666,8 @@ async function roomTargetOf(
 ): Promise<SendTarget | Refused> {
 	const projectId = ref.ref;
 	const channelId = ref.channel;
+	const off = roadClosed(isProjectsBackendLive());
+	if (off) return { refused: off };
 	if (isProjectsBackendLive()) {
 		if (!canReadLive(actor)) {
 			return {
@@ -896,6 +912,8 @@ async function threadSinceSource(
 	ref: Extract<ChatRef, { kind: "thread" }>,
 ): Promise<SinceSource | Refused> {
 	if (!isMessagingBackendLive()) {
+		const off = roadClosed(false);
+		if (off) return { refused: off };
 		const conversationId = ref.ref;
 		// The feed exactly as the viewer's page draws it: their sent messages and their own changes.
 		const feed = () => {
@@ -964,6 +982,8 @@ async function roomSinceSource(
 	const channelId = ref.channel;
 	const noRoom: Refused = { refused: fail(404, { message: "No such project channel." }) };
 	if (!isProjectsBackendLive()) {
+		const off = roadClosed(false);
+		if (off) return { refused: off };
 		const feed = () => {
 			const page = findMessagePage({ projectId, channelId });
 			return page
@@ -1092,6 +1112,8 @@ async function changeMessage(
 	if (actor.userId.length === 0) return fail(401, { message: "Sign in to change a message." });
 	const done = act === "edit" ? "Message edited." : "Message deleted.";
 	const live = ref.kind === "thread" ? isMessagingBackendLive() : isProjectsBackendLive();
+	const off = roadClosed(live);
+	if (off) return off;
 	if (live) {
 		if (!canReadLive(actor)) return sessionRequired();
 		try {
@@ -1211,6 +1233,8 @@ export class MessagingBackendService {
 		actor: ReadActor,
 	): Promise<ServiceResult<{ page: ConversationListPage }>> {
 		if (!isMessagingBackendLive()) {
+			const off = roadClosed(false);
+			if (off) return off;
 			// Created-this-process conversations join the corpus page once they carry a message.
 			return ok({
 				page: overlayCreatedConversations(
@@ -1240,6 +1264,8 @@ export class MessagingBackendService {
 		id: string,
 		actor: ReadActor,
 	): Promise<ServiceResult<{ detail: ConversationDetail }>> {
+		const off = roadClosed(isMessagingBackendLive());
+		if (off) return off;
 		if (isMessagingBackendLive()) {
 			if (!canReadLive(actor)) return sessionRequired();
 			try {
@@ -1289,6 +1315,8 @@ export class MessagingBackendService {
 		params: ConversationMessageParams,
 		actor: ReadActor,
 	): Promise<ServiceResult<{ page: MessagePage }>> {
+		const off = roadClosed(isMessagingBackendLive());
+		if (off) return off;
 		if (isMessagingBackendLive()) {
 			if (!canReadLive(actor)) return sessionRequired();
 			try {
@@ -1497,6 +1525,8 @@ export class MessagingBackendService {
 		if (actor.userId.length === 0) {
 			return fail(401, { message: "Sign in to organise your conversations." });
 		}
+		const off = roadClosed(isMessagingBackendLive());
+		if (off) return off;
 		if (isMessagingBackendLive()) {
 			if (!canReadLive(actor)) return sessionRequired();
 			try {
@@ -1845,6 +1875,8 @@ export class MessagingBackendService {
 		if (actor.userId.length === 0) {
 			return fail(401, { message: "Sign in to read a conversation." });
 		}
+		const off = roadClosed(isMessagingBackendLive());
+		if (off) return off;
 		if (isMessagingBackendLive()) {
 			if (!canReadLive(actor)) return sessionRequired();
 			try {
@@ -1941,6 +1973,8 @@ export class MessagingBackendService {
 			return fail(401, { message: "Sign in to start a conversation." });
 		}
 
+		const off = roadClosed(isMessagingBackendLive());
+		if (off) return off;
 		if (isMessagingBackendLive()) {
 			if (!canReadLive(actor)) return sessionRequired();
 			try {
@@ -2081,6 +2115,8 @@ export class MessagingBackendService {
 			return fail(401, { message: "Sign in to change a group's photo." });
 		}
 
+		const off = roadClosed(isMessagingBackendLive());
+		if (off) return off;
 		if (isMessagingBackendLive()) {
 			if (!canReadLive(actor)) return sessionRequired();
 			try {
@@ -2129,6 +2165,8 @@ export class MessagingBackendService {
 			return fail(401, { message: "Sign in to add people to a conversation." });
 		}
 
+		const off = roadClosed(isMessagingBackendLive());
+		if (off) return off;
 		if (isMessagingBackendLive()) {
 			if (!canReadLive(actor)) return sessionRequired();
 			try {
@@ -2344,7 +2382,9 @@ export class MessagingBackendService {
 		if (actor.userId.length === 0) {
 			return fail(401, { message: "Sign in to save your message settings." });
 		}
-		if (!isMessagingBackendLive()) return ok({ settings }, { message: "Settings saved." });
+		if (!isMessagingBackendLive()) {
+			return roadClosed(false) ?? ok({ settings }, { message: "Settings saved." });
+		}
 		if (!canReadLive(actor)) {
 			return fail(401, { message: "Your session has expired. Please sign in again." });
 		}

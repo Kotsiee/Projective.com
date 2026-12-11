@@ -10,6 +10,7 @@ import type {
 import { maskPii } from "@projective/types/comms";
 import { fail, ok, type ServiceResult } from "../ServiceResult.ts";
 import { isProjectsBackendLive } from "../../core/supabase.ts";
+import { fixtureRoadAllowed, fixturesRefusedMessage } from "../../core/fixture-road.ts";
 import { canReadLive, type ReadActor } from "../read-actor.ts";
 import type { WriteOutcome } from "./live-writes.ts";
 import { ProjectBackendService } from "./ProjectBackendService.ts";
@@ -232,7 +233,11 @@ async function runLive<T>(
 	actor: ReadActor,
 	run: (actor: ReadActor & { accessToken: string }) => Promise<WriteOutcome<T>>,
 ): Promise<WriteOutcome<T> | undefined> {
-	if (!isProjectsBackendLive()) return undefined;
+	if (!isProjectsBackendLive()) {
+		return fixtureRoadAllowed()
+			? undefined
+			: { refusal: { status: 503, message: fixturesRefusedMessage("projects") } };
+	}
 	if (!canReadLive(actor)) {
 		return { refusal: { status: 401, message: "Your session has expired — sign in again." } };
 	}

@@ -5,6 +5,7 @@ import { define } from "@web/utils/state.ts";
 import { readActor } from "@web/utils/api-session.ts";
 import { LogBackendService } from "@server/services/logging/LogBackendService.ts";
 import { isMocksForced } from "@projective/backend/core/supabase.ts";
+import { isFixturesRefused } from "@projective/backend/core/fixture-road.ts";
 
 interface ErrorCopy {
 	title: string;
@@ -50,7 +51,8 @@ function copyFor(status: number, mocksForced = false): ErrorCopy {
  *
  * A `MocksForcedError` (a Supabase client refused under `USE_MOCKS`) that no service turned into its own
  * 503 lands here as a 503 "not available in this environment", unlogged: the environment chose to run
- * without a database, so nothing failed.
+ * without a database, so nothing failed. A `FixturesRefusedError` (a gated-off fixture road closed in
+ * production, LD4) is a 503 "unavailable", unlogged too: the boot report already warned about the gate.
  *
  * The page is the root fallback — it renders outside every group layout (no shell), so its one `<h1>`
  * is the empty state's title, and `EmptyState`'s sheet is global (`client.ts`) because no island on
@@ -59,8 +61,13 @@ function copyFor(status: number, mocksForced = false): ErrorCopy {
  */
 export const handler = define.handlers(async (ctx) => {
 	const mocksForced = isMocksForced(ctx.error);
-	const status = mocksForced ? 503 : ctx.error instanceof HttpError ? ctx.error.status : 500;
-	if (status >= 500 && !mocksForced) {
+	const roadClosed = isFixturesRefused(ctx.error);
+	const status = mocksForced || roadClosed
+		? 503
+		: ctx.error instanceof HttpError
+		? ctx.error.status
+		: 500;
+	if (status >= 500 && !mocksForced && !roadClosed) {
 		await LogBackendService.recordServerError(
 			ctx.error,
 			{ path: ctx.url.pathname, method: ctx.req.method, status },

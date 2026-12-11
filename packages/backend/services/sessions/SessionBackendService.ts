@@ -9,6 +9,7 @@ import {
 	isSupabaseConfigured,
 	useMocks,
 } from "../../core/supabase.ts";
+import { fixtureRoadAllowed, refuseFixtures } from "../../core/fixture-road.ts";
 import {
 	type CohortOffer,
 	DEFAULT_WAITLIST_INVITE_HOLD_HOURS,
@@ -222,6 +223,8 @@ export class SessionBackendService {
 		fixture: { listingId: string; maxSeats: number } | null = null,
 	): Promise<CohortOffer | null | undefined> {
 		if (useMocks() || !isSupabaseConfigured()) {
+			// Production answers "couldn't be read" rather than the fixture cohort (LD4).
+			if (!fixtureRoadAllowed()) return undefined;
 			return fixture && fixture.maxSeats > 0
 				? toCohortOffer(fixtureCohortOffer(fixture.listingId, fixture.maxSeats, Date.now()))
 				: null;
@@ -463,6 +466,8 @@ export class SessionBackendService {
 		fixture: { projectId: string; kind: "normal" | "group"; viewerIsClient: boolean } | null = null,
 	): Promise<ServiceResult<{ workspace: SessionWorkspace | null }>> {
 		if (!isProjectsBackendLive()) {
+			const closed = refuseFixtures("sessions");
+			if (closed) return closed;
 			if (!fixture) return ok({ workspace: null });
 			const raw = fixtureWorkspace(
 				fixture.projectId,
@@ -514,7 +519,7 @@ export class SessionBackendService {
 		done: boolean,
 		actor: ReadActor,
 	): Promise<ServiceResult<{ lessonId: string; done: boolean }>> {
-		if (!isProjectsBackendLive()) return ok({ lessonId, done });
+		if (!isProjectsBackendLive()) return refuseFixtures("sessions") ?? ok({ lessonId, done });
 		if (!actor.accessToken) return signedOut();
 		const { error } = await getUserClient(actor.accessToken).schema("projects").rpc("complete_lesson", {
 			p_lesson_id: lessonId,

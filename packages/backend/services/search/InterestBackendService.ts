@@ -1,5 +1,6 @@
 import { fail, ok, type ServiceResult } from "../ServiceResult.ts";
 import { isExploreBackendLive } from "../../core/supabase.ts";
+import { refuseFixtures } from "../../core/fixture-road.ts";
 import { SlidingWindowLimiter } from "../../core/rate-limit.ts";
 import { loadCatalog } from "../explore/live-catalog.ts";
 import { ownHandlesOf } from "../explore/viewer-signals.ts";
@@ -50,6 +51,8 @@ export class InterestBackendService {
 		}
 
 		if (!isExploreBackendLive()) {
+			const closed = refuseFixtures("search");
+			if (closed) return closed;
 			return ok({ accepted: batch.events.length, dropped: 0 }, { status: 202 });
 		}
 

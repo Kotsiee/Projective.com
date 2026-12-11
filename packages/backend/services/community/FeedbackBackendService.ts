@@ -24,9 +24,9 @@ import type { ReadActor } from "../read-actor.ts";
 import { fetchProfileCards, profileKey } from "../profile/live-follows.ts";
 import {
 	communityDb,
+	communityRoad,
 	communityRpc,
 	type CommunitySource,
-	communitySource,
 	readCommunityTable,
 } from "./community-source.ts";
 import {
@@ -70,8 +70,9 @@ import {
  * refusal of Decision #147 (C) — public copy is refused field-named rather than silently masked —
  * and maps each door's SQLSTATE onto a status.
  *
- * Gated by `COMMUNITY_BACKEND_LIVE`. With it off, the same code path runs over the fixture store
- * (`feedback-store.ts`), which mirrors every door's rules, so the board behaves identically.
+ * Gated by `COMMUNITY_BACKEND_LIVE`. With it off in development, the same code path runs over the
+ * fixture store (`feedback-store.ts`), which mirrors every door's rules, so the board behaves
+ * identically; with it off in production, every method answers 503 (`communityRoad`, LD4).
  */
 
 // #region Plumbing
@@ -239,7 +240,9 @@ export class FeedbackBackendService {
 		actor: ReadActor,
 		opts: FeedbackServiceOptions = {},
 	): Promise<ServiceResult<FeedbackBoard>> {
-		const source = opts.source ?? communitySource();
+		const road = communityRoad(opts.source);
+		if (typeof road !== "string") return road;
+		const source = road;
 		const now = opts.now ?? new Date();
 		const client = opts.client ?? (() => readerClient(actor));
 		const viewer = viewerOf(actor, source);
@@ -309,7 +312,9 @@ export class FeedbackBackendService {
 		actor: ReadActor,
 		opts: FeedbackServiceOptions = {},
 	): Promise<ServiceResult<FeedbackIdeaDetail>> {
-		const source = opts.source ?? communitySource();
+		const road = communityRoad(opts.source);
+		if (typeof road !== "string") return road;
+		const source = road;
 		const now = opts.now ?? new Date();
 		const client = opts.client ?? (() => readerClient(actor));
 		const viewer = viewerOf(actor, source);
@@ -376,7 +381,9 @@ export class FeedbackBackendService {
 		actor: ReadActor,
 		opts: FeedbackServiceOptions = {},
 	): Promise<ServiceResult<{ idea: FeedbackIdea }>> {
-		const source = opts.source ?? communitySource();
+		const road = communityRoad(opts.source);
+		if (typeof road !== "string") return road;
+		const source = road;
 		const now = opts.now ?? new Date();
 		const viewer = viewerOf(actor, source);
 		if (!viewer.userId || (source === "live" && !actor.accessToken)) {
@@ -443,7 +450,9 @@ export class FeedbackBackendService {
 		actor: ReadActor,
 		opts: FeedbackServiceOptions = {},
 	): Promise<ServiceResult<FeedbackVoteResult>> {
-		const source = opts.source ?? communitySource();
+		const road = communityRoad(opts.source);
+		if (typeof road !== "string") return road;
+		const source = road;
 		const now = opts.now ?? new Date();
 		const viewer = viewerOf(actor, source);
 		if (!viewer.userId || (source === "live" && !actor.accessToken)) {
@@ -482,7 +491,9 @@ export class FeedbackBackendService {
 		actor: ReadActor,
 		opts: FeedbackServiceOptions = {},
 	): Promise<ServiceResult<{ idea: FeedbackIdea }>> {
-		const source = opts.source ?? communitySource();
+		const road = communityRoad(opts.source);
+		if (typeof road !== "string") return road;
+		const source = road;
 		if (!actor.userId || (source === "live" && !actor.accessToken)) {
 			return fail(401, { message: "Sign in to continue." });
 		}

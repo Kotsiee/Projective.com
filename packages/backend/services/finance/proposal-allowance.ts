@@ -6,6 +6,7 @@ import {
 	resolveProposalAllowance,
 } from "@projective/types/finance";
 import { getUserClient, isFinanceBackendLive } from "../../core/supabase.ts";
+import { assertFixtureRoad } from "../../core/fixture-road.ts";
 import { canReadLive, type ReadActor } from "../read-actor.ts";
 
 /**
@@ -210,7 +211,11 @@ export async function readProposalAllowance(
 	actor: ReadActor,
 	teamId: string | null,
 ): Promise<ProposalAllowanceStatus> {
-	if (!isFinanceBackendLive()) return resolveProposalAllowance(stubRow(actor, teamId, Date.now()));
+	if (!isFinanceBackendLive()) {
+		// Production never meters a proposal against the fixture twin (LD4): the caller's 503.
+		assertFixtureRoad("finance");
+		return resolveProposalAllowance(stubRow(actor, teamId, Date.now()));
+	}
 	if (!canReadLive(actor)) throw new Error("The proposal allowance needs a signed-in session.");
 	return await readLive(actor, teamId);
 }

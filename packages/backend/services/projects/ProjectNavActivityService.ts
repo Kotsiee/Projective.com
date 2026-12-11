@@ -6,6 +6,7 @@ import {
 } from "@projective/types/projects";
 import { fail, ok, type ServiceResult } from "../ServiceResult.ts";
 import { isProjectsBackendLive } from "../../core/supabase.ts";
+import { refuseFixtures } from "../../core/fixture-road.ts";
 import { canReadLive, type ReadActor } from "../read-actor.ts";
 import { ProjectBackendService } from "./ProjectBackendService.ts";
 import { fetchNavActivity, markViewSeenRow } from "./live-nav-activity.ts";
@@ -75,6 +76,8 @@ export class ProjectNavActivityService {
 				return fail(502, { message: "That could not be recorded — please try again." });
 			}
 		}
+		const closed = refuseFixtures("projects");
+		if (closed) return closed;
 		const read = await ProjectBackendService.detail(input.projectId, actor);
 		if (!read.ok || !read.data) {
 			return fail(404, { message: `No project found for "${input.projectId}".` });

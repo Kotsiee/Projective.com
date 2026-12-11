@@ -9,6 +9,7 @@ import type {
 } from "@projective/types/comms";
 import { fail, ok, type ServiceResult } from "../ServiceResult.ts";
 import { getUserClient, isAuthBackendLive } from "../../core/supabase.ts";
+import { refuseFixtures } from "../../core/fixture-road.ts";
 import { canReadLive, type ReadActor } from "../read-actor.ts";
 import { fetchPartyCards } from "../profile/party-cards.ts";
 import { NOTIFICATION_FIXTURES } from "./notification-fixtures.ts";
@@ -173,6 +174,8 @@ export class NotificationInboxBackendService {
 		const term = inboxSearchTerm(params.q);
 
 		if (!isAuthBackendLive()) {
+			const closed = refuseFixtures("comms");
+			if (closed) return closed;
 			const rows = fixtureInbox(actor.userId);
 			const before = params.before ? Date.parse(params.before) : Infinity;
 			const pool = params.archived ? rows.filter((r) => r.archivedAt !== null) : live(rows);
@@ -242,7 +245,9 @@ export class NotificationInboxBackendService {
 	static async summary(actor: ReadActor): Promise<ServiceResult<NotificationSummary>> {
 		const guard = NotificationInboxBackendService.guard(actor);
 		if (guard) return guard;
-		if (!isAuthBackendLive()) return ok(fixtureSummary(fixtureInbox(actor.userId)));
+		if (!isAuthBackendLive()) {
+			return refuseFixtures("comms") ?? ok(fixtureSummary(fixtureInbox(actor.userId)));
+		}
 		try {
 			const { data, error } = await commsDb(actor.accessToken!).rpc("get_notification_summary");
 			if (error) return fail(502, { message: "We couldn't load your notification count." });
@@ -339,7 +344,9 @@ export class NotificationInboxBackendService {
 	): Promise<ServiceResult<InboxWriteResult>> {
 		const guard = NotificationInboxBackendService.guard(actor);
 		if (guard) return guard;
-		if (!isAuthBackendLive()) return ok({ updated: fixture(fixtureInbox(actor.userId)) });
+		if (!isAuthBackendLive()) {
+			return refuseFixtures("comms") ?? ok({ updated: fixture(fixtureInbox(actor.userId)) });
+		}
 		try {
 			const { data, error } = await commsDb(actor.accessToken!).rpc(rpc, args);
 			if (error) return fail(502, { message: "We couldn't update your notifications. Try again." });

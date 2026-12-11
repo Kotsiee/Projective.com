@@ -11,6 +11,7 @@ import { getServiceClient, isFinanceBackendLive } from "../../core/supabase.ts";
 import { fail, ok, type ServiceResult } from "../ServiceResult.ts";
 import { FxService } from "../finance/FxService.ts";
 import { PUBLIC_METRICS_FIXTURE } from "./public-metrics-fixtures.ts";
+import { assertFixtureRoad } from "../../core/fixture-road.ts";
 import {
 	aggregateWarnings,
 	type ConvertedPart,
@@ -93,7 +94,8 @@ async function readLiveAggregate(): Promise<unknown> {
 const DEFAULT_DEPS: PublicMetricsDeps = {
 	live: isFinanceBackendLive,
 	readAggregate: readLiveAggregate,
-	fixture: () => PUBLIC_METRICS_FIXTURE,
+	// Production never publishes the seed's figures: off, the read refuses and the band is hidden (LD4).
+	fixture: () => (assertFixtureRoad("marketing"), PUBLIC_METRICS_FIXTURE),
 	convert: (parts, target) => FxService.convertMany(parts, target),
 	now: () => new Date(),
 	warn: (message) => console.warn(`[public-metrics] ${message}`),

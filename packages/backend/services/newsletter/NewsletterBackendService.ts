@@ -1,6 +1,7 @@
 import { fail, ok, type ServiceResult } from "../ServiceResult.ts";
 import { getServiceClient, isNewsletterBackendLive } from "../../core/supabase.ts";
 import { serverEnv } from "../../core/env.ts";
+import { fixtureRoadAllowed, fixturesRefused } from "../../core/fixture-road.ts";
 import { type RateLimitRule, SlidingWindowLimiter } from "../../core/rate-limit.ts";
 import { isUnstorableInputError } from "../../core/text.ts";
 import { resolveTurnstileKeys } from "../../core/turnstile.ts";
@@ -157,7 +158,7 @@ export interface NewsletterLinkDeps {
 
 /** Whether this is production — where the stub path refuses rather than confirm a write it skipped. */
 function isProduction(deps: NewsletterSubscribeDeps): boolean {
-	return deps.production ?? serverEnv().appEnv === "production";
+	return deps.production ?? !fixtureRoadAllowed();
 }
 
 /** The default writer: `community.subscribe_newsletter` with the service-role client. */
@@ -273,7 +274,7 @@ export class NewsletterBackendService {
 		if (refused) return refused;
 
 		if (!(deps.live ?? isNewsletterBackendLive())) {
-			if (isProduction(deps)) return fail(503, { message: NEWSLETTER_UNAVAILABLE_MESSAGE });
+			if (isProduction(deps)) return fixturesRefused("newsletter", NEWSLETTER_UNAVAILABLE_MESSAGE);
 			return ok({ email, topic }, { message: NEWSLETTER_SUBSCRIBED_MESSAGE });
 		}
 

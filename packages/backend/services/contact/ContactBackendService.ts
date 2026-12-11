@@ -20,6 +20,7 @@ import type { ProjectFeedParams, ProjectSummary } from "@projective/types/projec
 import { fail, type FieldErrors, ok, type ServiceResult } from "../ServiceResult.ts";
 import { getAnonClient, getUserClient, isContactBackendLive } from "../../core/supabase.ts";
 import { serverEnv } from "../../core/env.ts";
+import { fixtureRoadAllowed, fixturesRefused } from "../../core/fixture-road.ts";
 import { isBearerAuthorised } from "../../core/bearer.ts";
 import { type RateLimitRule, SlidingWindowLimiter } from "../../core/rate-limit.ts";
 import { ANONYMOUS_READER, canReadLive, type ReadActor } from "../read-actor.ts";
@@ -148,8 +149,9 @@ async function logHoneypotHit(intent: ContactIntent): Promise<void> {
 	}, ANONYMOUS_READER).catch(() => {});
 }
 
+/** Whether the stub path is closed here: production, by the shared rule (LD4), unless a test pins it. */
 function isProduction(deps: ContactDeps): boolean {
-	return deps.production ?? serverEnv().appEnv === "production";
+	return deps.production ?? !fixtureRoadAllowed();
 }
 
 const UNAVAILABLE = "Contact requests can't be sent from here right now. Please try again later.";
@@ -343,7 +345,7 @@ export class ContactBackendService {
 
 		const live = deps.live ?? isContactBackendLive();
 		if (!live) {
-			if (isProduction(deps)) return fail(503, { message: UNAVAILABLE });
+			if (isProduction(deps)) return fixturesRefused("contact", UNAVAILABLE);
 			pruneStub(now.getTime());
 			for (const id of attachments) {
 				const entry = stubAttachments.get(id);
@@ -404,7 +406,7 @@ export class ContactBackendService {
 		const init: ContactAttachmentInit = parsed.data;
 		const live = deps.live ?? isContactBackendLive();
 		if (!live) {
-			if (isProduction(deps)) return fail(503, { message: UNAVAILABLE });
+			if (isProduction(deps)) return fixturesRefused("contact", UNAVAILABLE);
 			pruneStub(now.getTime());
 			const owned = [...stubAttachments.values()].filter((e) => e.owner === actor.userId).length;
 			if (owned >= CONTACT_ATTACHMENT_MAX_FILES * 4) return rateLimited(60_000, now);
@@ -437,7 +439,7 @@ export class ContactBackendService {
 		}
 		const live = deps.live ?? isContactBackendLive();
 		if (!live) {
-			if (isProduction(deps)) return fail(503, { message: UNAVAILABLE });
+			if (isProduction(deps)) return fixturesRefused("contact", UNAVAILABLE);
 			const entry = stubAttachments.get(attachmentId);
 			if (!entry || entry.owner !== actor.userId) {
 				return fail(404, { message: "That attachment could not be found. Attach the file again." });
@@ -471,7 +473,7 @@ export class ContactBackendService {
 		}
 		const live = deps.live ?? isContactBackendLive();
 		if (!live) {
-			if (isProduction(deps)) return fail(503, { message: UNAVAILABLE });
+			if (isProduction(deps)) return fixturesRefused("contact", UNAVAILABLE);
 			const entry = stubAttachments.get(attachmentId);
 			if (!entry || entry.owner !== actor.userId) {
 				return fail(404, {

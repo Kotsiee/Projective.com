@@ -9,6 +9,7 @@ import type {
 import { channelSlugOf } from "@projective/types/workspace";
 import { fail, ok, type ServiceResult } from "../ServiceResult.ts";
 import { isMessagingBackendLive } from "../../core/supabase.ts";
+import { refuseFixtures } from "../../core/fixture-road.ts";
 import { fixtureChannelConversationId } from "../messaging/channel-ref.ts";
 import { threadRefOf } from "../messaging/live-threads.ts";
 import { badId, callRpc, isUuid, type LiveActor } from "./live-support.ts";
@@ -105,6 +106,9 @@ export async function channelThread(
 	slug: string,
 	actor: LiveActor,
 ): Promise<ServiceResult<ChannelThread>> {
+	// In production a channel never opens its fixture conversation (LD4): refused before any read.
+	const closed = isMessagingBackendLive() ? null : refuseFixtures("workspace");
+	if (closed) return closed;
 	const detail = await readDetail(kind, handle, actor);
 	if (!detail.ok || !detail.data) {
 		if (detail.status === 403 || detail.status === 404) {
