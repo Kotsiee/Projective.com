@@ -7,8 +7,8 @@ import { assert, assertMatch } from "@std/assert";
  * the spacing exception cannot hold. Block-end padding on the inline link grows its box and its hit
  * area to `--fld-hit` without moving the line, downward into the row's own padding: block-start
  * padding would reach into the title above, the row's open control, and take its clicks. The meta
- * line and its parts clip on the inline axis alone (`overflow-x: clip`), so the ellipsis holds and
- * the padding is not clipped away below the text.
+ * line (a `MetaLine`) and its items clip on the inline axis alone (`overflow-x: clip`), so the
+ * ellipsis holds and the padding is not clipped away below the text.
  */
 const css = Deno.readTextFileSync(new URL("../styles/wallet-ledger.css", import.meta.url))
 	.replace(/\r\n/g, "\n");
@@ -30,8 +30,9 @@ Deno.test("ledger link — its padding lifts it to the 24px target floor, downwa
 	);
 });
 
-Deno.test("ledger meta line and parts — clip the inline axis only", () => {
-	for (const selector of [".wlt-lrow__meta", ".wlt-lrow__part"]) {
+Deno.test("ledger meta line and its items — clip the inline axis only", () => {
+	const item = ".wlt-lrow__meta > .ui-meta-line__item";
+	for (const selector of [".wlt-lrow__meta", item]) {
 		const body = rule(selector);
 		assertMatch(body, /overflow-x: clip;/, `${selector} must clip only its inline axis`);
 		assert(
@@ -39,6 +40,6 @@ Deno.test("ledger meta line and parts — clip the inline axis only", () => {
 			`${selector} clips its block axis, cutting the link's target`,
 		);
 	}
-	assertMatch(rule(".wlt-lrow__part"), /text-overflow: ellipsis;/);
+	assertMatch(rule(item), /text-overflow: ellipsis;/);
 });
 // #endregion

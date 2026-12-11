@@ -1,11 +1,11 @@
 import type { ComponentChildren, JSX } from "preact";
 import { useSignal } from "@preact/signals";
-import { Dialog, InlineNotice, Skeleton, SkeletonRegion, Tooltip } from "@projective/ui/feedback";
+import { Dialog, InlineNotice, Skeleton, SkeletonRegion } from "@projective/ui/feedback";
 import { Select, SelectButton } from "@projective/ui/fields";
-import { Icon } from "@projective/ui/icons";
+import { useIsMobile } from "@projective/ui/hooks";
 import { MoneyView } from "@projective/ui/display/money";
 import { styleVars } from "@ui/core/style.ts";
-import { timeAxis } from "@projective/ui/display";
+import { displayLocale, timeAxis } from "@projective/ui/display";
 import type { WalletFlowFilter } from "@projective/types/finance";
 import type {
 	ActivityView,
@@ -24,6 +24,7 @@ import {
 import { FlowAreaChart } from "./FlowAreaChart.tsx";
 import { CashFlowSkeleton, WalletCashFlow } from "./CashFlow.tsx";
 import { DownloadButton } from "./WalletTools.tsx";
+import { ExpandButton } from "./WalletExpand.tsx";
 import { PhLine, PhMoney } from "./WalletSkeletons.tsx";
 
 /** Props for {@link AnalyticsView}. */
@@ -89,29 +90,9 @@ function hasData(chart: Chart, a: ActivityView): boolean {
 	return a.topProjects.length > 0;
 }
 
-/** A chart's inspect control: an icon button opening the chart large in a dialog. */
-function InspectButton(
-	{ title, onInspect }: { title: string; onInspect: () => void },
-): JSX.Element {
-	const label = `Inspect ${title.toLowerCase()}`;
-	return (
-		<Tooltip content={label}>
-			<button
-				type="button"
-				class="wlt-iconbtn"
-				aria-label={label}
-				aria-haspopup="dialog"
-				onClick={onInspect}
-			>
-				<Icon name="expand" size="sm" />
-			</button>
-		</Tooltip>
-	);
-}
-
 /**
- * One tile of the board: a heading in the section-header register, the chart's inspect control at
- * the head's end where there is something to inspect, and the content.
+ * One tile of the board: a heading in the section-header register, the chart's tier-5 Expand at the
+ * head's end where there is something to expand (Decision #337, ruling E3 FA (h)), and the content.
  */
 function Tile(
 	props: {
@@ -127,7 +108,7 @@ function Tile(
 				<h2 id={props.id} class="wlt-section__title">{props.title}</h2>
 				{props.onInspect && (
 					<span class="wlt-section__tools">
-						<InspectButton title={props.title} onInspect={props.onInspect} />
+						<ExpandButton what={props.title.toLowerCase()} onExpand={props.onInspect} />
 					</span>
 				)}
 			</header>
@@ -259,10 +240,20 @@ const BASIS_NOTE: Readonly<Record<ReleaseItem["basis"], string>> = {
 	awaiting_approval: "Released when the work is approved",
 };
 
+/**
+ * The schedule's legend: each state present, its word beside its own mark, so the encoding is named
+ * and not only coloured (FA D13) — clearing money is the hatched ring, escrow the solid disc. The
+ * words are the inspector's state filter's.
+ */
+const RELEASE_KEY: readonly { state: ReleaseItem["state"]; label: string }[] = [
+	{ state: "pending", label: "Clearing" },
+	{ state: "locked", label: "In escrow" },
+];
+
 function whenOf(item: ReleaseItem, now: number | null, timeZone: string): string {
 	if (!item.at) return "No date yet";
 	const at = Date.parse(item.at);
-	const date = new Date(at).toLocaleDateString("en-GB", {
+	const date = new Date(at).toLocaleDateString(displayLocale.value, {
 		day: "numeric",
 		month: "short",
 		timeZone,
@@ -289,7 +280,8 @@ function ReleaseTimeline(
 	}
 	// The axis is measured from the browser's clock, so it is only drawn once the island knows it.
 	const now = mounted ? Date.now() : null;
-	const axis = now !== null ? timeAxis(items, now, 14, timeZone) : null;
+	const axis = now !== null ? timeAxis(items, now, 14, timeZone, displayLocale.value) : null;
+	const keys = RELEASE_KEY.filter((k) => items.some((item) => item.state === k.state));
 	return (
 		<div class="wlt-rel">
 			{axis && axis.placed.length > 0 && (
@@ -314,6 +306,14 @@ function ReleaseTimeline(
 					))}
 				</div>
 			)}
+			<p class="wlt-rel__legend">
+				{keys.map((k) => (
+					<span key={k.state} class="wlt-rel__key" data-state={k.state}>
+						<span class="wlt-rel__mark" aria-hidden="true" />
+						{k.label}
+					</span>
+				))}
+			</p>
 			<ol class="wlt-rel__list">
 				{items.map((item) => (
 					<li key={item.id} class="wlt-rel__row" data-state={item.state}>
@@ -725,6 +725,7 @@ function ChartInspector(
 export function AnalyticsView(props: AnalyticsViewProps): JSX.Element {
 	const a = props.activity;
 	const phrase = periodPhrase(props.period);
+	const mobile = useIsMobile();
 	const inspecting = useSignal(false);
 	const chart = useSignal<Chart>("flow");
 	const opened = useSignal(0);
@@ -786,7 +787,9 @@ export function AnalyticsView(props: AnalyticsViewProps): JSX.Element {
 									onDownload={props.onDownload}
 									onFailed={(message) => (downloadError.value = message)}
 								/>
-								{inspectFlow && <InspectButton title={CHART_TITLE.flow} onInspect={inspectFlow} />}
+								{inspectFlow && (
+									<ExpandButton what={CHART_TITLE.flow.toLowerCase()} onExpand={inspectFlow} />
+								)}
 							</span>
 						}
 					/>
@@ -832,6 +835,7 @@ export function AnalyticsView(props: AnalyticsViewProps): JSX.Element {
 				<Dialog
 					visible={inspecting}
 					header={CHART_TITLE[chart.value]}
+					position={mobile ? "bottom" : "center"}
 					width="var(--overlay-w-xl)"
 					class="wlt-inspect-dlg"
 				>

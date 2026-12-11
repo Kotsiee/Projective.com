@@ -70,7 +70,9 @@
  *
  * The chart large on the left; on the right, across a `--space-7` gutter (no rule), the window, the
  * control that re-cuts it and the figures behind it. Stacked below `--bp-md`, where the dialog is a
- * bottom sheet.
+ * bottom sheet. Above it, both of the wallet's Expand dialogs (this one and the ledger's table,
+ * `WalletExpand.tsx`) take the overlay family's wide tier past the panel's 48rem default: the same
+ * chart or table at full width (Decision #337, ruling E3 FA (h)).
  */
 .wlt-inspect {
 	--wlt-area-h: min(26rem, 48vh);
@@ -80,6 +82,10 @@
 }
 
 @media (min-width: 768px) {
+	.ui-dialog__panel:is(.wlt-inspect-dlg, .wlt-expand-dlg) {
+		max-inline-size: var(--overlay-w-xl);
+	}
+
 	.wlt-inspect {
 		grid-template-columns: minmax(0, 1fr) minmax(16rem, 22rem);
 		gap: var(--space-7);
@@ -297,13 +303,54 @@
 }
 
 .wlt-rel__pip[data-state="pending"],
-.wlt-rel__row[data-state="pending"] {
+.wlt-rel__row[data-state="pending"],
+.wlt-rel__key[data-state="pending"] {
 	--wlt-rel-fill: var(--wlt-fund-clearing);
 }
 
 .wlt-rel__pip[data-state="locked"],
-.wlt-rel__row[data-state="locked"] {
+.wlt-rel__row[data-state="locked"],
+.wlt-rel__key[data-state="locked"] {
 	--wlt-rel-fill: var(--wlt-fund-escrow);
+}
+
+/*
+ * The non-colour channel (FA D13), the meter's own: money still clearing takes the allocation
+ * meter's clearing hatch, at the half pitch a mark this small can show, inside a ring of its ink, so
+ * it reads hollow even at the row mark's `--pip-dot`; money in escrow stays a solid disc. The axis
+ * pip keeps its surface halo outside the ring. The legend (`.wlt-rel__legend`) draws each state's
+ * own mark beside its word.
+ */
+.wlt-rel__pip[data-state="pending"],
+:is(.wlt-rel__row, .wlt-rel__key)[data-state="pending"] .wlt-rel__mark {
+	background: repeating-linear-gradient(
+		-45deg,
+		var(--wlt-fund-clearing) 0 var(--space-px),
+		var(--wlt-fund-clearing-soft) var(--space-px) calc(var(--space-px) * 2)
+	);
+	box-shadow: inset 0 0 0 var(--space-px) var(--wlt-fund-clearing);
+}
+
+.wlt-rel__pip[data-state="pending"] {
+	box-shadow:
+		inset 0 0 0 var(--space-px) var(--wlt-fund-clearing),
+		0 0 0 calc(var(--space-px) * 2) var(--surface);
+}
+
+/* The legend: Meta register, each key its mark then its word. */
+.wlt-rel__legend {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-1) var(--space-4);
+	margin: 0;
+	font-size: var(--text-xs);
+	color: var(--text-secondary);
+}
+
+.wlt-rel__key {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--space-2);
 }
 
 .wlt-rel__list {

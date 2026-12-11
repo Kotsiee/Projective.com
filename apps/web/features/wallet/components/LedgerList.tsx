@@ -1,5 +1,6 @@
 import type { JSX } from "preact";
 import { useCallback, useEffect, useMemo, useRef } from "preact/hooks";
+import { useSignal } from "@preact/signals";
 import { InlineNotice, SkeletonRegion } from "@projective/ui/feedback";
 import { Button } from "@projective/ui/fields";
 import { Icon } from "@projective/ui/icons";
@@ -11,6 +12,8 @@ import { ledgerFeed, type LedgerFeedItem } from "../core/wallet-home.ts";
 import type { DocumentDownload } from "../hooks/useDocumentDownload.ts";
 import { DocumentNotice } from "./DocumentNotice.tsx";
 import { LedgerRow } from "./LedgerRow.tsx";
+import { LedgerTable } from "./LedgerTable.tsx";
+import { ExpandButton, ExpandDialog } from "./WalletExpand.tsx";
 import { LedgerGroupSkeleton, LedgerRowSkeleton } from "./WalletSkeletons.tsx";
 
 // #region Preview (the overview's section)
@@ -37,24 +40,38 @@ export interface LedgerPreviewProps {
 }
 
 /**
- * The overview's newest lines, grouped as the full ledger groups them, with a link to the rest. With
- * no answer on hand it draws a day heading and `limit` placeholder rows in the feed's own geometry; a
+ * The overview's newest lines, grouped as the full ledger groups them, with a link to the rest and an
+ * Expand that opens every line on hand as a sortable table (Decision #337, ruling E3 FA (h)). With no
+ * answer on hand it draws a day heading and `limit` placeholder rows in the feed's own geometry; a
  * re-read over lines already drawn keeps them, receded (`aria-busy`), until the answer lands.
  */
 export function LedgerPreview(props: LedgerPreviewProps): JSX.Element {
 	const items = ledgerFeed(props.lines.slice(0, props.limit));
 	const pending = !props.settled && !props.error && props.lines.length === 0;
+	const expanded = useSignal(false);
+	const count = props.lines.length;
 	return (
 		<section class="wlt-section wlt-ledger" id="transactions" aria-labelledby="wlt-ledger-title">
 			<header class="wlt-section__head">
 				<h2 id="wlt-ledger-title" class="wlt-section__title">Recent transactions</h2>
-				{props.lines.length > 0 && (
-					<a class="wlt-textlink" href={props.href} f-client-nav>
-						View all
-						<Icon name="chevron-right" size="xs" class="wlt-mirror" />
-					</a>
+				{count > 0 && (
+					<span class="wlt-section__tools">
+						<ExpandButton what="recent transactions" onExpand={() => (expanded.value = true)} />
+						<a class="wlt-textlink" href={props.href} f-client-nav>
+							View all
+							<Icon name="chevron-right" size="xs" class="wlt-mirror" />
+						</a>
+					</span>
 				)}
 			</header>
+			{count > 0 && (
+				<ExpandDialog visible={expanded} title="Recent transactions">
+					<LedgerTable
+						lines={props.lines}
+						label={count === 1 ? "The newest transaction" : `The newest ${count} transactions`}
+					/>
+				</ExpandDialog>
+			)}
 			{pending && (
 				<SkeletonRegion label="Loading recent transactions">
 					<ol class="wlt-feed wlt-feed--static">

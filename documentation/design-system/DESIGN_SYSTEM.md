@@ -601,8 +601,10 @@ so Reset cannot drift from the shipping values) but no `DevOption` list and no `
   this layer only when two feature layers written independently arrived at it **without knowing
   about each other**. That agreement is the evidence it is global; a value used once, however
   sensible, stays feature-local. `--hatch-color`, `--track-recessed` and `--minor-fade` carry their
-  `data-contrast="high"` widening with them. Deliberately **not** promoted: the two sliver
-  thresholds and the two overspend tints, which disagree for real reasons.
+  `data-contrast="high"` widening with them, and a toned `MoneyView` (`credit`, `fee`, `muted`)
+  keeps its tail at full ink: the fade is AA on `--on-surface`, not on a tone (FBP UI4).
+  Deliberately **not** promoted: the two sliver thresholds and the two overspend tints, which
+  disagree for real reasons.
 
 ### A.4 Typography
 
@@ -1250,7 +1252,8 @@ containing block for the overlays it renders.
 > - In · Out · Net totals as `MoneyView` buttons that double as `aria-pressed` series toggles;
 > - the one `7D · 1M · 3M · 1Y · All` `SelectButton`, each segment a link to its own address before
 >   hydration;
-> - a `headerAction` slot: "Analytics ›" on the overview, Download CSV and Inspect on Analytics;
+> - a `headerAction` slot: "Analytics ›" on the overview, Download CSV and a tier-5 "Expand" on
+>   Analytics (one `Dialog`, a bottom sheet on a phone; Decision #337, ruling E3 FA (h));
 > - on Analytics, a `filter` slot — `All flows · Escrow only · Direct sales`, the `?source=` address
 >   (ROUTING.md).
 >

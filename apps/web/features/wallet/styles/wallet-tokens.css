@@ -210,3 +210,21 @@
 	--wlt-aurora-fade: calc(var(--dur-slow) * 2);
 }
 /* #endregion */
+
+/*
+ * #region Figures (FA D14)
+ *
+ * The wallet is a money surface: every digit in it (a figure, a date, a card's last four, a count, a
+ * window's "7D") is set tabular, so a column of them aligns and a changing one never shifts its
+ * neighbours. Declared once on each of the wallet's roots — the page, the lane, and the three dialogs
+ * that portal out of the page — and inherited from there.
+ */
+:is(.wlt, .wlt-lane, .wlt-dlg, .wlt-inspect-dlg, .wlt-expand-dlg) {
+	font-variant-numeric: tabular-nums;
+}
+
+/* The browser's own stylesheet resets a control's font rather than inheriting it; take the root's back. */
+:is(.wlt, .wlt-lane, .wlt-dlg, .wlt-inspect-dlg, .wlt-expand-dlg) :is(button, input, select, textarea) {
+	font-variant-numeric: inherit;
+}
+/* #endregion */

@@ -162,27 +162,30 @@
 }
 
 /*
- * The meta line and its parts clip the inline axis alone: the ellipsis holds, and a link's target
- * padding (`.wlt-lrow__link`) reaches below the text instead of being cut to it.
+ * The meta line (a `MetaLine`) and its items clip the inline axis alone: the ellipsis holds, and a
+ * link's target padding (`.wlt-lrow__link`) reaches below the text instead of being cut to it. The
+ * line sets its own Meta register; only the row's one-line flex geometry is local.
  */
 .wlt-lrow__meta {
 	display: flex;
 	min-inline-size: 0;
 	overflow-x: clip;
 	white-space: nowrap;
-	font-size: var(--text-sm);
-	color: var(--text-secondary);
 }
 
-.wlt-lrow__part {
+.wlt-lrow__meta > .ui-meta-line__item {
 	flex: 0 1 auto;
 	min-inline-size: 0;
 	overflow-x: clip;
 	text-overflow: ellipsis;
 }
 
-/* The time is the one part that must never be the one to ellipsise away. */
-.wlt-lrow__part:last-child {
+.wlt-lrow__meta > .ui-meta-line__sep {
+	flex: none;
+}
+
+/* The time is the one item that must never be the one to ellipsise away. */
+.wlt-lrow__meta > .ui-meta-line__item:last-child {
 	flex: none;
 }
 
@@ -194,10 +197,6 @@
 .wlt-lrow__kind {
 	margin-inline-start: var(--space-1);
 	color: var(--text-secondary);
-}
-
-.wlt-lrow__card {
-	font-variant-numeric: tabular-nums;
 }
 
 /* Links inside the row sit ABOVE the stretched open control. */
@@ -248,29 +247,6 @@
 .wlt-lrow__receipt {
 	inline-size: var(--wlt-mark-sm);
 	block-size: var(--wlt-mark-sm);
-}
-
-/* A lifecycle status — the one kind of non-control that may wear a container (§3 gate 7). */
-.wlt-status {
-	display: inline-flex;
-	align-items: center;
-	gap: var(--space-1);
-	padding-block: var(--space-px);
-	padding-inline: var(--space-2);
-	border-radius: var(--radius-full);
-	font-size: var(--text-xs);
-	font-weight: var(--fw-medium);
-	line-height: var(--leading-snug);
-}
-
-.wlt-status[data-settlement="pending"] {
-	background: var(--surface-1);
-	color: var(--on-surface-variant);
-}
-
-.wlt-status[data-settlement="disputed"] {
-	background: var(--wlt-attention-fill);
-	color: var(--wlt-attention-ink);
 }
 
 /*

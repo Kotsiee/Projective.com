@@ -105,11 +105,11 @@
 /*
  * Inside a tile the neutral marks step to `--surface-2`, so a disc still reads against the tile's
  * `--surface-1`; a credit line's mark keeps its credit tint. Every round mark in a tile is the one
- * `--wlt-mark-md` disc, the ledger preview's included.
+ * `--wlt-mark-md` disc, the ledger preview's included. A settlement `Tag` is `subtle`, already
+ * `--surface-2`.
  */
 .wlt-tile .wlt-row__mark,
 .wlt-tile .wlt-lrow__mark:not([data-category="earning"], [data-category="deposit"], [data-category="refund"]),
-.wlt-tile .wlt-status[data-settlement="pending"],
 .wlt-tile .ui-select-button {
 	background: var(--surface-2);
 }

@@ -1,5 +1,6 @@
 import type { JSX } from "preact";
 import { Skeleton } from "@projective/ui/feedback";
+import { MetaLine } from "@projective/ui/display";
 import type { MoneySize } from "@projective/ui/display/money";
 
 /**
@@ -61,11 +62,11 @@ export function LedgerRowSkeleton({ index }: { index: number }): JSX.Element {
 				<span class="wlt-lrow__title">
 					<PhLine width={index % 2 ? "44%" : "58%"} />
 				</span>
-				<span class="wlt-lrow__meta">
-					<span class="wlt-lrow__part">
-						<PhLine width={index % 3 ? "11em" : "8em"} />
-					</span>
-				</span>
+				<MetaLine
+					as="span"
+					class="wlt-lrow__meta"
+					items={[{ text: "…", node: <PhLine width={index % 3 ? "11em" : "8em"} /> }]}
+				/>
 			</span>
 			<span class="wlt-lrow__trail">
 				<PhMoney size="body" width="4.5em" class="wlt-lrow__amount" />

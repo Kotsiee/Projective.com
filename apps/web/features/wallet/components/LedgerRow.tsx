@@ -1,11 +1,12 @@
 import type { JSX } from "preact";
 import { Tooltip } from "@projective/ui/feedback";
 import { Icon } from "@projective/ui/icons";
-import { Avatar } from "@projective/ui/display";
+import { Avatar, displayLocale, MetaLine, Tag } from "@projective/ui/display";
 import { MoneyView } from "@projective/ui/display/money";
+import type { Severity } from "@projective/ui/fields";
 import { kindFallbackImage } from "@web/components/UserAvatar.tsx";
 import { profileHref } from "@features/projects/core/routing.ts";
-import type { LedgerLine, LedgerPartyKind } from "../types/wallet-types.ts";
+import type { LedgerLine, LedgerPartyKind, LedgerSettlement } from "../types/wallet-types.ts";
 import { methodName } from "../core/wallet-home.ts";
 import { isElsewhere, settlementLabel } from "../core/wallet-model.ts";
 import { CategoryIcon } from "./wallet-glyphs.tsx";
@@ -31,40 +32,47 @@ const PARTY_NOUN: Readonly<Record<LedgerPartyKind, string>> = {
 	business: "Business",
 };
 
-const TIME = typeof Intl !== "undefined"
-	? new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" })
-	: null;
+/**
+ * A settlement state's tone as a lifecycle `Tag` (FA D12): money still clearing takes the quiet
+ * secondary tone, a line a dispute froze the warning tone. `cleared` draws no tag.
+ */
+export const SETTLEMENT_TONE: Readonly<Record<Exclude<LedgerSettlement, "cleared">, Severity>> = {
+	pending: "secondary",
+	disputed: "warning",
+};
 
-/** "14:32" for a line filed under Today or Yesterday (once hydrated), else the server's date label. */
+let timeFormat: { locale: string; format: Intl.DateTimeFormat } | null = null;
+
+/** The clock-time formatter in the viewer's locale (the currency store's), rebuilt only when it changes. */
+function clockIn(locale: string): Intl.DateTimeFormat {
+	if (timeFormat?.locale !== locale) {
+		timeFormat = {
+			locale,
+			format: new Intl.DateTimeFormat(locale, { hour: "2-digit", minute: "2-digit" }),
+		};
+	}
+	return timeFormat.format;
+}
+
+/**
+ * "14:32" in the viewer's locale for a line filed under Today or Yesterday (once hydrated, so the
+ * browser's zone is known), else the server's date label.
+ */
 function whenOf(line: LedgerLine, mounted: boolean): string | null {
 	const recent = line.group === "Today" || line.group === "Yesterday";
 	if (!recent) return line.dateLabel;
-	if (!mounted || !TIME) return null;
+	if (!mounted || typeof Intl === "undefined") return null;
 	const at = Date.parse(line.at);
-	return Number.isFinite(at) ? TIME.format(at) : null;
-}
-
-/** Middot-separated inline meta — non-actionable facts are text, never tags (§B.11). */
-function Meta({ parts }: { parts: (JSX.Element | string | null | false)[] }): JSX.Element {
-	const shown = parts.filter((p): p is JSX.Element | string => !!p);
-	return (
-		<span class="wlt-lrow__meta">
-			{shown.map((part, i) => (
-				<span key={i} class="wlt-lrow__part">
-					{i > 0 && <span class="wlt-dot" aria-hidden="true">·</span>}
-					{part}
-				</span>
-			))}
-		</span>
-	);
+	return Number.isFinite(at) ? clockIn(displayLocale.value).format(at) : null;
 }
 
 /**
  * One ledger line, dense: the counterparty's face (or the line's category glyph when there is none),
- * the title, then — as one middot line of secondary text — who it was with (name, `@handle`, and what
- * kind of party), what it was about (linked when it has an address), the card that paid, and when.
- * The trailing column carries the signed amount, its settlement state when it is not simply cleared
- * (a lifecycle status, so it may wear a container — §3 gate 7), and the invoice PDF where one exists.
+ * the title, then — as one `MetaLine` of secondary text (§B.11) — who it was with (name, `@handle`,
+ * and what kind of party), what it was about (linked when it has an address), the card that paid, and
+ * when, the card and the time in `tabular-nums`. The trailing column carries the signed amount, its
+ * settlement state as a lifecycle `Tag` when it is not simply cleared (§3 gate 7), and the invoice
+ * PDF where one exists.
  *
  * The row opens its detail dialog through ONE button stretched across it; the links inside it sit
  * above that stretch, so nothing interactive is nested inside anything interactive.
@@ -94,6 +102,7 @@ export function LedgerRow(
 	const card = line.instrument
 		? methodName({ label: null, brand: line.instrument.brand, last4: line.instrument.last4 })
 		: null;
+	const when = whenOf(line, mounted);
 
 	return (
 		<div class="wlt-lrow" data-direction={line.direction} data-settlement={line.settlement}>
@@ -118,12 +127,17 @@ export function LedgerRow(
 				<button type="button" class="wlt-lrow__open" onClick={() => onOpen(line)}>
 					<span class="wlt-lrow__title">{line.title}</span>
 				</button>
-				<Meta
-					parts={[
-						party,
-						subject && <span key="subject" class="wlt-lrow__subject">{subject}</span>,
-						card && <span key="card" class="wlt-lrow__card">{card}</span>,
-						whenOf(line, mounted),
+				<MetaLine
+					as="span"
+					class="wlt-lrow__meta"
+					items={[
+						party && { text: line.counterparty!, node: party },
+						subject && {
+							text: line.subject!.label,
+							node: <span class="wlt-lrow__subject">{subject}</span>,
+						},
+						card && { text: card, tabular: true },
+						when && { text: when, tabular: true },
 					]}
 				/>
 			</span>
@@ -139,10 +153,15 @@ export function LedgerRow(
 				{(line.settlement !== "cleared" || line.receiptHref) && (
 					<span class="wlt-lrow__facts">
 						{line.settlement !== "cleared" && (
-							<span class="wlt-status" data-settlement={line.settlement}>
-								<Icon name={line.settlement === "disputed" ? "warning" : "clock"} size="2xs" />
-								{settlementLabel(line.settlement)}
-							</span>
+							<Tag
+								value={settlementLabel(line.settlement)}
+								severity={SETTLEMENT_TONE[line.settlement]}
+								variant="subtle"
+								rounded
+								icon={
+									<Icon name={line.settlement === "disputed" ? "warning" : "clock"} size="2xs" />
+								}
+							/>
 						)}
 						{line.receiptHref && (
 							<Tooltip content="Invoice PDF">

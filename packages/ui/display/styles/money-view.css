@@ -173,6 +173,17 @@
 .ui-money--muted .ui-money__amount {
 	color: var(--text-secondary);
 }
+
+/*
+ * A toned figure keeps its tail at full ink. The fade is AA on `--on-surface` (about 5:1 at 0.62), not
+ * on a tone that is already the quieter voice: a credit tail at 0.62 measured 2.43:1 on the light
+ * surface and 4.15:1 on the dark (axe, FBP UI4), and a `--text-secondary` tail starts lower still.
+ */
+.ui-money--credit,
+.ui-money--fee,
+.ui-money--muted {
+	--money-minor-fade: 1;
+}
 /* #endregion */
 
 /*
