@@ -938,8 +938,8 @@ package.
 
 | Signal | Client | Thin route | Fat service | Table | Gate |
 | :-- | :-- | :-- | :-- | :-- | :-- |
-| Impressions · card clicks · rail depth (`discovery.*`) | `features/explore/islands/ImpressionTracker.island.tsx` | `POST /api/explore/events` | `services/search/InterestBackendService.ts` | `search.interest_events` | `EXPLORE_BACKEND_LIVE` |
-| A listing's page views (`discovery.view`, MARKETPLACE SC5) | `features/view/islands/ListingViewBeacon.island.tsx` (mounted by `EntityViewPage` on service and product pages) | `POST /api/explore/events` | `services/search/InterestBackendService.ts` | `search.interest_events` (`event_type = 'view'`), rolled up into `analytics.daily_rollups` and `catalogue.listings.view_count` | `EXPLORE_BACKEND_LIVE` |
+| Impressions · card clicks · rail depth (`discovery.*`) | `features/explore/islands/ImpressionTracker.island.tsx` | `POST /api/explore/events` | `services/search/InterestBackendService.ts` → `search.fn_record_interest_events` | `search.interest_events` | `EXPLORE_BACKEND_LIVE` |
+| A listing's page views (`discovery.view`, MARKETPLACE SC5) | `features/view/islands/ListingViewBeacon.island.tsx` (mounted by `EntityViewPage` on service and product pages) | `POST /api/explore/events` | `services/search/InterestBackendService.ts` → `search.fn_record_interest_events` | `search.interest_events` (`event_type = 'view'`), rolled up into `analytics.daily_rollups` and `catalogue.listings.view_count` | `EXPLORE_BACKEND_LIVE` |
 | Discovery queries (`discovery.search`) | (server-side) | `/explore` SSR · `GET /api/explore/search` | `ExploreBackendService.search` → `services/search/query-log.ts` → `search.fn_log_query` | `search.query_logs` | `EXPLORE_BACKEND_LIVE` |
 | Production `warn`/`error` logs | `utils/logger.ts` | `POST /api/logs` | `services/logging/LogBackendService.ingest` | `ops.log_entries` | `LOGGING_BACKEND_LIVE` |
 | Core Web Vitals (CLS · LCP · INP) | `features/shell/islands/WebVitalsBridge.island.tsx` (mounted in `_app`) | `POST /api/logs/vitals` | `LogBackendService.ingestVitals` | `ops.log_entries` (`level = 'metric'`) | `LOGGING_BACKEND_LIVE` |
@@ -961,17 +961,25 @@ package.
   along and the route resolves the actor with `readActor`). The fallback, when the beacon is refused,
   is `fetch(…, { keepalive: true })` with `x-pj-background: 1`, which the offline guard never blocks.
   The routes answer `202`/`422`/`429`/`503` for logs; nothing reads them.
-- **Identity.** Every insert runs under the caller's JWT (`services/telemetry-writer.ts`), so RLS
-  pins `user_id` to `auth.uid()` or NULL. A refused attributed write (an expired token, a forged
-  decode) is retried once as `anon` with `user_id` NULL rather than losing the rows. No path uses the
-  service role.
+- **Identity.** Discovery events go through one door, `search.fn_record_interest_events`, called
+  as the service role (`services/search/interest-writer.ts`; PRD-C36, Decision #739): no client
+  role may INSERT into `search.interest_events` or execute the door. The door takes the viewer as
+  `p_actor`, so the service proves it from the viewer's own token first (`core/acting-user.ts`); a
+  guest, a lapsed or forged token, or unreadable keys write the batch with `user_id` NULL rather
+  than losing it, and the door stamps `created_at` itself. Queries and logs insert under the
+  caller's JWT (`services/telemetry-writer.ts`), so the definer or RLS pins `user_id` to
+  `auth.uid()` or NULL, and a refused attributed write (an expired token, a forged decode) is
+  retried once as `anon` with `user_id` NULL.
 - **Trust.** The client sends public slugs/handles; `InterestBackendService` resolves them against
   the cached public catalogue and drops any id that is not in it, taking the entity type from the
   catalogue, not the request. A per-process `SlidingWindowLimiter` (30 batches/min per user or
   session) bounds a runaway tab. The route answers a crawler, headless browser or scripted client
   `202` and stores nothing (`utils/automated-agent.ts`, a `User-Agent` filter, which a missing header
-  also trips). Neither is abuse protection: `anon` may still INSERT into `search.interest_events`
-  directly with any session key (PRODUCTION_READINESS PRD-C36).
+  also trips). Since PRD-C36 nothing reaches `search.interest_events` except through them: no client
+  role may write the table or call its door. Neither is abuse protection on its own, though: the
+  limiter keys on the beacon's own session key, so a script that rotates session keys and sends a
+  browser `User-Agent` still posts through the route, bounded by the catalogue check and the view
+  trigger's 30-minute rule (Decision #739 flag (a)).
 - **Development.** The logger and `WebVitalsBridge` never call the server in development (vitals
   go to the Dev Tools log inspector). The `ImpressionTracker` and the `ListingViewBeacon` do beacon,
   and the service acknowledges without writing unless `EXPLORE_BACKEND_LIVE` is on.

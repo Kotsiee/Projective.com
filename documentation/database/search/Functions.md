@@ -350,13 +350,14 @@ vector. Personalised discovery therefore has nothing to read for a minor.
 `SECURITY DEFINER`, `search_path = ''`, `00001400`; fired by `trg_interest_events_view` (BEFORE
 INSERT on `search.interest_events` `WHEN (NEW.event_type = 'view')`, `00001800`), after
 `trg_interest_events_minor` (triggers fire in name order). The seller's listing analytics count
-`view` rows (`analytics.fn_rollup_listings`), and every writer inserts them directly under RLS, so
-the rules that keep the count honest sit here. It returns NULL (the row is dropped, never refused)
-for:
+`view` rows (`analytics.fn_rollup_listings`), and every row passes here whoever writes it (the app
+through `search.fn_record_interest_events` below, a seed or probe as the owner), so the rules that
+keep the count honest sit here. It returns NULL (the row is dropped, never refused) for:
 
 - a view with no `entity_id`, or no visitor at all (`user_id` and `session_id` both NULL);
 - a view by the listing's seller or an active member of the team that owns it — the viewer is
-  `user_id`, or `auth.uid()` when the row was sent unattributed — matched through
+  `user_id` (the door's verified `p_actor`), or `auth.uid()` when a privileged writer sends the row
+  unattributed under someone's claims (under the service role it is NULL) — matched through
   `catalogue.listings.service_blueprint_id` / `product_id` (`idx_listings_blueprint`,
   `idx_listings_product`, `00004012`);
 - a repeat: a `view` of the same entity by the same visitor (`user_id`, else `session_id`) within 30
@@ -365,6 +366,45 @@ for:
 
 Every other event type passes untouched. A definer because it reads other people's events and the
 owning team's roster; no role is granted `EXECUTE` (a trigger needs none).
+
+## `search.fn_record_interest_events` — discovery telemetry has one writer (PRD-C36)
+
+`(p_actor uuid, p_events jsonb) RETURNS integer`: `SECURITY INVOKER`, `search_path = ''`,
+`00001400`; executable by `service_role` only (`00002510`). It is the one writer of
+`search.interest_events` ([Tables.md](Tables.md)): no client role holds `INSERT` there and the table
+has no INSERT policy ([Policies.md](Policies.md)), so a script holding fresh session keys cannot
+write a listing's impressions, clicks or page views around `POST /api/explore/events` (Decision
+#739, closing #506 flag (a)).
+
+Its one caller is `writeInterestRows` (`packages/backend/services/search/interest-writer.ts`), which
+`InterestBackendService.record` runs after the route's bot filter, the Zod batch, the rate limit and
+the catalogue check. The door takes `p_actor` on trust, so the service proves it first from the
+viewer's own access token (`core/acting-user.ts`, the T&S SN4 rule of Decisions #621 (C) and
+#650 (A)). A guest, a token that does not verify or names someone else, or keys that cannot be read
+give NULL, and the batch is still written, unattributed.
+
+- **Stamped, not taken.** Each row's `user_id` is `p_actor` and its `created_at` is `now()`. Any
+  other key in an element (`id`, `user_id`, `created_at`) is ignored, so a caller can neither name
+  another viewer nor backdate an event, and the view trigger's 30-minute window runs on the
+  server's clock.
+- **Checked whole.** `p_events` is an array of 1 to 50 objects (`DISCOVERY_BATCH_MAX`), each
+  `{ session_id, event_type, entity_id, entity_type, query, weight, context }` as `toInterestRows`
+  builds it: an `event_type` the route writes (`impression` · `click` · `rail_depth` · `view`) at
+  that type's weight (`v_weight`, the mirror of `EVENT_WEIGHT`, which `interest-writer.test.ts`
+  holds equal), a session key of 8 to 64 characters, a `query` of at most 200, a `context` object,
+  no entity for `rail_depth`, a service or product for `view`, and one of the catalogue's entity
+  types otherwise. One malformed event refuses the whole batch (`22023`); the service answers
+  `503`, which the beacon never reads.
+- **The triggers still rule.** `trg_interest_events_minor` drops a minor's rows and
+  `trg_interest_events_view` a seller's own view and a repeat; the function returns the rows they
+  kept.
+- **INVOKER, deliberately.** The INSERT runs with the caller's own privilege, which only
+  `service_role` (and the owner) holds, so an `EXECUTE` granted by mistake would still be refused.
+
+Pinned by `supabase/probes/interest_events_door.sql`: the grants and the absent policy; a guest's
+and a signed-in user's direct INSERT and door call, each `42501`; attribution and stamping; the
+triggers' drops through the door; and every refusal. `listing_view_events.sql` keeps testing the
+view rules with backdated rows written as the owner, which a door that stamps `now()` cannot write.
 
 ## Discovery Score (Decisions #670, #675)
 

@@ -137,7 +137,11 @@ GRANT SELECT ON search.talent_signals TO anon, authenticated;
 
 GRANT INSERT, UPDATE, DELETE ON search.talent_signals TO service_role;
 
-GRANT INSERT ON search.interest_events TO anon, authenticated;
+-- search.interest_events is written only through search.fn_record_interest_events, which the events
+-- route's service calls as service_role after its rate limit; no client role inserts directly
+-- (00002014 has no INSERT policy; PRD-C36). A direct PostgREST INSERT is 42501 for a guest and a
+-- signed-in user alike, so nobody can write impressions, clicks or page views around the route.
+REVOKE INSERT ON search.interest_events FROM PUBLIC, anon, authenticated;
 
 GRANT SELECT ON search.interest_events TO authenticated;
 

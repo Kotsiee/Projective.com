@@ -5,7 +5,11 @@
 -- seller or a member of its owning team, and never without a visitor; every other event type is
 -- stored as sent. analytics.fn_rollup_listings then derives catalogue.listings.view_count and
 -- order_count from the listing rollups. Fixtures come from the seed; every row lands on 2024-08-01
--- (a day no seed or other probe uses). One transaction, ROLLED BACK. Run after `deno task db:reset`:
+-- (a day no seed or other probe uses). The rows are written as the table owner, under the visitor's
+-- claims: no client role may INSERT here (PRD-C36; the app writes through
+-- search.fn_record_interest_events, whose contract interest_events_door.sql probes), and the 30-minute
+-- window needs backdated rows, which that door, stamping now(), never writes. The trigger fires for
+-- every writer, so its rules are the same. One transaction, ROLLED BACK. Run after `deno task db:reset`:
 --   docker exec -i supabase_db_Projective psql -U postgres -d postgres -X -q < supabase/probes/listing_view_events.sql
 \set ON_ERROR_STOP on
 \set QUIET on
@@ -111,20 +115,18 @@ END $$;
 -- #endregion
 
 -- #region 1. A second persona's view counts once in 30 minutes
-SELECT pg_temp.act(pg_temp.s('viewer')); SET LOCAL ROLE authenticated;
+SELECT pg_temp.act(pg_temp.s('viewer'));
 INSERT INTO search.interest_events (user_id, session_id, event_type, entity_id, entity_type, created_at)
 VALUES (pg_temp.s('viewer')::uuid, 'viewer-tab', 'view', pg_temp.s('service_bp')::uuid, 'service', '2024-08-01 10:00Z');
 INSERT INTO search.interest_events (user_id, session_id, event_type, entity_id, entity_type, created_at)
 VALUES (pg_temp.s('viewer')::uuid, 'viewer-tab-2', 'view', pg_temp.s('service_bp')::uuid, 'service', '2024-08-01 10:29Z');
-RESET ROLE;
 SELECT pg_temp.ok(pg_temp.views('service_bp', pg_temp.s('viewer')) = 1,
                   'a signed-in viewer''s repeat inside 30 minutes is not stored, even from another tab');
 
-SELECT pg_temp.act(pg_temp.s('viewer')); SET LOCAL ROLE authenticated;
+SELECT pg_temp.act(pg_temp.s('viewer'));
 INSERT INTO search.interest_events (user_id, session_id, event_type, entity_id, entity_type, created_at)
 VALUES (pg_temp.s('viewer')::uuid, 'viewer-tab', 'impression', pg_temp.s('service_bp')::uuid, 'service', '2024-08-01 10:01Z'),
        (pg_temp.s('viewer')::uuid, 'viewer-tab', 'impression', pg_temp.s('service_bp')::uuid, 'service', '2024-08-01 10:02Z');
-RESET ROLE;
 SELECT pg_temp.ok((SELECT pg_catalog.count(*) FROM search.interest_events e
                     WHERE e.event_type = 'impression' AND e.entity_id = pg_temp.s('service_bp')::uuid
                       AND e.created_at >= '2024-08-01' AND e.created_at < '2024-08-02') = 2,
@@ -132,7 +134,7 @@ SELECT pg_temp.ok((SELECT pg_catalog.count(*) FROM search.interest_events e
 -- #endregion
 
 -- #region 2. A guest is counted by session
-SELECT pg_temp.nobody(); SET LOCAL ROLE anon;
+SELECT pg_temp.nobody();
 INSERT INTO search.interest_events (session_id, event_type, entity_id, entity_type, created_at) VALUES
     ('guest-1', 'view', pg_temp.s('service_bp')::uuid, 'service', '2024-08-01 11:00Z');
 INSERT INTO search.interest_events (session_id, event_type, entity_id, entity_type, created_at) VALUES
@@ -143,7 +145,6 @@ INSERT INTO search.interest_events (session_id, event_type, entity_id, entity_ty
     ('guest-2', 'view', pg_temp.s('service_bp')::uuid, 'service', '2024-08-01 11:05Z');
 INSERT INTO search.interest_events (session_id, event_type, entity_id, entity_type, created_at) VALUES
     (NULL, 'view', pg_temp.s('service_bp')::uuid, 'service', '2024-08-01 11:06Z');
-RESET ROLE;
 SELECT pg_temp.ok(pg_temp.views('service_bp', 'guest-1') = 2,
                   'a guest session: 11:20 falls inside 11:00''s 30 minutes, 11:40 does not');
 SELECT pg_temp.ok(pg_temp.views('service_bp', 'guest-2') = 1, 'a second guest session counts on its own');
@@ -151,27 +152,24 @@ SELECT pg_temp.ok(pg_temp.views('service_bp') = 4, 'a view with no visitor at al
 -- #endregion
 
 -- #region 3. Never the seller's own view, nor the owning team's
-SELECT pg_temp.act(pg_temp.s('seller')); SET LOCAL ROLE authenticated;
+SELECT pg_temp.act(pg_temp.s('seller'));
 INSERT INTO search.interest_events (user_id, session_id, event_type, entity_id, entity_type, created_at)
 VALUES (pg_temp.s('seller')::uuid, 'seller-tab', 'view', pg_temp.s('service_bp')::uuid, 'service', '2024-08-01 12:00Z');
 INSERT INTO search.interest_events (user_id, session_id, event_type, entity_id, entity_type, created_at)
 VALUES (NULL, 'seller-tab-2', 'view', pg_temp.s('service_bp')::uuid, 'service', '2024-08-01 13:00Z');
-RESET ROLE;
 SELECT pg_temp.ok(pg_temp.views('service_bp') = 4,
                   'the seller''s own view is not stored, attributed or sent unattributed under their token');
 
-SELECT pg_temp.act(pg_temp.s('member')); SET LOCAL ROLE authenticated;
+SELECT pg_temp.act(pg_temp.s('member'));
 INSERT INTO search.interest_events (user_id, session_id, event_type, entity_id, entity_type, created_at)
 VALUES (pg_temp.s('member')::uuid, 'member-tab', 'view', pg_temp.s('team_entity')::uuid,
         pg_temp.s('team_entity_type'), '2024-08-01 12:00Z');
-RESET ROLE;
 SELECT pg_temp.ok(pg_temp.views('team_entity') = 0, 'an active member of the owning team is not a viewer');
 
-SELECT pg_temp.act(pg_temp.s('viewer')); SET LOCAL ROLE authenticated;
+SELECT pg_temp.act(pg_temp.s('viewer'));
 INSERT INTO search.interest_events (user_id, session_id, event_type, entity_id, entity_type, created_at)
 VALUES (pg_temp.s('viewer')::uuid, 'viewer-tab', 'view', pg_temp.s('team_entity')::uuid,
         pg_temp.s('team_entity_type'), '2024-08-01 12:00Z');
-RESET ROLE;
 SELECT pg_temp.ok(pg_temp.views('team_entity') = 1, 'the same team listing counts an outsider');
 -- #endregion
 

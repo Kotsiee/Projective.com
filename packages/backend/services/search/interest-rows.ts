@@ -1,7 +1,10 @@
 import type { DiscoveryEventBatch } from "@projective/types/explore";
 import type { Catalog } from "../explore/live-catalog.ts";
 
-/** A `search.interest_events` row, less `user_id` (the writer sets it per identity). */
+/**
+ * A `search.interest_events` row as `search.fn_record_interest_events` takes it: less `user_id` and
+ * `created_at`, which the door stamps itself (PRD-C36).
+ */
 export interface InterestRow {
 	session_id: string;
 	event_type: "impression" | "click" | "rail_depth" | "view";
@@ -29,7 +32,8 @@ export type EntityLookup = (itemId: string) => ResolvedEntity | null;
 /**
  * How much one event says about interest. An impression is exposure, not intent, so it weighs a
  * tenth of a click; a rail's depth is about the rail, not any entity, and weighs nothing. Opening a
- * listing's own page is intent, as a click is.
+ * listing's own page is intent, as a click is. The door holds the same table (`v_weight`, `00001400`)
+ * and refuses any other weight; `interest-writer.test.ts` keeps the two equal.
  */
 export const EVENT_WEIGHT: Record<InterestRow["event_type"], number> = {
 	impression: 0.1,

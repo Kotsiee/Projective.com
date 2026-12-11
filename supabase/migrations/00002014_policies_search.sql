@@ -34,9 +34,9 @@ SELECT TO public USING (user_id = auth.uid ());
 CREATE POLICY "Public read talent signals" ON search.talent_signals
   FOR SELECT USING (true);
 
-CREATE POLICY "Insert own interest events" ON search.interest_events
-  FOR INSERT WITH CHECK (user_id = auth.uid() OR user_id IS NULL);
-
+-- No INSERT policy on search.interest_events: its one writer is search.fn_record_interest_events,
+-- which the events route's service calls as service_role after its rate limit, and no client role
+-- holds INSERT (00002520; PRD-C36).
 CREATE POLICY "Read own interest events" ON search.interest_events
   FOR SELECT USING (user_id = auth.uid());
 

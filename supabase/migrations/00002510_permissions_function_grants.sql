@@ -313,6 +313,12 @@ REVOKE ALL ON FUNCTION search.fn_team_live_workload (uuid) FROM PUBLIC, anon, au
 -- Query-log retention (00001060 §7, OPS4): only the scheduler and the service role run the prune.
 REVOKE ALL ON FUNCTION search.fn_prune_query_logs (integer, timestamptz) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION search.fn_prune_query_logs (integer, timestamptz) TO service_role;
+
+-- Discovery telemetry (PRD-C36): search.interest_events' one writer. InterestBackendService calls it
+-- as the service role after the events route's rate limit, with the viewer it proved from their token;
+-- a client calling it could name any viewer and any listing, so no client role may.
+REVOKE ALL ON FUNCTION search.fn_record_interest_events (uuid, jsonb) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION search.fn_record_interest_events (uuid, jsonb) TO service_role;
 -- #endregion
 
 -- --- from 0220_search_engine_rpc.sql ---

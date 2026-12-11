@@ -49,17 +49,20 @@ search and is not logged. Gated by `EXPLORE_BACKEND_LIVE` (off ⇒ nothing is wr
 ## `search.interest_events` — discovery impressions, clicks, rail depth and listing page views
 
 Migration [`00000018_tables_search.sql`](../../../supabase/migrations/00000018_tables_search.sql);
-RLS in `00002014`, grants in `00002520`; BEFORE INSERT triggers `trg_interest_events_minor` and
+RLS in `00002014`, grants in `00002520`; its one writer `search.fn_record_interest_events`
+(`00001400`) and the BEFORE INSERT triggers `trg_interest_events_minor` and
 `trg_interest_events_view` (`00001800`, [Functions.md](Functions.md)); indexes in `00004004`. Zod
 SSOT: `@projective/types/explore` (`DiscoveryEventBatchSchema`, `packages/types/explore/telemetry.ts`).
 
 Written by `InterestBackendService.record` (`packages/backend/services/search/`) from two
 `POST /api/explore/events` beacons: the `ImpressionTracker` island on the discovery surfaces, and
 the `ListingViewBeacon` island on a service or product page (`/view/:slug`, `/:handle/view/:slug`;
-MARKETPLACE SC5). Rows are inserted **as the caller** (their JWT, so RLS pins
-`user_id = auth.uid()`). It falls back to an anonymous row with `user_id` NULL when the caller's
-token no longer verifies, because a beacon sent from `pagehide` often outlives its session. The
-route stores nothing for a crawler, headless browser or scripted client (`isAutomatedAgent`, a
+MARKETPLACE SC5). Rows are written **only through `search.fn_record_interest_events`**, which the
+service calls as `service_role` after the route's rate limit and the catalogue check (PRD-C36,
+Decision #739): no client role holds `INSERT` and there is no INSERT policy, so nobody can write
+impressions, clicks or page views around the route. `user_id` is the viewer once their own access
+token verifies (`core/acting-user.ts`), else NULL: a guest, or a beacon sent from `pagehide` that
+outlived its session. `created_at` is the server's clock, never the caller's. The route stores nothing for a crawler, headless browser or scripted client (`isAutomatedAgent`, a
 `User-Agent` filter) and answers `202`. Gated by `EXPLORE_BACKEND_LIVE`: off ⇒ the batch is
 validated and acknowledged with no write. Two readers: `analytics.fn_rollup_listings`, and
 `search.fn_nearest_for_viewer`, which reads only its signed-in caller's own rows (90 days; Decision
@@ -67,13 +70,13 @@ validated and acknowledged with no write. Two readers: `analytics.fn_rollup_list
 
 | Column        | Meaning                                                                                                                 |
 | :------------ | :---------------------------------------------------------------------------------------------------------------------- |
-| `user_id`     | The signed-in reader, NULL for a guest.                                                                                 |
+| `user_id`     | The viewer, proven from their own token by the service; NULL for a guest or a token that does not verify.               |
 | `session_id`  | Anonymous per-tab key (`sessionStorage` `pj.session.explore.discoverySession`). Joins one browsing session's events.    |
 | `event_type`  | `impression` · `click` · `rail_depth` from the tracker; `view` — a service or product page was shown (`ListingViewBeacon`), stored at most once per viewer per listing per 30 minutes and never for the listing's seller or its owning team (`trg_interest_events_view`); the rollup counts distinct sessions per listing per day (Decision #217(k), aggregates only). `search` · `save` · `hire` · `apply` · `message` are reserved.  |
 | `entity_id`   | The listing/profile **uuid**. Cards carry public slugs/handles; the service resolves them against the cached public catalogue and **drops** any id the catalogue does not hold. NULL for `rail_depth`. |
 | `entity_type` | `service` · `product` · `article` · `project` · `user` · `freelancer` · `team` · `business`, taken from the catalogue, never from the client. NULL for `rail_depth`. |
 | `query`       | The results page's active `?q=` when the event happened.                                                                |
-| `weight`      | `impression` 0.1 · `click` 1.0 · `view` 1.0 · `rail_depth` 0 (`EVENT_WEIGHT` in `interest-rows.ts`).                   |
+| `weight`      | `impression` 0.1 · `click` 1.0 · `view` 1.0 · `rail_depth` 0 (`EVENT_WEIGHT` in `interest-rows.ts`; the door refuses any other weight). |
 | `context`     | jsonb: `{ surface, rail?, position? }` for cards (`surface` is `explore.home` or `explore.results`; `position` is the zero-based slot in the rail or grid), `{ surface, rail, depth, items }` for rail depth, `{ surface: "view.entity" }` for a page view. |
 
 **Event semantics** (the `discovery.*` rows of `analytics.event_catalogue`):

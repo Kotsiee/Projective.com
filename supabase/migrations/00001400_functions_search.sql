@@ -979,8 +979,9 @@ END;
 $$;
 
 -- #region Profiling off for under-18 accounts (Decision #208)
--- `search.interest_events` is written directly under RLS (InterestBackendService), so a minor's
--- impressions, clicks and searches are dropped here rather than refused — the page never notices.
+-- `search.interest_events` is written through search.fn_record_interest_events (PRD-C36, below), with
+-- `user_id` the viewer InterestBackendService proved from their token, so a minor's impressions,
+-- clicks and page views are dropped here rather than refused — the page never notices.
 CREATE OR REPLACE FUNCTION search.trg_interest_events_minor()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -997,13 +998,16 @@ $$;
 -- #endregion
 
 -- #region A listing's page views count once per viewer per 30 minutes (MARKETPLACE SC5)
--- The listing page beacons one 'view' when it is shown (`ListingViewBeacon`), through the same RLS
--- insert as every discovery event, and the seller's analytics count those rows. So the rules that
--- keep the count honest sit here, where every writer passes, and a view that breaks one is dropped
--- rather than refused, like a minor's event above: a view with no visitor at all; a view by the
--- listing's own seller or an active member of the team that owns it (the signed-in viewer, or the
--- caller when the row was sent unattributed); and a repeat by the same visitor (the signed-in
--- person, else the guest's session) within 30 minutes either side of one already stored. A definer,
+-- The listing page beacons one 'view' when it is shown (`ListingViewBeacon`), through the same door
+-- as every discovery event (search.fn_record_interest_events, below; PRD-C36), and the seller's
+-- analytics count those rows. So the rules that keep the count honest sit here, where every writer
+-- passes, and a view that breaks one is dropped rather than refused, like a minor's event above: a
+-- view with no visitor at all; a view by the listing's own seller or an active member of the team
+-- that owns it (the row's viewer, which the door takes from the verified token, or auth.uid() when a
+-- privileged writer such as a seed sends the row unattributed under someone's claims); and a repeat
+-- by the same visitor (the signed-in person, else the guest's session) within 30 minutes either side
+-- of one already stored. The door stamps created_at itself, so the window is measured on the server's
+-- clock, never the caller's. A definer,
 -- because it reads other people's events and the owning team's roster; the advisory lock makes two
 -- racing beacons from one visitor one view.
 CREATE OR REPLACE FUNCTION search.trg_interest_events_view()
@@ -1059,6 +1063,92 @@ $$;
 
 COMMENT ON FUNCTION search.trg_interest_events_view() IS
 'BEFORE INSERT trigger on search.interest_events for event_type = view: drops a view with no visitor, a view by the listing''s seller or an active member of its owning team, and a repeat by the same visitor (user, else session) within 30 minutes of one already stored. The seller''s listing analytics count what is left.';
+-- #endregion
+
+-- #region Discovery telemetry has one writer (PRD-C36)
+-- `POST /api/explore/events` hands a beacon batch to InterestBackendService, which rate-limits it,
+-- resolves every public id against the public catalogue, proves the viewer from their own access
+-- token (`core/acting-user.ts`) and only then calls this door as `service_role`. No client role holds
+-- INSERT on search.interest_events (00002520) or EXECUTE here (00002510), so a script holding fresh
+-- session keys can no longer write impressions, clicks or page views straight through PostgREST.
+-- The door stamps what a caller must not choose: `user_id` is `p_actor` (NULL for a guest) and
+-- `created_at` is the transaction's now(); any other key in an element (`id`, `user_id`,
+-- `created_at`) is ignored. Each event must be one the route writes, with that type's weight
+-- (`v_weight`, the mirror of EVENT_WEIGHT in packages/backend/services/search/interest-rows.ts, which
+-- a unit test holds equal), a session key, and an entity only where its type has one; a malformed
+-- batch is refused whole (22023). The BEFORE INSERT triggers above still drop a minor's rows and a
+-- view that breaks the 30-minute rule, and the count returned is what they kept. INVOKER: the INSERT
+-- runs with the caller's own privilege, which only `service_role` holds, so an EXECUTE granted by
+-- mistake would still be refused (42501).
+CREATE OR REPLACE FUNCTION search.fn_record_interest_events(p_actor uuid, p_events jsonb)
+RETURNS integer
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = ''
+AS $$
+DECLARE
+    -- The event types the route writes, and the weight of each.
+    v_weight CONSTANT jsonb := '{"impression": 0.1, "click": 1, "rail_depth": 0, "view": 1}';
+    v_bad bigint;
+    v_stored integer;
+BEGIN
+    IF p_events IS NULL OR pg_catalog.jsonb_typeof(p_events) <> 'array'
+       OR pg_catalog.jsonb_array_length(p_events) NOT BETWEEN 1 AND 50 THEN
+        RAISE EXCEPTION 'search.fn_record_interest_events: p_events must be an array of 1 to 50 events'
+            USING ERRCODE = '22023';
+    END IF;
+
+    SELECT pg_catalog.min(r.ord) INTO v_bad
+      FROM pg_catalog.jsonb_array_elements(p_events) WITH ORDINALITY AS r(value, ord)
+     WHERE pg_catalog.jsonb_typeof(r.value) <> 'object';
+    IF v_bad IS NOT NULL THEN
+        RAISE EXCEPTION 'search.fn_record_interest_events: event % is not an object', v_bad
+            USING ERRCODE = '22023';
+    END IF;
+
+    SELECT pg_catalog.min(r.ord) INTO v_bad
+      FROM pg_catalog.jsonb_array_elements(p_events) WITH ORDINALITY AS r(value, ord)
+     CROSS JOIN LATERAL pg_catalog.jsonb_to_record(r.value) AS x(
+           session_id text, event_type text, entity_id uuid, entity_type text, query text,
+           weight numeric, context jsonb)
+     WHERE NOT COALESCE(
+           v_weight ? x.event_type
+           AND x.weight = (v_weight ->> x.event_type)::numeric
+           AND pg_catalog.length(x.session_id) BETWEEN 8 AND 64
+           AND (x.query IS NULL OR pg_catalog.length(x.query) <= 200)
+           AND (x.context IS NULL OR pg_catalog.jsonb_typeof(x.context) = 'object')
+           AND CASE x.event_type
+                   WHEN 'rail_depth' THEN x.entity_id IS NULL AND x.entity_type IS NULL
+                   WHEN 'view' THEN x.entity_id IS NOT NULL AND x.entity_type IN ('service', 'product')
+                   ELSE x.entity_id IS NOT NULL
+                        AND x.entity_type IN ('service', 'product', 'article', 'project', 'user',
+                                              'freelancer', 'team', 'business')
+               END,
+           false);
+    IF v_bad IS NOT NULL THEN
+        RAISE EXCEPTION 'search.fn_record_interest_events: event % is malformed', v_bad
+            USING ERRCODE = '22023';
+    END IF;
+
+    WITH stored AS (
+        INSERT INTO search.interest_events
+               (user_id, session_id, event_type, entity_id, entity_type, query, weight, context, created_at)
+        SELECT p_actor, x.session_id, x.event_type, x.entity_id, x.entity_type, x.query, x.weight,
+               COALESCE(x.context, '{}'::jsonb), pg_catalog.now()
+          FROM pg_catalog.jsonb_array_elements(p_events) WITH ORDINALITY AS r(value, ord)
+         CROSS JOIN LATERAL pg_catalog.jsonb_to_record(r.value) AS x(
+               session_id text, event_type text, entity_id uuid, entity_type text, query text,
+               weight numeric, context jsonb)
+         ORDER BY r.ord
+        RETURNING 1
+    )
+    SELECT pg_catalog.count(*)::integer INTO v_stored FROM stored;
+    RETURN v_stored;
+END;
+$$;
+
+COMMENT ON FUNCTION search.fn_record_interest_events(uuid, jsonb) IS
+'The one writer of search.interest_events (PRD-C36): InterestBackendService calls it as service_role after the events route''s rate limit and catalogue check. Writes a batch of 1 to 50 events with user_id = p_actor (the verified viewer, NULL for a guest) and created_at = now(), ignoring any other key; refuses a malformed batch whole (22023). Returns the rows the BEFORE INSERT triggers kept.';
 -- #endregion
 
 -- #region Discovery Score (Decisions #670, #675)

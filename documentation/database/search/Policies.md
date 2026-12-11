@@ -22,14 +22,20 @@ in another person's name (SEC G13; `supabase/probes/search_query_log_attribution
 
 ## `search.interest_events`
 
-| Policy                       | Command | Rule                                     |
-| :--------------------------- | :------ | :--------------------------------------- |
-| Insert own interest events   | INSERT  | `user_id = auth.uid() OR user_id IS NULL` |
-| Read own interest events     | SELECT  | `user_id = auth.uid()`                   |
+| Policy                   | Command | Rule                   |
+| :----------------------- | :------ | :--------------------- |
+| Read own interest events | SELECT  | `user_id = auth.uid()` |
 
-Grants: `INSERT` to `anon` and `authenticated`, `SELECT` to `authenticated`, `ALL` to
-`service_role`. There is no UPDATE or DELETE policy: rows are append-only. A writer can attribute a
-row to themselves or to nobody, never to someone else.
+There is no INSERT policy, and `00002520` revokes `INSERT` from `PUBLIC`, `anon` and
+`authenticated` (PRD-C36, Decision #739); `authenticated` keeps `SELECT` and `service_role`
+keeps `ALL`. The table's one writer is `search.fn_record_interest_events`
+([Functions.md](Functions.md#searchfn_record_interest_events--discovery-telemetry-has-one-writer-prd-c36)),
+which only `service_role` may execute: `InterestBackendService` calls it after the events route's
+rate limit and catalogue check, with the viewer it proved from their own token. A direct PostgREST
+INSERT, or a call of the door, is refused (`42501`) for a guest and a signed-in user alike, so
+nobody can write or backdate impressions, clicks or page views around the route
+(`supabase/probes/interest_events_door.sql`). There is no UPDATE or DELETE policy: rows are
+append-only.
 
 ## `search.profiles_index` · `projects_index` · `services_index` · `catalogue_index`
 
