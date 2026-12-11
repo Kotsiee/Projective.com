@@ -2035,8 +2035,10 @@ circle) may be round.
 > `CtaTier = "accent" | "ghost"`, defaulting to `accent`, so `warning` is no longer a rig commit ramp.
 > The band's **Total** yields too (Decision #434): wherever the summary card is a sticky column (the
 > rig's `cko-rig` container ≥ 58rem, the same content box `.bsk` measures) the band prints no figure,
-> and below that, where the card falls beneath the lines, the band's Total is the one figure that
-> stays on screen. An engagement prints no Subtotal of its own; its rows are one line each
+> and below that, where the card falls beneath the lines, the band's Total and Checkout keep a
+> figure and a route on screen while the reader is in the lines, and each yields while the card's own
+> copy is wholly on screen (Decision #747): the Total by `visibility`, keeping the band's height,
+> the Checkout by leaving the row. An engagement prints no Subtotal of its own; its rows are one line each
 > (checkbox · title and stage · icon-only Save for later / Remove ghost buttons behind portal
 > Tooltips, revealed on row hover or focus under `(hover: hover)` · price), and every basket
 > thumbnail is a `ProgressiveImage` on the `--radius-base` corner with the kind glyph as its fallback.

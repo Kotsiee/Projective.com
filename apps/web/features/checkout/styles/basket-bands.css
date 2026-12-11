@@ -276,6 +276,25 @@
     }
 }
 
+/*
+ * Below the sticky-column width the summary card falls beneath the lines, and the band's Total and
+ * Checkout are the figure and the route the reader keeps while in them. Once the card's own copy is
+ * wholly on screen, the band's yields (the body's scroll probe sets the two `data-summary-*` flags;
+ * Decision #747): moved, never duplicated. The Total yields by `visibility`, keeping its box so the
+ * band's height, and with it every edge the probe measures, never moves; `visibility: hidden` also
+ * takes it out of the accessibility tree. The Checkout leaves the row, and the remaining actions
+ * close up to the inline end, where the commitment stood.
+ */
+@container cko-rig (width < 58rem) {
+    .cko-rig[data-step="basket"][data-summary-total="on-screen"] .cko-rig__total {
+        visibility: hidden;
+    }
+
+    .cko-rig[data-step="basket"][data-summary-commit="on-screen"] .cko-rig__cta {
+        display: none;
+    }
+}
+
 .cko-rig__row {
     display: flex;
     gap: var(--space-3);

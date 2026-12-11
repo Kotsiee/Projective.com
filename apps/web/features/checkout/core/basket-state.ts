@@ -407,6 +407,22 @@ export function clearDraft(): void {
 /** The header band's find-in-basket query, narrowing the lines the body draws. */
 export const basketSearch = signal<string>("");
 
+/**
+ * Which of the body's summary-card facts are wholly on screen, between the header band and the
+ * footer band: its **Total** figure and its **Proceed to Checkout** commit. The body's scroll probe
+ * (`hooks/useSummaryOnScreen.ts`) is the only writer; the footer rig reads it so that, below the
+ * width at which the card is a sticky column, the band's own Total and Checkout yield to the card's
+ * while those are visible (Decision #747). Both `false` until the probe's first measure, which is the
+ * server-rendered band: a figure and a route, never neither.
+ */
+export interface SummaryOnScreen {
+	total: boolean;
+	commit: boolean;
+}
+
+/** The summary card's on-screen facts; see {@link SummaryOnScreen}. */
+export const summaryOnScreen = signal<SummaryOnScreen>({ total: false, commit: false });
+
 /** Dispatched whenever a mutation changed the basket, so every mounted region re-reads. */
 export const BASKET_REFRESH_EVENT = "pj:basket-refresh";
 

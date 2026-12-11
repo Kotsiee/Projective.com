@@ -19,6 +19,7 @@ import {
 	isSelected,
 	notifyBasketChanged,
 	session,
+	summaryOnScreen,
 } from "../core/basket-state.ts";
 import { useCheckoutContextPassive } from "../core/checkout-context.ts";
 import type { BasketItem, MoneyView } from "../types/checkout-types.ts";
@@ -37,8 +38,11 @@ import type { BasketItem, MoneyView } from "../types/checkout-types.ts";
  * The action SET changes per step; the layout never does. On the **basket** step the design reads as
  * two facts at opposite ends of the band — the running **Total** at the inline start, the **Checkout**
  * pill at the inline end. The Total yields to the body's summary card wherever that card is a sticky
- * column (the band's container ≥ 58rem, the same box `.bsk` measures), so one figure is on screen at
- * every width. On the confirmation step the band is that step's action set, right-aligned.
+ * column (the band's container ≥ 58rem, the same box `.bsk` measures). Below that width the card
+ * falls beneath the lines, and the band's Total and Checkout each yield while the card's own copy is
+ * wholly on screen (the body's scroll probe, `summaryOnScreen`; Decision #747), so one figure and one
+ * route are on screen at every width and every scroll position. On the confirmation step the band is
+ * that step's action set, right-aligned.
  *
  * Four rules are load-bearing here, and each one is a defect this codebase has already shipped once:
  *
@@ -52,7 +56,9 @@ import type { BasketItem, MoneyView } from "../types/checkout-types.ts";
  *    second home and would simply cease to exist — the exact `/wallet` defect
  *    (`nth-child(n + 3) { display: none }` on four pages that had no menu, silently deleting three
  *    money actions). The four selection operations that used to be menu-held are therefore ordinary
- *    rig controls now, and the tiers collapse a LABEL rather than a capability.
+ *    rig controls now, and the tiers collapse a LABEL rather than a capability. The one control the
+ *    band ever withdraws is the basket's ghost Checkout, and only while its twin, the summary card's
+ *    Proceed to Checkout, is on screen: the capability never leaves the screen, it is drawn once.
  * 3. **One filled commitment per decision region (§B.8.2).** The **amber** commitment on the basket
  *    step belongs to the body's summary card ("Proceed to Checkout"). The band's own Checkout is
  *    therefore a neutral ghost pill (§B.8.1 tier 5) — a second route to the same step, not a second
@@ -233,9 +239,17 @@ export default function CheckoutFooterRig(props: CheckoutFooterRigProps): JSX.El
 	 * writing directions — the one position a buyer never has to look for it in.
 	 */
 	const commitment = actions.find((action) => action.cta) ?? null;
+	/** The basket step is the one whose body has a summary card for the band to yield to. */
+	const onBasket = props.step === "basket";
 
 	return (
-		<div class="cko-rig" data-step={props.step} data-busy={busy.value ? "true" : undefined}>
+		<div
+			class="cko-rig"
+			data-step={props.step}
+			data-busy={busy.value ? "true" : undefined}
+			data-summary-total={onBasket && summaryOnScreen.value.total ? "on-screen" : undefined}
+			data-summary-commit={onBasket && summaryOnScreen.value.commit ? "on-screen" : undefined}
+		>
 			<div class="cko-rig__row">
 				{
 					/*

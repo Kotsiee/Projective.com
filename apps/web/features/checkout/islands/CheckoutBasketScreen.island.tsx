@@ -35,6 +35,7 @@ import {
 	seedStep,
 } from "../core/checkout-state.ts";
 import { useCheckoutContext } from "../core/checkout-context.ts";
+import { useSummaryOnScreen } from "../hooks/useSummaryOnScreen.ts";
 import {
 	BasketCategorySection,
 	categoriesOf,
@@ -139,6 +140,15 @@ export default function CheckoutBasketScreen(props: CheckoutBasketScreenProps): 
 	const lineStore = useMemo(createLineStore, []);
 	const inFlight = useRef(false);
 	const queued = useRef(false);
+
+	/*
+	 * The summary card's Total and commit, probed against the two bands so the footer band yields its own
+	 * copies while these are on screen (Decision #747): one figure and one route, never two.
+	 */
+	const bodyRef = useRef<HTMLDivElement>(null);
+	const summaryFiguresRef = useRef<HTMLDivElement>(null);
+	const summaryCommitRef = useRef<HTMLAnchorElement>(null);
+	useSummaryOnScreen(bodyRef, summaryFiguresRef, summaryCommitRef);
 
 	/**
 	 * The basket THIS page resolved server-side — the route's own answer, and the only one it obeys.
@@ -567,7 +577,7 @@ export default function CheckoutBasketScreen(props: CheckoutBasketScreenProps): 
 	const one = current.unavailableCount === 1;
 
 	return (
-		<div class="bsk" data-shelf={isShelf ? "true" : undefined}>
+		<div class="bsk" data-shelf={isShelf ? "true" : undefined} ref={bodyRef}>
 			{
 				/*
 				 * Every mutation on this surface confirms itself visually by the row changing. That channel
@@ -790,7 +800,7 @@ export default function CheckoutBasketScreen(props: CheckoutBasketScreenProps): 
 								 * is not money arithmetic.
 								 */
 							}
-							<div class="bsk-summary__figures">
+							<div class="bsk-summary__figures" ref={summaryFiguresRef}>
 								<p class="bsk-summary__total">
 									<span class="bsk-summary__total-label">Total</span>
 									<Amount value={current.net} size="hero" />
@@ -810,6 +820,7 @@ export default function CheckoutBasketScreen(props: CheckoutBasketScreenProps): 
 							<a
 								class="ui-button ui-button--accent ui-button--filled ui-button--size-lg ui-button--fluid ui-button--rounded bsk-summary__cta"
 								href={checkoutTarget}
+								ref={summaryCommitRef}
 							>
 								<span class="ui-button__label">Proceed to Checkout</span>
 							</a>
