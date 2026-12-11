@@ -5170,11 +5170,17 @@ switch is on, because a reset obtained by deception is an account-takeover path 
 **Not built yet:** that 72-hour wait (IDENTITY MFA3).
 
 **The sensitive actions.** A withdrawal, a change of payout account, an ownership transfer, a
-co-owner grant, an erasure and a change of sign-in address will always ask for the code first. The
-same actions re-check that the session has not been signed out elsewhere, since a signed-out session
-can otherwise act for up to an hour (ruling I3; the sign-in address added by Decision #451). **Not
-built yet:** the routes are IDENTITY MFA2, the payout doors MFA3. Until then, a change of sign-in
-address asks for the current password instead (§Settings, Email addresses).
+co-owner grant, an erasure and a change of sign-in address ask for a code from the authenticator
+app, given in the last 10 minutes; one code covers every such action in that time. Being signed in
+with a code days ago is not enough (Decision #729 (A)). The same actions check that the session has
+not been signed out elsewhere, since a signed-out session could otherwise act for up to an hour; a
+session signed out on another device is refused within 30 seconds (ruling I3; the sign-in address
+added by Decision #451). Someone without an authenticator turns two-step verification on before a
+withdrawal, a payout-account change, an ownership transfer or a co-owner grant. They can still erase
+their account, after typing CONFIRM, or move their sign-in address, after their current password
+(Decision #729 (B)). **Not built yet:** the code check inside the payout doors themselves (IDENTITY
+MFA3), whose screens already ask for it; and the current-password check #729 (B) names for an
+erasure without an authenticator, which the erasure flow has never had.
 
 ### Onboarding step sequence (single-screen, non-scrolling wizard)
 
@@ -5525,8 +5531,8 @@ full **Settings console** (`/settings`), one page per section. One search finds 
   be removed from Settings.
 - **Moving the sign-in address** (Decision #451). A person can sign in with any of their confirmed
   addresses instead, from that address's "Use to sign in". They prove it is them first: their
-  current password today, and the two-step code as well once two-step verification is built, if
-  they use it. An account that only signs in with Google sets a password first, from Password. The
+  current password, and a code from their authenticator given in the last 10 minutes as well if
+  they use one (Decision #729). An account that only signs in with Google sets a password first, from Password. The
   move signs every other device out, tells the account in-app (a required notice), and emails the
   old address. The old address stays on the account as an ordinary confirmed address, which can then
   be removed unless it is also the primary; the person can move the primary in the same step. Two

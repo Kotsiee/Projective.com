@@ -237,6 +237,22 @@ export function returnNotice(
 			text: "We couldn't confirm your payout setup just now. Check back in a moment.",
 		};
 	}
+	// Stripe's refresh link met the sensitive-action guard (Decision #729): a redirect can't ask for
+	// the code, so the notice does, and "Set up payouts" asks for it in place.
+	if (payouts === "step_up_required") {
+		return {
+			tone: "info",
+			text:
+				"For your security, payout changes ask for a fresh authenticator code. Continue payout setup below and we'll ask for it.",
+		};
+	}
+	if (payouts === "two_step_required") {
+		return {
+			tone: "warning",
+			text:
+				"Payout changes need two-step verification. Turn it on under Account → Two-step verification, then continue payout setup.",
+		};
+	}
 	const kyb = params.get("kyb");
 	if (kyb === "verified") return { tone: "success", text: "The business is verified." };
 	if (kyb) return { tone: "info", text: "Stripe is reviewing the business's details." };

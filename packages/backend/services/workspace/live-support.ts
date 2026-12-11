@@ -11,6 +11,7 @@ import { fail, type FieldErrors, type ServiceResult } from "../ServiceResult.ts"
 import { getUserClient } from "../../core/supabase.ts";
 import { isPayoutNotReady, payoutNotReadyRefusal } from "../../core/payout-gate.ts";
 import { planGateHeaders, planGateRefusal } from "../../core/plan-gate.ts";
+import { stepUpRefusalOf } from "../../core/step-up.ts";
 import { isTeamPersonaRefused, teamPersonaRefusal } from "../../core/team-persona-gate.ts";
 import { canReadLive, type ReadActor } from "../read-actor.ts";
 
@@ -169,6 +170,9 @@ export function refusalFrom(
 	if (code === "PGRST301" || code === "PGRST302" || /\bjwt\b/i.test(message)) {
 		return fail(401, { message: "Your session has expired. Sign in again." });
 	}
+	// `security.fn_assert_step_up` (MFA2): an ownership transfer, or a grant that adds a reserved right.
+	const stepUp = stepUpRefusalOf(error);
+	if (stepUp) return fail(stepUp.status, { message: stepUp.message, details: stepUp.details });
 	if (error && isTeamPersonaRefused(error)) {
 		const refusal = teamPersonaRefusal(error);
 		return fail(refusal.status, { message: refusal.message, details: refusal.details });

@@ -3270,7 +3270,14 @@ request lifecycle.
   shows and which entity a request acts for, never what it may do, and no RLS policy reads them (K5;
   #336 (C)).
 - **Session Integrity:** We use secure, HTTP-only cookies for session persistence to mitigate
-  XSS-based token theft.
+  XSS-based token theft. A signed-out session stops refreshing at once, but GoTrue's access token
+  is self-contained and lives out its hour. The six sensitive actions close that window: their
+  routes ask `security.fn_session_is_live` (the token's `session_id` still in `auth.sessions`) under
+  the person's token, through `SessionGuardService` (`services/auth/session-guard.ts`). The answer
+  is held in the shared KV for 30 s (`SESSION_LIVE_TTL_MS`), keyed by session id, so a session
+  signed out elsewhere is refused within 30 s on those routes. Without KV nothing is held and every
+  call asks. A check that cannot run is never held and answers `503`; `/api/auth/logout` deletes the
+  key. Everywhere else the hour remains (§Authentication & Identity, Decision #729).
 - **A door that acts for someone (T&S SN4):** a write service that calls a service-role door with an
   acting user takes that user from their own access token, verified locally (`core/acting-user.ts`),
   never from the unverified chrome decode a `ReadActor` carries.
@@ -3743,8 +3750,9 @@ PostgreSQL RLS.
   #185 posture): `org.prepare_sign_in_change` checks `auth.users` first, because GoTrue v2.197's
   admin update reports the clash only as an opaque `500 unexpected_failure`, and a failed update
   asks it again to tell a clash that slipped in between from an outage. Revoked sessions stop refreshing at once,
-  but their access tokens live out their hour until MFA2's live-session check; this is the sixth
-  step-up action (#336 ruling I3, amended by #451).
+  and their access tokens live out their hour except on the six sensitive actions, whose live-session
+  check refuses them within 30 s; this is the sixth step-up action (#336 ruling I3, amended by #451;
+  Decision #729).
 - **Two-step verification is GoTrue TOTP, opt-in for everyone (Decision #336 ruling I3 (a);
   Decision #612; IDENTITY MFA1).** `[auth.mfa.totp]` enrolment and verification are on and
   `max_enrolled_factors` is 5 (`TWO_STEP_FACTOR_LIMIT`), pinned by `deno task auth:parity`.
@@ -3773,9 +3781,27 @@ PostgreSQL RLS.
     guard's check for a session that predates enrolment (`owesTwoStep`) is defence in depth.
   - **Step-up UI.** `StepUpDialog` (`features/auth/components/`) takes a factor, runs challenge and
     verify, and resolves its `useStepUp` controller; `runWithStepUp` runs an action, opens the dialog
-    on `stepUp` and retries once. With no factor it links to Settings → Account → Two-step
-    verification. The mandatory step-up on the six actions, and the live-session check beside it,
-    are MFA2 (routes) and MFA3 (the payout doors). **Not built yet.**
+    on `stepUp` and retries once. With no factor, or on a `two_step_required` answer, it says the
+    action needs two-step verification and links to Settings → Account → Two-step verification.
+  - **The six sensitive actions (Decision #729; IDENTITY MFA2).** A withdrawal, a payout-account
+    change, an ownership transfer, a co-owner grant, an erasure and a sign-in address change need a
+    code given within `step_up_window_minutes` (10, `security.platform_params`; an integer 1–60,
+    anything else reads as 10), because an `aal2` session can be 30 days old. The route guard
+    (`apps/web/utils/sensitive-guard.ts` `requireSensitive`, over `SessionGuardService.check`)
+    verifies the token, checks the session is live (§Session Integrity) and reads
+    `lastProvedAt(assurance, ["totp"])` against the dial (`core/step-up.ts` `stepUpVerdict`). With no
+    factor (no `twoStep`, not `aal2`, no `totp` proof) it answers `two_step_required`, except for an
+    erasure and a sign-in change, which admit a factorless caller at `aal1`. The SQL door asserts the
+    same through `security.fn_assert_step_up`, which raises `PT401` (HTTP 401) with
+    `step_up_required` · `two_step_required` · `session_revoked`. That is the real gate against a
+    token sent straight to PostgREST. Each service's refusal mapper reads it through
+    `core/step-up.ts` `stepUpRefusalOf`, so a route answers the same envelope whichever side
+    refused: `401 { ok: false, message, reason, stepUp: true }` plus `x-pj-step-up`, which
+    `apiFetch` passes through untouched instead of refreshing. A token held at the
+    `two_step_pending` role (Decision #736), which PostgREST refuses, is asked for the code without
+    asking the database; the code mints an `aal2` session and the retry checks it. The stub backend
+    reads the Dev Context Switcher's `aal` axis: `aal1` asks for a code. The code inside the payout doors
+    (`finance.begin_payout`, `finance.record_payout_account`) is MFA3; their routes already ask.
   - **Recovery (Decision #612 (A)).** A second authenticator is offered while there is only one. A
     person who lost every authenticator proves their password (GoTrue's grant, the sign-in-change
     precedent, its own session revoked) and a six-digit code mailed to the sign-in address

@@ -147,11 +147,88 @@ export const TwoStepUnenrollInputSchema = z.object({ factorId: FactorId });
 export type TwoStepUnenrollInput = z.infer<typeof TwoStepUnenrollInputSchema>;
 
 /**
- * The answer that asks the caller to step up first: `401 { stepUp: true }`. The island opens the
- * `StepUpDialog`, then retries the same request once.
+ * The answer that asks the caller to step up first: `401 { stepUp: true, reason? }`. The island opens
+ * the `StepUpDialog` (in its "turn two-step on first" state for `two_step_required`), then retries the
+ * same request once. `reason` is absent on MFA1's own answers, which only ever mean a code.
  */
-export const StepUpAnswerSchema = z.object({ stepUp: z.literal(true) });
+export const StepUpAnswerSchema = z.object({
+	stepUp: z.literal(true),
+	reason: z.enum(["step_up_required", "two_step_required"]).optional(),
+});
 export type StepUpAnswer = z.infer<typeof StepUpAnswerSchema>;
+// #endregion
+
+// #region Sensitive-action guard (MFA2, Decision #729)
+/**
+ * The SQLSTATE `security.fn_assert_step_up` raises inside the sensitive doors. PostgREST turns a
+ * `PTxyz` SQLSTATE into HTTP `xyz`, so the database's refusal reaches the service as a 401 with this
+ * code, its MESSAGE prefixed by a {@link StepUpReason} and its DETAIL the bare reason.
+ */
+export const STEP_UP_SQLSTATE = "PT401";
+
+/**
+ * Why a sensitive action (a withdrawal, a payout-account change, an ownership transfer, a co-owner
+ * grant, an erasure, a change of sign-in address) was refused, the same at the route and in SQL:
+ *
+ * - `step_up_required` — the person has an authenticator, but no code was given in this session
+ *   within `step_up_window_minutes`: ask for one, then retry;
+ * - `two_step_required` — the person has no verified authenticator and this action needs one
+ *   (withdrawals, payout-account changes, ownership transfer, co-owner grants): turn it on first;
+ * - `session_revoked` — the session was signed out (elsewhere, or by an operator) or the account was
+ *   banned or deleted, though its access token has not expired: the cookies are cleared.
+ */
+export const StepUpReason = z.enum(["step_up_required", "two_step_required", "session_revoked"]);
+export type StepUpReason = z.infer<typeof StepUpReason>;
+
+/** The two reasons the person can answer in place: a code, or turning two-step on first. */
+export type StepUpAskReason = Exclude<StepUpReason, "session_revoked">;
+
+/**
+ * The response header a step-up `401` carries (its value is the {@link StepUpAskReason}). The client's
+ * session recovery (`apiFetch`) reads it before anything else: this `401` is a question for the
+ * person, not an expired token, so it must not be refreshed, retried or sent to sign-in.
+ */
+export const STEP_UP_HEADER = "x-pj-step-up";
+
+/**
+ * The database role the access-token hook gives a token of a person with a verified authenticator
+ * that has not given the code (`security.fn_two_step_hold`; Decision #736, PRD-C40). PostgREST and
+ * Storage refuse it, so the sensitive-action guard asks for the code without asking the database.
+ */
+export const TWO_STEP_PENDING_ROLE = "two_step_pending";
+
+/**
+ * The recency dial, `security.platform_params.step_up_window_minutes`: how many minutes a code stays
+ * good for the six actions. A missing, non-integer or out-of-range value reads as the default, the
+ * same reading `security.fn_assert_step_up` gives it.
+ */
+export const STEP_UP_WINDOW: {
+	readonly key: "step_up_window_minutes";
+	readonly defaultMinutes: 10;
+	readonly minMinutes: 1;
+	readonly maxMinutes: 60;
+} = Object.freeze({
+	key: "step_up_window_minutes",
+	defaultMinutes: 10,
+	minMinutes: 1,
+	maxMinutes: 60,
+});
+
+/** Read the dial's stored value (a jsonb number) as minutes; anything else is the default. */
+export function stepUpWindowMinutes(raw: unknown): number {
+	const value = typeof raw === "string" && raw.trim() !== "" ? Number(raw) : raw;
+	return typeof value === "number" && Number.isInteger(value) &&
+			value >= STEP_UP_WINDOW.minMinutes && value <= STEP_UP_WINDOW.maxMinutes
+		? value
+		: STEP_UP_WINDOW.defaultMinutes;
+}
+
+/** What a refusal says, by reason. */
+export const STEP_UP_COPY: Readonly<Record<StepUpReason, string>> = Object.freeze({
+	step_up_required: "Enter a code from your authenticator app to confirm it's you.",
+	two_step_required: "This needs two-step verification. Turn it on in Settings, then try again.",
+	session_revoked: "This session was signed out. Sign in again to continue.",
+});
 // #endregion
 
 // #region Recovery (Decision #612 (A))

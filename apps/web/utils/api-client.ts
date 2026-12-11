@@ -28,6 +28,7 @@
  * attempted for a request that was never sent. The global `fetch` wrapper applies the same rule to
  * code that bypasses this client; the check is repeated here so the client is correct on its own.
  */
+import { STEP_UP_HEADER } from "@projective/types/auth";
 import { browserIsOffline, refuseOfflineWrite } from "./offline-guards.ts";
 import { isBackgroundRequest, requestFacts } from "./offline.ts";
 
@@ -69,18 +70,21 @@ function redirectToLogin(): void {
  * `fetch` with transparent 401 → refresh → retry recovery. A non-401 response (success or any other
  * error) passes straight through untouched. On an unrecoverable 401 it redirects to `/login` and
  * returns the original 401 response so the caller's soft error-handling still resolves.
+ *
+ * A step-up 401 (the sensitive-action guard asking for a code, marked by `STEP_UP_HEADER`) is not an
+ * expired session: it passes straight through too, for `runWithStepUp` to open the code dialog.
  */
 export async function apiFetch(input: string, init?: RequestInit): Promise<Response> {
 	const refused = refuseOfflineWrite(input, init);
 	if (refused) return refused;
 
 	const res = await fetch(input, init);
-	if (res.status !== 401) return res;
+	if (res.status !== 401 || res.headers.has(STEP_UP_HEADER)) return res;
 
 	const outcome = await refreshSession();
 	if (outcome === "renewed") {
 		const retry = await fetch(input, init);
-		if (retry.status !== 401) return retry;
+		if (retry.status !== 401 || retry.headers.has(STEP_UP_HEADER)) return retry;
 	}
 
 	// A refresh that could not be ANSWERED is not a refresh that was refused: if the connection dropped

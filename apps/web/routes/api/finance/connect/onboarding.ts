@@ -1,6 +1,7 @@
 import { define } from "@web/utils/state.ts";
 import { ConnectOnboardingInputSchema } from "@projective/types/finance";
 import { readActor } from "@web/utils/api-session.ts";
+import { requireSensitive, stepUpResponse } from "@web/utils/sensitive-guard.ts";
 import { invalidBody, readJson, toPaymentsResponse } from "@features/payments/core/respond.ts";
 import { PaymentBackendService } from "@server/services/finance/PaymentBackendService.ts";
 
@@ -15,13 +16,18 @@ import { PaymentBackendService } from "@server/services/finance/PaymentBackendSe
  *
  * Body: `{ scope: "personal" | "team", teamId?, country }` — `country` (ISO alpha-2) is fixed by
  * Stripe at creation and ignored when the owner already has an account.
+ *
+ * A payout-account change is a sensitive action (Decision #729): a live session and a code given
+ * within the dial, else `401 { stepUp: true, reason }` (`utils/sensitive-guard.ts`), the same answer
+ * the SQL door's refusal gets.
  */
 export const handler = define.handlers({
 	async POST(ctx) {
 		const parsed = ConnectOnboardingInputSchema.safeParse(await readJson(ctx.req));
 		if (!parsed.success) return invalidBody(parsed.error);
-		return toPaymentsResponse(
-			await PaymentBackendService.startConnectOnboarding(parsed.data, readActor(ctx)),
-		);
+		const guarded = await requireSensitive(ctx);
+		if (guarded) return guarded;
+		const result = await PaymentBackendService.startConnectOnboarding(parsed.data, readActor(ctx));
+		return stepUpResponse(ctx.req, result) ?? toPaymentsResponse(result);
 	},
 });

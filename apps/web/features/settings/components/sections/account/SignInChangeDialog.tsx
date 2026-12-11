@@ -6,6 +6,9 @@ import { Button, Checkbox, FormControl, Password } from "@projective/ui/fields";
 import { SIGN_IN_CHANGE_LIMIT, type UserEmail } from "@projective/types/org";
 import { CaptchaField } from "@features/auth/components/CaptchaField.tsx";
 import { useCaptcha } from "@features/auth/hooks/useCaptcha.ts";
+import { StepUpDialog } from "@features/auth/components/StepUpDialog.tsx";
+import { useStepUp } from "@features/auth/hooks/useStepUp.ts";
+import { runWithStepUp } from "@features/auth/core/two-step-client.ts";
 import { SettingsService, type SignInSaved } from "../../../core/SettingsService.ts";
 
 const PASSWORD_HINT =
@@ -29,9 +32,14 @@ export interface SignInChangeDialogProps {
  * sign-in to a confirmed address (Decision #451). It says, before they confirm, what happens: the
  * other devices are signed out and the old address is told. Why it asks for the password, the limit
  * and what happens to the old address sit behind the password's "?" hint.
+ *
+ * A person with an authenticator is also asked for a recent code (Decision #729): the server answers
+ * `stepUp`, the `StepUpDialog` opens over this one, and the move is retried once with the same
+ * password and bot-check token (a step-up refusal is decided before either is spent).
  */
 export function SignInChangeDialog(props: SignInChangeDialogProps): JSX.Element {
 	const captcha = useCaptcha();
+	const stepUp = useStepUp();
 	const password = useSignal("");
 	const makePrimary = useSignal(false);
 	const busy = useSignal(false);
@@ -58,11 +66,15 @@ export function SignInChangeDialog(props: SignInChangeDialogProps): JSX.Element 
 		fieldError.value = null;
 		formError.value = null;
 		const captchaToken = await captcha.take();
-		const res = await SettingsService.makeSignInEmail(target.id, {
+		const input = {
 			password: password.value,
 			captchaToken,
 			makePrimary: makePrimary.value && !target.isPrimary,
-		});
+		};
+		const res = await runWithStepUp(
+			() => SettingsService.makeSignInEmail(target.id, input),
+			stepUp.request,
+		);
 		captcha.reset();
 		busy.value = false;
 		if (!res.ok) {
@@ -142,6 +154,7 @@ export function SignInChangeDialog(props: SignInChangeDialogProps): JSX.Element 
 								</p>
 							)
 							: null}
+						<StepUpDialog controller={stepUp} action="change the address you sign in with" />
 					</div>
 				)
 				: null}

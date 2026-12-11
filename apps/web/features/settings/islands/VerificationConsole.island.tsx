@@ -17,6 +17,9 @@ import type {
 } from "@projective/types/finance";
 import type { EarnedVerificationStamp } from "@projective/types/org";
 import { PaymentsService } from "@features/payments/core/PaymentsService.ts";
+import { StepUpDialog } from "@features/auth/components/StepUpDialog.tsx";
+import { useStepUp } from "@features/auth/hooks/useStepUp.ts";
+import { runWithStepUp } from "@features/auth/core/two-step-client.ts";
 import { requestDiscoveryRefresh } from "@features/discovery/core/score-live.ts";
 import { type MarkTone, StatusMark } from "../components/SettingsParts.tsx";
 import { TaxDocumentsSection } from "../components/TaxDocumentsSection.tsx";
@@ -97,6 +100,8 @@ export default function VerificationConsole(props: VerificationConsoleProps): JS
 	const busy = useSignal<string | null>(null);
 	const payoutCountry = useSignal("GB");
 	const businessCountry = useSignal<Record<string, string>>({});
+	/** A payout-account change asks for a recent authenticator code (Decision #729). */
+	const stepUp = useStepUp();
 	/** Mount our own toast stack only when no other island already put one up (one module store). */
 	const ownToasts = useSignal(false);
 	const toast = useToast();
@@ -312,11 +317,12 @@ export default function VerificationConsole(props: VerificationConsoleProps): JS
 						onAction={payout.action && !locked
 							? () =>
 								void go("payouts", "Couldn't open payout setup", () =>
-									PaymentsService.startPayoutOnboarding({
-										scope: "personal",
-										country: payoutCountry.value,
-										returnTo: "settings",
-									}))
+									runWithStepUp(() =>
+										PaymentsService.startPayoutOnboarding({
+											scope: "personal",
+											country: payoutCountry.value,
+											returnTo: "settings",
+										}), stepUp.request))
 							: null}
 						busy={busy.value === "payouts"}
 						disabled={anyBusy}
@@ -405,6 +411,7 @@ export default function VerificationConsole(props: VerificationConsoleProps): JS
 				</>
 			)}
 			{ownToasts.value && <Toast />}
+			<StepUpDialog controller={stepUp} action="change where your earnings are paid" />
 		</section>
 	);
 }

@@ -2,6 +2,7 @@ import { define } from "@web/utils/state.ts";
 import { readActor } from "@web/utils/api-session.ts";
 import { invalidBody, serviceBody, serviceResponse } from "@web/utils/service-response.ts";
 import { respondWithReissuedSession } from "@web/utils/session.ts";
+import { requireSensitive, stepUpResponse } from "@web/utils/sensitive-guard.ts";
 import type { ServiceResult } from "@server/services/ServiceResult.ts";
 import { DeletionScope, ScheduleDeletionSchema } from "@projective/types/org";
 import { AccountLifecycleBackendService } from "@server/services/user/AccountLifecycleBackendService.ts";
@@ -20,12 +21,20 @@ import { AccountLifecycleBackendService } from "@server/services/user/AccountLif
  * A freelancer-profile change flips `isFreelancer` on the token, so a successful one re-issues the
  * session on the same response (`claimsStale: true` when it could not; Decision #193). Account
  * deletion changes no claim and leaves the session alone.
+ *
+ * An erasure (the account scope, or `explicit: true`) is a sensitive action (Decision #729): a live
+ * session, and a code given within the dial from a person with an authenticator, else
+ * `401 { stepUp: true, reason }` (`utils/sensitive-guard.ts`), the same answer the SQL door's refusal
+ * gets. A person with no authenticator goes on (`factorlessOk`): erasure is a legal right. A switch
+ * to client erases nothing and is not guarded.
  */
 function answer<T extends object>(
 	req: Request,
 	scope: DeletionScope,
 	result: ServiceResult<T>,
 ): Response | Promise<Response> {
+	const stepUp = stepUpResponse(req, result);
+	if (stepUp) return stepUp;
 	if (!result.ok || scope !== "freelancer_profile") return serviceResponse(result);
 	return respondWithReissuedSession(req, serviceBody(result), result.status);
 }
@@ -44,6 +53,10 @@ export const handler = define.handlers({
 				"explicit",
 				explicit.code === "custom" ? explicit.message : "Send explicit as true or false.",
 			);
+		}
+		if (parsed.data.scope === "account" || parsed.data.explicit === true) {
+			const guarded = await requireSensitive(ctx, { factorlessOk: true });
+			if (guarded) return guarded;
 		}
 		return answer(
 			ctx.req,

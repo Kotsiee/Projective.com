@@ -23,17 +23,18 @@ export interface StepUpDialogProps {
 	factors?: readonly TwoStepFactor[];
 }
 
-type View = "loading" | "none" | "code" | "recovery";
+type View = "loading" | "required" | "code" | "recovery";
 
 /**
  * StepUpDialog — "enter a code from your authenticator" before a sensitive action (Decision #336,
- * ruling I3). It takes a factor (picking one when the person has several), runs GoTrue's challenge
- * and verify through `POST /api/auth/mfa/verify`, and resolves its {@link StepUpController} with
- * `true` once the code verified: the session is then `aal2` and the caller retries the action.
+ * ruling I3; #729). It takes a factor (picking one when the person has several), runs GoTrue's
+ * challenge and verify through `POST /api/auth/mfa/verify`, and resolves its {@link StepUpController}
+ * with `true` once the code verified: the session is then `aal2` and the caller retries the action.
  *
- * With no authenticator it says so and links to Settings → Account → Two-step verification
- * (MFA2's actions are refused until one is added). "Lost your authenticator?" swaps the code entry
- * for the recovery panel in place (Decision #612 (A)).
+ * Opened for `two_step_required` (the action needs an authenticator and the person has none), or
+ * finding no verified authenticator, it says two-step verification must be on first and links to
+ * Settings → Account → Two-step verification; it then only ever resolves `false`. "Lost your
+ * authenticator?" swaps the code entry for the recovery panel in place (Decision #612 (A)).
  */
 export function StepUpDialog(props: StepUpDialogProps): JSX.Element {
 	const { controller } = props;
@@ -49,6 +50,10 @@ export function StepUpDialog(props: StepUpDialogProps): JSX.Element {
 		if (!controller.open.value) return;
 		error.value = null;
 		otp.reset();
+		if (controller.reason.value === "two_step_required") {
+			view.value = "required";
+			return;
+		}
 		if (props.factors) {
 			show(props.factors);
 			return;
@@ -68,7 +73,7 @@ export function StepUpDialog(props: StepUpDialogProps): JSX.Element {
 		const verified = list.filter((f) => f.status === "verified");
 		factors.value = verified;
 		factorId.value = verified[0]?.id ?? "";
-		view.value = verified.length ? "code" : "none";
+		view.value = verified.length ? "code" : "required";
 	}
 
 	async function verify(): Promise<void> {
@@ -88,11 +93,18 @@ export function StepUpDialog(props: StepUpDialogProps): JSX.Element {
 	const lede = props.action
 		? `To ${props.action}, enter the 6-digit code from your authenticator app.`
 		: "Enter the 6-digit code from your authenticator app.";
+	const requiredLede = props.action
+		? `To ${props.action}, turn on two-step verification first.`
+		: "This needs two-step verification, which isn't on for your account yet.";
 
 	return (
 		<Dialog
 			visible={controller.open}
-			header={view.value === "recovery" ? "Lost your authenticator?" : "Confirm it's you"}
+			header={view.value === "recovery"
+				? "Lost your authenticator?"
+				: view.value === "required"
+				? "Turn on two-step verification"
+				: "Confirm it's you"}
 			width="var(--overlay-w-sm)"
 			class="two-step"
 			initialFocusRef={codeRef}
@@ -120,14 +132,13 @@ export function StepUpDialog(props: StepUpDialogProps): JSX.Element {
 		>
 			{view.value === "loading"
 				? <p class="two-step__lede" aria-busy="true">Loading your authenticators…</p>
-				: view.value === "none"
+				: view.value === "required"
 				? (
 					<div class="two-step__body">
-						<p class="two-step__lede">
-							This needs a code from an authenticator app, and your account doesn't have one yet.
-						</p>
+						<p class="two-step__lede">{requiredLede}</p>
 						<p class="two-step__meta">
-							Turn on two-step verification in Settings, then come back and try again.
+							It asks for a code from an authenticator app on your phone. Add one in Settings, then
+							come back and try again.
 						</p>
 						<div class="two-step__actions">
 							<Button

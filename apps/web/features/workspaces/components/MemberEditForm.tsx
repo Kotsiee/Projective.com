@@ -19,6 +19,9 @@ import {
 	type WorkspaceDetail,
 	type WorkspaceMember,
 } from "@projective/types/workspace";
+import { StepUpDialog } from "@features/auth/components/StepUpDialog.tsx";
+import { useStepUp } from "@features/auth/hooks/useStepUp.ts";
+import { runWithStepUp } from "@features/auth/core/two-step-client.ts";
 import { WorkspaceService } from "../core/WorkspaceService.ts";
 import {
 	assignableRoles,
@@ -76,6 +79,8 @@ export interface MemberEditFormProps {
  * from the SSOT's `permissionFacets()` over the DRAFT, so the list previews what saving does. A switch
  * the viewer may not flip is drawn as text, never a dead control. A business's reserved grant owes a
  * typed CONFIRM and the manager cap is said before Save (BU7). Cancel is tier 5, Save tier 3.
+ * Adding a reserved right is a sensitive action (Decision #729): when the database asks for a recent
+ * authenticator code, the `StepUpDialog` opens and the save is retried once.
  *
  * Rendered only for a viewer the rank rule lets edit this member.
  */
@@ -92,6 +97,7 @@ export function MemberEditForm(props: MemberEditFormProps): JSX.Element {
 	const saving = useSignal(false);
 	const error = useSignal<string | null>(null);
 	const confirmText = useSignal("");
+	const stepUp = useStepUp();
 
 	const rank = useComputed(() => draftRankOf(member, ws.roles, roleId.value));
 	const fitted = useComputed(() => overridesAtRank(ws.kind, overrides.value, rank.value));
@@ -166,13 +172,14 @@ export function MemberEditForm(props: MemberEditFormProps): JSX.Element {
 			saving.value = true;
 			error.value = null;
 		});
-		const res = await WorkspaceService.updateMember({
-			kind: ws.kind,
-			workspaceId: ws.id,
-			memberId: member.id,
-			...changes,
-			...(confirmOwed ? { confirm: RESERVED_GRANT_CONFIRMATION } : {}),
-		});
+		const res = await runWithStepUp(() =>
+			WorkspaceService.updateMember({
+				kind: ws.kind,
+				workspaceId: ws.id,
+				memberId: member.id,
+				...changes,
+				...(confirmOwed ? { confirm: RESERVED_GRANT_CONFIRMATION } : {}),
+			}), stepUp.request);
 		saving.value = false;
 		if (!res.ok || !res.data) {
 			error.value = memberSaveRefusal(res, capContext);
@@ -358,6 +365,7 @@ export function MemberEditForm(props: MemberEditFormProps): JSX.Element {
 					/>
 				))}
 			</div>
+			<StepUpDialog controller={stepUp} action="give a reserved right" />
 		</div>
 	);
 }

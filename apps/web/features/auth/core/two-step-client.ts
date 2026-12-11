@@ -1,5 +1,6 @@
 import type { EmailDeliveryOutcome } from "@projective/types/org";
 import type {
+	StepUpAskReason,
 	TwoStepEnrollment,
 	TwoStepFactor,
 	TwoStepResetMethod,
@@ -92,16 +93,32 @@ export const TwoStepClient = {
 
 // #region Step-up
 /**
- * Run an action; when it answers `stepUp`, ask for a code (`stepUp()` opens the `StepUpDialog` and
- * resolves `true` once a code verified) and retry the action ONCE. A dismissed dialog answers the
- * first refusal, so the caller shows its message.
+ * The fields a step-up refusal adds to any feature's answer envelope (`401 { ok: false, message,
+ * stepUp: true, reason }`, `utils/sensitive-guard.ts`): the wallet's, the workspace console's, the
+ * payments routes', Settings' and the `/api/auth/mfa/*` routes' alike.
  */
-export async function runWithStepUp<T>(
-	action: () => Promise<TwoStepAnswer<T>>,
-	stepUp: () => Promise<boolean>,
-): Promise<TwoStepAnswer<T>> {
+export interface StepUpFields {
+	ok: boolean;
+	stepUp?: boolean;
+	reason?: unknown;
+}
+
+/**
+ * Run an action; when it answers `stepUp`, open the `StepUpDialog` (`stepUp(reason)` resolves `true`
+ * once a code verified) and retry the action ONCE. `two_step_required` opens the dialog's "turn
+ * two-step on first" state, which never verifies a code, so nothing is retried. A dismissed dialog
+ * answers the first refusal, so the caller shows its message. One helper for the six sensitive
+ * actions (Decision #729) and MFA1's own authenticator removal.
+ */
+export async function runWithStepUp<R extends StepUpFields>(
+	action: () => Promise<R>,
+	stepUp: (reason: StepUpAskReason) => Promise<boolean>,
+): Promise<R> {
 	const first = await action();
-	if (!first.stepUp) return first;
-	return (await stepUp()) ? action() : first;
+	if (first.stepUp !== true) return first;
+	const reason: StepUpAskReason = first.reason === "two_step_required"
+		? "two_step_required"
+		: "step_up_required";
+	return (await stepUp(reason)) ? action() : first;
 }
 // #endregion

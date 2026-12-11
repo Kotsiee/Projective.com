@@ -13,6 +13,9 @@ import {
 	type DeletionWindows,
 	type ErasureSeat,
 } from "@projective/types/org";
+import { StepUpDialog } from "@features/auth/components/StepUpDialog.tsx";
+import { useStepUp } from "@features/auth/hooks/useStepUp.ts";
+import { runWithStepUp } from "@features/auth/core/two-step-client.ts";
 import { SettingsService } from "../../../core/SettingsService.ts";
 
 /**
@@ -107,12 +110,17 @@ export interface RemovalDialogProps {
  * that must be finished first (and keeps the confirm off until it is), and asks the person to type
  * {@link DELETION_CONFIRMATION} — a phrase every account can type, including one that only signs in
  * with Google. The definer checks the phrase again and sets the window from its dial.
+ *
+ * An erasure (the account, or the freelancer data) is a sensitive action (Decision #729): a person
+ * with an authenticator is asked for a recent code (`StepUpDialog`, then one retry); a person without
+ * one goes on, erasure being a legal right.
  */
 export function RemovalDialog(props: RemovalDialogProps): JSX.Element {
 	const copy = removalCopy(props.kind, props.windows);
 	const scope = SCOPE[props.kind];
 	const typed = useSignal("");
 	const busy = useSignal(false);
+	const stepUp = useStepUp();
 	const error = useSignal<string | null>(null);
 	const fieldRef = useRef<HTMLDivElement>(null);
 	const inputId = `stg-removal-${props.kind}`;
@@ -130,11 +138,13 @@ export function RemovalDialog(props: RemovalDialogProps): JSX.Element {
 		if (!ready || busy.value) return;
 		busy.value = true;
 		error.value = null;
-		const res = await SettingsService.scheduleDeletion({
-			scope,
-			confirmation: typed.value.trim(),
-			...(props.kind === "erase_freelancer" ? { explicit: true } : {}),
-		});
+		const confirmation = typed.value.trim();
+		const res = await runWithStepUp(() =>
+			SettingsService.scheduleDeletion({
+				scope,
+				confirmation,
+				...(props.kind === "erase_freelancer" ? { explicit: true } : {}),
+			}), stepUp.request);
 		busy.value = false;
 		if (!res.ok) {
 			error.value = res.message;
@@ -233,6 +243,7 @@ export function RemovalDialog(props: RemovalDialogProps): JSX.Element {
 						</p>
 					)
 					: null}
+				<StepUpDialog controller={stepUp} action={copy.verb.toLowerCase()} />
 			</div>
 		</Dialog>
 	);

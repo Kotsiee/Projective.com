@@ -78,6 +78,9 @@ import {
 	readLegalAcceptanceRequired,
 } from "@projective/types/legal";
 import { CommitAcceptanceDialog } from "@features/legal/components/CommitAcceptanceDialog.tsx";
+import { StepUpDialog } from "@features/auth/components/StepUpDialog.tsx";
+import { useStepUp } from "@features/auth/hooks/useStepUp.ts";
+import { runWithStepUp } from "@features/auth/core/two-step-client.ts";
 import { ActionIcon, CategoryIcon, WalletGlyph } from "./wallet-glyphs.tsx";
 
 /** The data every wallet dialog draws from. */
@@ -329,6 +332,8 @@ function MoveDialog(
 ): JSX.Element {
 	const { overview, switcher, action } = props;
 	const closing = useClosing(props.id);
+	/** A withdrawal asks for a recent authenticator code (Decision #729). */
+	const stepUp = useStepUp();
 	const step = useSignal<MoveStep>("compose");
 	const amount = useSignal<number | null>(null);
 	const destination = useSignal("");
@@ -475,14 +480,15 @@ function MoveDialog(
 					legalAcceptance,
 				});
 			case "withdraw":
-				return WalletService.withdraw({
-					...target,
-					amountMinor: minor,
-					currency,
-					destinationId: method.value || null,
-					instant: false,
-					idempotencyKey: attempt.current,
-				});
+				return runWithStepUp(() =>
+					WalletService.withdraw({
+						...target,
+						amountMinor: minor,
+						currency,
+						destinationId: method.value || null,
+						instant: false,
+						idempotencyKey: attempt.current,
+					}), stepUp.request);
 			default:
 				return WalletService.topUp({
 					...target,
@@ -945,6 +951,7 @@ function MoveDialog(
 			{action === "fund_escrow" && (
 				<CommitAcceptanceDialog request={escrowAsk} onAccept={(stamp) => void commit(stamp)} />
 			)}
+			{action === "withdraw" && <StepUpDialog controller={stepUp} action="withdraw money" />}
 		</Frame>
 	);
 }

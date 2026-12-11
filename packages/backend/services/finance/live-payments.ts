@@ -27,6 +27,7 @@ import { businessAuthorityRefusal } from "../../core/business-authority.ts";
 import { businessNotActiveRefusal } from "../../core/business-lifecycle.ts";
 import { legalAcceptanceRefusal } from "../../core/legal-gate.ts";
 import { spendGateRefusal } from "../../core/spend-gate.ts";
+import { stepUpRefusalOf } from "../../core/step-up.ts";
 import { getServiceClient, getUserClient } from "../../core/supabase.ts";
 import { touchProjectsOf } from "../projects/freshness.ts";
 import type { SupabaseClient } from "supabaseClient";
@@ -127,6 +128,10 @@ export function refusalOf(
 	if (isAgeRestricted(error)) {
 		return { status: AGE_RESTRICTED.status, message: AGE_RESTRICTED.message };
 	}
+	// `security.fn_assert_step_up` (MFA2/MFA3): a withdrawal or a payout-account change asks for a
+	// recent code.
+	const stepUp = stepUpRefusalOf(error);
+	if (stepUp) return stepUp;
 	// `legal_acceptance_required:` — a card escrow lock asks for the Escrow Terms first (LG3).
 	const legal = legalAcceptanceRefusal(error);
 	if (legal) return legal;

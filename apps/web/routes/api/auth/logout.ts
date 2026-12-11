@@ -3,6 +3,7 @@ import { readCookies, SB_ACCESS_COOKIE, sessionClearCookies } from "@web/utils/a
 import { AuthBackendService } from "@server/services/auth/AuthBackendService.ts";
 import { authSubject, refuseIfThrottled } from "@features/auth/core/throttle.ts";
 import { UserBackendService } from "@server/services/user/UserBackendService.ts";
+import { SessionGuardService } from "@server/services/auth/session-guard.ts";
 
 /**
  * `POST /api/auth/logout` — end the session.
@@ -13,6 +14,9 @@ import { UserBackendService } from "@server/services/user/UserBackendService.ts"
  * `sb-*` session cookies. Cookie clearing is the authoritative sign-out: once the browser can no longer
  * present a session, the `(dashboard)` guard bounces and every RLS-scoped read is denied. Always 200,
  * even if revocation failed, so the UI can proceed to redirect without a dead-end.
+ *
+ * The sensitive-action guard's held "this session is live" answer goes too (`SessionGuardService`,
+ * MFA2), so the token cannot ride a cached answer through a sensitive route after sign-out.
  */
 export const handler = define.handlers({
 	async POST(ctx) {
@@ -21,6 +25,7 @@ export const handler = define.handlers({
 		if (!refuseIfThrottled(ctx.req, "logout", authSubject(ctx.req, ctx.info.remoteAddr))) {
 			await AuthBackendService.signOut({ accessToken });
 		}
+		await SessionGuardService.forget(accessToken);
 
 		// The server's remembered header identity goes too (only a verified session names a user).
 		const userId = ctx.state.isAuthenticated ? ctx.state.userContext?.userId : null;

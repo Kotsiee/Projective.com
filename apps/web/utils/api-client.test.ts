@@ -1,6 +1,7 @@
 import { assertEquals } from "@std/assert";
 import { apiFetch } from "./api-client.ts";
 import { BACKGROUND_HEADER } from "./offline.ts";
+import { STEP_UP_HEADER } from "@projective/types/auth";
 
 /**
  * api-client_test — the 401 → refresh → retry interceptor against a scripted `fetch` and a fake
@@ -78,4 +79,40 @@ Deno.test("apiFetch: an unavailable refresh keeps the reader where they are", as
 	assertEquals(status, 401);
 	assertEquals(navigatedTo, null);
 	assertEquals(calls, ["/api/projects/list", "/api/auth/refresh"]);
+});
+
+Deno.test("apiFetch: a step-up 401 is a question for the person, never a refresh or a sign-in", async () => {
+	const g = globalThis as { location?: unknown };
+	const hadLocation = "location" in g;
+	const prevLocation = g.location;
+	const realFetch = globalThis.fetch;
+	const calls: string[] = [];
+	let navigatedTo: string | null = null;
+	g.location = {
+		pathname: "/wallet",
+		search: "",
+		set href(value: string) {
+			navigatedTo = value;
+		},
+	};
+	globalThis.fetch = (input: string | URL | Request) => {
+		calls.push(String(input));
+		return Promise.resolve(
+			Response.json({ ok: false, stepUp: true, reason: "step_up_required" }, {
+				status: 401,
+				headers: { [STEP_UP_HEADER]: "step_up_required" },
+			}),
+		);
+	};
+	try {
+		const res = await apiFetch("/api/wallet/action", { method: "POST", body: "{}" });
+		assertEquals(res.status, 401);
+		assertEquals((await res.json()).stepUp, true);
+		assertEquals(calls, ["/api/wallet/action"]);
+		assertEquals(navigatedTo, null);
+	} finally {
+		globalThis.fetch = realFetch;
+		if (hadLocation) g.location = prevLocation;
+		else delete g.location;
+	}
 });

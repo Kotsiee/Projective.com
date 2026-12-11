@@ -3,6 +3,7 @@ import { asAuthenticatedContext } from "@projective/types/auth";
 import { WithdrawInputSchema } from "@projective/types/finance";
 import { readActor } from "@web/utils/api-session.ts";
 import { refuseIfRestricted } from "@web/utils/age-gate.ts";
+import { requireSensitive, stepUpResponse } from "@web/utils/sensitive-guard.ts";
 import { toFieldErrors, toWalletResponse } from "@features/wallet/core/respond.ts";
 import { walletQueryFrom } from "@features/wallet/core/wallet-model.ts";
 import { WalletBackendService } from "@server/services/finance/WalletBackendService.ts";
@@ -16,6 +17,9 @@ import { WalletBackendService } from "@server/services/finance/WalletBackendServ
  *   `action: "withdraw"` runs, addressed by its own resource. The fat {@link WalletBackendService}
  *   debits the wallet through `finance.begin_payout` (which applies the KYC/KYB gates and requires a
  *   verified payout account) and sends the Stripe Transfer; this route only parses and validates.
+ *   A withdrawal is a sensitive action (Decision #729): a live session and a code given within the
+ *   dial, else `401 { stepUp: true, reason }` (`utils/sensitive-guard.ts`), the same answer the SQL
+ *   door's refusal gets.
  */
 export const handler = define.handlers({
 	async GET(ctx) {
@@ -40,13 +44,14 @@ export const handler = define.handlers({
 				{ status: 422 },
 			);
 		}
+		const guarded = await requireSensitive(ctx);
+		if (guarded) return guarded;
 		const base = walletQueryFrom(ctx.url.searchParams, asAuthenticatedContext(ctx.state.userContext));
-		return toWalletResponse(
-			await WalletBackendService.withdraw(
-				parsed.data,
-				{ ...base, display: parsed.data.display ?? base.display },
-				actor,
-			),
+		const result = await WalletBackendService.withdraw(
+			parsed.data,
+			{ ...base, display: parsed.data.display ?? base.display },
+			actor,
 		);
+		return stepUpResponse(ctx.req, result) ?? toWalletResponse(result);
 	},
 });

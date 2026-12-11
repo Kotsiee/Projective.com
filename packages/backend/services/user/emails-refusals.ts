@@ -7,6 +7,7 @@ import {
 	UserEmailSchema,
 } from "@projective/types/org";
 import { fail, type FailureDetails, type ServiceResult } from "../ServiceResult.ts";
+import { stepUpRefusalOf } from "../../core/step-up.ts";
 
 /**
  * emails-refusals — the pure half of {@link EmailsBackendService}: turning what the 00001050 email
@@ -146,6 +147,10 @@ function retryAtOf(code: EmailRefusal, error: RpcError): FailureDetails {
  * is reported as an outage, never as success.
  */
 export function emailFailure(error: RpcError): ServiceResult<never> {
+	// `security.fn_assert_step_up` (MFA2): moving the sign-in asks a person with an authenticator for
+	// a recent code.
+	const stepUp = stepUpRefusalOf(error);
+	if (stepUp) return fail(stepUp.status, { message: stepUp.message, details: stepUp.details });
 	const code = emailRefusalCode(error);
 	if (code) return emailRefusal(code, retryAtOf(code, error));
 	switch (error.code) {

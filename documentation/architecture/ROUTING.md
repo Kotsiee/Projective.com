@@ -1067,6 +1067,25 @@ island opens `StepUpDialog` and retries once (`features/auth/core/two-step-clien
 | `/api/auth/mfa/resets`                 | `GET`  | Operators: every open reset request (`security.list_mfa_reset_requests`; 403 otherwise)                                                                                                      |
 | `/api/auth/mfa/resets/[userId]`        | `POST` | Operators: `{ method, reverified: true }` resets one person (`security.record_mfa_reset`, then GoTrue's admin factor delete); no open request 409, wrong method 422                        |
 
+**The six sensitive actions (Decision #729; IDENTITY MFA2).** Before their service runs, these
+routes check that the session was not signed out elsewhere (`security.fn_session_is_live`, held 30 s
+per session id) and that a code was given within `step_up_window_minutes` (10)
+(`apps/web/utils/sensitive-guard.ts`). A withdrawal: `POST /api/wallet/payouts` and
+`POST /api/wallet/action` with `withdraw`. The payout account: `POST /api/finance/connect/onboarding`
+and `GET /api/finance/connect/refresh`. `POST /api/workspace/transfer-ownership`. A co-owner grant:
+`POST /api/workspace/member` checks the session at the route, and `org.fn_assert_reserved_change`
+asks for the code when a reserved right is added. An erasure: `POST /api/user/lifecycle` with the
+account scope or `explicit`. `POST /api/user/emails/[id]/sign-in`. Their SQL doors assert the same
+(`security.fn_assert_step_up`, `PT401`). The answer is `401 { ok: false, message, reason, stepUp: true }`
+with `x-pj-step-up: <reason>` and `cache-control: no-store`: `step_up_required` asks for a code,
+`two_step_required` asks the person to turn two-step verification on first. An erasure and a
+sign-in change admit a person with no authenticator. `apiFetch` returns a 401 carrying that header
+as it is, never refreshing or redirecting to sign-in, and the island's `runWithStepUp` opens
+`StepUpDialog` and retries once. A session signed out elsewhere answers
+`401 { ok: false, message, reason: "session_revoked" }` and clears the session cookies; a check that
+cannot run answers `503` (fail closed). The refresh `GET` is a redirect, so it carries the question
+to its landing as `?payouts=step_up_required` or `?payouts=two_step_required`.
+
 ### Profile and media API
 
 | Route                                      | Methods                  | Purpose                                                                                                   |

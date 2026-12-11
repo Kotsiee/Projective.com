@@ -36,10 +36,20 @@ import type { ConnectedAccounts } from "@projective/types/auth";
  */
 
 // #region Result
-/** A settled call. */
+/**
+ * A settled call. A refusal of a sensitive action (Decision #729) keeps the guard's `stepUp` and
+ * `reason`, so `runWithStepUp` can open the code dialog and retry.
+ */
 export type SettingsResult<T> =
 	| { ok: true; data: T; message?: string }
-	| { ok: false; status: number; message: string; errors?: Record<string, string> };
+	| {
+		ok: false;
+		status: number;
+		message: string;
+		errors?: Record<string, string>;
+		stepUp?: boolean;
+		reason?: string;
+	};
 
 /**
  * Set on a write that changed a claim the access token carries (handle, persona, locale, currency,
@@ -79,6 +89,8 @@ async function call<T>(
 			errors: body?.errors && typeof body.errors === "object"
 				? body.errors as Record<string, string>
 				: undefined,
+			...(body?.stepUp === true ? { stepUp: true } : {}),
+			...(typeof body?.reason === "string" ? { reason: body.reason } : {}),
 		};
 	}
 	return {

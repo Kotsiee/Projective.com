@@ -7,6 +7,7 @@ import {
 	isAccountRefusal,
 } from "@projective/types/org";
 import { fail, type ServiceResult } from "../ServiceResult.ts";
+import { stepUpRefusalOf } from "../../core/step-up.ts";
 
 /**
  * account-lifecycle-refusals — the pure half of {@link AccountLifecycleBackendService}: turning what
@@ -66,6 +67,10 @@ export function blockersFrom(details: string | null | undefined): DeletionBlocke
  * Anything else is an outage, with the database's reason kept in `details.reason`.
  */
 export function lifecycleFailure(error: RpcError): ServiceResult<never> {
+	// `security.fn_assert_step_up` (MFA2): an erasure asks a person with an authenticator for a recent
+	// code.
+	const stepUp = stepUpRefusalOf(error);
+	if (stepUp) return fail(stepUp.status, { message: stepUp.message, details: stepUp.details });
 	if (error.code === "28000") {
 		return fail(401, { message: "Your session has expired. Please sign in again." });
 	}
