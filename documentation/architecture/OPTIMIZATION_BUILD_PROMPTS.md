@@ -6,8 +6,8 @@
 > its §4 remediation map, and §2's questions Q1–Q17, formerly ADC) under the owner's rulings on
 > Decision #341 (E1–E3).
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 17 open, 0 partly done, 5 done (§0 ledger).
-> Runnable now: WP17, Q9, WP10b (steps 2–6), Q12 (it stops at step 3), WP5a.
+> **Verified against code 2026-11-23 at `f2e25929`.** 16 open, 0 partly done, 6 done (§0 ledger).
+> Runnable now: Q9, WP10b (steps 2–6), Q12 (it stops at step 3), WP5a.
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -35,6 +35,7 @@ these with their `O·` prefix (Decision #412).
 | :-------- | :---------------------------------------------------------------------------------------------------------------------------------- | :---------------------------- | :--------- |
 | WP10a     | Single-flight in `ArcCache.through`, one `request-memo.ts`, `cachedGlobal` and the KV version keys                                  | `7f6b43d5` (merge `508c2290`) | `f2e25929` |
 | WP3b      | `invalidateCatalog()` bumps `["cache","v","catalogue"]`; other isolates refresh through SWR; a 5 min TTL                            | `0c1e474f` (merge `7e476d6e`) | `f2e25929` |
+| WP17      | SA §Caching Strategy: four tiers and their rules, Q11's placement table, version keys; `cachedGlobal` replaces `withCache`          | `WP17SHA`                     | `WP17SHA^` |
 | RED WP3   | D-09 keyset paging past `max_rows`, articles without `body`, SWR on expiry, parallel `byIds`, QW-8, QW-9                            | `92c7941f` (merge `b91de658`) | — (Wave 0) |
 | RED WP15  | QW-10's registry glyphs and one brand-marks module; QW-11's dead CSS (its search half went to RED WP14)                             | `e30b4111` (merge `8c825070`) | — (Wave 0) |
 | QW-1–QW-3 | `formatTicketMoney` takes a currency and its exponent; no sheet uses the four undefined tokens; `QuoteRequestModal` on `MoneyInput` | `660c9658`                    | — (Wave 0) |
@@ -46,7 +47,6 @@ Fixed outside any prompt: U-09's shared scope picker (`ScopeSelect`, `21309eeb`)
 
 | Phase                               | Prompts                           | Why this order                                                                                                                                                                                            |
 | :---------------------------------- | :-------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **0 — Doctrine**                    | WP17                              | Docs only, no waits. The binding SA text stops teaching the unsafe `withCache` sample before any track copies it.                                                                                         |
 | **2 — Read paths**                  | WP2 → WP11; WP10b; Q12; Q9 → WP13 | WP2 memoises the wallet context and runs the Q13 check that sets WP11's priority (**P0** if a shown figure comes from the 1,000-row window). WP13 needs Q9's claims and COMMS MS3's long-poll.            |
 | **3 — Shared rules & server flags** | WP5a → WP5b → WP6; Q15            | WP5b and WP6 write the projects function files, so they follow PM-WP6. Q15 follows WP2 (the wallet DTO) and F·UI3/UI4 (the wallet literals).                                                              |
 | **4 — UI & design system**          | WP4; WP7; WP8 → WP9 → WP16        | WP4 and WP7 follow the finance UI prompts that edit the same files. WP8 lands the stylesheet gate that WP9 drives to zero. WP16 goes last because it touches the ten modal files that track P also edits. |
@@ -110,7 +110,6 @@ These cannot run in parallel because they edit the same files:
 | WP11  | DB-2 (D-03, D-20)                                                          | #341 E1 Q13                 |
 | WP13  | DB-5 (D-08)                                                                | #341 E1 Q9; #339 N2         |
 | WP16  | SC-10 (G-1)                                                                | #341 E3 Q17                 |
-| WP17  | DB-10                                                                      | #341 E1 Q2, Q11             |
 | Q9    | QW-6 (D-07, D-10, D-11)                                                    | #341 E1 Q9                  |
 | Q12   | DB-4's measured switch                                                     | #341 E1 Q12                 |
 | Q15   | L-15, L-18, L-19                                                           | #341 E1 Q15                 |
@@ -259,73 +258,6 @@ commit as the work:
     PRODUCTION_READINESS / USER_FLOWS Track cells, the audit's Status column, other prompts' waits,
     and this file's row in documentation/reference/build-prompts.md §3.
   - If the file has no prompts left, delete it, log it in build-prompts.md §4 and repoint its links.
-```
-
----
-
-## 2. Phase 0 — Doctrine
-
-### WP17 — SYSTEM_ARCHITECTURE §Caching Strategy describes the real tiers
-
-> **Status 2026-11-23:** Open and runnable; SA still carries `withCache`.
-
-```text
-PROMPT WP17: SA §Caching Strategy describes the four real tiers and the placement table
-
-ROLE: Documentation steward (architecture). Docs only; no code.
-
-CONTEXT: #341 flag (b) is a new contradiction. SA §Caching Strategy's withCache sample has no
-implementation, and if copied it would leak across tenants (ADC Q2: KV opened per call, falsy values
-treated as misses, no tenant in the key, no memory tier, no single-flight, kv.set awaited on the
-request path, the 64 KiB limit ignored). Its prose describes behaviour the code lacks: project
-metadata "5 minutes in KV" is a 30 s per-isolate ArcCache, static metadata is uncached, and
-profile-view counters use the search.record_view definer, not kv.atomic(). Ruled: SA rewritten to
-the four real tiers plus cachedGlobal on KV (Decision #341, ruling E1 Q2), with Q11's placement
-table (ruling E1 Q11), Q10's coalescing (ruling E1 Q10) and Q7's invalidation (Decision #339,
-ruling N2). WP10a has built the real helpers and WP3b the catalogue's version key, so the SA text
-describes code that exists.
-
-WAITS: none.
-
-FILES:
-  - documentation/architecture/SYSTEM_ARCHITECTURE.md §Caching Strategy (re-find the lines; the
-    withCache sample was at :3603 at f2e25929). Rewrite the intro, "Server-Side: Deno KV", "What
-    to Cache" and "Implementation Patterns". Leave "Browser Storage", "Service Workers" and the
-    shipped offline table as they are.
-
-STEPS:
-  1. The tiers, in read order: request memo (one request; apps/web/utils/request-memo.ts) →
-     ArcCache (packages/backend/core/cache.ts: per isolate, tenant-scoped by type, size- and
-     TTL-bounded) → Deno KV (packages/backend/core/kv.ts openSharedKv: global, small,
-     cross-isolate, optional, degrading to memory) → Postgres. State the tenant rule, "TTL is the
-     guarantee, invalidation the optimisation", the 64 KiB value limit, and that a KV write is
-     never awaited before answering.
-  2. Q11's placement table from ADC Q11: request memo; ArcCache by tenant (30 s); ArcCache under
-     the anonymous tenant (5-15 min) for public read models; a 1 h module memo for reference data,
-     only after a per-table RLS check; memory → KV for FX tables and query embeddings; aggregates
-     in Postgres. Add an empty row for the in-isolate catalogue budget, which Q12 fills.
-  3. Invalidation (#339 N2 = ADC Q7 B): KV version keys bumped by the fat-service writer after a
-     successful write. One key per global domain (["cache","v","catalogue"], "fx", "reference"),
-     one per affected tenant for messaging. Isolates compare at most once a second. The TTL
-     backstops out-of-band writes (SQL console, cron).
-  4. Replace the withCache sample with the cachedGlobal(key, ttlMs, fetch) contract (global public
-     values only, never a tenant-scoped one) and a short ArcCache example with a tenant key.
-  5. Describe WP10a's helpers as built, with no marker: apps/web/utils/request-memo.ts,
-     single-flight in ArcCache.through, and cachedGlobal, bumpCacheVersion, cacheVersion and
-     cacheVersionTag in kv.ts; and WP3b's catalogue version key with its 5 min TTL.
-  6. Do NOT delete "Search Results … cached in Deno KV". The owner ruled the pgvector
-     KV cache Build now (Decision #339, ruling P3 (c)); track M's search step builds it. Rewrite
-     it as a placement row (KV, global, public results only, ids not payloads, under 64 KiB) marked
-     "**Not built yet** (Decision #339, ruling P3 (c))".
-  7. Rewrite the remaining Deno KV prose (secondary indexes, kv.atomic() counters, kv.enqueue()
-     queues) to what the code does today (grep first). A capability no code uses becomes one line
-     marked "not used".
-
-ACCEPTANCE:
-  - grep -n "withCache" documentation/architecture/SYSTEM_ARCHITECTURE.md → no hits.
-  - The placement table is present, and every unbuilt piece (the search-results row) carries a
-    marker naming its ruling.
-  - No code file changed.
 ```
 
 ---

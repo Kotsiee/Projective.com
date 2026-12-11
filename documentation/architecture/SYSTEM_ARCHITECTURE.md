@@ -919,8 +919,8 @@ gate is `isContextRankingLive(req?)`: it follows `isEmbeddingsLive`, and in deve
 Context Switcher's `pj.dev.context-ranking` cookie forces it on or off (no Voyage call is made, so
 `on` needs no key).
 
-**Neighbour cache and paging** (§What to Cache; CAS S24). A search's resolved `fn_nearest` rows (ids
-and scores, never a vector) pass through `cachedGlobal` under
+**Neighbour cache and paging** (§Caching Strategy, the placement table; CAS S24). A search's
+resolved `fn_nearest` rows (ids and scores, never a vector) pass through `cachedGlobal` under
 `["cache","nearest",model,dims,catalogueVersion,category,sha256(normalised query)]` for 15 minutes,
 behind the per-isolate 60-second LRU (`services/explore/similarity-cache.ts`), so every isolate
 shares one `fn_nearest` call per query; the catalogue version is the KV version key
@@ -3982,26 +3982,119 @@ retention (`finance-model.md` §17, not built yet).
 
 ## Caching Strategy
 
-Projective uses a tiered caching strategy to minimize latency and database load. We prioritize
-"Stale-While-Revalidate" (SWR) patterns to ensure the UI is always responsive while data remains
-fresh.
+A server cache is an optimisation in front of Postgres, never a store of record. Every one sits in
+one of four tiers, read in this order (Decision #341, ruling E1 Q2, which resolved #341's
+contradiction (b)):
 
-### Server-Side: Deno KV
+| #   | Tier             | Code                                                      | Scope                                     | Bound                                   |
+| :-- | :--------------- | :-------------------------------------------------------- | :---------------------------------------- | :-------------------------------------- |
+| 1   | **Request memo** | `apps/web/utils/request-memo.ts`: `once(scope, key, run)` | One request                               | The request's life                      |
+| 2   | **`ArcCache`**   | `packages/backend/core/cache.ts`                          | One isolate; every key carries its tenant | `maxEntries` and `ttlMs`, both required |
+| 3   | **Deno KV**      | `packages/backend/core/kv.ts`: `openSharedKv()`           | Every isolate; global keys only; optional | 64 KiB a value; the TTL each write sets |
+| 4   | **Postgres**     | The fat services' reads, under RLS                        | The source of truth                       | —                                       |
 
-Deno KV is our high-performance, atomic key-value store. We use it to offload Supabase read pressure
-and manage ephemeral server state.
+A read uses the tiers its row in the placement table names, and a miss in one reads the next. Only
+the discovery catalogue serves a stale entry while it refreshes (stale-while-revalidate); every
+other miss waits for its read, which concurrent callers share.
 
-#### Maximizing Deno KV Potential
+### The rules every server cache follows
 
-- **Secondary Indexing:** Since KV is key-ordered, we store data under multiple keys (e.g.,
-  `['users', id]` and `['users_by_email', email]`) within an `atomic()` transaction to allow $O(1)$
-  lookups by different attributes.
-- **TTL (Time-To-Live):** We utilize the `expireIn` option for API response caching.
-  - _Example:_ Cache project metadata for 5 minutes (`300_000ms`) to reduce RPC calls.
-- **Atomic Operations:** Use `kv.atomic()` for counters (e.g., profile views) or optimistic locking
-  to prevent race conditions during concurrent writes.
-- **Queues:** Leverage `kv.enqueue()` for background tasks like processing images via WASM or
-  sending notifications without blocking the HTTP response.
+1. **The tenant rule.** A key for an RLS-scoped read carries the reader's tenant:
+   `cacheKey(tenantOf(actor), namespace, params)`. `CacheTenant` (`{ userId, contextId }`) is a
+   required parameter, so no call builds a global key by omission (`cache.ts` §The tenant rule).
+   The access token is not part of the key, because it rotates; the user and the context it decodes
+   to are. Public data is keyed under the explicit anonymous tenant, `tenantOf(ANONYMOUS_READER)` =
+   `{ userId: "", contextId: "" }` (`PublicMetricsService` names it `PUBLIC_METRICS_TENANT`), never
+   under a key with no tenant. A viewer-scoped answer never goes to KV.
+2. **TTL is the guarantee; invalidation is the optimisation.** Every entry has a TTL that bounds its
+   staleness on its own. Eviction (`invalidatePrefix`) and version keys (§Invalidation) make a write
+   show sooner. A write they miss (the SQL console, a cron job, a lost bump) is covered by the TTL
+   alone.
+3. **One read per question.** Concurrent misses on one key share one read: the request memo within a
+   request, and `ArcCache.through` and `cachedGlobal` across requests (single-flight; Decision #341,
+   ruling E1 Q10). Sharing is safe because one key is one RLS scope. A rejection reaches only that
+   flight's callers and is never stored, so the next miss reads afresh. An invalidation detaches a
+   flight in progress, so an answer read before a write is never stored after it.
+4. **KV holds only small, global, public values** (§Deno KV), under 64 KiB each. A KV write that
+   fills a cache is never awaited before the answer is sent. `FxService`'s fill is the one still
+   awaited: **Not built yet** (Decision #341, ruling E1 Q11), O·WP10b step 1. A writer's version
+   bump is not a fill: a write may wait for it before it answers (§Invalidation).
+5. **Aggregates are computed in Postgres**, not folded in JS from cached or windowed rows. The
+   inbox's previews come from one `comms.inbox_tails` call (Decision #508). The wallet's overview,
+   activity and payouts still fold up to 1,000 rows in JS: **Not built yet** (Decision #341, ruling
+   E1 Q13), O·WP11.
+6. **Never cached across requests:** an answer that a write must show at once and that no version
+   key re-keys, and anything derived from a token that outlives it (`cache.ts` §What must never be
+   cached here).
+
+### Where each read lives (the placement table)
+
+Decision #341, ruling E1 Q11 (ADC Q11 B + C): memory first, KV only for small global values, and
+fetch less (SQL aggregates, slim projections) rather than cache more. A new cached read takes a row
+here in the same change.
+
+| Data                                                                                  | Tier                                                                          | TTL                                    | Key scope                                                                                                                             | Invalidation                                                                                        | Where                                                                                                                                                                                                                          |
+| :------------------------------------------------------------------------------------ | :---------------------------------------------------------------------------- | :------------------------------------- | :------------------------------------------------------------------------------------------------------------------------------------ | :-------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Per-request fan-out: a route handler and its lane, header, panel and footer resolvers | Request memo                                                                  | One request                            | The request object; the key leads with its module's namespace and carries every input, `userId` and `contextId` included              | —                                                                                                   | `catalogue-ssr.ts`, `conversations-ssr.ts`, `files-ssr.ts`, `submissions-ssr.ts`, `calendar-slots.tsx`, `workspace-memo.ts`, `utils/session.ts`. The wallet's context: **Not built yet** (Decision #341, ruling E1 Q13), O·WP2 |
+| Viewer-scoped reads: projects, messaging                                              | `ArcCache`: `projectsReadCache`, `messagingReadCache` (512 entries each)      | 30 s (`READ_CACHE_TTL_MS`)             | Tenant                                                                                                                                | `invalidatePrefix` in the writer's isolate; the project's and each participant's version everywhere | `ProjectBackendService` (`liveRead`, `liveWrite`; Decision #555); `services/messaging/chat-versions.ts`                                                                                                                        |
+| A viewer's discovery context (`search.fn_nearest_for_viewer`)                         | `ArcCache`                                                                    | 5 min                                  | Tenant                                                                                                                                | TTL                                                                                                 | `services/explore/context-ranking.ts` (Decision #585); never KV                                                                                                                                                                |
+| Public read model: the discovery catalogue                                            | One entry per isolate, served stale while one background read refreshes it    | 5 min (`CATALOG_TTL_MS`)               | Global: one `anon` read every viewer shares (a viewer withheld marked pictures gets a filtered copy of it)                            | `["catalogue"]` version, bumped by `invalidateCatalog()`                                            | `services/explore/live-catalog.ts`                                                                                                                                                                                             |
+| Public read model: platform metrics                                                   | `ArcCache` under the anonymous tenant                                         | 1 h (a failure is held 30 s)           | Anonymous tenant                                                                                                                      | TTL                                                                                                 | `services/marketing/PublicMetricsService.ts`                                                                                                                                                                                   |
+| Public read models: the anonymous profile view and its sections, the similar rail     | `ArcCache` under the anonymous tenant, only for a reader with no live session | 5–15 min (60 s until writers bump)     | Anonymous tenant                                                                                                                      | A global version                                                                                    | **Not built yet** (Decision #341, ruling E1 Q11), O·WP10b step 2. Read per request today (D-16, D-17)                                                                                                                          |
+| Search neighbours: `search.fn_nearest` ids and scores                                 | Memory LRU → `cachedGlobal`                                                   | 60 s / 15 min                          | Global, public results only: `["cache","nearest",model,dims,catalogueVersion,category,sha256(query)]`; ids, never a vector or payload | The catalogue's version in the key                                                                  | `services/explore/similarity-cache.ts` (Decision #585, building #339 ruling P3 (c)). Pages 2 and later read the served order from `resultOrderCache` (10 min)                                                                  |
+| Query embeddings                                                                      | Memory LRU (512 entries) → KV                                                 | 6 h / 7 d                              | Global: model, width and the normalised query's SHA-256                                                                               | Model and width in the key                                                                          | `services/search/EmbeddingBackendService.ts`                                                                                                                                                                                   |
+| FX tables                                                                             | KV → per-isolate memory                                                       | 15 min                                 | Global: `["finance","fx","table",base]`                                                                                               | `FxService.invalidate()` deletes them when the feed records a rate                                  | `services/finance/FxService.ts`. Memory → KV through `cachedGlobal`, a KV hit filling memory, and the `["fx"]` version: **Not built yet** (Decision #341, ruling E1 Q11), O·WP10b step 1                                       |
+| Reference data: `security.platform_params` dials                                      | `cachedGlobal`                                                                | 15 min                                 | Global: `["params", key]`; the table reads alike for every signed-in caller (`USING (true)`)                                          | TTL                                                                                                 | `platformDial` (`services/projects/live-home.ts`), `claim_ttl_minutes` (`freshness.ts`), `submission_auto_approve_days` (`live-submissions.ts`)                                                                                |
+| Reference data: plans, `standing_*`, skills                                           | Module memo (`cachedGlobal` when small)                                       | 1 h                                    | Global, only for a table whose RLS answer does not vary by viewer, checked per table first                                            | The `["reference"]` version                                                                         | **Not built yet** (Decision #341, ruling E1 Q11), O·WP10b step 3. Read per call today (D-24)                                                                                                                                   |
+| Version keys                                                                          | KV                                                                            | Read at most once a second per isolate | `["cache","v",...scope]`                                                                                                              | They are the invalidation                                                                           | `core/kv.ts`                                                                                                                                                                                                                   |
+| Rate-limit counters                                                                   | KV is permitted                                                               | —                                      | —                                                                                                                                     | —                                                                                                   | Not used: `core/rate-limit.ts` counts per process (Decision #508 flag (h))                                                                                                                                                     |
+| Aggregates: inbox order, wallet flow                                                  | **Postgres**, not a cache                                                     | —                                      | —                                                                                                                                     | Always fresh                                                                                        | Rule 5 above                                                                                                                                                                                                                   |
+| The in-isolate catalogue budget                                                       | —                                                                             | —                                      | —                                                                                                                                     | —                                                                                                   | **Not built yet** (Decision #341, ruling E1 Q12). O·Q12 measures the projection and fills this row                                                                                                                             |
+
+### Deno KV: small, global and optional
+
+- **One handle.** `openSharedKv()` opens KV once per isolate and memoises the result. It answers
+  `null` when KV is absent: a runtime without `--unstable-kv` (`deno task serve` passes it; the
+  `vite` dev server does not), a permission refusal, or a failed open. Every caller then runs on its
+  memory tier alone, so KV is never a dependency.
+- **What it holds.** `cachedGlobal` values (search neighbours, `platform_params` dials), query
+  vectors, FX tables and version keys. Never a tenant-scoped or RLS-scoped answer: every isolate
+  serves every viewer the one value under a key.
+- **The 64 KiB limit.** KV refuses a larger value. `cachedGlobal` writes only a value whose JSON is
+  at most 60 KiB; a larger one is served from memory alone, and the first is logged. The catalogue
+  and profile payloads exceed the limit, which is why they live in the memory tier.
+- **Off the answer path.** A cache fill is not awaited (rule 4). A read that may be slow is bounded
+  and counts as a miss past its bound: 50 ms for a query vector, 100 ms for the catalogue's or an
+  inbox's version.
+- **Not used:** secondary indexes; `kv.atomic()` (profile views are counted by the
+  `search.record_view` definer); `kv.enqueue()` (background work runs as scheduled jobs, §Scheduled
+  jobs).
+
+### Invalidation: version keys (Decision #339, ruling N2)
+
+An eviction (`invalidatePrefix`, `ArcCache.delete`, `invalidateCatalog()`'s own drop) reaches only
+the writer's isolate, and in a tenant-keyed cache only the writer's tenant. Every other reader
+learns of a write through a **version key** (ADC Q7 option B; `core/kv.ts`):
+
+- **Bump.** The fat-service writer calls `bumpCacheVersion(scope)` after its write commits. It
+  writes a fresh random id to `["cache","v",...scope]`, and the writer's own isolate sees it at once.
+  The project writers await it (`touchProjects`), the messaging doors wait at most a bounded time,
+  and `invalidateCatalog()` does not wait. A failed bump never fails the write; the TTL covers it.
+- **Read.** A reader folds `cacheVersionTag(scope)` into its key: a `v` param of an `ArcCache` key,
+  or a part of a `cachedGlobal` key. `cacheVersion` reads KV at most once a second per isolate
+  (`VERSION_CHECK_MS`; concurrent reads share one), so a bump re-keys every isolate within a second
+  and the orphaned entry ages out under its own TTL. A scope never bumped reads `"v0"`.
+- **Without KV** a bump is held in its own isolate, so it still reaches every other tenant's read
+  there; other isolates fall back to the TTL.
+- **Out-of-band writes** (the SQL console, a cron job, a trigger such as `comms.tg_dm_auto_reply`)
+  bump nothing, and the TTL covers them.
+
+| Scope                                                       | Bumped by                                                                           | Read by                                                                       |
+| :---------------------------------------------------------- | :---------------------------------------------------------------------------------- | :---------------------------------------------------------------------------- |
+| `["catalogue"]`                                             | `invalidateCatalog()`, after a write that changes what is published                 | The catalogue entry (a background check expires it); the search-neighbour key |
+| `["projects", <prj- slug>]`, `["projects","person",userId]` | `liveWrite`, `touchProjectsOf`, and the messaging and finance doors (Decision #555) | Every cached project read, and the feed                                       |
+| `["messaging", userId]`, `["thread", <chat>]`               | The send, edit and delete doors, for every participant the writer knows             | The inbox, a conversation and its message page; the chat long-poll            |
+| `["fx"]`, `["reference"]`                                   | **Not built yet** (Decision #341, ruling E1 Q11), O·WP10b steps 1 and 3             | —                                                                             |
 
 #### The project read cache contract (Decision #555)
 
@@ -4117,40 +4210,82 @@ never replayed offline from the shell cache; offline, such a page gets the inlin
 | **Paginated reads** | `utils/use-offline-stall.ts` in every infinite-scroll island (explore feed, chat feed, file + submission explorers, files hub, wallet ledger, catalogue console). | A next page that fails while the browser is offline appends an `InlineNotice` ("You are currently offline." + an underlined **Retry**) at the list's LOADING edge — the top of a chat feed — and stalls the sentinel so it cannot loop; the reader's Retry or the offline→online edge loads again. Never the interstitial. |
 | **Status** | `Ribbon` (`@projective/ui/feedback`), bottom-pinned. | Empty at rest: the strip carries words only once an offline state has been established — "You are offline…" while the connection is gone, "Back online." for 2.5 s after it returns (a transition OUT of offline, never a greeting; the bridge derives the words from the last notice, not from "online right now", and the component renders no content while hidden); reserves `--ribbon-inset` so the footer band, bottom toasts and the page tail move up with it. `_app.tsx` pre-paints `:root[data-ribbon]` from `navigator.onLine` so a shell-cached page opened offline does not shift on hydration. |
 
-### What to Cache (Selection Guide)
+### What to cache, and in which tier (selection guide)
 
-1. **Expensive Computations:** Results from WASM-based file compression or video handling should be
-   cached in `IndexedDB` to avoid re-processing.
-2. **Static Metadata:** Roles, Enums, and "Projective" platform configurations.
-3. **Search Results:** a search's resolved `pgvector` neighbours (ids and scores, never a vector) are
-   cached in Deno KV for 15 minutes under the model, width, catalogue version, category and the
-   query's SHA-256, behind the per-isolate LRU, so every isolate shares one `fn_nearest` call per
-   query (Decision #585; §Discovery (Explore) services). A viewer's own context is never cached in
-   KV: it is viewer-scoped, so it stays in the tenant memory tier.
+Ask in this order for a new read, then add its row to the placement table (§Where each read lives):
 
-### Implementation Patterns
+1. **Is it an aggregate** (a sum, a count, an order over many rows)? Compute it in Postgres, in an
+   RPC or a view, and do not cache the rows it folds.
+2. **Do several regions of one request ask it?** The request memo.
+3. **Does the answer depend on who reads it** (RLS, the acting context)? An `ArcCache` under
+   `tenantOf(actor)` for 30 s, with a version key when another party's write must show (#555).
+4. **Is it public, the same for every viewer, and large?** An `ArcCache` under the anonymous tenant
+   (or the catalogue's own entry) for 5–15 min, with a global version.
+5. **Is it public, small (under 64 KiB) and costly** (an external call, a vector search)?
+   `cachedGlobal`.
+6. **Must a write show at once, with no version key to re-key it?** Do not cache it.
+7. **Browser side:** results of WASM work (file compression, video handling) go to `IndexedDB`
+   (§Browser Storage). The service worker never caches `/api/*`.
 
-**Server-Side (Deno):**
+### Implementation patterns: `cachedGlobal` and a tenant-keyed `ArcCache`
+
+**A global, public value: `cachedGlobal(key, ttlMs, fetch)`** (`core/kv.ts`). Never a tenant-scoped
+or RLS-scoped answer: every viewer and every isolate is served the one value under `key`.
 
 ```ts
-// #region KV Cache Helper
-/**
- * Wraps a service call with Deno KV caching logic.
- */
-export async function withCache<T>(
-	key: Deno.KvKey,
-	fetcher: () => Promise<T>,
-	ttl = 60_000,
-): Promise<T> {
-	const kv = await Deno.openKv();
-	const cached = await kv.get<T>(key);
-
-	if (cached.value) return cached.value;
-
-	const fresh = await fetcher();
-	await kv.set(key, fresh, { expireIn: ttl });
-	return fresh;
+// #region A platform dial (services/projects/live-home.ts)
+/** One numeric dial from `security.platform_params`, which every signed-in caller reads alike. */
+export function platformDial(
+	accessToken: string,
+	key: string,
+	fallback: number,
+	min = 1,
+): Promise<number> {
+	return cachedGlobal(["params", key], 15 * 60_000, async () => {
+		const { data } = await getUserClient(accessToken).schema("security").from("platform_params")
+			.select("value").eq("key", key).maybeSingle();
+		const value = Number((data as { value?: unknown } | null)?.value);
+		return Number.isFinite(value) && value >= min ? value : fallback;
+	});
 }
+// #endregion
+```
+
+- A memory hit answers at once. A KV hit fills memory for its remaining TTL. A miss calls `fetch`
+  once per key however many callers wait, answers, and writes KV without waiting.
+- `null`, `false`, `0` and `""` are values, not misses.
+- A value over 60 KiB stays in memory only. Without KV the tiers are memory → `fetch`.
+- A rejection of `fetch` reaches only that flight's callers and is never stored.
+- A version enters the key through `cacheVersionTag` (the search neighbours carry
+  `catalogVersionTag()`).
+
+**A viewer-scoped read and its write: an `ArcCache` under the tenant** (`core/cache.ts`). In the
+projects domain `liveRead` and `liveWrite` (`ProjectBackendService.ts`) do exactly this; a new
+domain copies the shape.
+
+```ts
+import {
+	cachedRead,
+	cacheKey,
+	invalidatePrefix,
+	projectsReadCache,
+	tenantPrefix,
+} from "../../core/cache.ts";
+import { bumpCacheVersion, cacheVersionTag } from "../../core/kv.ts";
+import { tenantOf } from "../read-actor.ts";
+
+// #region Read
+const scope = ["projects", slug];
+// Version first, query second: a write that commits during the query bumps past this key.
+const v = await cacheVersionTag(scope);
+const key = cacheKey(tenantOf(actor), "projects.detail", { slug, v });
+const detail = await cachedRead(projectsReadCache, key, () => readDetail(actor, slug));
+// #endregion
+
+// #region Write, after it commits
+invalidatePrefix(projectsReadCache, tenantPrefix(tenantOf(actor))); // this isolate, this tenant
+await bumpCacheVersion(scope); // every other tenant and isolate, within a second
+// #endregion
 ```
 
 ---
