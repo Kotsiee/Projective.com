@@ -1229,9 +1229,11 @@ Ref: PJ-66 (FL3)","","","",""
 Ref: PJ-67","","","",""
 "FILE-10","Files & Inspector","Google Drive connector","Built","Connected Google account","Settings > Integrations; /api/integrations/{browse,import}","1. Browse Drive; search; add a file to the library, choosing a folder
 2. Open the file from that folder
-3. Remove it from the library","* Added as a reference, into the folder chosen (a library with no folder adds at the root); the tree pages; search is Drive's own
+3. Remove it from the library
+4. In a team library, as its admin, remove a file a teammate added","* Added as a reference, into the folder chosen (a library with no folder adds at the root); the tree pages; search is Drive's own
 * The file lists in that folder; the storage meter does not move
 * Remove from Library says the file stays in Drive; the file leaves the library and nothing changes in Drive
+* A team's owners and admins can remove a teammate's added file; nobody can in an archived workspace
 * Gap: live round trip pending
 Ref: PJ-65 (FL2)","","","",""
 "FILE-11","Files & Inspector","S3 connector","Built","S3 test bucket credentials","Settings > Integrations credential form","1. Connect with the credentials; browse; import","* Credentials validated; objects browsable

@@ -341,8 +341,9 @@ export const AssetItemSchema = z.object({
 	/** Whether the viewer may rename/move/delete/reshare it. Server-derived; never inferred client-side. */
 	canManage: z.boolean(),
 	/**
-	 * Whether the viewer may take this mounted row out of the library (Decision #568 (c)): `true` only
-	 * on a connector file the viewer added themselves, in a library that is not archived. Removing it
+	 * Whether the viewer may take this mounted row out of the library (Decision #568 (c), ruling 2):
+	 * `true` only on a connector file the viewer added themselves, or one in a team, business or
+	 * enterprise library they own or administer, in a library that is not archived. Removing it
 	 * stamps Projective's reference deleted and never touches the file at its provider. Absent on every
 	 * other row, which `canManage` governs. Server-derived.
 	 */

@@ -1458,6 +1458,74 @@ AS $$
 $$;
 -- #endregion
 
+-- #region 8b. files.fn_manages_library — does the caller govern this library's mounts?
+-- Decision #568 ruling 2 (the owner, 2026-12-11): a connected drive's file in a team, business or
+-- enterprise library may be taken out of it by the person who added it or by whoever governs that
+-- library, its active owners and admins (files.fn_entity_admin, Decision #402), and by nobody while
+-- the library is archived. Otherwise a mount outlives the person who added it once they leave or
+-- disconnect their drive. The hub asks this once per page to offer "Remove from Library" on other
+-- members' mounts; files.unmount_items asks it again per row. It answers only about the caller, so it
+-- discloses nothing. A personal library: false (its mounts are its owner's own). DEFINER because
+-- files.fn_entity_admin is internal.
+CREATE OR REPLACE FUNCTION files.fn_manages_library (
+    p_owner_type files.owner_kind,
+    p_owner_entity_id uuid
+)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT p_owner_type <> 'user'::files.owner_kind
+       AND p_owner_entity_id IS NOT NULL
+       AND files.fn_entity_admin (p_owner_type, p_owner_entity_id)
+       AND NOT files.fn_library_archived (p_owner_type, p_owner_entity_id);
+$$;
+-- #endregion
+
+-- #region 8c. files.unmount_items — take connected-drive files out of their library
+-- Decision #568 (c) and ruling 2. Stamps `deleted_at` on each named row that is a mount (a connector
+-- source, never `supabase` or `link`), still live, in a library that is not archived, when the caller
+-- either added it and still belongs to that library (files.fn_owns_library) or governs it
+-- (files.fn_manages_library). Every other id is skipped, never refused, so one call can carry a
+-- mixed selection. Nothing reaches the provider: the row keeps its provider references, its bytes were
+-- never metered (usage counts `source = 'supabase'` only) and files.claim_purge never claims it, so
+-- adding the file again revives the same row. Returns the ids it stamped.
+--
+-- DEFINER because the UPDATE policy limits a write to the row's owner and an admin is not one; the
+-- conditions above are the whole of what it may do. Refusals: 42501 signed out, 22023 over 1,000 ids.
+CREATE OR REPLACE FUNCTION files.unmount_items (p_ids uuid[])
+RETURNS SETOF uuid
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_uid uuid := auth.uid ();
+BEGIN
+    IF v_uid IS NULL THEN
+        RAISE EXCEPTION USING ERRCODE = '42501', MESSAGE = 'files: sign in to remove a file';
+    END IF;
+    IF pg_catalog.cardinality (p_ids) > 1000 THEN
+        RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'files: at most 1,000 files at once';
+    END IF;
+    RETURN QUERY
+    UPDATE files.items i
+       SET deleted_at = pg_catalog.now ()
+     WHERE i.id = ANY (p_ids)
+       AND i.deleted_at IS NULL
+       AND i.source NOT IN ('supabase'::files.file_source, 'link'::files.file_source)
+       AND NOT files.fn_library_archived (i.owner_type, i.owner_entity_id)
+       AND (
+            (i.owner_user_id = v_uid AND files.fn_owns_library (i.owner_type, i.owner_entity_id))
+         OR files.fn_manages_library (i.owner_type, i.owner_entity_id)
+       )
+    RETURNING i.id;
+END;
+$$;
+-- #endregion
+
 -- #region 9. files.get_storage_quota — one principal's allowance, for the principal only
 -- Everything the storage meter shows, in one round trip: the effective limit (plan × standing ×
 -- grants, through finance.fn_effective_limit — so the ladder lives in one place), the bytes the

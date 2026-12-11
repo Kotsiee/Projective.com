@@ -2431,6 +2431,16 @@ service_role;
 REVOKE ALL ON FUNCTION scheduling.save_owner_availability (
     scheduling.owner_type,
     uuid,
+-- Decision #568 ruling 2: whether the caller governs a library's mounts (answers only about the
+-- caller), and the door that takes mounts out of a library. Both are signed-in only.
+REVOKE ALL ON FUNCTION files.fn_manages_library (files.owner_kind, uuid) FROM public, anon;
+
+GRANT EXECUTE ON FUNCTION files.fn_manages_library (files.owner_kind, uuid) TO authenticated;
+
+REVOKE ALL ON FUNCTION files.unmount_items (uuid []) FROM public, anon;
+
+GRANT EXECUTE ON FUNCTION files.unmount_items (uuid []) TO authenticated;
+
     jsonb
 )
 FROM public, anon;

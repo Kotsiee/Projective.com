@@ -1,6 +1,7 @@
 -- =============================================================================================
--- Probe: a mounted connector file can be taken out of its library by the person who added it, and
--- taking it out touches nothing at the provider (PROJECTS FL2, Decision #568 (c); #314 (B)).
+-- Probe: a mounted connector file can be taken out of its library by the person who added it or by
+-- whoever governs that library, and taking it out touches nothing at the provider (PROJECTS FL2,
+-- Decision #568 (c) and ruling 2; #314 (B)).
 --
 -- What is asserted, as postgres unless named:
 --   1. A mount is never metered: adding one leaves its owner's storage_usage where it was.
@@ -11,6 +12,10 @@
 --      its purged_at stays NULL, so no Storage delete is ever aimed at a `link/{id}` address.
 --   5. Re-adding brings the same row back (mountAsset's write, as the service role): one row per
 --      object per connection (items_external_unique), live again.
+--   6. The owner's ruling 2 (2026-12-11): files.unmount_items lets a team's owners and admins take a
+--      member's mount out of the team library (files.fn_manages_library), and only a mount; a stranger
+--      and an archived library get nothing; a plain member takes out only what they added; the door
+--      serves the adder of a personal mount too; a signed-out caller cannot run it (42501).
 --
 -- Rollback-safe: one transaction, ends in ROLLBACK, writes nothing. Run against a migrated, seeded DB:
 --   deno task test:probes mount_unmount
@@ -176,6 +181,163 @@ BEGIN
            FROM files.items i
           WHERE i.source_connection_id = pg_temp.id('conn') AND i.external_file_id = 'probe-drive-file'),
         'adding it again revives the one row for that object and connection');
+END $$;
+-- #endregion
+
+-- #region 6. A workspace's admins may take any mount out of its library (Decision #568 ruling 2)
+-- A team member's mount in the team library; files.unmount_items as a stranger, as an admin, as the
+-- adder, and with the library archived. The personal mount above goes through the door too.
+DO $$
+DECLARE
+    v_team uuid;
+    v_admin uuid;
+    v_adder uuid;
+    v_stranger uuid;
+    v_conn uuid := gen_random_uuid();
+    v_mount uuid := gen_random_uuid();
+    v_stored uuid;
+BEGIN
+    SELECT t.id INTO v_team FROM org.teams t
+     WHERE t.status = 'active'
+       AND EXISTS (SELECT 1 FROM org.team_members m WHERE m.team_id = t.id AND m.status = 'active'
+                      AND m.role IN ('owner', 'admin'))
+       AND EXISTS (SELECT 1 FROM org.team_members m WHERE m.team_id = t.id AND m.status = 'active'
+                      AND m.role NOT IN ('owner', 'admin'))
+     ORDER BY t.id LIMIT 1;
+    SELECT m.user_id INTO v_admin FROM org.team_members m
+     WHERE m.team_id = v_team AND m.status = 'active' AND m.role IN ('owner', 'admin')
+     ORDER BY m.user_id LIMIT 1;
+    SELECT m.user_id INTO v_adder FROM org.team_members m
+     WHERE m.team_id = v_team AND m.status = 'active' AND m.role NOT IN ('owner', 'admin')
+     ORDER BY m.user_id LIMIT 1;
+    SELECT p.user_id INTO v_stranger FROM org.users_public p
+     WHERE NOT EXISTS (SELECT 1 FROM org.team_members m WHERE m.team_id = v_team AND m.user_id = p.user_id)
+     ORDER BY p.user_id LIMIT 1;
+    SELECT i.id INTO v_stored FROM files.items i
+     WHERE i.source = 'supabase' AND i.deleted_at IS NULL ORDER BY i.id LIMIT 1;
+    IF v_team IS NULL OR v_admin IS NULL OR v_adder IS NULL OR v_stranger IS NULL OR v_stored IS NULL THEN
+        RAISE EXCEPTION 'PROBE FAIL: no fixture: a team with an admin and a member, a stranger, a stored file';
+    END IF;
+    INSERT INTO probe_ids VALUES ('team', v_team), ('admin', v_admin), ('adder', v_adder),
+                                 ('stranger', v_stranger), ('tconn', v_conn), ('tmount', v_mount),
+                                 ('stored', v_stored);
+    PERFORM set_config('probe.tmount', v_mount::text, true), set_config('probe.team', v_team::text, true),
+            set_config('probe.stored', v_stored::text, true);
+
+    -- Its own account id: the adder may be the person region 0 already connected.
+    INSERT INTO integrations.user_connections (id, user_id, provider_slug, status, granted_kinds,
+                                               external_account_id)
+    VALUES (v_conn, v_adder, 'google_drive', 'active', '{storage}', 'probe-team-account');
+    INSERT INTO files.items (id, owner_user_id, owner_type, owner_entity_id, bucket_id, storage_path,
+                             display_name, original_name, mime_type, size_bytes, category, status,
+                             visibility, source, source_connection_id, external_file_id, external_web_url)
+    VALUES (v_mount, v_adder, 'team', v_team, 'link', v_mount::text, 'team-mount.pdf', 'team-mount.pdf',
+            'application/octet-stream', 52000, 'Document', 'uploaded', 'private', 'google_drive',
+            v_conn, 'probe-team-file', 'https://drive.google.com/file/d/probe-team-file/view');
+END $$;
+
+-- As a stranger: governs nothing, removes nothing.
+SELECT set_config('request.jwt.claims',
+    json_build_object('sub', pg_temp.id('stranger'), 'role', 'authenticated')::text, true);
+SET LOCAL ROLE authenticated;
+SELECT set_config('probe.s_manages',
+    files.fn_manages_library ('team', current_setting('probe.team')::uuid)::text, true);
+SELECT set_config('probe.s_rows',
+    (SELECT count(*) FROM files.unmount_items (ARRAY[current_setting('probe.tmount')::uuid]))::text, true);
+RESET ROLE;
+SELECT set_config('probe.s_live',
+    (SELECT (i.deleted_at IS NULL)::text FROM files.items i WHERE i.id = pg_temp.id('tmount')), true);
+
+-- As the admin: governs the team library and not a personal one; names the mount and a stored file.
+SELECT set_config('request.jwt.claims',
+    json_build_object('sub', pg_temp.id('admin'), 'role', 'authenticated')::text, true);
+SET LOCAL ROLE authenticated;
+SELECT set_config('probe.a_manages',
+    files.fn_manages_library ('team', current_setting('probe.team')::uuid)::text, true);
+SELECT set_config('probe.a_personal', files.fn_manages_library ('user', NULL)::text, true);
+SELECT set_config('probe.a_back', COALESCE((
+    SELECT string_agg(u::text, ',') FROM files.unmount_items (
+        ARRAY[current_setting('probe.tmount')::uuid, current_setting('probe.stored')::uuid]) u), 'none'), true);
+RESET ROLE;
+
+DO $$
+BEGIN
+    PERFORM pg_temp.ok(current_setting('probe.s_manages') = 'false' AND current_setting('probe.s_rows') = '0'
+        AND current_setting('probe.s_live') = 'true',
+        'a stranger governs no team library and the door stamps none of its mounts');
+    PERFORM pg_temp.ok(current_setting('probe.a_manages') = 'true'
+        AND current_setting('probe.a_personal') = 'false',
+        'a team admin governs the team library, and the door never treats a personal library as theirs');
+    PERFORM pg_temp.ok(current_setting('probe.a_back') = pg_temp.id('tmount')::text,
+        format('the admin takes another member''s mount out, and only it (%s)', current_setting('probe.a_back')));
+    PERFORM pg_temp.ok(
+        (SELECT i.deleted_at IS NULL FROM files.items i WHERE i.id = pg_temp.id('stored'))
+        AND (SELECT i.deleted_at IS NOT NULL AND i.external_file_id = 'probe-team-file'
+                    AND i.source_connection_id = pg_temp.id('tconn') AND i.purged_at IS NULL
+               FROM files.items i WHERE i.id = pg_temp.id('tmount')),
+        'a stored file named beside it stays live; the mount keeps its provider references');
+END $$;
+
+-- Archived: nobody, the admin included. Revive the mount first, as a re-add does.
+UPDATE files.items SET deleted_at = NULL WHERE id = pg_temp.id('tmount');
+UPDATE org.teams SET status = 'archived' WHERE id = pg_temp.id('team');
+SELECT set_config('request.jwt.claims',
+    json_build_object('sub', pg_temp.id('admin'), 'role', 'authenticated')::text, true);
+SET LOCAL ROLE authenticated;
+SELECT set_config('probe.x_manages',
+    files.fn_manages_library ('team', current_setting('probe.team')::uuid)::text, true);
+SELECT set_config('probe.x_rows',
+    (SELECT count(*) FROM files.unmount_items (ARRAY[current_setting('probe.tmount')::uuid]))::text, true);
+RESET ROLE;
+UPDATE org.teams SET status = 'active' WHERE id = pg_temp.id('team');
+
+-- The adder, through the door: their team mount and their personal one.
+UPDATE files.items SET deleted_at = NULL WHERE id = pg_temp.id('mount');
+SELECT set_config('request.jwt.claims',
+    json_build_object('sub', pg_temp.id('adder'), 'role', 'authenticated')::text, true);
+SET LOCAL ROLE authenticated;
+SELECT set_config('probe.d_manages',
+    files.fn_manages_library ('team', current_setting('probe.team')::uuid)::text, true);
+SELECT set_config('probe.d_rows',
+    (SELECT count(*) FROM files.unmount_items (ARRAY[current_setting('probe.tmount')::uuid]))::text, true);
+RESET ROLE;
+SELECT set_config('request.jwt.claims',
+    json_build_object('sub', pg_temp.id('owner'), 'role', 'authenticated')::text, true);
+SET LOCAL ROLE authenticated;
+SELECT set_config('probe.o_rows',
+    (SELECT count(*) FROM files.unmount_items (ARRAY[current_setting('probe.mount')::uuid]))::text, true);
+RESET ROLE;
+
+DO $$
+BEGIN
+    PERFORM pg_temp.ok(current_setting('probe.x_manages') = 'false' AND current_setting('probe.x_rows') = '0',
+        'in an archived library nobody governs its mounts and the door stamps none, the admin included');
+    PERFORM pg_temp.ok(current_setting('probe.d_manages') = 'false' AND current_setting('probe.d_rows') = '1',
+        'a plain member governs nothing, yet takes out the mount they added');
+    PERFORM pg_temp.ok(current_setting('probe.o_rows') = '1'
+        AND pg_temp.usage_of(pg_temp.id('owner')) = current_setting('probe.usage_before'),
+        'the door takes a personal mount out for its owner, and their usage stays where it was');
+END $$;
+
+-- Signed out: the door is not there.
+SELECT set_config('request.jwt.claims', '{"role":"anon"}', true);
+SET LOCAL ROLE anon;
+DO $$
+DECLARE
+    v_state text := 'allowed';
+BEGIN
+    BEGIN
+        PERFORM files.unmount_items (ARRAY[current_setting('probe.tmount')::uuid]);
+    EXCEPTION WHEN insufficient_privilege THEN
+        v_state := SQLSTATE;
+    END;
+    PERFORM set_config('probe.anon', v_state, true);
+END $$;
+RESET ROLE;
+DO $$
+BEGIN
+    PERFORM pg_temp.ok(current_setting('probe.anon') = '42501',
+        format('a signed-out caller cannot run the door (%s)', current_setting('probe.anon')));
 END $$;
 -- #endregion
 

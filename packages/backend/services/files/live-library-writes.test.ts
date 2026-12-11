@@ -1,5 +1,14 @@
 import { assertEquals } from "@std/assert";
-import { removalMessage } from "./live-library-writes.ts";
+import { removalMessage, unmountedIds } from "./live-library-writes.ts";
+
+// #region unmountedIds
+Deno.test("unmountedIds: reads the door's bare ids and drops anything else (#568 ruling 2)", () => {
+	assertEquals(unmountedIds(["a", "b"]), ["a", "b"]);
+	assertEquals(unmountedIds([{ unmount_items: "a" }, { other: "b" }, null, 7]), ["a"]);
+	assertEquals(unmountedIds(null), []);
+	assertEquals(unmountedIds({ unmount_items: "a" }), []);
+});
+// #endregion
 
 // #region removalMessage
 Deno.test("removalMessage: taking only mounts out says they left the library (#568 (c))", () => {

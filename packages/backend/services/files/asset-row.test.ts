@@ -163,6 +163,22 @@ Deno.test("toAssetItem: only the person who added a mount may take it out of the
 	assertEquals([stored.canManage, stored.canUnmount], [true, undefined]);
 });
 
+Deno.test("toAssetItem: a library's owners and admins may take any member's mount out (#568 ruling 2)", () => {
+	const admin = { ...CTX, managesLibrary: true };
+	const theirs = AssetItemSchema.parse(
+		toAssetItem(row({ source: "google_drive", owner_user_id: "someone-else" }), admin),
+	);
+	const theirStored = toAssetItem(row({ owner_user_id: "someone-else" }), admin);
+	assertEquals([theirs.canManage, theirs.canUnmount], [false, true]);
+	// Governing the library never makes another member's upload theirs to manage or take out.
+	assertEquals([theirStored.canManage, theirStored.canUnmount], [false, undefined]);
+	// Without the flag, the same row stays its adder's alone.
+	assertEquals(
+		toAssetItem(row({ source: "google_drive", owner_user_id: "someone-else" }), CTX).canUnmount,
+		undefined,
+	);
+});
+
 Deno.test("toAssetItem: a console drive names a row's uploader; a personal library names nobody", () => {
 	const maris = { id: CTX.viewerId, name: "Maris Delacroix", avatar: null, handle: "maris" };
 	const named = AssetItemSchema.parse(

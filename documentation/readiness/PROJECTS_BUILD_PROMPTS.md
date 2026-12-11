@@ -579,7 +579,9 @@ by cursor and a drive's search is Drive's own; S3 connects on its credential for
 and Frame.io are Planned. **2026-12-11 (#568 (b), (c), (i)):** Add to Library asks for the folder
 when the library has one; the library lists an added file where it was filed (it showed nowhere
 before); and the person who added it can take it out again with Remove from Library, which leaves
-the file in Drive and touches no quota (walked on a seeded mount at 1440 and 390). Step 5 is left,
+the file in Drive and touches no quota (walked on a seeded mount at 1440 and 390). By the owner's
+ruling, a workspace's owners and admins may take out a file any member added, and nobody may in an
+archived workspace (`files.unmount_items`, probe-proven). Step 5 is left,
 and it needs you; it now also walks the folder choice.
 
 ```text

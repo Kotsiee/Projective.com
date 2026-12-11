@@ -56,6 +56,8 @@ counters (`fn_recompute_usage`, `fn_record_download`).
 | `fn_library_archived(owner_kind, uuid)`              | `STABLE`   | ✅      | `anon` · `authenticated` · svc  | Is this an archived entity's library (for a member)?        |
 | `fn_guard_hard_delete()`                             | trigger    | —       | trigger only (`REVOKE`d)        | A client never hard-deletes a file or a folder.             |
 | `fn_owns_library(owner_kind, uuid)`                  | `STABLE`   | —       | `anon` · `authenticated` (it **is** the policy) | The WRITE twin of `fn_can_read`'s ownership arms.           |
+| `fn_manages_library(owner_kind, uuid) → boolean`     | `STABLE`   | ✅      | `authenticated`                 | Does the caller govern this library's mounts (Decision #568 ruling 2)? |
+| `unmount_items(uuid[]) → SETOF uuid`                 | `VOLATILE` | ✅      | `authenticated`                 | Takes connected-drive files out of their library (Decision #568 (c), ruling 2). |
 | `get_storage_quota(owner_kind, uuid)`                | `STABLE`   | ✅      | `authenticated` · svc           | One principal's allowance, for that principal only.         |
 | `fn_record_download(…)`                              | `VOLATILE` | ✅      | `service_role`                  | The download ledger's only writer.                          |
 | `fn_item_grant_role(uuid) → grant_role`              | `STABLE`   | ✅      | definers only (`REVOKE`d)       | The caller's strongest live grant on a file (Decision #402). |
@@ -860,6 +862,33 @@ closed: any signed-in user could plant a link or a folder in another team's libr
 member would see it as their own team's file. Not definer: the membership helpers already are.
 
 ## 📏 `files.get_storage_quota(p_owner_type files.owner_kind, p_owner_id uuid) → jsonb`
+
+## 🧹 `files.fn_manages_library(p_owner_type files.owner_kind, p_owner_entity_id uuid) → boolean`
+
+`STABLE` · `SECURITY DEFINER` · `EXECUTE` to `authenticated` (**not** `anon`). True when the library
+is a team's, business's or enterprise's, the caller is an active owner or admin of it
+([`fn_entity_admin`](#-who-else-may-open-a-file-decision-402)), and it is not archived
+(`fn_library_archived`). A personal library answers false: its mounts are its owner's own. It
+answers only about the caller, so it discloses nothing. The hub asks it once per page, only when
+the page holds someone else's mount, to offer "Remove from Library" (`canUnmount`); `unmount_items`
+asks it again per row. The owner's ruling 2 on Decision #568: whoever governs a library may take
+any member's connected-drive file out of it, so a mount does not outlive the member who added it.
+
+## 🧹 `files.unmount_items(p_ids uuid[]) → SETOF uuid`
+
+`VOLATILE` · `SECURITY DEFINER` · `EXECUTE` to `authenticated` (**not** `anon`). Stamps `deleted_at`
+on each named row that is a mount (`source` is neither `supabase` nor `link`), still live, in a
+library that is not archived, when the caller either added it and still belongs to that library
+(`fn_owns_library`) or governs it (`fn_manages_library`); every other id is skipped, never refused,
+so one call carries a mixed selection. Returns the ids it stamped. Nothing reaches the provider: the
+row keeps its provider references, usage never counted it, and `claim_purge` never claims it, so
+adding the file again revives the same row (Decision #568 (c), ruling 3).
+
+Definer because the `items` UPDATE policy limits a write to the row's owner and an admin is not
+one; the conditions above are all it may do (the guard `fn_guard_pipeline_columns` passes a
+definer's write, so the door re-checks the archived gate itself). `removeAssets`
+(`services/files/live-library-writes.ts`) hands it the named files its own sweep did not take.
+Refusals: `42501` signed out; `22023` over 1,000 ids. Probe `mount_unmount.sql` region 6.
 
 `STABLE` · `SECURITY DEFINER` · `EXECUTE` to `authenticated`, `service_role` (**not** `anon`).
 

@@ -5791,8 +5791,9 @@ Planned**: their clients exist but stay switched off until each provider's app i
   again is the same entry; a file already in another library stays there. The person picks where it
   goes: a list of the library's root and every folder, starting at the root; a library with no folders
   takes it at the root straight away (Decision #568 (b)).
-- **Remove from Library** takes a drive file out of the library again. Only the person who added it
-  can, and not in an archived workspace. It removes Projective's reference and nothing else: the file
+- **Remove from Library** takes a drive file out of the library again. The person who added it can,
+  and so can whoever governs that library: a team's, business's or enterprise's owners and admins.
+  Nobody can in an archived workspace (the owner's ruling on Decision #568 (c)). It removes Projective's reference and nothing else: the file
   stays in the drive untouched, it is never purged, and the storage quota never counted it. Adding it
   again brings the same entry back (Decision #568 (c)).
 

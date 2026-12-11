@@ -428,6 +428,12 @@ export interface AssetContext {
 	 * viewer's own and the byline falls back to where it lives.
 	 */
 	uploaders?: ReadonlyMap<string, AssetActor>;
+	/**
+	 * Whether the viewer governs the library these rows sit in: an active owner or admin of its team,
+	 * business or enterprise, the library not archived (`files.fn_manages_library`, Decision #568
+	 * ruling 2). They may take any member's mount out of it. Absent for a personal library.
+	 */
+	managesLibrary?: boolean;
 }
 
 /**
@@ -438,7 +444,8 @@ export interface AssetContext {
  * enforce, so the affordance and the write agree by construction — and never for a mounted connector
  * row ({@link isMountedSource}), which is read-only in the hub by product rule. Its owner gets
  * `canUnmount` instead: the soft-delete stamp is the one column of a mount the guard leaves them
- * (`files.fn_guard_pipeline_columns`, Decision #568 (c)). The share slug is
+ * (`files.fn_guard_pipeline_columns`, Decision #568 (c)), and so does whoever governs the library
+ * (`ctx.managesLibrary`), through the `files.unmount_items` door (ruling 2). The share slug is
  * disclosed only to someone who may manage the asset: the slug IS the credential, and handing it to
  * every reader would give them a way to propagate it and no way to revoke it.
  */
@@ -498,8 +505,11 @@ export function toAssetItem(row: ItemRow, ctx: AssetContext): AssetItem {
 		downloadCount: Math.max(0, Math.floor(row.download_count ?? 0)),
 		downloadedByViewer: ctx.downloaded.has(row.id),
 		canManage,
-		// The one write a mount's owner keeps (#314 (B), #568 (c)): taking Projective's reference out.
-		...(isMountedSource(source) && ownRow ? { canUnmount: true } : {}),
+		// The one write a mount's owner keeps (#314 (B), #568 (c)): taking Projective's reference out;
+		// the library's owners and admins hold it too (ruling 2).
+		...(isMountedSource(source) && (ownRow || ctx.managesLibrary === true)
+			? { canUnmount: true }
+			: {}),
 	};
 	// A stored preview image already IS the thumbnail; the envelope's facts add the dimensions, a
 	// duration and a video's poster, plus the BlurHash the grid shows while the image loads.

@@ -4388,7 +4388,8 @@ standing empty. A connected drive's file carries "Add to Library": where the lib
 `AddToLibraryDialog` (`components/`, `.fh-addto`; `open` · `asset` · `targets` · `busy` ·
 `onChoose`) lists its root then every folder, indented by depth like Move, focus on the root, one
 press adding the file there; a press scales, removed under both reduced-motion channels (Decision
-#568 (b)). A mount the viewer added (`canUnmount`) carries "Remove from Library" in its menu and in
+#568 (b)). A mount the viewer added, or any mount in a library they own or administer (`canUnmount`,
+#568 ruling 2), carries "Remove from Library" in its menu and in
 `InspectPanel` (`onUnmount?`, the panel's inline confirm), and the footer rig's `ConfirmDialog` then
 says the file stays at its provider and only the reference goes (`core/removal-copy.ts`, #568 (c)).
 The pure rules are

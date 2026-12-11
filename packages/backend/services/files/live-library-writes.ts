@@ -601,7 +601,9 @@ async function moveFolders(
  * nothing is sent to the provider, the purge never claims a mount (`files.claim_purge` takes stored
  * rows alone) and the quota never counted one, so the file stays where it lives, and adding it again
  * brings the same row back (`mountAsset`). A folder takes the viewer's mounts inside it along, as it
- * takes their uploads, so no live row is left filed in a deleted folder.
+ * takes their uploads, so no live row is left filed in a deleted folder. A team, business or
+ * enterprise library's owners and admins may also take out a mount another member added, by naming it
+ * (`files.unmount_items`, the owner's ruling 2 on #568); never while the library is archived.
  */
 export async function removeAssets(actor: Actor, input: DeleteAssets): Promise<Result<{ removed: number }>> {
 	const db = filesDb(actor);
@@ -655,6 +657,18 @@ export async function removeAssets(actor: Actor, input: DeleteAssets): Promise<R
 		removed.push(...rows.map((r) => r.id));
 		unmounted += rows.filter((r) => isMountedSource(toAssetSource(r.source))).length;
 	}
+	// Another member's mount in a library this viewer governs (ruling 2): the row policy leaves it to
+	// its adder, so the named files the sweep did not take go through the door, which stamps only the
+	// mounts the viewer may take out and skips the rest.
+	const taken = new Set(removed);
+	const left = assetIds.filter((id) => !taken.has(id));
+	if (left.length > 0) {
+		const door = await db.rpc("unmount_items", { p_ids: left });
+		if (door.error) throw new Error(`files.unmount_items failed: ${door.error.message}`);
+		const ids = unmountedIds(door.data);
+		removed.push(...ids);
+		unmounted += ids.length;
+	}
 	if (subtree.length > 0) {
 		const { error } = await db.from("folders").update({ deleted_at: stamp }).in("id", subtree).is(
 			"deleted_at",
@@ -681,6 +695,19 @@ export async function removeAssets(actor: Actor, input: DeleteAssets): Promise<R
 		data: { removed: count },
 		message: removalMessage(count, unmounted, folderIds.length > 0),
 	};
+}
+
+/**
+ * The ids `files.unmount_items` answers. A set-returning function comes back from PostgREST as an
+ * array of bare ids; a row shaped `{ unmount_items }` is read too, and anything else is dropped.
+ */
+export function unmountedIds(data: unknown): string[] {
+	if (!Array.isArray(data)) return [];
+	return data.flatMap((entry) => {
+		if (typeof entry === "string") return [entry];
+		const id = (entry as { unmount_items?: unknown } | null)?.unmount_items;
+		return typeof id === "string" ? [id] : [];
+	});
 }
 
 /**

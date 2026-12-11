@@ -2043,7 +2043,9 @@ connector row an adapter returns carries `canManage: false`, and the registry pr
 Decision #314 the write side holds the same line: `moveAssets` / `setVisibility`
 (`services/files/live-library-writes.ts`) act only on `MANAGED_SOURCES` rows, `removeAssets` takes a
 mount only to stamp it deleted (the one column #314 (B) leaves its adder, surfaced as the server-derived
-`canUnmount`, Decision #568 (c); nothing reaches the provider and `files.claim_purge` never claims it),
+`canUnmount`, Decision #568 (c); the library's owners and admins take another member's mount out
+through the definer `files.unmount_items`, ruling 2, never in an archived library; nothing reaches
+the provider and `files.claim_purge` never claims it),
 and the database
 guards refuse a client's rename, move, re-share or re-owning of a mounted item or folder, any
 client-inserted mount, any client row filed under a mounted folder, and any client hard delete

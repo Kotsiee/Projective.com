@@ -40,10 +40,12 @@ import {
 	folderTrail,
 	type FolderRow,
 	fmtDateTime,
+	isMountedSource,
 	ITEM_COLUMNS,
 	type ItemRow,
 	toAssetFolder,
 	toAssetItem,
+	toAssetSource,
 } from "./asset-row.ts";
 import { assetMatches, nameMatches, needleOf } from "./list-filter.ts";
 import { rescanStaleLinks } from "./link-rescan.ts";
@@ -250,6 +252,30 @@ async function loadLibrary(actor: Actor, owner: FilesOwner): Promise<Library> {
 		folders: (folders.data ?? []) as unknown as FolderRow[],
 		items: (items.data ?? []) as unknown as ItemRow[],
 	};
+}
+
+/**
+ * Whether the viewer governs a team, business or enterprise library's mounts: an active owner or
+ * admin, the library not archived (`files.fn_manages_library`, Decision #568 ruling 2). Asked only when
+ * the page holds someone else's mount, so a personal library or a page without one costs no round
+ * trip. `files.unmount_items` asks the same question again for each row it stamps.
+ */
+async function managesMountsOf(
+	actor: Actor,
+	owner: FilesOwner,
+	rows: readonly ItemRow[],
+): Promise<boolean> {
+	if (owner.ownerType === "user") return false;
+	const othersMount = rows.some((row) =>
+		isMountedSource(toAssetSource(row.source)) && row.owner_user_id !== actor.userId
+	);
+	if (!othersMount) return false;
+	const { data, error } = await filesDb(actor).rpc("fn_manages_library", {
+		p_owner_type: owner.ownerType,
+		p_owner_entity_id: owner.ownerId,
+	});
+	if (error) throw new Error(`files.fn_manages_library failed: ${error.message}`);
+	return data === true;
 }
 
 /**
@@ -541,11 +567,12 @@ async function listLibrary(
 	// A stored "could not check" verdict is asked again once it is old enough; never awaited.
 	void rescanStaleLinks(here);
 	const childRows = lib.folders.filter((f) => f.parent_folder_id === folderId);
-	const [downloaded, slugs, quota, uploaders] = await Promise.all([
+	const [downloaded, slugs, quota, uploaders, manages] = await Promise.all([
 		downloadedOf(actor, here.map((it) => it.id)),
 		shareSlugsOf(actor, here.map((it) => it.id), childRows.map((f) => f.id)),
 		readQuota(actor, owner),
 		view.scope === "workspace" ? uploadersOf(actor, here.map((it) => it.owner_user_id)) : undefined,
+		managesMountsOf(actor, owner, here),
 	]);
 	const ctx: AssetContext = {
 		viewerId: actor.userId,
@@ -554,6 +581,7 @@ async function listLibrary(
 		shareSlugs: slugs.items,
 		now: Date.now(),
 		uploaders,
+		...(manages ? { managesLibrary: true } : {}),
 	};
 	const page = pageOf(projectMatching(here, params, (row) => toAssetItem(row, ctx)), params);
 	const sizes = rollups(lib);
