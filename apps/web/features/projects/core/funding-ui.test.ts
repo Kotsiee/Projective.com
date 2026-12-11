@@ -3,7 +3,7 @@ import type { FundingStatus } from "@projective/types/finance";
 import {
 	draftStep,
 	fundingAction,
-	fundingRollup,
+	fundingAskSentence,
 	fundingSentence,
 	fundingTagState,
 	prepaidPriceHint,
@@ -78,7 +78,6 @@ Deno.test("a ticket paid ahead of its claim asks the client for nothing", () => 
 	});
 	assertEquals(line(ahead), "Paid for — the escrow is held when a freelancer claims it.");
 	assertEquals(fundingAction(ahead, "client"), null);
-	assertEquals(fundingRollup([{ id: "a", funding: ahead }]).count, 0);
 });
 
 Deno.test("freelancer copy: wait until funded, then start", () => {
@@ -115,15 +114,29 @@ Deno.test("the dev preview forces a state but keeps the real amount", () => {
 	assertEquals(previewFunding(f(), "auto"), f());
 });
 
-Deno.test("the roll-up counts the tickets that ask to be funded", () => {
-	const r = fundingRollup([
-		{ id: "a", funding: f() },
-		{ id: "b", funding: f({ state: "funded", nextAction: "start_work" }) },
-		{ id: "c", funding: f({ state: "draft", nextAction: "fund", amountMinor: 5000 }) },
-		{ id: "d", funding: f({ state: "draft", nextAction: "describe" }) },
-		{ id: "e", funding: null },
-	]);
-	assertEquals(r, { count: 2, totalMinor: 50000, currency: "USD", ids: ["a", "c"] });
+Deno.test("O·WP6 L-08: the money sentence states the server's ask, each currency's total apart", () => {
+	const fmt = (minor: number, currency: string) => `${currency} ${minor}`;
+	assertEquals(fundingAskSentence(null, fmt), null);
+	assertEquals(fundingAskSentence({ count: 0, ids: [], totals: [] }, fmt), null);
+	assertEquals(
+		fundingAskSentence(
+			{ count: 1, ids: ["a"], totals: [{ currency: "GBP", amountMinor: 100 }] },
+			fmt,
+		),
+		"1 ticket needs GBP 100 to start.",
+	);
+	assertEquals(
+		fundingAskSentence({
+			count: 3,
+			ids: ["a", "b", "c"],
+			totals: [{ currency: "GBP", amountMinor: 100 }, { currency: "EUR", amountMinor: 50 }],
+		}, fmt),
+		"3 tickets need GBP 100 and EUR 50 to start.",
+	);
+	assertEquals(
+		fundingAskSentence({ count: 2, ids: ["a", "b"], totals: [] }, fmt, "work"),
+		"2 tickets need funding before work can start.",
+	);
 });
 
 Deno.test("business billing variants: auto-funded from wallet, and the invoice date on a release", () => {

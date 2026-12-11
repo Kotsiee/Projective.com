@@ -138,40 +138,28 @@ function card(over: Partial<BoardCard>): BoardCard {
 	} as BoardCard;
 }
 
-Deno.test("claimable tickets are ready, described, open-pull, on the viewer's stage and within the cap", () => {
+Deno.test("O·WP6 L-06: the claimable list is the board read's claimable flag, re-checked by nothing", () => {
 	const slug = pipelineSlug();
 	const s = sources(slug, "participant");
 	assert(s.board);
 	const stage = { ...s.board.stages[0], id: "s1", assignmentMode: "open_pull" as const, maxConcurrentIntensity: 3 };
-	const closed = { ...s.board.stages[0], id: "s2", assignmentMode: "manual" as const, maxConcurrentIntensity: null };
 	const board: BoardPage = {
 		...s.board,
-		stages: [stage, closed],
-		viewerStageIds: ["s1", "s2"],
+		stages: [stage],
+		viewerStageIds: ["s1"],
 		cards: [
-			card({ id: "held", status: "in_progress", claimed: true, workload: 2 }),
-			card({ id: "fits", workload: 1 }),
-			card({ id: "too-heavy", workload: 2, intensity: "high" }),
-			card({ id: "undescribed", hasDescription: false }),
-			card({ id: "manual-stage", stageId: "s2" }),
-			card({ id: "claimed", claimed: true }),
+			card({ id: "fits", workload: 1, claimable: true }),
+			// What a client-side re-check would have offered: open, seated, under its stage cap — but a
+			// suspended ticket the viewer holds fills that cap, so the read said no and the door refuses.
+			card({ id: "over-cap", workload: 2, intensity: "high", claimable: false }),
+			// A card the read did not judge (it failed, or the card is optimistic) is not listed.
+			card({ id: "unjudged", workload: 1 }),
 		],
 	};
-	const base = {
-		...s.base,
-		assignments: [{
-			ticketId: "held",
-			title: "Held",
-			stageName: null,
-			status: "in_progress" as const,
-			dueLabel: null,
-			href: "/x",
-			funding: null,
-		}],
-	};
-	const ws = composeWorkspace(base, { ...s, board });
+	const ws = composeWorkspace(s.base, { ...s, board });
 	assertEquals(ws.claimable.map((c) => c.ticketId), ["fits"]);
 	assert(ws.claimable[0].loadLabel.startsWith("Standard · 1 unit"));
+	assertEquals(composeWorkspace(s.base, { ...s, board: null }).claimable, []);
 });
 
 Deno.test("active submissions walk the viewer's tree, returned work first, drafts left out", () => {

@@ -32,6 +32,7 @@ function converted(over: Partial<FundingCharge> = {}): FundingCharge {
 		listed: money(9_000, "EUR", "€90.00"),
 		payIn: { selected: "GBP", billing: "GBP", order: "EUR", conversion: true, reason: null },
 		walletAvailableMinor: 10_000,
+		walletCovers: true,
 		...over,
 	};
 }
@@ -49,6 +50,7 @@ function listed(over: Partial<FundingCharge["payIn"]> = {}): FundingCharge {
 			...over,
 		},
 		walletAvailableMinor: 2_000,
+		walletCovers: false,
 	};
 }
 
@@ -85,7 +87,7 @@ Deno.test("#436: paying in the project's currency offers the payer's own back; o
 	);
 });
 
-Deno.test("#436/#730: a converted stage is judged in the charge's currency, and its card is always offered", () => {
+Deno.test("#436/#730: a converted stage offers the wallet on the server's walletCovers, and its card always", () => {
 	const stage = {
 		projectId: "00000000-0000-4000-8000-000000000001",
 		stageId: "00000000-0000-4000-8000-000000000002",
@@ -102,9 +104,12 @@ Deno.test("#436/#730: a converted stage is judged in the charge's currency, and 
 	const plan = stageFundingPlan(stage, converted());
 	assertEquals([plan.amountLabel, plan.methods], ["£78.07", ["wallet", "card"]]);
 	assertEquals(plan.walletLabel.includes("£100.00"), true);
-	assertEquals(stageFundingPlan(stage, converted({ walletAvailableMinor: 7_806 })).methods, [
-		"card",
-	]);
+	// The server judged a GBP 7,806 Available short of the GBP 7,807 charge (O·WP6, L-20).
+	assertEquals(
+		stageFundingPlan(stage, converted({ walletAvailableMinor: 7_806, walletCovers: false }))
+			.methods,
+		["card"],
+	);
 	assertEquals(stageFundingPlan(stage, listed()).methods, ["card"]);
 });
 

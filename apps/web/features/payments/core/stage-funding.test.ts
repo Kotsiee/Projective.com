@@ -1,5 +1,5 @@
 import { assertEquals, assertStringIncludes } from "@std/assert";
-import { formatMoney, type StageFundingQuote } from "@projective/types/finance";
+import { formatMoney, type FundingCharge, type StageFundingQuote } from "@projective/types/finance";
 import { stageFundingPlan, stageLockSentence } from "./stage-funding.ts";
 
 function quote(over: Partial<StageFundingQuote> = {}): StageFundingQuote {
@@ -19,8 +19,31 @@ function quote(over: Partial<StageFundingQuote> = {}): StageFundingQuote {
 	};
 }
 
+/** The server's charge for a quote in its own currency: `walletCovers` is its answer (O·WP6, L-20). */
+function charge(q: StageFundingQuote, walletCovers: boolean): FundingCharge {
+	const amount = {
+		minor: q.amountMinor,
+		currency: q.currency,
+		display: formatMoney(q.amountMinor, q.currency),
+		origin: null,
+	};
+	return {
+		charge: { ...amount, quote: null },
+		listed: amount,
+		payIn: {
+			selected: q.currency,
+			billing: q.currency,
+			order: q.currency,
+			conversion: false,
+			reason: null,
+		},
+		walletAvailableMinor: q.walletBalanceMinor,
+		walletCovers,
+	};
+}
+
 Deno.test("a wallet that covers the stage is offered first, the card always", () => {
-	const plan = stageFundingPlan(quote());
+	const plan = stageFundingPlan(quote(), charge(quote(), true));
 	assertEquals(plan.blocked, null);
 	assertEquals(plan.methods, ["wallet", "card"]);
 	assertEquals(plan.ticketsLine, "3 tickets at their agreed prices");
@@ -28,20 +51,23 @@ Deno.test("a wallet that covers the stage is offered first, the card always", ()
 });
 
 Deno.test("a wallet short of the stage leaves only the card — fund_stage is all or nothing", () => {
-	assertEquals(stageFundingPlan(quote({ walletBalanceMinor: 119_999 })).methods, ["card"]);
-	assertEquals(stageFundingPlan(quote({ walletBalanceMinor: 120_000 })).methods, [
-		"wallet",
-		"card",
-	]);
+	const short = quote({ walletBalanceMinor: 119_999 });
+	assertEquals(stageFundingPlan(short, charge(short, false)).methods, ["card"]);
+	const exact = quote({ walletBalanceMinor: 120_000 });
+	assertEquals(stageFundingPlan(exact, charge(exact, true)).methods, ["wallet", "card"]);
 });
 
-Deno.test("a stage follows the checkout's rule: only the wallet in the stage's currency covers it", () => {
-	// `get_stage_funding_quote` carries that one wallet's balance; a balance in another currency never enters.
-	const gbp = (amountMinor: number) =>
-		stageFundingPlan(quote({ currency: "GBP", amountMinor, walletBalanceMinor: 5_000 }));
-	assertEquals(gbp(8_000).methods, ["card"]);
-	assertEquals(gbp(4_000).methods, ["wallet", "card"]);
-	assertStringIncludes(gbp(8_000).walletLabel, formatMoney(5_000, "GBP"));
+Deno.test("O·WP6 L-20: the wallet is offered on the server's walletCovers, never on a client comparison", () => {
+	// A balance that reads as enough beside the amount is not offered when the server says it is short —
+	// the charge is judged in its own currency, which the island cannot see.
+	const rich = quote({ currency: "GBP", amountMinor: 10_000, walletBalanceMinor: 12_000 });
+	assertEquals(stageFundingPlan(rich, charge(rich, false)).methods, ["card"]);
+	// With no charge read the wallet is not offered at all; the card tops the wallet up.
+	assertEquals(stageFundingPlan(rich, null).methods, ["card"]);
+	assertStringIncludes(
+		stageFundingPlan(rich, charge(rich, false)).walletLabel,
+		formatMoney(12_000, "GBP"),
+	);
 });
 
 Deno.test("an individual payer's wallet is named as their own", () => {

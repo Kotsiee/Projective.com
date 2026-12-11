@@ -85,6 +85,21 @@ Deno.test("claimTicket (stub): a ticket that is not Ready is refused as not open
 		CLAIM_REFUSAL.notOpen.errors,
 	]);
 });
+
+Deno.test("O·WP6 (stub): the board carries the server's answers — a claimable flag on every card, the ask summed", async () => {
+	resetWriteStore();
+	const board = await ProjectBackendService.board({ projectId: PROJECT, view: "stages" }, ALICE);
+	assert(board.ok && board.data, board.message);
+	const { page } = board.data;
+	assert(page.viewerIsClient);
+	assert(page.cards.every((c) => c.claimable === false), "the client side is offered no claim");
+	assert(
+		page.fundingAsk && page.fundingAsk.count > 0,
+		"the fixture asks the client to fund something",
+	);
+	assertEquals(page.fundingAsk.totals.map((t) => t.currency), ["USD"]);
+	assert(page.fundingAsk.ids.every((id) => page.cards.some((c) => c.id === id)));
+});
 // #endregion
 
 // #region moveTicket

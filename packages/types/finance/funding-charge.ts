@@ -24,8 +24,14 @@ export const FundingChargeSchema = z.object({
 	/** The stage's or round's own amount, in the project's currency: what the escrow holds. */
 	listed: MoneyViewSchema,
 	payIn: CheckoutPayInSchema,
-	/** The paying wallet's Available in the charge's currency: the wallet route is offered against it. */
+	/** The paying wallet's Available in the charge's currency. */
 	walletAvailableMinor: z.number().int(),
+	/**
+	 * Whether that Available covers `charge` (O·WP6, audit L-20): the server's answer, compared in the
+	 * charge's own currency, so a balance in another currency never reads as covering it. The dialog
+	 * offers the wallet route only on it; the funding door asks the wallet again at commit.
+	 */
+	walletCovers: z.boolean(),
 });
 export type FundingCharge = z.infer<typeof FundingChargeSchema>;
 

@@ -237,6 +237,10 @@ BEGIN
             ('anon',          'projects.assign_ticket_manual(uuid,uuid)', false),
             ('authenticated', 'projects.assign_ticket_manual(uuid,uuid)', true),
             ('authenticated', 'projects.check_ticket_capacity(uuid,uuid)', false),
+            -- The capacity verdict answers for any user; the claimable read answers for the caller (O·WP6).
+            ('authenticated', 'projects.fn_ticket_capacity_verdict(uuid,uuid)', false),
+            ('anon',          'projects.get_claimable_ticket_ids(uuid)', false),
+            ('authenticated', 'projects.get_claimable_ticket_ids(uuid)', true),
             ('anon',          'projects.move_ticket(uuid,public.ticket_status,uuid,integer,timestamp with time zone,boolean)', false),
             ('authenticated', 'projects.move_ticket(uuid,public.ticket_status,uuid,integer,timestamp with time zone,boolean)', true),
             ('anon',          'projects.fund_stage(uuid,uuid,bigint)', false),

@@ -61,6 +61,7 @@ import { fetchStageOpenings, type StageOpening, stageOpeningFor } from "./stage-
 import { isSlug } from "@projective/types/slugs";
 import {
 	deriveFundingState,
+	fundingAskOf,
 	fundingTicketOf,
 	rollupFundingState,
 	withBillingFacts,
@@ -1446,6 +1447,11 @@ interface CardContext {
 	 * authority only; every other card reads as Archive ({@link BoardCard.deletable}).
 	 */
 	deletable?: ReadonlySet<string>;
+	/**
+	 * Tickets the viewer may claim now (`projects.get_claimable_ticket_ids`, O·WP6) — {@link BoardCard.claimable}.
+	 * `null` when the read failed: the cards then carry no flag and the board falls back to the open rule.
+	 */
+	claimable?: ReadonlySet<string> | null;
 	/** Each ticket's latest workload report the viewer can read (PM-WP5a) — {@link BoardCard.workloadReport}. */
 	workloadReports?: ReadonlyMap<string, WorkloadReportRow>;
 	/** `projects.can_review_project` for the viewer, asked only when a report is on the page. */
@@ -1565,6 +1571,7 @@ function toCard(ticket: TicketRow, ctx: CardContext): BoardCard {
 		estimatedDeliveryAt: ticket.estimated_delivery_at ?? null,
 		escrowHeld: escrowHeldOf(ticket.payment_status),
 		deletable: ctx.deletable?.has(ticket.id) ?? false,
+		...(ctx.claimable ? { claimable: ctx.claimable.has(ticket.id) } : {}),
 		workloadReport: boardWorkloadReportOf(ctx.workloadReports?.get(ticket.id), ticket, {
 			id: ctx.viewerId,
 			reviews: ctx.viewerReviews ?? false,
@@ -1848,6 +1855,21 @@ async function fetchDeletableTickets(db: SupabaseClient, projectId: string): Pro
 }
 
 /**
+ * The tickets the viewer may claim now — `projects.get_claimable_ticket_ids` (O·WP6), which asks the
+ * predicates `claim_ticket` and `check_ticket_capacity` ask (the live seat, Ready, the routing, the
+ * stage open, no live dispute or Fair Exit window, both W_i caps) without taking their locks. `null`
+ * when the read fails: the cards then carry no `claimable` flag, and the door answers the claim.
+ */
+async function fetchClaimableTickets(
+	db: SupabaseClient,
+	projectId: string,
+): Promise<Set<string> | null> {
+	const { data, error } = await db.rpc("get_claimable_ticket_ids", { p_project_id: projectId });
+	if (error || !Array.isArray(data)) return null;
+	return new Set(data.filter((id): id is string => typeof id === "string"));
+}
+
+/**
  * Raw audit rows for the given tickets, newest first. `created_at` is `clock_timestamp()`, so rows
  * written by one transaction (a move and the auto-fund row its trigger writes) keep their real order;
  * `id` breaks an exact tie so the order is the same on every read.
@@ -2026,6 +2048,7 @@ export async function fetchBoardPage(
 		displays,
 		openings,
 		moveAuthority,
+		claimable,
 	] = await Promise.all([
 		fetchProjectFacts(db, summary.id),
 		fetchStages(db, summary.id),
@@ -2034,6 +2057,8 @@ export async function fetchBoardPage(
 		fetchStageDisplays(db, [summary.id]),
 		fetchStageOpenings(db, summary.id),
 		fetchViewerMoveAuthority(actor.accessToken, summary.id),
+		// The client side claims nothing: no seat is theirs, so no read is spent on them.
+		viewerIsClient ? Promise.resolve(new Set<string>()) : fetchClaimableTickets(db, summary.id),
 	]);
 
 	const stageIds = stageRows.map((s) => s.id);
@@ -2159,6 +2184,7 @@ export async function fetchBoardPage(
 		viewerId: actor.userId,
 		disputed,
 		deletable,
+		claimable,
 		workloadReports,
 		viewerReviews,
 		moveAuthority,
@@ -2234,14 +2260,17 @@ export async function fetchBoardPage(
 	].map((id) => clamp(id, 80));
 	if (!viewerIsClient) cards = providerVisibleCards(cards, viewerStageIds);
 
-	// A stage's funding rolls up what this viewer may see, before the list filters narrow the page.
+	// A stage's funding rolls up what this viewer may see, before the list filters narrow the page; what
+	// it asks the client to pay is summed here too, per currency, never in the island (O·WP6, L-08).
 	const visible = viewerIsClient ? placed : providerVisibleCards(placed, viewerStageIds);
-	const fundedStages = stages.map((stage) => ({
-		...stage,
-		funding: rollupFundingState(
-			visible.flatMap((c) => (c.stageId === stage.id && c.funding ? [c.funding] : [])),
-		),
-	}));
+	const fundedStages = stages.map((stage) => {
+		const own = visible.filter((c) => c.stageId === stage.id);
+		return {
+			...stage,
+			funding: rollupFundingState(own.flatMap((c) => (c.funding ? [c.funding] : []))),
+			fundingAsk: fundingAskOf(own),
+		};
+	});
 	// #endregion
 
 	// #region Seats
@@ -2297,6 +2326,7 @@ export async function fetchBoardPage(
 		viewerStageIds,
 		columns,
 		cards,
+		fundingAsk: fundingAskOf(cards),
 		stages: fundedStages,
 		assignees,
 		workspaceKind: summary.scopeType,

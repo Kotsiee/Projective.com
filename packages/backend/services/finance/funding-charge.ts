@@ -79,7 +79,7 @@ function exact(minor: number, currency: string): MoneyView {
 
 /**
  * A funding charged in the project's own currency: the escrow's amount, `availableMinor` the paying
- * wallet's balance in it. `billing` is the payer's billing currency where it is known; `conversion`
+ * wallet's balance in it, and whether that covers the amount (`walletCovers`, O·WP6). `billing` is the payer's billing currency where it is known; `conversion`
  * and `reason` say whether paying in it is on offer, as {@link FundingCharge}'s `payIn` does.
  */
 export function listedCharge(
@@ -96,6 +96,7 @@ export function listedCharge(
 		listed: amount,
 		payIn: { selected: order, billing: billing.toUpperCase(), order, conversion, reason },
 		walletAvailableMinor: availableMinor,
+		walletCovers: availableMinor >= amount.minor,
 	};
 }
 
@@ -163,6 +164,8 @@ export async function fundingChargeFor(
 		if ((request.payIn ?? billing).trim().toUpperCase() === order) {
 			return inListed(billing, true, null, inOrder);
 		}
+		// Compared in the billing currency the charge is stated in, never against the project's.
+		const available = wallets.get(billing) ?? 0;
 		return {
 			charge: {
 				...exact(preview.quote.fromMinor, billing),
@@ -170,7 +173,8 @@ export async function fundingChargeFor(
 			},
 			listed,
 			payIn: { selected: billing, billing, order, conversion: true, reason: null },
-			walletAvailableMinor: wallets.get(billing) ?? 0,
+			walletAvailableMinor: available,
+			walletCovers: available >= preview.quote.fromMinor,
 		};
 	} catch (error) {
 		console.error("[funding-charge]", error instanceof Error ? error.message : error);

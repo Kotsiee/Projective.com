@@ -1,7 +1,8 @@
 /**
  * The workload gauge against the SQL it mirrors (PROJECTS ST4): the self-reader's shape and grants,
  * the jsonb keys `WorkloadCapacityRowSchema` parses, and `check_ticket_capacity`'s refusal sentences,
- * which the copy beside Claim repeats word for word. A test over FILE CONTENT (the
+ * which the copy beside Claim repeats word for word; and the board's claimable read (O·WP6), which asks
+ * the claim's own predicates and the one capacity verdict without taking the claim's locks. A test over FILE CONTENT (the
  * `hire.contract.test.ts` technique), so it fails with no database.
  */
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
@@ -33,9 +34,9 @@ function functionBlock(sql: string, name: string): string {
 	return sql.slice(start, sql.indexOf(";", close) + 1);
 }
 
-/** `check_ticket_capacity`'s format() strings, in order. */
+/** `check_ticket_capacity`'s format() strings, in order: its verdict's, which the claimable read shares. */
 function refusalFormats(): string[] {
-	const body = functionBlock(WORKLOAD_SQL, "projects.check_ticket_capacity");
+	const body = functionBlock(WORKLOAD_SQL, "projects.fn_ticket_capacity_verdict");
 	return [...body.matchAll(/format\(\s*'([^']+)'/g)].map((m) => m[1]);
 }
 
@@ -88,6 +89,54 @@ Deno.test("the refusal copy repeats check_ticket_capacity's sentences word for w
 	assertEquals(rest, [], "check_ticket_capacity grew a third refusal sentence");
 	assertEquals(globalCapReason(1.5, 5.5, 5), fill(global, ["1.5", "5.5", "5"]));
 	assertEquals(stageCapReason(0.75, 2.25, 2), fill(stage, ["0.75", "2.25", "2"]));
+});
+
+Deno.test("O·WP6: the claim's check and the claimable read ask one capacity verdict", () => {
+	const check = functionBlock(WORKLOAD_SQL, "projects.check_ticket_capacity");
+	assertStringIncludes(
+		check,
+		"RETURN projects.fn_ticket_capacity_verdict(p_ticket_id, p_user_id);",
+	);
+	assertStringIncludes(check, "pg_advisory_xact_lock");
+	assertStringIncludes(check, "FOR UPDATE");
+	assertStringIncludes(check, "VOLATILE");
+	assert(!/format\(/.test(check), "the refusal sentences live in the verdict alone");
+
+	const verdict = functionBlock(WORKLOAD_SQL, "projects.fn_ticket_capacity_verdict");
+	assertStringIncludes(verdict, "STABLE SECURITY DEFINER SET search_path = ''");
+	assert(!/FOR UPDATE|pg_advisory/.test(verdict), "the verdict locks nothing");
+});
+
+Deno.test("O·WP6: the claimable read asks claim_ticket's predicates, read-only, for the caller alone", () => {
+	const read = functionBlock(WORKLOAD_SQL, "projects.get_claimable_ticket_ids");
+	for (
+		const asked of [
+			"projects.has_project_access(p_project_id)",
+			"t.status = 'todo'::public.ticket_status",
+			"t.current_assignee_id IS NULL",
+			"projects.fn_holds_live_seat(t.current_stage_id, auth.uid())",
+			"projects.fn_stage_is_open(t.current_stage_id)",
+			"finance.fn_ticket_has_live_dispute(t.id)",
+			"projects.fn_ticket_has_live_fair_exit_window(t.id)",
+			"projects.fn_ticket_capacity_verdict(c.id, auth.uid())",
+		]
+	) assertStringIncludes(read, asked);
+	assertStringIncludes(read, "STABLE");
+	assertStringIncludes(read, "SET search_path = ''");
+	// PostgREST runs a STABLE rpc read-only: a lock on its path fails 25006.
+	assert(!/FOR UPDATE|pg_advisory/.test(read), "the claimable read takes no lock");
+	assertStringIncludes(
+		GRANTS,
+		"GRANT EXECUTE ON FUNCTION projects.get_claimable_ticket_ids(uuid) TO authenticated;",
+	);
+	assertStringIncludes(
+		GRANTS,
+		"REVOKE ALL ON FUNCTION projects.fn_ticket_capacity_verdict(uuid, uuid) FROM PUBLIC, anon, authenticated;",
+	);
+	assert(
+		!/GRANT [^;]*projects\.fn_ticket_capacity_verdict\(/.test(GRANTS),
+		"the verdict answers for any user and is never granted",
+	);
 });
 
 Deno.test("formatIntensity prints what trim_scale prints for numeric(6,2)", () => {

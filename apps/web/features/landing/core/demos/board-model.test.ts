@@ -1,7 +1,7 @@
 /**
  * board-model.test — the work-board simulation against the product's own rules: the fixtures parse
  * as the real `@projective/types` shapes, funding is what `deriveFundingState` derives, the header
- * counts what `fundingRollup` counts, the tag reads what `fundingTagState` reads (and agrees with the
+ * counts what the server's `fundingAskOf` counts, the tag reads what `fundingTagState` reads (and agrees with the
  * header), the claim refusal is the column lock, and the money moves the
  * way §5's rows say (K1–K8, B3, B4, C4, D1, D2, E1). Then the reducer's own contract: refusal,
  * pay → start, approve → net, Chain Reaction on the same task (and waiting when the wallet is
@@ -23,11 +23,10 @@ import {
 	TicketStageRefSchema,
 	workColumnLocked,
 } from "@projective/types/projects";
-import { deriveFundingState } from "@server/services/finance/funding-state.ts";
+import { deriveFundingState, fundingAskOf } from "@server/services/finance/funding-state.ts";
 import {
 	FUNDING_STATE_LABEL,
 	FUNDING_TONE,
-	fundingRollup,
 	fundingTagState,
 } from "@features/projects/core/funding-ui.ts";
 import {
@@ -239,15 +238,17 @@ Deno.test("the lanes are the product's five ticket_status lanes, and every card 
 	}
 });
 
-Deno.test("the header counts what the product's fundingRollup counts", () => {
+Deno.test("the header counts what the product's fundingAskOf counts", () => {
 	for (const state of REACHABLE) {
-		const theirs = fundingRollup(
+		const theirs = fundingAskOf(
 			state.cards.map((c) => ({ id: c.id, funding: productFunding(c) })),
 		);
 		const ours = fundingNeeded(state);
+		// The demo runs in one currency, so the server's ask has at most one total.
+		assert(theirs.totals.length <= 1);
 		assertEquals(
 			{ count: ours.count, total: ours.totalMinor, ids: ours.ids },
-			{ count: theirs.count, total: theirs.totalMinor, ids: theirs.ids },
+			{ count: theirs.count, total: theirs.totals[0]?.amountMinor ?? 0, ids: theirs.ids },
 		);
 	}
 });

@@ -35,7 +35,8 @@ import {
 import type { TicketStageView } from "../../core/ticket-view.ts";
 import { TaskListEditor } from "./TaskListEditor.tsx";
 import { UserAvatar } from "@web/components/UserAvatar.tsx";
-import { fundingRollup } from "../../core/funding-ui.ts";
+import { fundingAskSentence } from "../../core/funding-ui.ts";
+import type { FundingAsk } from "@projective/types/finance";
 
 /**
  * StageInspector — the modal's right panel while a stage is selected on the Stages tab.
@@ -66,6 +67,8 @@ export interface StageInspectorProps {
 	item: TicketStageView;
 	/** Tickets already routed through this stage — the load the client is adding to. */
 	stageTickets: BoardCard[];
+	/** What the stage's tickets ask the client to pay, as the server summed it (`BoardStageRef.fundingAsk`). */
+	owed: FundingAsk | null;
 	editable: boolean;
 	/** Why this stage's place in the pipeline is locked, or `null`. */
 	lock: string | null;
@@ -277,7 +280,7 @@ export function StageInspector(props: StageInspectorProps): JSX.Element {
 	/** The TabStrip names each tab `{PANEL_ID}-tab-{key}`, so the one panel labels itself by it. */
 	const tabId = (t: string) => `${PANEL_ID}-tab-${t}`;
 	const baseCents = ref.unitPriceCents ?? stage?.unitPriceCents ?? null;
-	const owed = fundingRollup(stageTickets);
+	const owed = fundingAskSentence(props.owed, formatTicketMoney, "work");
 	const fixed = stageIntensityLocked(stage);
 	const back = props.nav === "back";
 
@@ -527,15 +530,7 @@ export function StageInspector(props: StageInspectorProps): JSX.Element {
 										<h4 class="tkc-insp__sectitle">
 											Tickets in this stage ({stageTickets.length})
 										</h4>
-										{owed.count > 0
-											? (
-												<p class="tkc-insp__none">
-													{owed.count} {owed.count === 1 ? "needs" : "need"}{" "}
-													{formatTicketMoney(owed.totalMinor, owed.currency ?? currency)}{" "}
-													before work can start.
-												</p>
-											)
-											: null}
+										{owed ? <p class="tkc-insp__none">{owed}</p> : null}
 										{stageTickets.length === 0
 											? <p class="tkc-insp__none">Nothing routed here yet.</p>
 											: (

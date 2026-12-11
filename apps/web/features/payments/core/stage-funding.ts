@@ -31,8 +31,9 @@ export interface StageFundingPlan {
 /**
  * The plan for a quote. The wallet is offered only when it covers the whole stage — `fund_stage` is
  * all or nothing — and the card always, since a card payment tops the same wallet up and the webhook
- * then holds the stage from it. With a `funding` charge (Decision #436) both are judged in the charge's
- * currency, and a converted charge offers the card only on its own card quote.
+ * then holds the stage from it. Whether the wallet covers it is the server's answer on the `funding`
+ * charge (`walletCovers`, O·WP6), judged in the charge's own currency (Decision #436); with no charge
+ * read the wallet is not offered, and the door asks the wallet again either way.
  */
 export function stageFundingPlan(
 	quote: StageFundingQuote,
@@ -47,7 +48,7 @@ export function stageFundingPlan(
 		: null;
 	const charge = funding?.charge ?? { minor: quote.amountMinor, currency: quote.currency };
 	const available = funding ? funding.walletAvailableMinor : quote.walletBalanceMinor;
-	const covers = available >= charge.minor;
+	const covers = funding?.walletCovers === true;
 	const methods: StageFundMethod[] = blocked
 		? []
 		: [...(covers ? ["wallet" as const] : []), "card"];

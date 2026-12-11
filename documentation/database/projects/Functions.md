@@ -706,6 +706,28 @@ is always `NULL`. `LANGUAGE sql`, `STABLE`, `SECURITY DEFINER`, `search_path = '
 read by `ProjectWorkloadService.mine` → `GET /api/projects/workload`. Probe:
 `supabase/probes/workload_capacity_self.sql`.
 
+### `projects.get_claimable_ticket_ids(p_project_id uuid) → uuid[]`
+
+`00001140` §4 (O·WP6, audit L-06; Decision #338 P5 (e), Q14 option B). The tickets on the project the
+caller (`auth.uid()`) may claim now. The board read stamps it on each card as `BoardCard.claimable`
+(`live-board.ts` `fetchClaimableTickets`), so the board's Claim and the Overview's tickets to claim
+are the door's answer rather than a client re-check of the caps. It asks `claim_ticket`'s own
+predicates: `has_project_access`, the routing (an open pull, or a manual stage's pin to the caller,
+Decision #547), `fn_holds_live_seat` on the ticket's stage, no live dispute (#549) and no Fair Exit
+window still settling (#594). It adds `fn_assert_ticket_assignable`'s unclaimed and described,
+`fn_stage_is_open` (#608, the gate trigger's own predicate), and both caps through
+`fn_ticket_capacity_verdict`, the verdict `check_ticket_capacity` returns. Ready (`todo`) is the
+claim pool PRODUCT_SPEC §The Claim-and-Commit Protocol names. The door's New-or-Ready is wider, and
+the probe prints a NOTE for it. The person-wide gates the door words itself are not asked: age (#190),
+payout readiness (#196), the hold (#165) and the IP Transfer Deed. A claim those refuse is still
+offered and refused with its own reason. A personal project answers `'{}'`. `plpgsql` (its
+dispute and Fair Exit predicates come later in the chain, and a `sql` body is checked at creation),
+`STABLE`, `SECURITY DEFINER`, `search_path = ''`, and lock-free: PostgREST runs it read-only, and
+the claim asks everything again under its locks. `EXECUTE`: `authenticated` (not `anon`). Signed
+out, or without access, it answers `'{}'`. Probe: `supabase/probes/claimable_tickets.sql`, which
+checks it against `claim_ticket` across seat × Ready × cap, plus routing, a waiting stage and a
+read-only transaction.
+
 ---
 
 ## Lane activity (`00001145`)
@@ -1891,6 +1913,16 @@ loop. Every function here is `SECURITY DEFINER` except `file_workload_report`; e
 `EXECUTE` holders (`fn_release_expired_claims` is under
 [Escrow settlement doors](#escrow-settlement-doors)).
 
+### `projects.fn_ticket_capacity_verdict(p_ticket_id uuid, p_user_id uuid) → jsonb`
+
+`00001140` §4 (O·WP6). The cap arithmetic behind both the claim and the board, in one place: the
+verdict `check_ticket_capacity` documents below, read under the caller's snapshot and locking
+nothing. `NULL` for an unknown ticket. `check_ticket_capacity` takes its locks and then returns
+this. `get_claimable_ticket_ids` asks it per candidate without them. Its refusal sentences are the
+ones `claimCapacityVerdict` repeats (`workload.contract.test.ts`). `STABLE`, `SECURITY DEFINER`,
+`search_path = ''`; `EXECUTE`: `service_role` only, revoked from `PUBLIC`, `anon` and
+`authenticated` by name in `00002510`. **No caller check**: it answers for any user it is handed.
+
 ### `projects.check_ticket_capacity(p_ticket_id uuid, p_user_id uuid) → jsonb`
 
 `00001140` §4. The concurrency-cap verdict `{allowed, scope, reason, ticket_intensity,
@@ -1914,8 +1946,9 @@ row (`00001400`) still list the same four statuses inline.
 tickets `FOR UPDATE`, so two claims by one person on different tickets cannot both read the same
 pre-claim sum and together break the cap — the second waits for the first to commit and sums the
 ticket it took. The advisory lock covers a user who holds nothing yet, which a row lock alone could
-not. `search_path = public, projects, org, security, auth`; `EXECUTE`: `service_role`
-only — no client grant. **No caller check** — moot for clients, because no client role holds
+not. After the locks it returns `fn_ticket_capacity_verdict` (O·WP6), a new statement and so a fresh
+snapshot. The sums and sentences live there, shared with the board's claimable read.
+`search_path = ''`; `EXECUTE`: `service_role` only — no client grant. **No caller check** — moot for clients, because no client role holds
 `EXECUTE`; a caller can evaluate any user against any ticket.
 
 ### The earning gate on the staffing doors (Decision #196)

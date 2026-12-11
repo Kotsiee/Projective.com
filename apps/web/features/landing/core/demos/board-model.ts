@@ -349,7 +349,7 @@ export function asksToFund(card: DemoCard): boolean {
 	return funding.state === "needs_funding" || funding.nextAction === "fund";
 }
 
-/** The board header's "{n} tasks need {total} to start" (the product's `fundingRollup`, K8). */
+/** The board header's "{n} tasks need {total} to start" (the product's `fundingAskOf`, K8). */
 export interface FundingNeeded {
 	count: number;
 	totalMinor: number;

@@ -709,6 +709,7 @@ export function TicketView(props: TicketViewProps): JSX.Element {
 				item={view}
 				nav={nav}
 				stageTickets={props.cards.filter((c) => c.stageId === id && c.id !== card.id)}
+				owed={stages.find((s) => s.id === id)?.fundingAsk ?? null}
 				editable={canEdit}
 				lock={locks.stages.get(id) ?? null}
 				currency={card.currency}

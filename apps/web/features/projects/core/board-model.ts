@@ -135,21 +135,36 @@ export function classifyMove(
 // #endregion
 
 // #region Claim
+/** What the server said about a claim, as {@link viewerCanClaim} reads it. */
+export interface ClaimServerView {
+	/** The Dev Context Switcher's persona preview: the server's flags speak for the real viewer, not it. */
+	simulated?: boolean;
+	/** The viewer's own gauge puts this ticket past a cap (PROJECTS ST4, `claimCapacityLine`). */
+	overCap?: boolean;
+}
+
 /**
  * Whether this viewer is offered Claim on a card: a provider seat, onboarded to the card's stage, on a
- * ticket {@link isSelfClaimable} says is open. The server re-checks all of it and adds capacity,
- * funding and payout readiness.
+ * ticket {@link isSelfClaimable} says is open — and the server's `claimable` flag (O·WP6,
+ * `projects.get_claimable_ticket_ids`) has not withdrawn it. The flag only ever withdraws the offer,
+ * so a card spread optimistically never keeps a stale one: `false` is the door's refusal (the seat,
+ * the routing, a dispute, a cap), and Claim stays only where the viewer's own gauge explains it, beside
+ * check_ticket_capacity's sentence (#550). Absent, or under persona preview, the open rule answers.
+ * `claim_ticket` asks everything again, and payout readiness and the hold besides.
  */
 export function viewerCanClaim(
 	card: BoardCard,
 	stages: readonly BoardStageRef[],
 	seatedStageIds: readonly string[],
 	isClient: boolean,
+	server: ClaimServerView = {},
 ): boolean {
 	if (isClient || card.frozen || !card.stageId || !seatedStageIds.includes(card.stageId)) {
 		return false;
 	}
-	return isSelfClaimable(card, stages.find((s) => s.id === card.stageId));
+	if (!isSelfClaimable(card, stages.find((s) => s.id === card.stageId))) return false;
+	if (!server.simulated && card.claimable === false) return server.overCap === true;
+	return true;
 }
 
 /**

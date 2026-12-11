@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { ContextType } from "../auth/mod.ts";
 import { CreateCategory } from "../org/standing.ts";
-import { FundingRollupSchema, FundingStatusSchema } from "../finance/funding.ts";
+import { FundingAskSchema, FundingRollupSchema, FundingStatusSchema } from "../finance/funding.ts";
 import { currencyExponent } from "../finance/wallet.ts";
 import { EngagementKind, ProjectFormat, ProjectPartySchema, ProjectStatus } from "./summary.ts";
 import { CHAIN_REACTION_DEFAULT, ProjectStructure } from "./setup.ts";
@@ -1060,6 +1060,16 @@ export const BoardCardSchema = z.object({
 	 * board derives it from the same rule.
 	 */
 	canMove: z.boolean().optional(),
+	/**
+	 * Whether the acting viewer may claim this ticket now (O·WP6; Decision #338 P5 (e)): the server's
+	 * flag, from `projects.get_claimable_ticket_ids`, which asks the predicates `claim_ticket` and
+	 * `check_ticket_capacity` ask — a live seat on its stage, Ready, unclaimed, described, the stage's
+	 * routing (an open pull, or a pin to the viewer), the stage open, no live dispute or Fair Exit window,
+	 * and the W_i caps. Payout readiness, age and the hold are the door's to word. Absent on an optimistic
+	 * card, under the Dev Context Switcher's persona preview, and when the read failed, where the board
+	 * derives the offer from {@link isSelfClaimable}. `claim_ticket` asks again either way.
+	 */
+	claimable: z.boolean().optional(),
 	/** The statuses this card may enter, in its stage and in another ({@link boardMoveTargets}). */
 	moveTargets: BoardMoveTargetsSchema.optional(),
 	/**
@@ -1312,6 +1322,11 @@ export const BoardStageRefSchema = z.object({
 	 * the tickets this viewer may see. `null` for a stage with no visible tickets.
 	 */
 	funding: FundingRollupSchema.nullable().default(null),
+	/**
+	 * What this stage's visible tickets ask the client to pay before work can start, per currency
+	 * (`fundingAskOf`, O·WP6). Absent on a stage the server has not read (an optimistic one).
+	 */
+	fundingAsk: FundingAskSchema.optional(),
 	/** How the stage routes work to its roster. */
 	assignmentMode: StageAssignmentMode,
 	/** The Project Hard Cap on summed $W_i$ per freelancer in this stage; `null` = unlimited. */
@@ -1657,6 +1672,12 @@ export const BoardPageSchema = z.object({
 	viewerStageIds: z.array(z.string().max(80)).max(200).default([]),
 	columns: z.array(BoardColumnSchema),
 	cards: z.array(BoardCardSchema),
+	/**
+	 * What the page's tickets ask the client to pay before work can start, per currency (`fundingAskOf`,
+	 * O·WP6, audit L-08): the board's money sentence and the basket hand-off. Summed by the server, never
+	 * by the island. Absent reads as nothing asked.
+	 */
+	fundingAsk: FundingAskSchema.optional(),
 	/** Every stage of the engagement (for the ticket modal + the Stages toggle). */
 	stages: z.array(BoardStageRefSchema),
 	/** Members eligible as assignees (the modal + the assignee filter). */

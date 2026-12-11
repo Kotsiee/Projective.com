@@ -61,7 +61,7 @@ import {
 } from "./live-membership.ts";
 import { EmailInvitationService } from "./EmailInvitationService.ts";
 import { fetchProjectOverview } from "./live-overview.ts";
-import { rollupFundingState } from "../finance/funding-state.ts";
+import { fundingAskOf, rollupFundingState } from "../finance/funding-state.ts";
 import { moneyWritesLive, moneyWritesOff } from "../finance/money-gate.ts";
 import {
 	applyProjectUpdate,
@@ -939,6 +939,23 @@ function withStubDeletability<P extends { cards: BoardCard[] }>(page: P): P {
 }
 
 /**
+ * The stub's answers to what the live read asks the database (O·WP6): each card's `claimable`, the
+ * open rule ({@link isSelfClaimable}) on a stage the provider viewer is seated on — the fixtures carry
+ * no held load, so no cap — and what the page asks the client to pay ({@link fundingAskOf}), summed
+ * after the overlay so a stub write moves it.
+ */
+function withStubClaimAndAsk(page: BoardPage): BoardPage {
+	const seated = new Set(page.viewerStageIds);
+	const stages = new Map(page.stages.map((stage) => [stage.id, stage]));
+	const cards = page.cards.map((card) => ({
+		...card,
+		claimable: !page.viewerIsClient && !card.frozen && card.stageId !== null &&
+			seated.has(card.stageId) && isSelfClaimable(card, stages.get(card.stageId)),
+	}));
+	return { ...page, cards, fundingAsk: fundingAskOf(cards) };
+}
+
+/**
  * What the stub's Delete reports — the door's shape. A stub card carries no escrow ledger, so an
  * archive reports no figures; the board names the rule instead (DeleteTicketDialog).
  */
@@ -1777,9 +1794,9 @@ export class ProjectBackendService {
 		// Scoped AFTER the overlay: the fixture read already withheld what a provider may not see, but
 		// the overlay can add stub-written cards, and those go through the same rule. Idempotent, so a
 		// second pass over an already-filtered page costs nothing and hides nothing extra.
-		const scoped = withStubWorkloadFlags(
+		const scoped = withStubClaimAndAsk(withStubWorkloadFlags(
 			withStubDeletability(providerScopedPage(overlayBoardPage(page, actor))),
-		);
+		));
 		// The same overlaid rule the ticket commit refuses a due date by, so the modal never offers one
 		// the save would turn down.
 		const base = findProjectSetup(params.projectId);

@@ -133,10 +133,14 @@ import {
 import { buyNowOpen, requestBuyNow } from "@web/features/checkout/core/buy-now-state.ts";
 import BuyNowModal from "@web/features/checkout/islands/BuyNowModal.island.tsx";
 import { InlineNotice, Tooltip, useSkeletonGate } from "@projective/ui/feedback";
-import { fundingRollup, prepaidRefundNotice, previewFunding } from "../core/funding-ui.ts";
+import { fundingAskSentence, prepaidRefundNotice, previewFunding } from "../core/funding-ui.ts";
 import { PaymentsService } from "@web/features/payments/core/PaymentsService.ts";
 import { FundStageDialog } from "@web/features/payments/components/FundStageDialog.tsx";
-import { PAYOUT_SETUP_ACTION, readPayoutGateDetails } from "@projective/types/finance";
+import {
+	type FundingAsk,
+	PAYOUT_SETUP_ACTION,
+	readPayoutGateDetails,
+} from "@projective/types/finance";
 import {
 	type LegalAcceptanceRequired,
 	type LegalCommitStamp,
@@ -233,6 +237,21 @@ interface CardMoveQueue {
 const moveQueues = new Map<string, CardMoveQueue>();
 // #endregion
 
+/** How long the board waits after a card's funding facts move before it re-reads the server's ask. */
+const FUNDING_ASK_REREAD_MS = 400;
+
+/**
+ * The funding facts the server's ask is summed from, one string per page of cards: a change means the
+ * held `fundingAsk` may be stale. A fingerprint only — nothing here adds an amount.
+ */
+function fundingFactsOf(cards: readonly BoardCard[]): string {
+	return cards.map((c) =>
+		c.funding
+			? `${c.id}:${c.funding.state}:${c.funding.nextAction}:${c.funding.amountMinor}:${c.funding.currency}`
+			: c.id
+	).join("|");
+}
+
 /** The ticket as the commit endpoint wants it — the card's own fields, never a re-derived total. */
 export default function ProjectBoard(props: ProjectBoardProps): JSX.Element {
 	const { scope, channelId, initial } = props;
@@ -243,6 +262,13 @@ export default function ProjectBoard(props: ProjectBoardProps): JSX.Element {
 	const cards = useSignal<BoardCard[]>(initial?.cards ?? []);
 	const stages = useSignal<BoardStageRef[]>(initial?.stages ?? []);
 	const currency = useSignal(initial?.currency ?? "USD");
+	/**
+	 * What still needs BUYING, as the server summed it (`BoardPage.fundingAsk`, O·WP6 / audit L-08): per
+	 * currency, over what this viewer may see. The island states it and never re-adds the cards.
+	 */
+	const fundingAsk = useSignal<FundingAsk | null>(initial?.fundingAsk ?? null);
+	/** The card funding facts the held ask was read for; a change re-reads it. */
+	const askedFor = useRef(fundingFactsOf(initial?.cards ?? []));
 	const assigneesList = initial?.assignees ?? [];
 	const boardKind: "project" | "stage" = initial?.kind ??
 		(scope === "channel" ? "stage" : "project");
@@ -507,16 +533,13 @@ export default function ProjectBoard(props: ProjectBoardProps): JSX.Element {
 		sortDir.value,
 	);
 
-	// What still needs BUYING is the server's funding state (`BoardCard.funding`, Decision #165), summed
-	// here and never re-derived: the island cannot see a hold.
-	const rollup = fundingRollup(cards.value);
 	// #endregion
 
 	// #region Cross-island coordination (publish caps · consume footer intents · cleanup)
 	useSignalEffect(() => {
-		// Re-read `cards` + `access` so the footer republishes as tickets change AND as the developer
+		// Re-read the ask + `access` so the footer republishes as tickets change AND as the developer
 		// flips a persona — the rig is a separate hydration root and this signal is its only input.
-		const basket = fundingRollup(cards.value).count;
+		const basket = fundingAsk.value?.count ?? 0;
 		const a = access.value;
 		publishBoardCaps({
 			isClient: a.isClient,
@@ -665,10 +688,35 @@ export default function ProjectBoard(props: ProjectBoardProps): JSX.Element {
 	async function refreshBoard(): Promise<void> {
 		const res = await BoardService.list({ projectId: props.projectId, channelId: boardStageId });
 		if (res.ok && res.data) {
+			askedFor.current = fundingFactsOf(res.data.page.cards);
+			fundingAsk.value = res.data.page.fundingAsk ?? null;
 			cards.value = res.data.page.cards;
 			stages.value = res.data.page.stages;
 		}
 	}
+
+	/**
+	 * Re-read only what the board asks the client to pay (O·WP6), when a card's funding facts moved — a
+	 * price, a hold, a ticket added or removed. The cards and stages on screen are kept, so an optimistic
+	 * change in flight is never overwritten; only each stage's ask is taken from the read.
+	 */
+	async function rereadFundingAsk(facts: string): Promise<void> {
+		const res = await BoardService.list({ projectId: props.projectId, channelId: boardStageId });
+		askedFor.current = facts;
+		if (!res.ok || !res.data) return;
+		const page = res.data.page;
+		fundingAsk.value = page.fundingAsk ?? null;
+		const asks = new Map(page.stages.map((s) => [s.id, s.fundingAsk]));
+		stages.value = stages.value.map((s) =>
+			asks.has(s.id) ? { ...s, fundingAsk: asks.get(s.id) } : s
+		);
+	}
+	useSignalEffect(() => {
+		const facts = fundingFactsOf(cards.value);
+		if (facts === askedFor.current) return;
+		const timer = setTimeout(() => void rereadFundingAsk(facts), FUNDING_ASK_REREAD_MS);
+		return () => clearTimeout(timer);
+	});
 
 	async function loadFallback(): Promise<void> {
 		skeleton.begin();
@@ -678,6 +726,8 @@ export default function ProjectBoard(props: ProjectBoardProps): JSX.Element {
 		// the read failed, so the empty columns are not read as "no tickets".
 		skeleton.end();
 		if (res.ok && res.data) {
+			askedFor.current = fundingFactsOf(res.data.page.cards);
+			fundingAsk.value = res.data.page.fundingAsk ?? null;
 			cards.value = res.data.page.cards;
 			stages.value = res.data.page.stages;
 			currency.value = res.data.page.currency;
@@ -695,7 +745,7 @@ export default function ProjectBoard(props: ProjectBoardProps): JSX.Element {
 	 * adds nothing twice; if no ticket could be added the refusal is said here and nothing navigates.
 	 */
 	async function doCheckout(): Promise<void> {
-		const ids = rollup.ids;
+		const ids = fundingAsk.value?.ids ?? [];
 		if (ids.length === 0) {
 			toast("Nothing to check out yet — add tickets with a description.");
 			return;
@@ -948,20 +998,36 @@ export default function ProjectBoard(props: ProjectBoardProps): JSX.Element {
 	});
 
 	/**
+	 * Whether Claim is offered on a card, and what it would do to the viewer's own load: the open rule,
+	 * withdrawn by the server's `claimable` flag (O·WP6) unless the load line explains the refusal
+	 * beside it (PROJECTS ST4, #550). `claim_ticket` answers the claim itself either way.
+	 */
+	function claimOffer(
+		c: BoardCard,
+	): { offered: boolean; load: ReturnType<typeof claimCapacityLine> } {
+		const load = access.value.isClient ? null : claimCapacityLine(
+			effectiveWorkload.value,
+			c.workload,
+			c.stageId,
+			stageOfCard(c)?.maxConcurrentIntensity ?? null,
+		);
+		const offered = viewerCanClaim(c, claimStages.value, providerStageIds, access.value.isClient, {
+			simulated: access.value.simulated,
+			overCap: load?.verdict.allowed === false,
+		});
+		return { offered, load };
+	}
+
+	/**
 	 * A card's action slot: Claim (Accept, on a ticket pinned to the viewer), or on a manual stage's open
 	 * ticket the line that says who routes it — the client, or for the client who it is waiting on.
 	 * Claim carries what it would do to the viewer's own load; past a cap it opens the ticket instead,
 	 * where check_ticket_capacity's sentence stands beside a disabled Claim (PROJECTS ST4).
 	 */
 	function itemAction(c: BoardCard): JSX.Element | null {
-		if (viewerCanClaim(c, claimStages.value, providerStageIds, access.value.isClient)) {
+		const { offered, load } = claimOffer(c);
+		if (offered) {
 			const verb = c.pinnedToViewer ? "Accept" : "Claim";
-			const load = claimCapacityLine(
-				effectiveWorkload.value,
-				c.workload,
-				c.stageId,
-				stageOfCard(c)?.maxConcurrentIntensity ?? null,
-			);
 			const refusal = load && !load.verdict.allowed ? load.text : null;
 			const button = (
 				<Button
@@ -1292,7 +1358,7 @@ export default function ProjectBoard(props: ProjectBoardProps): JSX.Element {
 			isClient: access.value.isClient,
 			isFreelancer: access.value.isFreelancer,
 			boardHref: boardHref.value,
-			canClaim: viewerCanClaim(c, claimStages.value, providerStageIds, access.value.isClient),
+			canClaim: claimOffer(c).offered,
 			canPin: viewerCanPin(c),
 			canMove: canDrag(c),
 			dropRefusal: (col) => dropRefusal(c, col),
@@ -1517,14 +1583,12 @@ export default function ProjectBoard(props: ProjectBoardProps): JSX.Element {
 				 * (FundStageDialog, Decision #197); on the project board Fund all hands the tickets to the basket.
 				 */
 			}
-			{access.value.isClient && rollup.count > 0
+			{access.value.isClient && (fundingAsk.value?.count ?? 0) > 0
 				? (
 					<InlineNotice
 						class="brd-funding"
 						align="start"
-						text={`${rollup.count} ${rollup.count === 1 ? "ticket needs" : "tickets need"} ${
-							formatTicketMoney(rollup.totalMinor, rollup.currency ?? currency.value)
-						} to start.`}
+						text={fundingAskSentence(fundingAsk.value, formatTicketMoney) ?? ""}
 						actionLabel={boardStageId ? "Fund stage" : "Fund all"}
 						onAction={() => {
 							if (boardStageId) fundStageOpen.value = true;
@@ -1647,14 +1711,7 @@ export default function ProjectBoard(props: ProjectBoardProps): JSX.Element {
 						fundingBusy={starting.value}
 						onRefundPrepaid={(c, stageId) => void refundPrepaid(c, stageId)}
 						refundingStageId={refundingStage.value}
-						onClaim={viewerCanClaim(
-								viewing,
-								claimStages.value,
-								providerStageIds,
-								access.value.isClient,
-							)
-							? (c) => requestClaim(c)
-							: undefined}
+						onClaim={claimOffer(viewing).offered ? (c) => requestClaim(c) : undefined}
 						claimBusy={claimingId.value === viewing.id}
 						onRoute={(initial?.canPin ?? false) && access.value.isClient
 							? (stageId, mode) => void routeStage(stageId, mode)

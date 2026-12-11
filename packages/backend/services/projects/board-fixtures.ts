@@ -49,7 +49,7 @@ import {
 } from "@projective/types/projects";
 import type { FundingStatus } from "@projective/types/finance";
 import type { CreateCategory } from "@projective/types/org";
-import { deriveFundingState, rollupFundingState } from "../finance/funding-state.ts";
+import { deriveFundingState, fundingAskOf, rollupFundingState } from "../finance/funding-state.ts";
 import { CLIENT_STAGE_TERMS, type StageTerms } from "./stage-terms.ts";
 
 /**
@@ -1278,6 +1278,7 @@ export function findBoardPage(params: BoardListParams): BoardPage | null {
 			funding: rollupFundingState(
 				visible.flatMap((c) => (c.stageId === s.id && c.funding ? [c.funding] : [])),
 			),
+			fundingAsk: fundingAskOf(visible.filter((c) => c.stageId === s.id)),
 			assignmentMode: econ.assignmentMode,
 			maxConcurrentIntensity: econ.maxConcurrentIntensity,
 			chainReaction: true,
@@ -1309,6 +1310,7 @@ export function findBoardPage(params: BoardListParams): BoardPage | null {
 		viewerStageIds,
 		columns,
 		cards,
+		fundingAsk: fundingAskOf(cards),
 		stages,
 		assignees: assigneePool(detail),
 		workspaceKind: detail.scopeType as ContextType,

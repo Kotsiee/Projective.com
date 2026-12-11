@@ -1,4 +1,9 @@
-import type { FundingState, FundingStatus as FundingFacts } from "@projective/types/finance";
+import {
+	asksToFund,
+	type FundingAsk,
+	type FundingState,
+	type FundingStatus as FundingFacts,
+} from "@projective/types/finance";
 import type { BoardCard } from "../types/projects-types.ts";
 
 /**
@@ -49,10 +54,8 @@ const NOT_YET_FUNDED: ReadonlySet<FundingState> = new Set([
 	"failed",
 ]);
 
-/** Whether the client's next act is to pay: a refused hold, or a priced ticket nobody has bought. */
-export function asksToFund(f: FundingFacts): boolean {
-	return f.state === "needs_funding" || f.nextAction === "fund";
-}
+/** Whether the client's next act is to pay ({@link asksToFund}, shared with the server's `fundingAskOf`). */
+export { asksToFund };
 
 /**
  * Paid for ahead of any claim (§3.6 `Draft` with the money in the wallet — #165 reads it as `draft` +
@@ -362,28 +365,23 @@ export function previewPrepaidStages(
 }
 // #endregion
 
-// #region Board roll-up
-/** The board header's "{n} tickets need {total} to start". */
-export interface BoardFundingTotal {
-	count: number;
-	totalMinor: number;
-	currency: string | null;
-	/** The ids of those tickets, for the basket hand-off. */
-	ids: string[];
-}
-
-/** Sum the tickets that ask to be funded. An unpriced one counts and adds nothing. */
-export function fundingRollup(
-	cards: readonly { id: string; funding: FundingFacts | null }[],
-): BoardFundingTotal {
-	const out: BoardFundingTotal = { count: 0, totalMinor: 0, currency: null, ids: [] };
-	for (const c of cards) {
-		if (!c.funding || !asksToFund(c.funding)) continue;
-		out.count += 1;
-		out.totalMinor += c.funding.amountMinor ?? 0;
-		out.currency ??= c.funding.currency;
-		out.ids.push(c.id);
-	}
-	return out;
+// #region Board ask
+/**
+ * The board's money sentence for what the server summed (`BoardPage.fundingAsk`, O·WP6): "{n} tickets
+ * need {total} to start", each currency's total named on its own and never added to another's, or
+ * "need funding" when nothing they ask for is priced yet. `null` when nothing is asked.
+ */
+export function fundingAskSentence(
+	ask: FundingAsk | null | undefined,
+	format: (minor: number, currency: string) => string,
+	verb: "start" | "work" = "start",
+): string | null {
+	if (!ask || ask.count === 0) return null;
+	const subject = `${ask.count} ${ask.count === 1 ? "ticket needs" : "tickets need"}`;
+	const amounts = ask.totals.map((t) => format(t.amountMinor, t.currency));
+	const what = amounts.length === 0 ? "funding" : amounts.join(" and ");
+	return verb === "start"
+		? `${subject} ${what} to start.`
+		: `${subject} ${what} before work can start.`;
 }
 // #endregion

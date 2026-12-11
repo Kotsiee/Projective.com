@@ -5753,15 +5753,18 @@ card's column already states. With `kind: "session"` a seat's `in_review` tag re
 window** and its sentences name the 24-hour review window and the days of pending that follow
 (Decision #343, ruling C2 (c); `sessionTerms.payoutHours` / `pendingReleaseDays`). Copy, actions and
 the dev preview live in `core/funding-ui.ts`
-(`fundingSentence`, `fundingAction`, `fundingRollup`, `previewFunding`); the Dev Context Switcher's
-`fundingState` axis forces a state. It has ONE home per surface: the ticket modal's footer, moved into
+(`fundingSentence`, `fundingAction`, `fundingAskSentence`, `previewFunding`); the Dev Context
+Switcher's `fundingState` axis forces a state. The board's and `StageInspector`'s "needs … to
+start" line reads the server's `fundingAsk` (O·WP6), never a client sum. It has ONE home per
+surface: the ticket modal's footer, moved into
 the Finances tab while that tab is open, status-only in `StageInspector` (prop `funding?`). The same
 change adds `TicketView`'s `onBuyNow?` · `onAddToBasket?` · `onStartWork?` · `fundingBusy?`,
 `TicketFinanceTab`'s `funding?`, `TicketCard`'s `side?`, the ticket chain's REPLACING `buy` frame
 (`pushTicketBuy`, §B.10.9), `BuyNowTarget.ticket?` (a ticket purchase with the Payment Element in the
 modal), and the Overview's `ReadyBlock` ("Ready to start?"). The freelancer's self-claim adds
 `TicketView`'s `onClaim?` · `claimBusy?` (a filled **Claim ticket** in the footer actions, passed only
-while `viewerCanClaim` holds); `onStart` is now offered only on a CLAIMED ticket, because Start work
+while `viewerCanClaim` holds, which the card's server `claimable: false` withdraws (O·WP6));
+`onStart` is now offered only on a CLAIMED ticket, because Start work
 on an unassigned one is a `move_ticket` the escrow sync must refuse. Decision #428 adds `inBasket?`
 and `onOpenBasket?` (threaded through `TicketView`, which also takes them), and draws Add to basket
 with `AddToBasketButton`; `onAddToBasket` now resolves `true` when a line landed. Decision #430 orders

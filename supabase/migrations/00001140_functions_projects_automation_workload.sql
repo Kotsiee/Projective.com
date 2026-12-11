@@ -518,6 +518,89 @@ $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, projects, org;
 -- #endregion
 
 -- #region 4. Concurrency-cap validation (spec §3) & gauge read-model
+-- projects.fn_ticket_capacity_verdict(p_ticket_id, p_user_id) -> jsonb: the cap arithmetic itself (both
+-- W_i caps, the sums over what the user holds, the refusal sentence), read under the caller's snapshot
+-- and locking nothing; NULL for an unknown ticket. check_ticket_capacity, the claim's VOLATILE check,
+-- takes its locks and then asks it; projects.get_claimable_ticket_ids, the board's STABLE read (O·WP6),
+-- asks it without them. One computation, so the Claim the board offers and the refusal the claim raises
+-- cannot drift. Answers for any user, so internal.
+CREATE OR REPLACE FUNCTION projects.fn_ticket_capacity_verdict(p_ticket_id uuid, p_user_id uuid)
+RETURNS jsonb AS $$
+DECLARE
+    v_ticket_wi      numeric(6,2);
+    v_stage_id       uuid;
+    v_default_global numeric(6,2);
+    v_cap_global     numeric(6,2);
+    v_cap_stage      numeric(6,2);
+    v_cur_global     numeric(6,2);
+    v_cur_stage      numeric(6,2) := 0;
+    v_proj_global    numeric(6,2);
+    v_proj_stage     numeric(6,2) := 0;
+    v_allowed        boolean := true;
+    v_scope          text := NULL;
+    v_reason         text := NULL;
+BEGIN
+    SELECT t.workload_intensity, t.current_stage_id INTO v_ticket_wi, v_stage_id
+    FROM projects.tickets t WHERE t.id = p_ticket_id;
+    IF v_ticket_wi IS NULL THEN
+        RETURN NULL;
+    END IF;
+
+    SELECT (pp.value #>> '{}')::numeric INTO v_default_global
+    FROM security.platform_params pp WHERE pp.key = 'global_workload_cap_default';
+    v_default_global := COALESCE(v_default_global, 10.00);
+
+    SELECT COALESCE(fp.max_workload_intensity, v_default_global) INTO v_cap_global
+    FROM org.freelancer_profiles fp WHERE fp.user_id = p_user_id;
+    v_cap_global := COALESCE(v_cap_global, v_default_global);
+
+    SELECT COALESCE(SUM(t.workload_intensity), 0) INTO v_cur_global
+    FROM projects.tickets t
+    WHERE t.current_assignee_id = p_user_id
+      AND t.id <> p_ticket_id
+      AND projects.fn_is_held_status(t.status);
+    v_proj_global := v_cur_global + v_ticket_wi;
+
+    IF v_stage_id IS NOT NULL THEN
+        SELECT s.max_concurrent_intensity INTO v_cap_stage
+        FROM projects.project_stages s WHERE s.id = v_stage_id;
+
+        SELECT COALESCE(SUM(t.workload_intensity), 0) INTO v_cur_stage
+        FROM projects.tickets t
+        WHERE t.current_assignee_id = p_user_id
+          AND t.current_stage_id = v_stage_id
+          AND t.id <> p_ticket_id
+          AND projects.fn_is_held_status(t.status);
+        v_proj_stage := v_cur_stage + v_ticket_wi;
+    END IF;
+
+    IF v_proj_global > v_cap_global THEN
+        v_allowed := false; v_scope := 'global';
+        v_reason := pg_catalog.format(
+            'Claiming this ticket (intensity %s) would put your global workload at %s, over your cap of %s. Submit current work before taking on more.',
+            pg_catalog.trim_scale(v_ticket_wi), pg_catalog.trim_scale(v_proj_global), pg_catalog.trim_scale(v_cap_global));
+    ELSIF v_cap_stage IS NOT NULL AND v_proj_stage > v_cap_stage THEN
+        v_allowed := false; v_scope := 'stage';
+        v_reason := pg_catalog.format(
+            'Claiming this ticket (intensity %s) would put your workload in this stage at %s, over the stage cap of %s.',
+            pg_catalog.trim_scale(v_ticket_wi), pg_catalog.trim_scale(v_proj_stage), pg_catalog.trim_scale(v_cap_stage));
+    END IF;
+
+    RETURN pg_catalog.jsonb_build_object(
+        'allowed', v_allowed,
+        'scope', v_scope,
+        'reason', v_reason,
+        'ticket_intensity', v_ticket_wi,
+        'global_current', v_cur_global,
+        'global_projected', v_proj_global,
+        'global_cap', v_cap_global,
+        'stage_current', v_cur_stage,
+        'stage_projected', v_proj_stage,
+        'stage_cap', v_cap_stage
+    );
+END;
+$$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '';
+
 -- projects.check_ticket_capacity(p_ticket_id, p_user_id) -> jsonb verdict.
 -- Excludes the ticket itself from the "current" sums so re-checking an already-held ticket is a
 -- no-op rather than double-counting. Enforced by fn_assign_ticket_core on every claim/assignment.
@@ -537,87 +620,25 @@ $$ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, projects, org;
 -- could not.
 CREATE OR REPLACE FUNCTION projects.check_ticket_capacity(p_ticket_id uuid, p_user_id uuid)
 RETURNS jsonb AS $$
-DECLARE
-    v_ticket_wi      numeric(6,2);
-    v_stage_id       uuid;
-    v_default_global numeric(6,2);
-    v_cap_global     numeric(6,2);
-    v_cap_stage      numeric(6,2);
-    v_cur_global     numeric(6,2);
-    v_cur_stage      numeric(6,2) := 0;
-    v_proj_global    numeric(6,2);
-    v_proj_stage     numeric(6,2) := 0;
-    v_allowed        boolean := true;
-    v_scope          text := NULL;
-    v_reason         text := NULL;
 BEGIN
-    SELECT workload_intensity, current_stage_id INTO v_ticket_wi, v_stage_id
-    FROM projects.tickets WHERE id = p_ticket_id;
-    IF v_ticket_wi IS NULL THEN
+    IF NOT EXISTS (SELECT 1 FROM projects.tickets t
+                    WHERE t.id = p_ticket_id AND t.workload_intensity IS NOT NULL) THEN
         RAISE EXCEPTION 'Ticket % not found.', p_ticket_id;
     END IF;
 
-    PERFORM pg_advisory_xact_lock(hashtextextended('projects.check_ticket_capacity:' || p_user_id::text, 0));
+    PERFORM pg_catalog.pg_advisory_xact_lock(
+        pg_catalog.hashtextextended('projects.check_ticket_capacity:' || p_user_id::text, 0));
     PERFORM 1 FROM projects.tickets t
     WHERE t.current_assignee_id = p_user_id
       AND t.id <> p_ticket_id
       AND projects.fn_is_held_status(t.status)
     FOR UPDATE;
 
-    SELECT (value #>> '{}')::numeric INTO v_default_global
-    FROM security.platform_params WHERE key = 'global_workload_cap_default';
-    v_default_global := COALESCE(v_default_global, 10.00);
-
-    SELECT COALESCE(max_workload_intensity, v_default_global) INTO v_cap_global
-    FROM org.freelancer_profiles WHERE user_id = p_user_id;
-    v_cap_global := COALESCE(v_cap_global, v_default_global);
-
-    SELECT COALESCE(SUM(workload_intensity), 0) INTO v_cur_global
-    FROM projects.tickets
-    WHERE current_assignee_id = p_user_id
-      AND id <> p_ticket_id
-      AND projects.fn_is_held_status(status);
-    v_proj_global := v_cur_global + v_ticket_wi;
-
-    IF v_stage_id IS NOT NULL THEN
-        SELECT max_concurrent_intensity INTO v_cap_stage
-        FROM projects.project_stages WHERE id = v_stage_id;
-
-        SELECT COALESCE(SUM(t.workload_intensity), 0) INTO v_cur_stage
-        FROM projects.tickets t
-        WHERE t.current_assignee_id = p_user_id
-          AND t.current_stage_id = v_stage_id
-          AND t.id <> p_ticket_id
-          AND projects.fn_is_held_status(t.status);
-        v_proj_stage := v_cur_stage + v_ticket_wi;
-    END IF;
-
-    IF v_proj_global > v_cap_global THEN
-        v_allowed := false; v_scope := 'global';
-        v_reason := format(
-            'Claiming this ticket (intensity %s) would put your global workload at %s, over your cap of %s. Submit current work before taking on more.',
-            trim_scale(v_ticket_wi), trim_scale(v_proj_global), trim_scale(v_cap_global));
-    ELSIF v_cap_stage IS NOT NULL AND v_proj_stage > v_cap_stage THEN
-        v_allowed := false; v_scope := 'stage';
-        v_reason := format(
-            'Claiming this ticket (intensity %s) would put your workload in this stage at %s, over the stage cap of %s.',
-            trim_scale(v_ticket_wi), trim_scale(v_proj_stage), trim_scale(v_cap_stage));
-    END IF;
-
-    RETURN jsonb_build_object(
-        'allowed', v_allowed,
-        'scope', v_scope,
-        'reason', v_reason,
-        'ticket_intensity', v_ticket_wi,
-        'global_current', v_cur_global,
-        'global_projected', v_proj_global,
-        'global_cap', v_cap_global,
-        'stage_current', v_cur_stage,
-        'stage_projected', v_proj_stage,
-        'stage_cap', v_cap_stage
-    );
+    -- A new statement, so a fresh snapshot: the verdict's sums see every claim that committed while
+    -- this one waited on the locks above.
+    RETURN projects.fn_ticket_capacity_verdict(p_ticket_id, p_user_id);
 END;
-$$ LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = public, projects, org, security, auth;
+$$ LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = '';
 
 -- projects.get_workload_capacity(p_user_id, p_project_id) -> jsonb for the Workload Capacity Gauge.
 -- Returns the live global figure (and a project-scoped figure when a project is supplied). NULL user
@@ -691,6 +712,51 @@ RETURNS jsonb AS $$
             ) s
         ), '[]'::jsonb));
 $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '';
+
+-- projects.get_claimable_ticket_ids(p_project_id) -> uuid[]: the tickets on this project the caller may
+-- claim now (O·WP6, audit L-06; Decision #338 P5 (e), Q14 option B). The board stamps it on each card as
+-- `claimable`, so the Claim it offers and the Overview's tickets to claim are the door's answer, never a
+-- client re-check. It asks claim_ticket's own predicates: project access, the routing (an open pull, or
+-- a manual stage's pin to the caller, Decision #547), a live seat on the ticket's stage
+-- (fn_holds_live_seat), no live dispute (#549) and no Fair Exit window still settling (#594); with
+-- fn_assert_ticket_assignable's unclaimed and described, the stage open (#608, the gate trigger's own
+-- predicate), and both caps through check_ticket_capacity's own verdict
+-- (projects.fn_ticket_capacity_verdict). Ready (`todo`) is the claim pool PRODUCT_SPEC §The
+-- Claim-and-Commit Protocol names; the door's New-or-Ready is wider. The person-wide gates the door
+-- words itself (age #190, payout readiness #196, the hold #165, the IP Transfer Deed) are not asked, so
+-- a claim they refuse is still offered and refused with its own reason. A personal project is its
+-- owner's alone. STABLE and lock-free, since PostgREST runs it read-only: the claim asks everything
+-- again under its locks. Signed out, or with no access, it answers '{}'. plpgsql, not sql: the dispute
+-- and Fair Exit predicates are defined in later files (00001260, 00001150); a sql body is checked when
+-- it is created.
+CREATE OR REPLACE FUNCTION projects.get_claimable_ticket_ids(p_project_id uuid)
+RETURNS uuid[] AS $$
+BEGIN
+    RETURN (WITH candidates AS MATERIALIZED (
+        SELECT t.id
+          FROM projects.tickets t
+          JOIN projects.project_stages s ON s.id = t.current_stage_id
+         WHERE t.project_id = p_project_id
+           AND auth.uid() IS NOT NULL
+           AND projects.has_project_access(p_project_id)
+           AND NOT projects.fn_is_personal_project(p_project_id)
+           AND t.status = 'todo'::public.ticket_status
+           AND t.current_assignee_id IS NULL
+           AND t.description IS NOT NULL AND t.description <> '{}'::jsonb
+           AND (COALESCE(s.assignment_mode, 'open_pull'::projects.assignment_routing_mode)
+                    = 'open_pull'::projects.assignment_routing_mode
+                OR (s.assignment_mode = 'manual'::projects.assignment_routing_mode
+                    AND t.pinned_assignee_id = auth.uid()))
+           AND projects.fn_holds_live_seat(t.current_stage_id, auth.uid())
+           AND projects.fn_stage_is_open(t.current_stage_id)
+           AND NOT finance.fn_ticket_has_live_dispute(t.id)
+           AND NOT projects.fn_ticket_has_live_fair_exit_window(t.id)
+    )
+    SELECT COALESCE(pg_catalog.array_agg(c.id ORDER BY c.id), '{}'::uuid[])
+      FROM candidates c
+     WHERE COALESCE((projects.fn_ticket_capacity_verdict(c.id, auth.uid()) ->> 'allowed')::boolean, false));
+END;
+$$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = '';
 
 -- #endregion
 

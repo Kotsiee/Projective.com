@@ -1,7 +1,12 @@
 import { assertEquals } from "@std/assert";
-import { FundingRollupSchema, FundingStatusSchema } from "@projective/types/finance";
+import {
+	FundingAskSchema,
+	FundingRollupSchema,
+	FundingStatusSchema,
+} from "@projective/types/finance";
 import {
 	deriveFundingState,
+	fundingAskOf,
 	type FundingEscrowInput,
 	type FundingPaymentInput,
 	type FundingTicketInput,
@@ -155,6 +160,48 @@ Deno.test("rollupFundingState leads with the most urgent state and sums its tick
 	]);
 	FundingRollupSchema.parse(rollup);
 	assertEquals(rollupFundingState([deriveFundingState(ticket({ amountMinor: null }))])?.amountMinor, null);
+});
+
+Deno.test("O·WP6 L-08: a roll-up never adds one currency to another", () => {
+	const rollup = rollupFundingState([
+		deriveFundingState(
+			ticket({ paymentStatus: "needs_funding", amountMinor: 10_000, currency: "gbp" }),
+		),
+		deriveFundingState(
+			ticket({ paymentStatus: "needs_funding", amountMinor: 5_000, currency: "eur" }),
+		),
+	]);
+	assertEquals(rollup && [rollup.tickets, rollup.amountMinor, rollup.amountLabel], [2, null, null]);
+	FundingRollupSchema.parse(rollup);
+});
+
+Deno.test("O·WP6 L-08: fundingAskOf counts what asks to be paid and sums each currency apart", () => {
+	const f = (over: Partial<FundingTicketInput>) => deriveFundingState(ticket(over));
+	const ask = fundingAskOf([
+		{
+			id: "a",
+			funding: f({ paymentStatus: "needs_funding", amountMinor: 10_000, currency: "gbp" }),
+		},
+		{
+			id: "b",
+			funding: f({ paymentStatus: "needs_funding", amountMinor: 5_000, currency: "eur" }),
+		},
+		{ id: "c", funding: f({ amountMinor: 2_500, currency: "gbp" }) },
+		{ id: "d", funding: f({ paymentStatus: "needs_funding", amountMinor: null }) },
+		{ id: "e", funding: f({ status: "in_progress", paymentStatus: "escrow_funded" }) },
+		{ id: "f", funding: f({ hasDescription: false }) },
+		{ id: "g", funding: null },
+	]);
+	assertEquals(ask, {
+		count: 4,
+		ids: ["a", "b", "c", "d"],
+		totals: [{ currency: "GBP", amountMinor: 12_500 }, { currency: "EUR", amountMinor: 5_000 }],
+	});
+	FundingAskSchema.parse(ask);
+	assertEquals(fundingAskOf([]), { count: 0, ids: [], totals: [] });
+	// Paid for ahead of any claim (#165's `draft` + `none`): nothing asked.
+	const ahead = { ...f({}), state: "draft" as const, nextAction: "none" as const };
+	assertEquals(fundingAskOf([{ id: "h", funding: ahead }]).count, 0);
 });
 
 Deno.test("paymentFundingState: the poll's answer from the payment alone", () => {

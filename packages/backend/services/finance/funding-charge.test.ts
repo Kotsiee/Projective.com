@@ -171,6 +171,21 @@ Deno.test("#436: a payer in the stage's own currency is charged its amount and n
 	assertEquals([previews.length, locks.length], [0, 0]);
 });
 
+Deno.test("O·WP6 L-20: whether the wallet covers the charge is judged in the charge's own currency", async () => {
+	// A GBP charge of 7,807 against the GBP Available, whatever the EUR wallet holds.
+	assertEquals((await chargeIn({})).funding.walletCovers, true);
+	const short = await chargeIn({ wallets: new Map([["GBP", 7_806], ["EUR", 50_000]]) });
+	assertEquals([short.funding.walletAvailableMinor, short.funding.walletCovers], [7_806, false]);
+	// In the stage's own currency: the EUR Available against the EUR amount.
+	assertEquals((await chargeIn({ billing: "EUR" })).funding.walletCovers, false);
+	assertEquals(
+		(await chargeIn({ billing: "EUR" }, { listedAvailableMinor: 9_000 })).funding.walletCovers,
+		true,
+	);
+	// Paying in the stage's currency instead is judged against that wallet, not the billing one.
+	assertEquals((await chargeIn({}, { payIn: "eur" })).funding.walletCovers, false);
+});
+
 Deno.test("#436: paying in the stage's currency instead keeps the conversion on offer", async () => {
 	const { funding, previews, locks } = await chargeIn({}, { payIn: "eur" });
 	assertEquals([funding.charge.currency, funding.charge.quote], ["EUR", null]);

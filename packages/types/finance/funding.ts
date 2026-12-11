@@ -74,6 +74,33 @@ export const FundingRollupSchema = FundingStatusSchema.extend({
 	tickets: z.number().int().min(0),
 });
 export type FundingRollup = z.infer<typeof FundingRollupSchema>;
+
+/** Whether the client's next act is to pay: a refused hold, or a priced ticket nobody has bought. */
+export function asksToFund(f: Pick<FundingStatus, "state" | "nextAction">): boolean {
+	return f.state === "needs_funding" || f.nextAction === "fund";
+}
+
+/** One currency's share of a {@link FundingAskSchema}: never summed with another currency. */
+export const FundingAskTotalSchema = z.object({
+	currency,
+	amountMinor: minorUnitsNonNeg,
+});
+export type FundingAskTotal = z.infer<typeof FundingAskTotalSchema>;
+
+/**
+ * What the client is asked to pay before work can start (O·WP6, audit L-08): the tickets that
+ * {@link asksToFund}, counted, and their amounts summed per currency in first-seen order. Summed by
+ * the server over the tickets the viewer may see (`fundingAskOf`) and shipped on the board page and
+ * each stage, so the board's money sentence and the basket hand-off never add one currency to
+ * another. An unpriced ticket counts and adds nothing.
+ */
+export const FundingAskSchema = z.object({
+	count: z.number().int().min(0),
+	/** The tickets it counts, for the basket hand-off. */
+	ids: z.array(z.string().min(1).max(120)),
+	totals: z.array(FundingAskTotalSchema),
+});
+export type FundingAsk = z.infer<typeof FundingAskSchema>;
 // #endregion
 
 // #region Card payment poll

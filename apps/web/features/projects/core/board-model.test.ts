@@ -408,6 +408,22 @@ Deno.test("Claim is withheld from tickets the database would refuse on sight", (
 	assert(!viewerCanClaim({ ...CLAIMABLE, personal: true }, STAGES, SEATED, false));
 });
 
+Deno.test("O·WP6 L-06: the server's claimable flag withdraws Claim, and only withdraws it", () => {
+	// The door's refusal the open rule cannot see (a cap, the seat, a dispute) hides Claim…
+	assert(!viewerCanClaim({ ...CLAIMABLE, claimable: false }, STAGES, SEATED, false));
+	// …unless the viewer's own gauge explains it, where Claim stays beside the cap's sentence (#550).
+	assert(
+		viewerCanClaim({ ...CLAIMABLE, claimable: false }, STAGES, SEATED, false, { overCap: true }),
+	);
+	assert(viewerCanClaim({ ...CLAIMABLE, claimable: true }, STAGES, SEATED, false));
+	// A stale `true` spread onto a card the viewer just claimed never brings Claim back.
+	assert(!viewerCanClaim({ ...CLAIMABLE, claimable: true, claimed: true }, STAGES, SEATED, false));
+	// Under persona preview the flag speaks for the real viewer, so the open rule answers.
+	assert(
+		viewerCanClaim({ ...CLAIMABLE, claimable: false }, STAGES, SEATED, false, { simulated: true }),
+	);
+});
+
 Deno.test("only an unclaimed card dropped into In Progress is a claim", () => {
 	const inProgress = STAGE_BOARD.find((c) => c.id === statusColumnId("in_progress"))!;
 	const review = STAGE_BOARD.find((c) => c.id === statusColumnId("in_review"))!;

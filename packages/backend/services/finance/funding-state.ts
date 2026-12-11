@@ -1,5 +1,7 @@
 import {
+	asksToFund,
 	type EscrowLockStatus,
+	type FundingAsk,
 	type FundingNextAction,
 	type FundingRollup,
 	type FundingState,
@@ -262,7 +264,9 @@ const ATTENTION: readonly FundingState[] = [
 
 /**
  * A stage's or a project's funding: the most urgent state among its tickets, with the amount summed
- * over the tickets in that state. `null` when there are no tickets to roll up.
+ * over the tickets in that state. Amounts in different currencies are never added (O·WP6, audit L-08):
+ * a state whose priced tickets span currencies carries its count and no figure. `null` when there are
+ * no tickets to roll up.
  */
 export function rollupFundingState(statuses: readonly FundingStatus[]): FundingRollup | null {
 	const state = ATTENTION.find((s) => statuses.some((f) => f.state === s));
@@ -270,12 +274,42 @@ export function rollupFundingState(statuses: readonly FundingStatus[]): FundingR
 	const inState = statuses.filter((f) => f.state === state);
 	const lead = inState[0];
 	const priced = inState.filter((f) => f.amountMinor !== null);
-	const amountMinor = priced.length > 0 ? priced.reduce((sum, f) => sum + (f.amountMinor ?? 0), 0) : null;
+	const currency = priced[0]?.currency ?? lead.currency;
+	const oneCurrency = priced.every((f) => f.currency === currency);
+	const amountMinor = priced.length > 0 && oneCurrency
+		? priced.reduce((sum, f) => sum + (f.amountMinor ?? 0), 0)
+		: null;
 	return {
 		...lead,
+		currency,
 		amountMinor,
-		amountLabel: amountMinor === null ? null : formatMoney(amountMinor, lead.currency),
+		amountLabel: amountMinor === null ? null : formatMoney(amountMinor, currency),
 		tickets: inState.length,
+	};
+}
+
+/**
+ * What these tickets ask the client to pay before work can start (O·WP6, audit L-08): the ones that
+ * {@link asksToFund}, counted, with their amounts summed per currency in first-seen order, never one
+ * currency added to another. An unpriced ticket counts and adds nothing. The board read ships it on the
+ * page and on each stage, so the island states the server's sum and never re-adds the cards.
+ */
+export function fundingAskOf(
+	cards: readonly { id: string; funding: FundingStatus | null }[],
+): FundingAsk {
+	const ids: string[] = [];
+	const totals = new Map<string, number>();
+	for (const card of cards) {
+		if (!card.funding || !asksToFund(card.funding)) continue;
+		ids.push(card.id);
+		if (card.funding.amountMinor === null) continue;
+		const { currency, amountMinor } = card.funding;
+		totals.set(currency, (totals.get(currency) ?? 0) + amountMinor);
+	}
+	return {
+		count: ids.length,
+		ids,
+		totals: [...totals].map(([currency, amountMinor]) => ({ currency, amountMinor })),
 	};
 }
 // #endregion

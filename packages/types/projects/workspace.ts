@@ -6,9 +6,7 @@ import {
 	type BoardCard,
 	type BoardPage,
 	type BoardStageRef,
-	isSelfClaimable,
 	isWorkLockedStatus,
-	isWorkStatus,
 	TICKET_INTENSITY_LABEL,
 	ticketHref,
 } from "./board.ts";
@@ -254,7 +252,10 @@ export const WorkspaceSubmissionSchema = z.object({
 });
 export type WorkspaceSubmission = z.infer<typeof WorkspaceSubmissionSchema>;
 
-/** A ready ticket the viewer may claim now without breaching their workload cap. */
+/**
+ * A ready ticket the viewer may claim now: a board card the server stamped `claimable`
+ * (`projects.get_claimable_ticket_ids`, O·WP6), so the seat, Ready and both $W_i$ caps are the claim's own.
+ */
 export const WorkspaceClaimableSchema = z.object({
 	ticketId: z.string().min(1).max(120),
 	title: z.string().min(1).max(200),
@@ -789,28 +790,18 @@ function submissionsOf(slug: string, page: SubmissionListPage | null | undefined
 }
 
 /**
- * Tickets the viewer could claim now: ready (`todo`), unclaimed, described (the purchasing gate), on a
- * stage they are seated on whose routing is an open pull — and that fit under the stage's cap on
- * summed W_i once the work the viewer already holds there is counted. The board read is already
- * narrowed to what a provider may see (paid, onboarded), so nothing here widens it.
+ * Tickets the viewer may claim now: the board read's `claimable` flag (O·WP6, audit L-06), which
+ * `projects.get_claimable_ticket_ids` answers from the predicates `claim_ticket` asks — the live seat,
+ * Ready, the routing and both W_i caps — so the Overview never lists a claim the door refuses. Nothing
+ * is re-checked here: a card the read did not judge is not listed.
  */
-function claimableOf(slug: string, base: ProjectOverview, board: BoardPage | null): WorkspaceClaimable[] {
+function claimableTicketsOf(slug: string, board: BoardPage | null): WorkspaceClaimable[] {
 	if (!board) return [];
-	const seated = new Set(board.viewerStageIds);
-	const mine = new Set(base.assignments.map((a) => a.ticketId));
 	const stages = new Map(board.stages.map((stage) => [stage.id, stage]));
-	const held = new Map<string, number>();
-	for (const card of board.cards) {
-		if (!card.stageId || !mine.has(card.id) || !isWorkStatus(card.status)) continue;
-		held.set(card.stageId, (held.get(card.stageId) ?? 0) + card.workload);
-	}
 	const out: WorkspaceClaimable[] = [];
 	for (const card of board.cards) {
 		const stage = card.stageId ? stages.get(card.stageId) : undefined;
-		if (!stage || !card.stageId || !isSelfClaimable(card, stage)) continue;
-		if (!seated.has(card.stageId)) continue;
-		const cap = stage.maxConcurrentIntensity;
-		if (cap !== null && (held.get(card.stageId) ?? 0) + card.workload > cap) continue;
+		if (card.claimable !== true || !stage) continue;
 		const units = card.workload === 1 ? "1 unit" : `${card.workload} units`;
 		out.push({
 			ticketId: card.id,
@@ -878,7 +869,7 @@ export function composeWorkspace(
 		task,
 		roster: rosterOf(roster, task),
 		submissions: participant ? submissionsOf(slug, sources.submissions) : [],
-		claimable: participant ? claimableOf(slug, base, sources.board) : [],
+		claimable: participant ? claimableTicketsOf(slug, sources.board) : [],
 		readiness: personal ? null : readinessOf(slug, sources, brief, configures),
 	};
 }
