@@ -465,7 +465,7 @@ probe, and make the erasure reach it if it is ERASE.
 **The lawful hard deletes**, each under the §17 class "messages, files and profiles not under a hold:
 erased with the account" unless noted: `org.education_entries`, `experience_entries`, `certifications`,
 `user_languages`, `user_skills`, `portfolios`, `profile_links`, `profile_showcase_items`,
-`profile_settings`, `user_bookmarks`, `user_bookmark_collections`, `recent_views`, `profile_follows`,
+`profile_settings`, `user_bookmarks`, `user_bookmark_collections`, `recent_views`, `profile_follows`, `person_blocks`,
 `user_preferences`, `handle_changes`, `email_verification_tokens`; `projects.user_preferences`,
 `view_reads`; `reviews.review_reminders`; `scheduling.event_reminders`; `comms.message_attachments` (an
 erased message's links), `message_pins`, `message_reactions`, `message_favorites`,
@@ -607,6 +607,7 @@ owner or subject). Columns not listed are not people.
 | `org.org_invitations` |  |  | `inviter_user_id`, `revoked_by`, `target_user_id` | a workspace's own record |
 | `org.org_invite_links` |  |  | `created_by`, `revoked_by` | a workspace's own record |
 | `org.org_join_requests` |  |  | `requester_user_id`, `responded_by` | a workspace's own record |
+| `org.person_blocks` | `blocked_user_id`, `blocker_user_id` |  |  | preferences and saved lists (deleted; Decision #749) |
 | `org.portfolios` | `user_id` |  |  | profile content (deleted) |
 | `org.profile_follows` | `follower_user_id`, `target_entity_id†` |  |  | preferences and saved lists (deleted) |
 | `org.profile_links` | `profile_id†` |  |  | profile content (deleted) |
@@ -1576,7 +1577,8 @@ outside the nine settlement currencies. Probe: `supabase/probes/entity_currency.
   role must be a live role of THIS entity, never owner-ranked ("ownership moves only by transfer"),
   and — because offering a role is granting it (`mayGrant`) — carry nothing the caller lacks and
   rank strictly below the caller's own seat (`fn_assert_role_below`, `42501 roleId:`). A handle must
-  resolve, not be the caller, not already be a member, and for a `team` pass
+  resolve, not be the caller, not already be a member, not be in a block with the caller (`PB403`,
+  Decision #749), and for a `team` pass
   `fn_assert_team_persona` (HINT `other`); an email must look like one (≤ 160) and is
   persona-checked only at accept. Seat cap checked. Inserts `pending` with a fresh 48-hex token and
   **`expires_at = now() + 14 days`**; a second pending offer collides on the partial unique index →
@@ -2000,6 +2002,38 @@ opens the week) and return RAW facts (ids, file refs, codes, instants); the fat
     else reads `null`, never a zero (Decision #233).
   - No row id is a field of the answer. Backs the `/teams/[teamHandle]/projects` and
     `/businesses/[businessHandle]/projects` first paint (`WorkspaceBackendService.projects`).
+
+## 🚫 Blocking between two people (`00001043`, `00001816`, Decision #749)
+
+A person blocks another person (PRODUCT_SPEC §Messaging 1.D, PJ-78). One table
+(`org.person_blocks`, [Tables.md](Tables.md)), one predicate, one gate every guarded door calls, and
+three client doors. Service `BlocksBackendService` (`packages/backend/services/user/`), route
+`/api/user/blocks`; Zod `packages/types/org/blocks.ts`. Probe: `supabase/probes/person_blocks.sql`.
+
+| Function | Kind · who executes | What it does |
+| :------- | :------------------ | :----------- |
+| `org.is_blocked(p_a uuid, p_b uuid) → boolean` | `sql STABLE` definer, `search_path = ''` · internal | Whether a live block stands between the two, either way round. `FALSE` for a `NULL` or the same person. |
+| `org.fn_refuse_if_blocked(p_actor uuid, p_other uuid, p_action text, p_party uuid DEFAULT NULL) → void` | plpgsql `STABLE` definer · internal | **The one gate.** Raises `PB403` when a block stands between `p_actor` and `p_other`, or between `p_party` (a project's owner, whose block a delegate's invitation must not route around) and `p_other`. To the person who blocked: HINT `blocked_by_you`, "You blocked {name}. Unblock them to {action}." To anyone else: HINT `unavailable` and the action's neutral sentence, which never says "block" (`message` · `share` · `invite` · `apply` · `quote` · `follow`; the TS twin `NEUTRAL_BLOCK_REFUSAL`, pinned by `blocks.contract.test.ts`). The backend maps it through `packages/backend/core/block-gate.ts` (403). |
+| `org.block_person(p_user uuid) → jsonb` | plpgsql definer · `authenticated`, `service_role` | Blocks as `auth.uid()` under a per-pair advisory lock. Idempotent: a second press answers the block that stands. Revokes every live person grant (`files.item_grants`, by stamping `revoked_at` / `revoked_by`) on a file either owns or granted to the other, and deletes each one's follow of the other. Answers `{ blocked, userId, blockedAt, revokedGrants, removedFollows }`. `42501` signed out · `22023` oneself · `P0002` nobody by that id. |
+| `org.unblock_person(p_user uuid) → jsonb` | plpgsql definer · `authenticated`, `service_role` | Stamps `lifted_at` on the caller's own live block. Idempotent. Restores no grant or follow. Answers `{ blocked: false, userId }`. |
+| `org.list_blocked_people() → jsonb` | plpgsql `STABLE` definer · `authenticated`, `service_role` | The caller's live blocks, newest first: `{ userId, handle, name, avatar, oauthAvatar, blockedAt }` (Settings → Privacy). |
+| `org.tg_refuse_blocked_follow() → trigger` | `BEFORE INSERT ON org.profile_follows` (`trg_profile_follows_refuse_blocked`, `00001816`) · internal | A follow of a person in a block with the follower is refused (`follow`). |
+
+**The guarded doors**, each calling the gate before it writes: `files.set_item_access` (`share`, each
+named person, with the file's owner as `p_party`) · `comms.get_or_create_dm_thread` (`message`, only
+when no thread exists yet; an existing one still opens to be read) · `comms.trg_dm_block_shield`
+(`BEFORE INSERT ON comms.dm_messages`, `00001840`: a sender in a `dm` or `service_inquiry` thread
+with the other participant; quote and auto-response messages are exempt) · `projects.invite_to_project`
+(`invite`, the owner as `p_party`) · `projects.apply_to_project` and `projects.apply_to_seat` (`apply`,
+against the owner and the client) · `org.invite_workspace_member` by handle (`invite`) ·
+`marketplace.request_quote` (`quote`) · the follow trigger. Rooms, stage and project channels, team
+and business channels and groups, tickets, submissions, escrow, disputes and reviews are not guarded
+(#749 (B)). Neither helper has a client grant (`00002510`): asked directly, either would answer "has
+this person blocked me".
+
+**Not guarded yet (FLAGS on #749):** calendar invitations (`scheduling.invite_to_event`) and discovery
+calls; adding a blocked person to a new group conversation; `projects.invite_by_email` and the accept
+doors (an invitation sent before the block can still be accepted).
 
 ## Public copy refused at the floor (`00001895`, T&S P2a, Decision #634)
 

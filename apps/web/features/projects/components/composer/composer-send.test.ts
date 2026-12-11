@@ -67,6 +67,23 @@ Deno.test("sendFailureOf — recovery: a blocked attachment is blocked, with its
 	assertEquals(suggestive.blockReason, "suggestive_content");
 });
 
+Deno.test("sendFailureOf — recovery: a block between two people is refused, in the server's words", () => {
+	const neutral = sendFailureOf("You can't message this person.", undefined, {
+		refusal: "unavailable",
+	});
+	assertEquals(neutral.recovery, "refused");
+	assertEquals(neutral.title, "You can't message this person.");
+	const own = sendFailureOf("You blocked Lena Müller. Unblock them to message them.", undefined, {
+		refusal: "blocked_by_you",
+	});
+	assertEquals(own.recovery, "refused");
+	assertEquals(own.title, "You blocked Lena Müller. Unblock them to message them.");
+	assertEquals(
+		sendFailureOf("Too many messages.", undefined, { refusal: "other" }).recovery,
+		"retry",
+	);
+});
+
 Deno.test("sendFailureOf — recovery: anything else is retried as it was", () => {
 	assertEquals(sendFailureOf("Network error").recovery, "retry");
 });

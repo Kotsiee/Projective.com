@@ -17,6 +17,7 @@ import { z } from "zod";
 import type { SupabaseClient } from "supabaseClient";
 import { getUserClient, useMocks } from "../../core/supabase.ts";
 import { fail, ok, type ServiceResult } from "../ServiceResult.ts";
+import { blockRefusal } from "../../core/block-gate.ts";
 import { answerFileIds, intakeFileHrefs } from "../files/intake-answers.ts";
 import {
 	intakeAnswerFields,
@@ -150,7 +151,13 @@ function refuse<T>(refusal: Refusal): ServiceResult<T> {
 }
 
 /** A door's error as a result: its refusal when it is one, else a logged 503. */
-function failure<T>(error: { code?: string; message?: string }, what: string): ServiceResult<T> {
+function failure<T>(
+	error: { code?: string; message?: string; hint?: string | null },
+	what: string,
+): ServiceResult<T> {
+	// A quote request to a seller in a block with the buyer (Decision #749): the door's own sentence.
+	const blocked = blockRefusal(error);
+	if (blocked) return fail(blocked.status, { message: blocked.message, details: blocked.details });
 	const refusal = quoteRefusalOf(error);
 	if (refusal) return refuse(refusal);
 	console.error(`[quotes] ${what} failed`, error.code, error.message);

@@ -1973,6 +1973,38 @@ discovery penalty is read by the platform's own ranking only — never by a gues
 only a penalty on trust moves the Standing rung, while a ranking penalty lowers the Explore rank alone
 (Decision #629).
 
+##### D. Blocking between two people (Decision #749)
+
+A person can block another person. Blocking is for keeping someone out of your way, not for judging
+them: it is separate from reporting, nobody reviews it, and it never counts against either person's
+Standing or Explore rank.
+
+- **What a block stops, both ways.** Neither can open a new direct conversation or service inquiry
+  with the other, or send in one they already have. Neither can share a file with the other by name,
+  invite the other to a project, team or business, apply to the other's project or seat, ask the
+  other for a quote, or follow the other. Each is refused at the moment it is tried. Buying from the
+  other's catalogue stays open, and each can still view the other's profile.
+- **What carries on.** Everything the two already do together: shared projects and stages, rooms,
+  tickets, submissions, approvals, escrow, disputes and reviews, and the channels and group
+  conversations of a team or business both are in. Only a direct conversation between the two closes,
+  and its history stays readable.
+- **What a block removes.** Files either had shared with the other by name stop being shared (the
+  removal is recorded, as any removal is), and each stops following the other. Unblocking restores
+  neither: they are shared and followed again only by doing it again.
+- **Who knows.** The person who blocks sees a **Blocked people** list in Settings → Privacy, each with
+  **Unblock**, and a refusal tells them what they did ("You blocked {name}. Unblock them to message
+  them."). The blocked person is never told: nothing is sent to them, and a refusal says only what
+  can't be done ("You can't message this person."), the same sentence whoever holds the block.
+- **Where to block.** From a person's profile (the overflow menu in its header and in the sticky
+  header band, and **Block** beside **Report** at the page's foot), from a direct conversation's menu,
+  and Unblock from Settings → Privacy.
+
+Only a person blocks, and only a person is blocked; a team, business or enterprise is not. An
+account's blocks go with it when it is erased.
+
+#### 2. Channel Architecture
+(Decision #629).
+
 #### 2. Channel Architecture
 
 Communication is partitioned into specific channels to ensure that the right people have the right
@@ -5676,8 +5708,9 @@ the file is left Only you, where the share opens nothing. Changing someone's lev
 sharing with a team, business or project tell nobody. Every file shared with someone, by name or with a
 team, business or project they are in, is listed in their **Shared with me** (`/files?source=shared`):
 who shared it, through what, at what level and when, newest first. A file set back to Only you leaves
-the list. A block between two people is not checked, because the platform has no blocking yet
-(#402 (e), deferred).
+the list. A person on a block with the sharer is refused, both ways: the save names the blocker's own
+block to the blocker and is neutral to the other side, and a block removes the shares already made
+between the two (Decision #749, §Messaging 1.D; closes #402 (e)).
 
 **A team's or business's drive also shows what it works with (Decision #723).** Below the
 workspace's own library, its Files tree carries two read-only places. **Project files** holds one

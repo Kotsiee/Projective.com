@@ -16,3 +16,4 @@ export * from "./standing.ts";
 export * from "./onboarding.ts";
 export * from "./saved.ts";
 export * from "./presence.ts";
+export * from "./blocks.ts";

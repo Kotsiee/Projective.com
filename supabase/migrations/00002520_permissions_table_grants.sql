@@ -80,6 +80,10 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON org.directory_universities, org.director
 -- no UPDATE, because a follow has no mutable column.
 GRANT INSERT, DELETE ON org.profile_follows TO authenticated;
 
+-- A person reads their own blocks ("People read the blocks they made"); the doors write (Decision #749).
+REVOKE ALL ON org.person_blocks FROM anon, authenticated;
+GRANT SELECT ON org.person_blocks TO authenticated;
+
 -- Signed-in reads only. Several of these policies are `TO public` but key on auth.uid() or a
 -- membership predicate, which a guest never satisfies, so `anon` is granted nothing it could use.
 -- Every write is a definer (the workspace RPCs, provisioning, 00001050 / 00001060 / 00001061).

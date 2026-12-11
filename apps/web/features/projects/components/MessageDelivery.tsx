@@ -95,6 +95,8 @@ export function MessageDelivery({ id, delivery, timeLabel }: MessageDeliveryProp
 		? blockedLine(delivery)
 		: recovery === "edit"
 		? `Not sent · ${failure?.title ?? "This message needs a change"}`
+		: recovery === "refused"
+		? `Not sent · ${failure?.title ?? "You can't message this person."}`
 		: "Failed to send";
 	return (
 		<div class="msg-delivery" data-status={status} role="alert">

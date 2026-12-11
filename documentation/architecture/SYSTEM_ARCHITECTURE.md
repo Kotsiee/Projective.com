@@ -4701,8 +4701,10 @@ chord or another tab moves the rest.
   cookie.
 - **No schema change.** There is no column, migration or Zod row type, so the Additive Rule is
   untouched. Settings gains the `privacy` key in `@projective/types/settings` `SettingsSectionKey`.
-  Its one entry (`privacy.screen-share`) is device-local, so `PATCH /api/user/preferences` gains no
-  field. The section's server read is `state.screenShare`.
+  Its screen-sharing entry (`privacy.screen-share`) is device-local, so `PATCH /api/user/preferences`
+  gains no field. The section's server read is `state.screenShare`. Its second entry, Blocked people
+  (`privacy.blocked`, Decision #749), is the account's own blocks, read in the browser from
+  `/api/user/blocks` when the block renders.
 - **Not a Dev Context Switcher axis** (root §5). The real control ships in every environment, and
   a probe sets the cookie. There is no `DevOverrides` entry.
 - **Threat model.** It protects the rendered frame and the visible DOM text and attributes of

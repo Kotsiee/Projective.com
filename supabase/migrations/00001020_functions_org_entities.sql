@@ -2177,6 +2177,8 @@ BEGIN
         IF v_target = v_uid THEN
             RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'handle: you are already in this ' || p_kind;
         END IF;
+        -- Nobody invites a person they are in a block with (Decision #749): PB403.
+        PERFORM org.fn_refuse_if_blocked(v_uid, v_target, 'invite');
         IF EXISTS (SELECT 1 FROM org.fn_member_seat(p_kind, p_entity, v_target)) THEN
             RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'handle: they are already a member';
         END IF;

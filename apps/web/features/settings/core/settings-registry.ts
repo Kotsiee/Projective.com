@@ -128,9 +128,17 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
 	{
 		key: "privacy",
 		label: "Privacy & screen sharing",
-		description: "Hide money, contact details and client names while you show your screen",
+		description: "Screen sharing mode, and the people you've blocked",
 		icon: "eye-off",
-		keywords: ["screen sharing", "streamer mode", "streaming", "presenting", "privacy"],
+		keywords: [
+			"screen sharing",
+			"streamer mode",
+			"streaming",
+			"presenting",
+			"privacy",
+			"block",
+			"blocked people",
+		],
 		surface: "modal",
 	},
 	{
@@ -564,6 +572,17 @@ export const SETTINGS_REGISTRY: readonly SettingsRegistryEntry[] = [
 		],
 		surface: "modal",
 		anchor: "screen-share",
+	},
+	// Blocked people (Decision #749): the viewer's own blocks, each with Unblock.
+	{
+		key: "privacy.blocked",
+		section: "privacy",
+		label: "Blocked people",
+		description: "See who you've blocked, and unblock them",
+		icon: "user-minus",
+		keywords: ["block", "unblock", "blocked", "blocklist", "harassment", "stop messages", "safety"],
+		surface: "modal",
+		anchor: "blocked",
 	},
 	// Notifications
 	{

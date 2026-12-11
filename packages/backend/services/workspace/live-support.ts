@@ -12,6 +12,7 @@ import { getUserClient } from "../../core/supabase.ts";
 import { isPayoutNotReady, payoutNotReadyRefusal } from "../../core/payout-gate.ts";
 import { planGateHeaders, planGateRefusal } from "../../core/plan-gate.ts";
 import { stepUpRefusalOf } from "../../core/step-up.ts";
+import { blockRefusal } from "../../core/block-gate.ts";
 import { isTeamPersonaRefused, teamPersonaRefusal } from "../../core/team-persona-gate.ts";
 import { canReadLive, type ReadActor } from "../read-actor.ts";
 
@@ -169,6 +170,15 @@ export function refusalFrom(
 	const message = error?.message ?? "";
 	if (code === "PGRST301" || code === "PGRST302" || /\bjwt\b/i.test(message)) {
 		return fail(401, { message: "Your session has expired. Sign in again." });
+	}
+	// An invitation to someone in a block with the inviter (Decision #749): under the handle field.
+	const blocked = blockRefusal(error);
+	if (blocked) {
+		return fail(blocked.status, {
+			message: blocked.message,
+			errors: { handle: blocked.message },
+			details: blocked.details,
+		});
 	}
 	// `security.fn_assert_step_up` (MFA2): an ownership transfer, or a grant that adds a reserved right.
 	const stepUp = stepUpRefusalOf(error);

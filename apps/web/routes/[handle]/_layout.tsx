@@ -18,6 +18,8 @@ import { type OwnScore, readOwnScore } from "@features/discovery/core/score-ssr.
 import { ownerBlockPoints } from "@features/discovery/core/owner-hints.ts";
 import ReportButton from "@features/reports/islands/ReportButton.island.tsx";
 import { canReport } from "@features/reports/core/report-form.ts";
+import BlockButton from "@features/blocks/islands/BlockButton.island.tsx";
+import { resolveProfileBlock } from "@features/blocks/core/blocks-ssr.ts";
 import { ProfileContextBar } from "@features/profile/components/ProfileContextBar.tsx";
 import { ProfileServicesSection } from "@features/profile/components/ProfileServicesSection.tsx";
 import { ProfileProductsSection } from "@features/profile/components/ProfileProductsSection.tsx";
@@ -261,6 +263,9 @@ export default define.page(async function ProfileLayout(ctx) {
 	// them to a project, so only that viewer pays for the hire-projects read.
 	// A freelancer reads their own Discovery Score above their page (Decision #675) — the owner only;
 	// no visitor's page and no public card ever carries it.
+	// A signed-in visitor of another person's page can block them (Decision #749): the viewer's own
+	// block, read beside the wave below, drives the rig's overflow menu and the foot's Block.
+	const blockRead = resolveProfileBlock(actor, profile);
 	const ownSellerPage = owner && profile.kind === "freelancer" && profile.owner?.type === "user";
 	const [services, products, consultation, hireProjects, ownScore]: [
 		ServiceItem[],
@@ -275,6 +280,7 @@ export default define.page(async function ProfileLayout(ctx) {
 		authed && !owner && seller && !restricted ? resolveHireProjects(actor, profile.handle) : [],
 		ownSellerPage ? readOwnScore(actor, { type: "freelancer" }) : null,
 	]);
+	const block = await blockRead;
 	// What filling each empty owner block adds to the score (Decision #687) — exact points only.
 	const ownerHints = ownerBlockPoints(ownScore?.score);
 	// The migrated sticky header — resolved HERE, from the same reads the hero takes, so the band's
@@ -285,6 +291,7 @@ export default define.page(async function ProfileLayout(ctx) {
 			preview={owner}
 			authed={authed}
 			restricted={restricted}
+			block={block}
 			services={services}
 			consultation={consultation}
 			hireProjects={hireProjects}
@@ -343,6 +350,7 @@ export default define.page(async function ProfileLayout(ctx) {
 					authed={authed}
 					ssoEnabled={!authed && isSsoEnabled(ctx.req)}
 					restricted={restricted}
+					block={block}
 					hireProjects={hireProjects}
 					defaultCurrency={context?.homeCurrency ?? PLATFORM_BASE_CURRENCY}
 					scopeId={context?.contextId ?? ""}
@@ -379,11 +387,19 @@ export default define.page(async function ProfileLayout(ctx) {
 					</div>
 				</section>
 				{
-					/* Report a person's profile (T&S R2): a signed-in visitor only. A team or business page
-					   has no person behind `userId` to report, so it carries none. */
+					/* Report a person's profile (T&S R2), and Block beside it (Decision #749): a signed-in
+					   visitor only. A team or business page has no person behind `userId` to report or
+					   block, so it carries neither. */
 				}
 				{profile.userId && canReport(actor.userId, profile.userId) && (
-					<ReportButton subjectType="profile" subjectId={profile.userId} placement="foot" />
+					block
+						? (
+							<div class="blk-foot">
+								<ReportButton subjectType="profile" subjectId={profile.userId} />
+								<BlockButton handle={block.handle} name={block.name} blocked={block.blocked} />
+							</div>
+						)
+						: <ReportButton subjectType="profile" subjectId={profile.userId} placement="foot" />
 				)}
 			</div>
 		</div>,

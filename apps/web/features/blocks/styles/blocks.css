@@ -1,0 +1,109 @@
+/*
+ * blocks — blocking between two people (Decision #749, PJ-78). Token-only, strict BEM. The confirm
+ * dialog (a lede, the plain account of what a block does, the done state), the profile foot's row
+ * beside Report, and Settings → Privacy's Blocked people list. Static text is never boxed (§3 gate 6);
+ * the only containers are the controls themselves. The Dialog docks as a bottom sheet under --bp-md.
+ */
+
+/* #region Dialog */
+.blk-dlg__body {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+}
+
+.blk-dlg__lede {
+	margin: 0;
+	line-height: var(--leading-normal);
+	color: var(--on-surface);
+}
+
+.blk-dlg__meta {
+	margin: 0;
+	font-size: var(--text-sm);
+	line-height: var(--leading-normal);
+	color: var(--text-secondary);
+}
+
+.blk-dlg__actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: flex-end;
+	gap: var(--space-2) var(--space-3);
+}
+/* #endregion */
+
+/* #region Profile foot (Block beside Report) */
+.blk-foot {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: flex-end;
+	gap: var(--space-1) var(--space-2);
+	padding-block: var(--space-4);
+}
+
+.blk-entry {
+	display: inline-flex;
+}
+/* #endregion */
+
+/* #region Settings → Privacy: Blocked people */
+.blk-list {
+	display: flex;
+	flex-direction: column;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.blk-list__row {
+	display: flex;
+	align-items: center;
+	gap: var(--space-3);
+	padding-block: var(--space-2);
+}
+
+.blk-list__row + .blk-list__row {
+	border-block-start: var(--hairline);
+}
+
+.blk-list__who {
+	display: flex;
+	flex: 1 1 auto;
+	flex-direction: column;
+	min-inline-size: 0;
+}
+
+.blk-list__name {
+	overflow: hidden;
+	color: var(--on-surface);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.blk-list__name:hover {
+	text-decoration: underline;
+}
+
+.blk-list__meta {
+	font-size: var(--text-sm);
+	color: var(--text-secondary);
+	font-variant-numeric: tabular-nums;
+}
+
+.blk-list__empty {
+	margin: 0;
+	color: var(--text-secondary);
+}
+/* #endregion */
+
+/* #region Settings → Privacy: a refused read and its retry */
+.blk-list__retry {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: var(--space-2);
+}
+/* #endregion */

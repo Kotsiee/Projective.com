@@ -2258,6 +2258,20 @@ GRANT
 EXECUTE ON FUNCTION org.archive_portfolio_piece (text, uuid, uuid) TO authenticated,
 service_role;
 
+-- Blocking (00001043, Decision #749): the three doors a signed-in person calls. The predicate, the
+-- refusal and the follow trigger have no client grant: asked directly, either helper would answer
+-- "has this person blocked me".
+REVOKE ALL ON FUNCTION org.block_person (uuid), org.unblock_person (uuid), org.list_blocked_people ()
+FROM public, anon;
+
+GRANT
+EXECUTE ON FUNCTION org.block_person (uuid), org.unblock_person (uuid), org.list_blocked_people ()
+TO authenticated, service_role;
+
+REVOKE ALL ON FUNCTION org.is_blocked (uuid, uuid), org.fn_refuse_if_blocked (uuid, uuid, text, uuid),
+org.tg_refuse_blocked_follow (), comms.trg_dm_block_shield ()
+FROM public, anon, authenticated;
+
 -- The profile directories (00001041, Decision #694). The Add education ⁄ role ⁄ certification
 -- dialogs search them through `GET /api/lookup/[kind]`, which needs a session, so a signed-in caller
 -- only. The readers over public reference tables run as the caller and call the three pure matching

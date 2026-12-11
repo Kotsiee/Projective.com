@@ -149,4 +149,10 @@ CREATE INDEX idx_portfolios_user ON org.portfolios (user_id, sort_order);
 -- A piece's items by file, for the in-use check a new rendition is held to (org.save_portfolio_piece);
 -- the (portfolio_id, position) unique constraint already serves the read in order.
 CREATE INDEX idx_portfolio_media_file ON org.portfolio_media (file_id);
+-- Blocks (Decision #749): one LIVE block per (blocker, blocked), which also serves org.is_blocked's
+-- blocker-first probe; the blocked-first probe (the other direction) and the blocker's list.
+CREATE UNIQUE INDEX ux_person_blocks_live ON org.person_blocks (blocker_user_id, blocked_user_id)
+    WHERE lifted_at IS NULL;
+CREATE INDEX idx_person_blocks_blocked_live ON org.person_blocks (blocked_user_id, blocker_user_id)
+    WHERE lifted_at IS NULL;
 -- #endregion

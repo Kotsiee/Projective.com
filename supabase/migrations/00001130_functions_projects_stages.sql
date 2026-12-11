@@ -1670,6 +1670,10 @@ BEGIN
     IF EXISTS (SELECT 1 FROM projects.stage_open_seats s WHERE s.id = p_seat_id AND s.status <> 'open') THEN
         RAISE EXCEPTION 'This seat is no longer open for applications.' USING ERRCODE = 'check_violation';
     END IF;
+    -- No application to a seat on a project whose owner or client is in a block with the applicant (#749).
+    PERFORM org.fn_refuse_if_blocked(v_actor, p.owner_user_id, 'apply'),
+            org.fn_refuse_if_blocked(v_actor, p.client_user_id, 'apply')
+      FROM projects.projects p WHERE p.id = v_project;
 
     -- AC3: a team application passes the shared team gate; a freelancer application must be filed for
     -- the caller's own freelancer profile.
@@ -1770,6 +1774,9 @@ BEGIN
     IF v_project.owner_user_id = v_actor THEN
         RAISE EXCEPTION 'You cannot apply to your own project.' USING ERRCODE = 'check_violation';
     END IF;
+    -- No application to a project whose owner or client is in a block with the applicant (Decision #749).
+    PERFORM org.fn_refuse_if_blocked(v_actor, v_project.owner_user_id, 'apply');
+    PERFORM org.fn_refuse_if_blocked(v_actor, v_project.client_user_id, 'apply');
     IF v_project.status <> 'active' OR v_project.visibility NOT IN ('public', 'unlisted') THEN
         RAISE EXCEPTION 'This project is not taking applications.' USING ERRCODE = 'check_violation';
     END IF;
@@ -2677,6 +2684,9 @@ BEGIN
         OR p_target_user_id IS NOT DISTINCT FROM v_project.client_user_id THEN
         RAISE EXCEPTION 'You are already on this project.' USING ERRCODE = 'check_violation';
     END IF;
+    -- Nobody invites a person they are in a block with, and a delegate cannot invite someone the
+    -- project's owner is in a block with (Decision #749): PB403.
+    PERFORM org.fn_refuse_if_blocked(v_actor, p_target_user_id, 'invite', v_project.owner_user_id);
     IF p_role IS NULL OR p_role NOT IN ('admin', 'manager', 'freelancer', 'member', 'guest') THEN
         RAISE EXCEPTION 'That is not a role an invitation can grant.' USING ERRCODE = 'check_violation';
     END IF;

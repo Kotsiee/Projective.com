@@ -1084,6 +1084,31 @@ CREATE TYPE org.achievement_tier  AS ENUM ('milestone', 'bronze', 'silver', 'gol
 
 ---
 
+## 🚫 Blocks between two people (Decision #749)
+
+One person's boundary with another (PRODUCT_SPEC §Messaging 1.D). The doors and the gate every
+guarded door calls are in [Functions.md § Blocking between two people](Functions.md); Zod:
+`packages/types/org/blocks.ts` (`PersonBlockRowSchema`, pinned by `blocks.contract.test.ts`).
+
+### `org.person_blocks`
+
+A block works both ways whoever made it. A row is never deleted while both accounts stand: an unblock
+stamps `lifted_at`, and blocking again writes a new row. An erasure deletes every row naming the
+person (Functions.md § Account lifecycle).
+
+| Column            | Type        | Notes                                                                     |
+| :---------------- | :---------- | :------------------------------------------------------------------------ |
+| `id`              | uuid        | PK, `DEFAULT gen_random_uuid()`.                                          |
+| `blocker_user_id` | uuid        | Who blocked. FK → `org.users_public.user_id` `ON DELETE CASCADE`.         |
+| `blocked_user_id` | uuid        | Who is blocked. FK → `org.users_public.user_id` `ON DELETE CASCADE`.      |
+| `created_at`      | timestamptz | `DEFAULT now()`. When the block was made.                                 |
+| `lifted_at`       | timestamptz | `NULL` while the block stands; when the blocker unblocked.                |
+
+Checks: not oneself (`person_blocks_not_self_check`); `lifted_at` not before `created_at`. Indexes
+(`00004001`): `ux_person_blocks_live` (one live block per blocker and blocked) and
+`idx_person_blocks_blocked_live` (the reverse lookup `org.is_blocked` makes). RLS: the blocker reads
+their own rows only ([Policies.md](Policies.md)); nobody writes it but the definer doors.
+
 ## 🔖 Discovery signals — saves and viewing history
 
 What a signed-in person has saved and opened: the inputs of their own Explore Home rails ("Because

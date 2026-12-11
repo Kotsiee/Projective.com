@@ -411,8 +411,9 @@ read. The service adds the owner's live share link.
 `files.set_item_access(p_item_id, p_visibility, p_member_access, p_grants) → void` · `VOLATILE` ·
 `SECURITY DEFINER`. One save, one transaction. A `NULL` argument is left alone; `p_grants` is the
 complete list afterwards (≤ 50), so a live grant missing from it is revoked by stamping
-`revoked_at` / `revoked_by`, and a role change updates the live row in place. The rules, checked here
-because the function writes past RLS:
+`revoked_at` / `revoked_by`, and a role change updates the live row in place. A named person in a block
+with the caller or the file's owner is refused `PB403` (`org.fn_refuse_if_blocked`, `share`; Decision
+#749, PJ-78). The rules, checked here because the function writes past RLS:
 
 | Change                         | Who                                   | Refused with |
 | :----------------------------- | :------------------------------------ | :----------- |

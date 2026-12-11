@@ -1,5 +1,6 @@
 import type { ReadActor } from "../read-actor.ts";
 import { plainTextToHtml } from "@projective/types/richtext";
+import { blockRefusal } from "../../core/block-gate.ts";
 import { projectsDb, resolveProjectRef, UUID_RE } from "./live-support.ts";
 import { fetchInvitations } from "./live-members.ts";
 import { inviteRefusalFrom, resolveHandle, stageNameMap } from "./live-invites.ts";
@@ -136,6 +137,9 @@ export async function issueInvitation(
 			p_offer_price_cents: null,
 			p_answers: {},
 		});
+		// A block between the two refuses this (Decision #749): the door's own sentence, said to whom.
+		const blocked = blockRefusal(error);
+		if (blocked) return { refusal: blocked };
 		if (error) return { refusal: inviteRefusalFrom(error.message, error.details) };
 		return typeof data === "string" && data
 			? { data }

@@ -59,6 +59,7 @@ import { useReturnFocus } from "../hooks/useReturnFocus.ts";
 import type { ProfileView, ServiceItem } from "../types/profile-types.ts";
 import { settingsOf } from "@projective/types/profile";
 import ProfileMessagePopover from "./ProfileMessagePopover.island.tsx";
+import type { ProfileBlockFacts } from "@features/blocks/types/blocks-types.ts";
 import { kindFallbackImage } from "@web/components/UserAvatar.tsx";
 
 /**
@@ -133,6 +134,11 @@ export interface ProfileHeroProps {
 	 * The viewer is a restricted (13–17) account (Decision #192): Hire and Add-to-project are left
 	 * out, because both lead only to buying.
 	 */
+	/**
+	 * The person and the viewer's own block on them, for the rig's overflow menu (Report · Block,
+	 * Decision #749); `null` where it renders none: a guest, the owner, a team's or business's page.
+	 */
+	block?: ProfileBlockFacts | null;
 	restricted?: boolean;
 	/** The seller's active listings — the Hire popover's rows. */
 	services: ServiceItem[];
@@ -479,6 +485,7 @@ export default function ProfileHero(props: ProfileHeroProps): JSX.Element {
 										authed={authed}
 										restricted={props.restricted}
 										services={services}
+										block={props.block ?? null}
 										consultation={consultation}
 										hireProjects={hireProjects}
 										variant="hero"

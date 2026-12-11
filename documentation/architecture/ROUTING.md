@@ -1134,6 +1134,14 @@ to its landing as `?payouts=step_up_required` or `?payouts=two_step_required`.
 `/api/profile/*` and `/api/media/*` are thin: HTTP parsing, Zod (`@projective/types/profile`,
 `@projective/types/files`), then `ProfileBackendService` / `MediaBackendService`.
 
+`/api/user/blocks` is the person's own blocks (Decision #749, PJ-78). `GET` lists the people they
+have blocked, newest first (`{ ok, people }`, `no-store`); `POST { handle }` blocks one and
+`DELETE { handle }` unblocks, each answering `{ ok, message, blocked, userId, name }` or the service's
+refusal (401 · 404 · 422 · 503). Thin over `BlocksBackendService`: the blocker is always the session,
+never the body. It adds no page or URL state: the Blocked people list is the `blocked` anchor of
+Settings' `privacy` section, and every other Block control is a menu row or a button that opens a
+dialog.
+
 The account popover's own reads sit under `/api/user/*`. `GET /api/user/me` answers the whole
 account chrome in one read (O·WP13): `{user, setup}` (`AccountChromeSchema`), the identity
 projection and the PERSON's setup progress (score, completed steps and the next suggested action,

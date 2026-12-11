@@ -909,6 +909,8 @@ BEGIN
     DELETE FROM org.profile_follows x
      WHERE x.follower_user_id = p_user
         OR (x.target_entity_type IN ('user', 'freelancer') AND x.target_entity_id = p_user);
+    -- Blocks the person made or was named in (Decision #749): who someone blocked is theirs alone.
+    DELETE FROM org.person_blocks x WHERE x.blocker_user_id = p_user OR x.blocked_user_id = p_user;
     DELETE FROM org.user_preferences x WHERE x.user_id = p_user;
     -- The hand-set status and its note ("Back after lunch"), Decision #741.
     DELETE FROM org.user_presence x WHERE x.user_id = p_user;

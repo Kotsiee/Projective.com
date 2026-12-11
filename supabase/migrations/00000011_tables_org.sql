@@ -917,6 +917,28 @@ CREATE TABLE org.profile_follows (
     )
 );
 
+-- One person's block on another (Decision #749, PJ-78). A block works both ways whoever made it:
+-- org.is_blocked asks for a live row in either direction, and every door it guards refuses through
+-- org.fn_refuse_if_blocked (00001043). Written only by org.block_person / org.unblock_person: no
+-- client write policy (00002010) and no client write grant (00002520); the blocker alone reads their
+-- own rows, so nobody can find out who blocked them. Lifting a block stamps `lifted_at` rather than
+-- deleting the row (nothing is erased), and a later block is a new row, so one pair keeps its history;
+-- the partial unique index (00004001) allows one LIVE block per (blocker, blocked). Erasing either
+-- person removes their rows (org.fn_erase_account_data, 00001060).
+CREATE TABLE org.person_blocks (
+    id uuid NOT NULL DEFAULT gen_random_uuid (),
+    blocker_user_id uuid NOT NULL,
+    blocked_user_id uuid NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    -- When the blocker unblocked; NULL while the block stands.
+    lifted_at timestamptz,
+    CONSTRAINT person_blocks_pkey PRIMARY KEY (id),
+    CONSTRAINT person_blocks_blocker_fkey FOREIGN KEY (blocker_user_id) REFERENCES org.users_public (user_id) ON DELETE CASCADE,
+    CONSTRAINT person_blocks_blocked_fkey FOREIGN KEY (blocked_user_id) REFERENCES org.users_public (user_id) ON DELETE CASCADE,
+    CONSTRAINT person_blocks_not_self_check CHECK (blocker_user_id <> blocked_user_id),
+    CONSTRAINT person_blocks_lifted_check CHECK (lifted_at IS NULL OR lifted_at >= created_at)
+);
+
 -- A professional certification on an individual's Experience section. `verified` is a PLATFORM
 -- claim — the credential was checked against its issuer — and is the only reason the row may carry
 -- the trust crest. It is never client-writable: org.save_profile preserves it on an unchanged row

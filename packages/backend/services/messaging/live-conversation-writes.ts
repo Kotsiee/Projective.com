@@ -11,6 +11,7 @@ import { refusalFrom, type WriteOutcome, type WriteRefusal } from "../projects/l
 import { UUID_RE } from "../projects/live-support.ts";
 import { commsClient, orgClient } from "./live-queries.ts";
 import { DM_SHIELDED, isAgeRestricted } from "../../core/age-gate.ts";
+import { blockRefusal } from "../../core/block-gate.ts";
 import { openedThread } from "./live-writes.ts";
 import { type LiveThread, threadByRef, threadRefOf } from "./live-threads.ts";
 import { protectedCopyRefusal } from "./surface-screen.ts";
@@ -99,6 +100,8 @@ async function resolveThread(actor: Actor, conversationId: string): Promise<Live
 	const thread = await commsClient(actor).rpc("get_or_create_dm_thread", {
 		target_user_id: target,
 	});
+	// A block between the two (Decision #749) leaves nothing to open; the send that follows is refused.
+	if (blockRefusal(thread.error)) return null;
 	if (thread.error) {
 		throw new Error(`comms.get_or_create_dm_thread failed: ${thread.error.message}`);
 	}
@@ -211,6 +214,9 @@ export async function createLiveConversation(
 	if (res.error?.code === "22023" && input.subjectListingId) {
 		res = await db.rpc("get_or_create_dm_thread", { target_user_id: members[0] });
 	}
+	// A block between the two opens no conversation (Decision #749): the door's own sentence.
+	const blocked = blockRefusal(res.error);
+	if (blocked) return { refusal: blocked };
 	if (res.error) return { refusal: rpcRefusal(res.error.message, res.error.code) };
 	const thread = openedThread(res.data);
 	if (!thread) {

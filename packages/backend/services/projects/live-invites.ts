@@ -1,6 +1,7 @@
 import type { SupabaseClient } from "supabaseClient";
 import type { ReadActor } from "../read-actor.ts";
 import { getServiceClient } from "../../core/supabase.ts";
+import { blockRefusal } from "../../core/block-gate.ts";
 import { clamp, clampOr, orgDb, projectsDb, resolveProjectRef, UUID_RE } from "./live-support.ts";
 import { fetchInvitations } from "./live-members.ts";
 import { refusalFrom, type WriteOutcome, type WriteRefusal } from "./live-writes.ts";
@@ -274,6 +275,9 @@ export async function insertInvitations(
 			p_offer_price_cents: target.priceCents,
 			p_answers: input.answers,
 		});
+		// A block between the two refuses this (Decision #749): the door's own sentence, said to whom.
+		const blocked = blockRefusal(error);
+		if (blocked) return { refusal: blocked };
 		if (error) return { refusal: inviteRefusalFrom(error.message, error.details) };
 		if (typeof data === "string" && data) issued.push(data);
 	}

@@ -126,6 +126,9 @@ ALTER TABLE org.portfolio_media ENABLE ROW LEVEL SECURITY;
 -- not — could read, forge (`follower_user_id` = anyone) or delete any follow row. See 00002010.
 ALTER TABLE org.profile_follows ENABLE ROW LEVEL SECURITY;
 
+-- Decision #749: the blocker reads their own blocks; nobody writes but the two doors. See 00002010.
+ALTER TABLE org.person_blocks ENABLE ROW LEVEL SECURITY;
+
 ALTER TABLE org.profile_links ENABLE ROW LEVEL SECURITY;
 
 ALTER TABLE org.skills ENABLE ROW LEVEL SECURITY;

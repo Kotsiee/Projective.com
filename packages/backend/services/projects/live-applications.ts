@@ -6,6 +6,7 @@ import {
 } from "@projective/types/projects";
 import { CLIENT_TRUST_CONSENT_SQLSTATE } from "@projective/types/reviews";
 import { AGE_RESTRICTED, isAgeRestricted } from "../../core/age-gate.ts";
+import { blockRefusal } from "../../core/block-gate.ts";
 import { isPayoutNotReady, type PayoutGateError, payoutNotReadyRefusal } from "../../core/payout-gate.ts";
 import type { ReadActor } from "../read-actor.ts";
 import { teamNotActiveRefusal } from "./apply-gate.ts";
@@ -98,6 +99,9 @@ export async function applyLive(
 	});
 	if (error) {
 		if (error.code === "P0002") return null;
+		// A block between the applicant and the project's owner or client (Decision #749).
+		const blocked = blockRefusal(error);
+		if (blocked) return { refusal: blocked };
 		return { refusal: teamNotActiveRefusal(error) ?? handshakeRefusal(error, "stageId") };
 	}
 	return { data: data as AppliedRow };

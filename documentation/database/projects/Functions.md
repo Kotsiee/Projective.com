@@ -2876,7 +2876,8 @@ Issues ONE identity-addressed invitation (one row, one stage — `NULL` for a wh
 the project's staffing authority, and emits `stage.invite` to the invitee through `comms.fn_notify`
 in the same transaction. Refuses, in the database's own words: a caller without staffing authority
 (`insufficient_privilege`), a delegate offering `admin`/`manager` (`insufficient_privilege`), a closed
-project, the caller or the owner as the invitee, a role the accept path cannot grant, a stage of another project,
+project, the caller or the owner as the invitee, an invitee in a block with the caller or the project's owner (`PB403`,
+Decision #749), a role the accept path cannot grant, a stage of another project,
 a seat the person already holds, and the **48-day re-invitation cooldown** (`check_violation`, naming
 the date it lifts in the message and the exact instant in `DETAIL = 'reopens_at=<ISO-8601 UTC>'`, which
 the fat service returns as `details.reopensAt` on its 422). A duplicate open seat is re-raised from
@@ -3342,6 +3343,9 @@ reports the same facts (`can_bind_seat`, `team_status`, `team_member_count`) so 
 (`errors.allowance`, `details.blockReason`). Pinned by `supabase/probes/team_apply_gates.sql`.
 
 ### `projects.apply_to_seat(p_seat_id uuid, p_applicant_type text, p_applicant_profile_id uuid, p_message text DEFAULT NULL) → jsonb`
+
+**Blocks (Decision #749):** a caller in a block with the seat's project owner or client is refused
+`PB403` (`apply`). `apply_to_project` refuses the same way, after its own-project check.
 
 `00001130` §6. Files a `pending` `project_applications` row (`applicant_user_id = auth.uid()`) with a
 `seat` target; returns `fn_serialize_application`. `search_path = public, projects, org, auth`.

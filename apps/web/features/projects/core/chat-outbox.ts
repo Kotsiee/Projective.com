@@ -22,7 +22,8 @@ import type { ComposerPayload, DraftAttachment } from "../types/composer-types.t
  * | :-------- | :----------------------------------------------------------------- | :-------------------------------- |
  * | `sending` | the bubble at reduced opacity, a clock by the time, upload counts  | the door answers                  |
  * | `sent`    | the STORED row, with a check by its time that fades                | {@link SENT_LINGER_MS} later      |
- * | `failed`  | a red alert badge and "Failed to send · Retry" (or Edit)           | Retry, Edit or Remove             |
+ * | `failed`  | a red alert badge and "Failed to send · Retry" (or Edit; a block's | Retry, Edit or Remove             |
+ * |           | refusal, #749: "Not sent · <the server's words>", Remove only)     |                                   |
  * | `flagged` | a red alert badge and "Blocked · …" with Remove; never retried     | Remove                            |
  *
  * `flagged` lives only here, in the sender's own page: nothing of a blocked send is written to the

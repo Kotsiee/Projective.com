@@ -59,7 +59,9 @@ export interface SendFailure {
 	 * send may land (a dropped connection, a server error, the rate limit). `edit`: the words or a file
 	 * must change first (a contact detail, an oversized file), so the draft is handed back. `blocked`:
 	 * the bytes themselves were refused (explicit media on a first contact, an unsafe file), so the
-	 * message is removed, never retried. Absent reads as `retry`.
+	 * message is removed, never retried. `refused`: a block stands between the two people (Decision
+	 * #749), so no retry or edit can send it; the bubble says why in the server's words. Absent reads
+	 * as `retry`.
 	 */
 	recovery?: SendRecovery;
 	/** Why a `blocked` send was blocked. */
@@ -67,7 +69,10 @@ export interface SendFailure {
 }
 
 /** See {@link SendFailure.recovery}. */
-export type SendRecovery = "retry" | "edit" | "blocked";
+export type SendRecovery = "retry" | "edit" | "blocked" | "refused";
+
+/** The `details.refusal` values of a send refused by a block between two people (Decision #749). */
+const BLOCK_REFUSALS: ReadonlySet<unknown> = new Set(["blocked_by_you", "unavailable"]);
 
 /**
  * The upload refusals that block a send outright: the bytes are unsafe, whatever the message says
@@ -337,6 +342,16 @@ export function sendFailureOf(
 			tone: "danger",
 			recovery: "blocked",
 			blockReason,
+		};
+	}
+	// A block between the two people (Decision #749): the server's sentence names the blocked person
+	// to the blocker and stays neutral the other way, so it is shown as it came.
+	if (BLOCK_REFUSALS.has(details?.refusal)) {
+		return {
+			title: message ?? "You can't message this person.",
+			detail: "Nothing was sent.",
+			tone: "danger",
+			recovery: "refused",
 		};
 	}
 	if (errors?.text === PII_REFUSAL_ERROR) {

@@ -123,6 +123,9 @@ CREATE TRIGGER trg_dm_shield BEFORE INSERT ON comms.dm_participants
     FOR EACH ROW EXECUTE FUNCTION comms.trg_dm_shield();
 CREATE TRIGGER trg_dm_shield BEFORE INSERT ON comms.dm_messages
     FOR EACH ROW EXECUTE FUNCTION comms.trg_dm_shield();
+-- A block between the pair closes a DM or a service inquiry to new messages (Decision #749).
+CREATE TRIGGER trg_dm_block_shield BEFORE INSERT ON comms.dm_messages
+    FOR EACH ROW EXECUTE FUNCTION comms.trg_dm_block_shield();
 -- #endregion
 
 -- #region Entity channels (Decision #306, 00001300)

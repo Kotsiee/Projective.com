@@ -92,6 +92,11 @@ BEGIN
         RETURN jsonb_build_object('thread_id', v_thread_id, 'thread_ref', v_ref);
     END IF;
 
+    -- A block between the two opens no conversation between them (Decision #749): PB403. One already
+    -- open is still answered above, so each can read what was said; comms.trg_dm_block_shield refuses a
+    -- new message in it.
+    PERFORM org.fn_refuse_if_blocked(v_current_user_id, target_user_id, 'message');
+
     INSERT INTO comms.dm_threads (created_by_user_id, kind, subject_listing_id)
     VALUES (
         v_current_user_id,
@@ -4448,6 +4453,39 @@ BEGIN
     ) THEN
         RAISE EXCEPTION 'messages: people under 18 can message only people they follow who follow them back'
             USING ERRCODE = 'PM403';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+-- #endregion
+
+-- #region A block closes a one-to-one conversation (Decision #749)
+-- While a block stands between the two people in a DM or a service inquiry, neither can write in it,
+-- on every path: comms.send_message, comms.send_request_message and any direct insert. What a contract
+-- writes there is the contract's record and is never refused: a quote's move (`quote_event_id`), and
+-- an away reply (`auto_response_id`), which only ever follows a message this let through. A group, a
+-- project room and an entity channel are never touched: the people in them are a roster, and a project
+-- room is the engagement's record (#749 (B)). Reading what was said stays open to both.
+CREATE OR REPLACE FUNCTION comms.trg_dm_block_shield()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_other uuid;
+BEGIN
+    IF NEW.quote_event_id IS NOT NULL OR NEW.auto_response_id IS NOT NULL THEN
+        RETURN NEW;
+    END IF;
+    SELECT p.user_id INTO v_other
+      FROM comms.dm_threads t
+      JOIN comms.dm_participants p ON p.thread_id = t.id AND p.user_id <> NEW.sender_user_id
+     WHERE t.id = NEW.thread_id
+       AND t.kind IN ('dm'::comms.conversation_kind, 'service_inquiry'::comms.conversation_kind)
+     LIMIT 1;
+    IF v_other IS NOT NULL THEN
+        PERFORM org.fn_refuse_if_blocked(NEW.sender_user_id, v_other, 'message');
     END IF;
     RETURN NEW;
 END;

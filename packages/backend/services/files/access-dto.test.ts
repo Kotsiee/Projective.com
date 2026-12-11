@@ -103,3 +103,28 @@ Deno.test("each refusal is answered with what it means", () => {
 	assertEquals(accessRefusal({ code: "22P02" })?.status, 422);
 	assertEquals(accessRefusal({ code: "XX000", message: "boom" }), null);
 });
+
+Deno.test("accessRefusal: a block between the sharer and a named person (Decision #749)", () => {
+	assertEquals(
+		accessRefusal({
+			code: "PB403",
+			hint: "blocked_by_you",
+			message: "You blocked Mara Quinn. Unblock them to share files with them.",
+		}),
+		{
+			status: 403,
+			message: "You blocked Mara Quinn. Unblock them to share files with them.",
+			errors: { grants: "blocked" },
+			details: { refusal: "blocked_by_you" },
+		},
+	);
+	assertEquals(
+		accessRefusal({
+			code: "PB403",
+			hint: "unavailable",
+			message: "You can't share this file with this person.",
+		})
+			?.details,
+		{ refusal: "unavailable" },
+	);
+});

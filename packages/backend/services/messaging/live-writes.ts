@@ -19,6 +19,7 @@ import { prepareLinkShares } from "../files/link-shares.ts";
 import { projectsDb, UUID_RE } from "../projects/live-support.ts";
 import { replyRefusal } from "../projects/message-replies.ts";
 import { DM_SHIELDED, isAgeRestricted } from "../../core/age-gate.ts";
+import { blockRefusal } from "../../core/block-gate.ts";
 import {
 	commsClient,
 	DM_MESSAGE_COLUMNS,
@@ -104,6 +105,9 @@ export async function resolveSendThread(
 		target_user_id: target,
 	});
 	if (isAgeRestricted(opened.error)) return { refusal: { ...DM_SHIELDED } };
+	// A block between the two opens no conversation (Decision #749): the door's own sentence.
+	const blockedOpen = blockRefusal(opened.error);
+	if (blockedOpen) return { refusal: blockedOpen };
 	if (opened.error) {
 		throw new Error(`comms.get_or_create_dm_thread failed: ${opened.error.message}`);
 	}
@@ -200,6 +204,9 @@ export async function insertThreadMessage(
 		}),
 	);
 	if (isAgeRestricted(sent.error)) return { refusal: { ...DM_SHIELDED } };
+	// A block closes a one-to-one conversation to new messages (Decision #749).
+	const blockedSend = blockRefusal(sent.error);
+	if (blockedSend) return { refusal: blockedSend };
 	if (sent.error) return { refusal: sendRefusalFrom(sent.error) };
 	const messageId = typeof sent.data === "string" ? sent.data : null;
 	if (!messageId) return { refusal: refusalFrom("send_message returned no id", "text") };

@@ -45,6 +45,7 @@ by name. Never `ALL`: it carries `TRUNCATE`, `REFERENCES` and `TRIGGER`, which R
 | `teams` · `team_members` · `team_roles` · `business_members` · `business_roles` · `enterprises` · `enterprise_members` · `freelancer_profiles`                     | —        | `SELECT`                            |
 | `user_emails` · `handle_changes` · `deletion_requests` · `legal_acceptances` · `data_export_requests`                                                                                       | —        | `SELECT`                            |
 | `recent_views`                                                                                                                                                     | —        | `SELECT` · `DELETE`                 |
+| `person_blocks` (Decision #749)                                                                                                                                    | —        | `SELECT`                            |
 | `user_preferences`                                                                                                                                                 | —        | `SELECT` · `INSERT` · `UPDATE`      |
 | `user_bookmarks` · `user_bookmark_collections`                                                                                                                     | —        | all four row verbs                  |
 | `users_public`                                                                                                                                                     | —        | `SELECT` on the public columns only |
@@ -453,6 +454,21 @@ incoming half. Nothing on the row is private: two ids and an instant.
 **Writes are the caller's own edges and nothing else.** There is no `UPDATE` policy because a
 follow has no mutable column — you follow or you do not — and an `UPDATE` that could rewrite
 `follower_user_id` is the forgery the `INSERT` check exists to stop.
+
+---
+
+## 🚫 `org.person_blocks` — the blocker reads their own (Decision #749)
+
+```sql
+CREATE POLICY "People read the blocks they made"
+ON org.person_blocks FOR SELECT TO authenticated
+USING (blocker_user_id = auth.uid ());
+```
+
+Only the person who blocked sees the row: the person blocked never learns of it (#749 (D)), so there
+is no policy on `blocked_user_id`. There is no write policy: `org.block_person` and
+`org.unblock_person` are the only writers, as the caller. `authenticated` holds `SELECT` alone
+(`00002520`); RLS on in `00002001`.
 
 ---
 

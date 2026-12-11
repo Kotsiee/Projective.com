@@ -163,6 +163,8 @@ INSERT INTO era_fk (tbl, col, class) VALUES
     ('org.org_invite_links', 'revoked_by', 'KEEP'),
     ('org.org_join_requests', 'requester_user_id', 'KEEP'),
     ('org.org_join_requests', 'responded_by', 'KEEP'),
+    ('org.person_blocks', 'blocked_user_id', 'ERASE'),
+    ('org.person_blocks', 'blocker_user_id', 'ERASE'),
     ('org.portfolios', 'user_id', 'ERASE'),
     ('org.profile_follows', 'follower_user_id', 'ERASE'),
     ('org.profile_showcase_items', 'created_by', 'ERASE'),
@@ -355,6 +357,8 @@ INSERT INTO era_expect (tbl, col, ok) VALUES
     ('org.freelancer_profiles', 'user_id',
      't.skills = ''{}''::text[] AND t.hire_intake = ''[]''::jsonb AND t.identity_provider_ref IS NULL AND t.availability_status = ''unavailable'''),
     ('org.handle_changes', 'user_id', 'false'),
+    ('org.person_blocks', 'blocked_user_id', 'false'),
+    ('org.person_blocks', 'blocker_user_id', 'false'),
     ('org.portfolios', 'user_id', 'false'),
     ('org.profile_follows', 'follower_user_id', 'false'),
     ('org.profile_follows', 'target_entity_id', 't.target_entity_type NOT IN (''user'', ''freelancer'')'),
@@ -763,6 +767,8 @@ BEGIN
     INSERT INTO search.interest_events (user_id, session_id, event_type, query, entity_id, entity_type)
     VALUES (v_p, 'probe-session', 'search', 'probe query words', v_c, 'user');
     INSERT INTO search.talent_signals (entity_id, entity_type) VALUES (v_p, 'freelancer');
+    -- A block each way (Decision #749), last: a live block would refuse the DMs above.
+    INSERT INTO org.person_blocks (blocker_user_id, blocked_user_id) VALUES (v_p, v_c), (v_c, v_p);
 
     -- HOLD rows: an acceptance, an audit row, a report about the person.
     INSERT INTO org.legal_acceptances (user_id, document_slug, version, kind, surface)

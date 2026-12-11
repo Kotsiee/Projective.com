@@ -6,6 +6,7 @@ import {
 	shareHref,
 } from "@projective/types/files";
 import { mediaUrl, parseMediaRef } from "./public-media.ts";
+import { BLOCK_REFUSAL_CODE, type BlockRefusalKind } from "@projective/types/org";
 
 /**
  * access-dto — the pure projection behind a file's Access tab (Decision #402): what
@@ -83,12 +84,15 @@ export interface AccessRefusal {
 	status: 403 | 404 | 422;
 	message: string;
 	errors?: Record<string, string>;
+	/** A block between the sharer and a person in the list (Decision #749): who the sentence is said to. */
+	details?: { refusal: BlockRefusalKind };
 }
 
 /** A database error from the access RPCs. */
 export interface AccessDbError {
 	code?: string;
 	message?: string;
+	hint?: string | null;
 }
 
 const NOT_YOURS = "Only the owner and people who can edit decide who has access.";
@@ -107,6 +111,15 @@ export function accessRefusal(error: AccessDbError): AccessRefusal | null {
 			return { status: 403, message: text ? `${text.replace(/\.$/, "")}.` : NOT_YOURS };
 		case "PF404":
 			return { status: 404, message: "No such file." };
+		// A person in the list is in a block with the sharer or the file's owner (Decision #749, PJ-78):
+		// the blocker is named and told how to undo it, the other reads a neutral sentence.
+		case BLOCK_REFUSAL_CODE:
+			return {
+				status: 403,
+				message: text || "You can't share this file with this person.",
+				errors: { grants: "blocked" },
+				details: { refusal: error.hint === "blocked_by_you" ? "blocked_by_you" : "unavailable" },
+			};
 		case "22023":
 			return {
 				status: 422,

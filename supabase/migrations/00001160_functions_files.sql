@@ -1984,6 +1984,9 @@ BEGIN
             IF NOT EXISTS (SELECT 1 FROM org.users_public u WHERE u.user_id = v_id) THEN
                 RAISE EXCEPTION 'One of those people is no longer on Projective' USING ERRCODE = '22023';
             END IF;
+            -- A block between the sharer and this person, or between the file's owner and them, refuses
+            -- a NEW person grant (Decision #749, PJ-78): PB403, the blocker named, the other neutral.
+            PERFORM org.fn_refuse_if_blocked (v_uid, v_id, 'share', v_item.owner_user_id);
         ELSIF v_kind = 'team'::files.grantee_kind AND NOT org.is_active_team_member (v_id) THEN
             RAISE EXCEPTION 'You can share a file only with teams you belong to' USING ERRCODE = '22023';
         ELSIF v_kind = 'business'::files.grantee_kind AND NOT org.is_active_business_member (v_id) THEN

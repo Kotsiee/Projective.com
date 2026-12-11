@@ -503,6 +503,8 @@ BEGIN
     ) THEN
         RAISE EXCEPTION 'Quote refused: own_listing' USING ERRCODE = 'check_violation';
     END IF;
+    -- No quote request to a seller the buyer is in a block with (Decision #749): PB403.
+    PERFORM org.fn_refuse_if_blocked(v_uid, v_bp.freelancer_profile_id, 'quote');
     IF v_scope = '' OR pg_catalog.char_length(v_scope) > 4000 THEN
         RAISE EXCEPTION 'Quote refused: scope_required' USING ERRCODE = 'check_violation';
     END IF;

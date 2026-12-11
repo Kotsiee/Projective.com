@@ -8,16 +8,19 @@ import type { SettingsSectionDataOf } from "@projective/types/settings";
 import { setScreenShareMode } from "@features/shell/core/screen-share-request.ts";
 import { screenShareChordOff } from "@features/shell/core/screen-share-state.ts";
 import { isAppleDevice } from "@features/shell/core/shortcuts.ts";
+import { BlockedPeopleList } from "@features/blocks/components/BlockedPeopleList.tsx";
 import { SectionHead, SettingsBlock, SettingsRow, useSynced } from "../SettingsParts.tsx";
 import { sectionMeta } from "../../core/settings-registry.ts";
 
 /**
- * Settings → Privacy & screen sharing (Decision #297): the one switch for screen sharing mode, with a
- * plain account of what it hides and what it cannot. The mode is per device, so nothing here saves
- * to the account: the switch asks the bridge (`setScreenShareMode`), which applies it to every tab
- * at once, and reads the device's store back, so the chord, the account menu and another tab move it
- * too. The server render reads the request's own value ({@link PrivacySectionProps.data}), which
- * the store agrees with once hydrated.
+ * Settings → Privacy & screen sharing (Decision #297): the one switch for screen sharing mode,
+ * with a plain account of what it hides and what it cannot, and Blocked people (Decision #749):
+ * everyone the viewer has blocked, each with Unblock, read from the account when the block first
+ * renders. The mode is per device, so nothing here saves to the account: the switch asks the
+ * bridge (`setScreenShareMode`), which applies it to every tab at once, and reads the device's
+ * store back, so the chord, the account menu and another tab move it too. The server render reads
+ * the request's own value ({@link PrivacySectionProps.data}), which the store agrees with once
+ * hydrated.
  */
 
 export interface PrivacySectionProps {
@@ -85,6 +88,14 @@ export function PrivacySection(props: PrivacySectionProps): JSX.Element {
 					computer's own notifications: turn on Do Not Disturb (Focus on a Mac) while you share. You
 					can still check an amount before you pay: press and hold Show beside it.
 				</p>
+			</SettingsBlock>
+
+			<SettingsBlock
+				anchor="blocked"
+				title="Blocked people"
+				description="They can't message you, share files with you, invite you or follow you, and you can't do those things with them. Projects, teams and businesses you're both in carry on. They're never told."
+			>
+				<BlockedPeopleList />
 			</SettingsBlock>
 		</div>
 	);

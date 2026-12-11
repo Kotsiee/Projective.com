@@ -14,6 +14,7 @@ import { getServiceClient, getUserClient } from "../../core/supabase.ts";
 import { flattenRichText } from "@projective/types/richtext";
 import { clearPublicCopyWrite } from "../moderation/public-text-screen.ts";
 import { publicCopyRefusal } from "../../core/public-copy.ts";
+import { blockRefusal } from "../../core/block-gate.ts";
 import { canReadLive, type ReadActor } from "../read-actor.ts";
 import { readLibrarySource } from "../media/library.ts";
 import {
@@ -640,6 +641,11 @@ export async function setFollow(
 				.eq("follower_user_id", actor.userId)
 				.eq("target_entity_type", owner.type)
 				.eq("target_entity_id", owner.id);
+		// A follow of someone in a block with the caller (Decision #749): the floor's own sentence.
+		const blocked = blockRefusal(write.error);
+		if (blocked) {
+			return fail(blocked.status, { message: blocked.message, details: blocked.details });
+		}
 		if (write.error) return refusalFrom(write.error);
 		const count = await client.schema("org").from("profile_follows")
 			.select("id", { count: "exact", head: true })

@@ -8,6 +8,8 @@ import { Icon } from "@projective/ui/icons";
 import type { PublicCallOffer } from "@projective/types/scheduling";
 import { AddToProjectMenu } from "./hire/AddToProjectMenu.tsx";
 import { HireMenu } from "./hire/HireMenu.tsx";
+import { ProfileMoreMenu } from "./ProfileMoreMenu.tsx";
+import type { ProfileBlockFacts } from "@features/blocks/types/blocks-types.ts";
 import { type HireProject, messageReachable, rigFills, rigFor } from "../core/profile-model.ts";
 import {
 	gate,
@@ -84,6 +86,11 @@ export interface ProfileRigProps {
 	consultation: PublicCallOffer | null;
 	/** The VIEWER's open projects — the Add-to-project popover's rows. `[]` for a guest. */
 	hireProjects: HireProject[];
+	/**
+	 * The person and the viewer's own block on them, for the rig's overflow menu (Report · Block,
+	 * Decision #749); `null` where it renders none: a guest, the owner, a team's or business's page.
+	 */
+	block?: ProfileBlockFacts | null;
 	/** `hero` — the full-size rig with the live region; `band` — the condensed header's compact rig. */
 	variant: "hero" | "band";
 	/** Extra class on the rig's root (the hero's `pf-hero__actions`, the band's `pf-band__actions`). */
@@ -399,6 +406,9 @@ export function ProfileRig(props: ProfileRigProps): JSX.Element {
 						</ActionCelebration>
 					</>
 				)}
+			{!canEdit && !props.preview && props.block && profile.userId && (
+				<ProfileMoreMenu block={props.block} userId={profile.userId} size={size} />
+			)}
 			{
 				/* ONE live region for both rigs — the hero's. A second `role="status"` in the band
 				   would read every acknowledgement twice. */

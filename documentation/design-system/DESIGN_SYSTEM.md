@@ -4886,6 +4886,29 @@ text **Report** in `ReviewReplyThread`'s actions row. Model: `core/report-form.t
 options, `canReport`, `canReportFile`, the refusal sentences); client: `core/ReportClient.ts`.
 Styles: `styles/report-dialog.css` (`rpt-dlg*`, `rpt-entry`, `rpt-entry--foot`).
 
+**`BlockDialog`, `BlockButton`, `BlockedPeopleList` and `ProfileMoreMenu` (`features/blocks/`,
+`features/profile/components/`, Decision #749, PJ-78).** The one way a person blocks or unblocks
+another. `BlockDialog` (`components/`, `Dialog` 32rem centred, a bottom sheet under `--bp-md`; props
+`open: Signal<boolean>`, `target: { handle, name } | null`, `action: "block" | "unblock"`, `onDone`):
+for a block, a lede saying what stops, both ways, and a meta line saying what is removed, what carries
+on and that the other person is not told; for an unblock, that contact reopens and that removed files
+and follows do not come back. A danger `Message` for a refusal. Footer: a text **Cancel** and the one
+filled **Block** (`danger`) or **Unblock** (`primary`). Done, a `role="status"` lede with the server's
+sentence, a meta line and **Done**; the done state keeps what landed, so the opener's flip cannot
+relabel it. `BlockButton` (`islands/`, props `handle`, `name`, `blocked`) is a secondary text `sm`
+**Block** / **Unblock** with the `user-minus` icon beside `ReportButton` in a person's profile foot
+(`blk-foot`, one end-aligned row). `ProfileMoreMenu` (props `block`, `userId`, `size`) is the profile
+rig's last control, an icon-only outlined `kebab-horizontal` trigger (tooltip "More") opening an
+`ActionMenu` with **Report profile** and **Block {name}** (danger) / **Unblock {name}**; the rig renders
+it in the hero and in the sticky header band, for a signed-in visitor of another person's profile only.
+`ConversationMenu` gains the same row for a 1-1 conversation (`blockCounterpart`), shown once the
+viewer's blocks have loaded (the trigger loads them on approach). `BlockedPeopleList` is Settings →
+Privacy's Blocked people: one row per person (an `sm` `Avatar`, the name linking to the profile, a
+`--text-secondary` meta line "@handle · Blocked 3 Dec 2026" in `tabular-nums`, an outlined `sm`
+**Unblock**), rows divided by one hairline, never boxed; empty, a plain line. Shared state:
+`core/blocks-store.ts` (the viewer's own blocks only); client `core/BlocksClient.ts`. Styles:
+`styles/blocks.css` (`blk-dlg*`, `blk-foot`, `blk-entry`, `blk-list*`).
+
 **Copyright claims: `CopyrightNoticeForm`, `TakedownNotice` + `CounterNoticeDialog`, and the desk's
 Copyright claim section (MARKETPLACE SC8, Decision #496).** `CopyrightNoticeForm` (`features/legal/
 islands/`, prop `listing`) is the public form at `/legal/notice`, inside the legal reading frame

@@ -325,6 +325,17 @@ CREATE POLICY "Users unfollow their own follows" ON org.profile_follows FOR DELE
     follower_user_id = auth.uid ()
 );
 
+-- =============================================================================
+-- BLOCKS — one person's boundary with another (Decision #749)
+--
+-- A person reads the blocks they made, so a profile can offer Unblock and Settings can list them.
+-- Nobody reads a block made ON them: the blocked side is never told (#749 (D)), and a readable row
+-- would tell them. No write policy: org.block_person / org.unblock_person are the only writers, because
+-- a block also revokes grants and removes follows in the same transaction.
+-- =============================================================================
+CREATE POLICY "People read the blocks they made" ON org.person_blocks FOR
+SELECT TO authenticated USING (blocker_user_id = auth.uid ());
+
 
 -- =============================================================================
 -- PROFILE DETAIL — the Experience ledger, languages, the showcase and the owner's switches
