@@ -1027,7 +1027,7 @@ among them. SCH-WP7 came next because SCH-WP6, paid consultations, waited on it 
 
 | When this merges                | Start (app lane, at most three at once, file-disjoint)                      |
 | :------------------------------ | :-------------------------------------------------------------------------- |
-| The stage-intensity change      | ✅ PM-WP8 (#601) · ✅ O·WP10b (`WP10BSHA`) · O·WP5a                 |
+| The stage-intensity change      | ✅ PM-WP8 (#601) · ✅ O·WP10b (`f17bad74`) · O·WP5a                 |
 | ✅ M·MS1 (`bbcf3506`)           | ✅ M·MS2 → ✅ M·MS3 (#591); ✅ M·MS4 (#590) → ✅ M·MS5 (#595)                |
 | ✅ I·SSO1 (#613), ✅ I·LOW1     | ✅ I·MFA1 (#612)                                                             |
 | ✅ F·UI1                        | F·UI2 → F·UI4 · O·WP8                                                       |
