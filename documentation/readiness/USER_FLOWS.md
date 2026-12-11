@@ -383,7 +383,7 @@ Notification preferences are ID-42.
 | PJ-74 | Project calendar                                      | Client, Freelancer | `/projects/:slug/calendar`                                 | ⏸      | Normal | UAT  | Read and RSVP only by ruling (#343 C7 (a), #413)                        |
 | PJ-75 | Connect and disconnect integrations                   | Any                | Settings → Integrations, `/api/integrations/*`             | 🟡     | High   | UAT  | Off unless `INTEGRATIONS_BACKEND_LIVE`; no vault key rotation (PRD-H2)  |
 | PJ-76 | Calendar sync (busy in, mirror out)                   | Any                | jobs `integrations-calendar-sync`, `outbound-sync`         | 🟡     | High   | UAT  | Google proven; Microsoft never run (#386)                               |
-| PJ-77 | Rooms (Meet, Teams, Zoom, custom), join, presence     | Any                | `/meet/:roomSlug`, `/api/sessions/webhooks/:provider`      | 🟡     | High   | UAT  | Built (SCH-WP4b/5); unproven on live Microsoft and Zoom (#386, #392)    |
+| PJ-77 | Rooms (Meet, Teams, Zoom, custom), join, presence     | Any                | `/meet/:roomSlug`, `/api/integrations/webhooks/:provider`  | 🟡     | High   | UAT  | Built (SCH-WP4b/5); unproven on live Teams, Zoom, Meet (#386, #392)     |
 
 ---
 
