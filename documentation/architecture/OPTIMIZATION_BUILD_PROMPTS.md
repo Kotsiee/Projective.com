@@ -117,8 +117,8 @@ These cannot run in parallel because they edit the same files:
 ### 0.2 Open decisions in this file
 
 - **🧑 Q12:** the in-isolate catalogue budget's value, put to the owner on 2026-12-11 with step 2's
-  measurements (the commit message of `Q12SHA`). Recommendation: 32 MiB serialised per isolate or a
-  1 s p95 reload, whichever trips first.
+  measurements (the commit message of `ec0b5f3d`). Recommendation: 32 MiB serialised per isolate or
+  a 1 s p95 reload, whichever trips first.
 - **🧑 Roadmap, no prompt: E3 Q3, the keyboard focus ring.** Accepted in principle; the owner is
   still choosing the design (Decision #341, ruling E3 Q3). Until then #245 (a)'s no-ring rule and
   the FA D20 allocation-ring exception stand, and no prompt here adds a ring. When the owner rules,
@@ -440,7 +440,7 @@ ACCEPTANCE:
 
 ### Q12 — Measure the in-memory catalogue and name the switch
 
-> **Status 2026-12-11:** steps 1–2 landed in `Q12SHA`. Every load is measured and logged at debug
+> **Status 2026-12-11:** steps 1–2 landed in `ec0b5f3d`. Every load is measured and logged at debug
 > (`measureCatalog`, `lastCatalogMeasure()`: items per type, rows, JSON bytes, read time), tested
 > on the paged fake source, and the scale table is in that commit's message. Step 3 is with the
 > owner (§0.2); step 4 waits on its ruling.
