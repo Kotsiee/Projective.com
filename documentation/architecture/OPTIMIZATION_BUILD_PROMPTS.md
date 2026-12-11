@@ -42,7 +42,7 @@ these with their `O·` prefix (Decision #412).
 | WP13      | `/api/user/me` is the chrome in one read: `chrome()` serves `{user, setup}` from one tenant entry the person's writes re-key        | `3ae0cf84`                    | `3ae0cf84^`   |
 | Q12       | Every catalogue load measured; `CATALOG_BUDGET` (32 MiB of JSON or a 1 s p95 reload, #740) warns the ops log once a day             | `ec0b5f3d`, `be8c80f8`        | `ec0b5f3d^` |
 | WP5a      | Parity-tested homes: pipeline range, IQR floor, even split, work sets, Chain Reaction default, `ticketHref`, money/rate/% text      | `7598b916`                    | `7598b916^` |
-| WP4       | 13 menus on `ActionMenu` (a locked row reads its reason); money radios on `SelectButton`; `Select`, `CurrencySelect`, `TabStrip`, `AutoComplete`, `Textarea`; the header's Escape on the shared stack; U-26 | `WP4SHA` | `WP4SHA^` |
+| WP4       | 13 menus on `ActionMenu` (a locked row reads its reason); money radios on `SelectButton`; `Select`, `CurrencySelect`, `TabStrip`, `AutoComplete`, `Textarea`; the header's Escape on the shared stack; U-26 | `a93dc688` | `a93dc688^` |
 | RED WP3   | D-09 keyset paging past `max_rows`, articles without `body`, SWR on expiry, parallel `byIds`, QW-8, QW-9                            | `92c7941f` (merge `b91de658`) | — (Wave 0) |
 | RED WP15  | QW-10's registry glyphs and one brand-marks module; QW-11's dead CSS (its search half went to RED WP14)                             | `e30b4111` (merge `8c825070`) | — (Wave 0) |
 | QW-1–QW-3 | `formatTicketMoney` takes a currency and its exponent; no sheet uses the four undefined tokens; `QuoteRequestModal` on `MoneyInput` | `660c9658`                    | — (Wave 0) |
@@ -659,7 +659,7 @@ surface (checkout summary, project sidebar, the ticket and event modals, explore
 > are in `packages/ui/overlay/hooks/`, eight of the ten modals use it, and DESIGN_SYSTEM §C.1 and
 > §B.10.1 record both. Step 3 remains for `TicketView` and `SubmissionReviewModal`, which WP4 also
 > edited: on 2026-12-11 the owner ruled to build the rest without them and finish these two after
-> WP4, which has landed (`WP4SHA`). Step 3 is ready.
+> WP4, which has landed (`a93dc688`). Step 3 is ready.
 
 ```text
 PROMPT WP16: Move TicketView and SubmissionReviewModal onto useAppModal
@@ -672,7 +672,7 @@ layout (Decision #341, ruling E3 Q17; ADC Q17 B; SC-10). Overlay is deleted and 
 use the hook (f1500f46). Two still assemble the pieces by hand because WP4 edited them: TicketView
 (its TicketMenu, now an ActionMenu) and SubmissionReviewModal (U-16: its notes are Textarea).
 
-WAITS: met. WP4 has merged (WP4SHA). WP9 edits only their stylesheets, which this step leaves
+WAITS: met. WP4 has merged (a93dc688). WP9 edits only their stylesheets, which this step leaves
 alone.
 
 FILES:
