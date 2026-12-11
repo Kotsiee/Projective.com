@@ -737,6 +737,13 @@ REVOKE ALL ON FUNCTION integrations.fn_set_outbound_calendar (uuid, text) FROM P
 GRANT EXECUTE ON FUNCTION integrations.fn_set_outbound_calendar (uuid, text) TO service_role;
 REVOKE ALL ON FUNCTION integrations.fn_reset_outbound_calendar (uuid) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION integrations.fn_reset_outbound_calendar (uuid) TO service_role;
+-- The vault key's rotation (CFG2, PRD-H2): the re-seal sweep's claim and commit, and the census.
+REVOKE ALL ON FUNCTION integrations.fn_claim_secrets_for_rewrap (text, integer) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION integrations.fn_claim_secrets_for_rewrap (text, integer) TO service_role;
+REVOKE ALL ON FUNCTION integrations.fn_commit_rewrap (uuid, timestamptz, text, bytea, jsonb) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION integrations.fn_commit_rewrap (uuid, timestamptz, text, bytea, jsonb) TO service_role;
+REVOKE ALL ON FUNCTION integrations.fn_vault_key_census () FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION integrations.fn_vault_key_census () TO service_role;
 
 -- --- from 20260724102000_scheduling_events.sql ---
 

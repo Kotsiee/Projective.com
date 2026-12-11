@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { SealedSecret } from "@projective/types/integrations";
 import { serverEnv } from "../../core/env.ts";
 import { isIntegrationsBackendLive } from "../../core/supabase.ts";
@@ -19,11 +20,20 @@ import { isIntegrationsBackendLive } from "../../core/supabase.ts";
  * and its own nonce, and seals each token under the DEK with its own 96-bit nonce and the AAD
  * `<connection_id>|<kind>|<key_id>`, so a ciphertext moved to another row or another column fails its
  * tag. `key_id` is `env:` + the first 8 hex of sha256(KEK), and {@link unseal} refuses a row whose
- * `key_id` is not the current key's rather than decrypt garbage. Web Crypto appends each 16-byte tag
+ * `key_id` names no key of the ring rather than decrypt garbage. Web Crypto appends each 16-byte tag
  * to its ciphertext, so no tag column exists.
  *
- * shortcut: no rewrap, a changed ENCRYPTION_KEY strands every row until each is reconnected; build
- * rewrap before the first key rotation (`key_id` already finds the rows).
+ * ### Rotation (OPERATIONS CFG2, PRD-H2)
+ *
+ * The ring is two keys. `ENCRYPTION_KEY` is the active one: {@link seal} uses it alone.
+ * `ENCRYPTION_KEY_PREVIOUS` is optional, and {@link unseal} opens a row under it by its `key_id`. A
+ * rotation is a full RE-SEAL, never a re-wrap of the DEK: the `key_id` sits inside every token's AAD,
+ * so a DEK merely re-wrapped under the new key would leave ciphers that fail their tag under the new
+ * `key_id`. {@link reseal} opens every kind a row holds and seals them again under the active key, with
+ * a fresh DEK and fresh nonces, and the AAD format never changes: every stored row depends on it.
+ * Every refresh re-seals its row under the active key on its own; the `integrations-rewrap-secrets`
+ * job (`VaultRotationBackendService`) re-seals the rest, under the refresh lease. A third key waits
+ * until that sweep has finished. The runbook is SYSTEM_ARCHITECTURE.md §The token vault.
  */
 
 // #region Shapes
@@ -79,48 +89,121 @@ async function gcmSeal(
 
 // #endregion
 
-// #region The key
+// #region The key ring
 
-/**
- * The configured KEK as hex, or `undefined` when it is missing, the `XXXX-XXXX` placeholder or not 32
- * bytes. Read at call time, never captured at import, so a changed key takes effect on the next write.
- */
-function vaultKey(): string | undefined {
-	const key = serverEnv().encryptionKey?.trim();
-	return key && /^[0-9a-f]{64}$/i.test(key) ? key : undefined;
+const KEY_HEX = /^[0-9a-f]{64}$/i;
+const PLACEHOLDER = "XXXX-XXXX";
+
+/** One configured key: its hex and the `key_id` a row sealed under it records. */
+interface RingEntry {
+	hex: string;
+	keyId: string;
 }
 
-async function loadKek(): Promise<{ kek: CryptoKey; keyId: string }> {
-	const hex = vaultKey();
-	if (!hex) throw new Error("token-vault: ENCRYPTION_KEY must be 32 bytes of hex.");
-	const raw = fromHex(hex);
+/** The ring as configured, or why it is refused. A refusal never quotes a key. */
+type RingRead =
+	| { ok: true; active: RingEntry; previous: RingEntry | null }
+	| { ok: false; problem: string };
+
+/** One imported key of the ring. */
+interface RingKey {
+	kek: CryptoKey;
+	keyId: string;
+}
+
+/** The loaded ring: the active key seals; either key opens a row whose `key_id` names it. */
+interface KeyRing {
+	active: RingKey;
+	previous: RingKey | null;
+}
+
+/** `env:` + the first 8 hex of sha256(the key's 32 bytes). Zeroes the bytes it was given. */
+function keyIdOf(raw: Uint8Array): string {
 	try {
-		const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", raw));
-		return {
-			kek: await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt", "decrypt"]),
-			keyId: `env:${toHex(digest).slice(0, 8)}`,
-		};
+		return `env:${createHash("sha256").update(raw).digest("hex").slice(0, 8)}`;
 	} finally {
 		raw.fill(0);
 	}
 }
 
 /**
- * Refuse to boot with the integrations gate on and no usable key. Called once by `apps/web/main.ts`
- * after the env files load, in production too; throws, so the server never starts listening.
+ * Read the ring from the environment. Read at call time, never captured at import, so a changed key
+ * takes effect on the next seal. An unset or `XXXX-XXXX` `ENCRYPTION_KEY_PREVIOUS` is no previous key.
+ * Refused: an active key that is missing, the placeholder or not 32 bytes of hex; a previous key that
+ * is set but malformed; a previous key equal to the active one; two keys whose `key_id`s collide.
  */
-export function assertVaultKeyAllowed(): void {
-	if (isIntegrationsBackendLive() && !vaultKey()) {
-		throw new Error(
-			"Refusing to start: INTEGRATIONS_BACKEND_LIVE is on, but ENCRYPTION_KEY is missing, a " +
-				"placeholder or not 32 bytes of hex.",
-		);
+function readRing(): RingRead {
+	const env = serverEnv();
+	const active = env.encryptionKey?.trim();
+	if (!active || !KEY_HEX.test(active)) {
+		return {
+			ok: false,
+			problem: "ENCRYPTION_KEY is missing, a placeholder or not 32 bytes of hex.",
+		};
+	}
+	const activeEntry = { hex: active, keyId: keyIdOf(fromHex(active)) };
+	const previous = env.encryptionKeyPrevious?.trim();
+	if (!previous || previous === PLACEHOLDER) {
+		return { ok: true, active: activeEntry, previous: null };
+	}
+	if (!KEY_HEX.test(previous)) {
+		return { ok: false, problem: "ENCRYPTION_KEY_PREVIOUS is set but is not 32 bytes of hex." };
+	}
+	if (previous.toLowerCase() === active.toLowerCase()) {
+		return {
+			ok: false,
+			problem: "ENCRYPTION_KEY_PREVIOUS is the active key; remove it or name the old key.",
+		};
+	}
+	const previousEntry = { hex: previous, keyId: keyIdOf(fromHex(previous)) };
+	if (previousEntry.keyId === activeEntry.keyId) {
+		return {
+			ok: false,
+			problem: "ENCRYPTION_KEY and ENCRYPTION_KEY_PREVIOUS share a key_id; generate another key.",
+		};
+	}
+	return { ok: true, active: activeEntry, previous: previousEntry };
+}
+
+async function importKek({ hex, keyId }: RingEntry): Promise<RingKey> {
+	const raw = fromHex(hex);
+	try {
+		return {
+			kek: await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt", "decrypt"]),
+			keyId,
+		};
+	} finally {
+		raw.fill(0);
 	}
 }
 
-/** The `key_id` new rows record: `env:` + the first 8 hex of sha256(the current KEK). */
+/** The ring's keys, imported. Throws the ring's refusal, which never quotes a key. */
+async function loadKeyRing(): Promise<KeyRing> {
+	const ring = readRing();
+	if (!ring.ok) throw new Error(`token-vault: ${ring.problem}`);
+	return {
+		active: await importKek(ring.active),
+		previous: ring.previous ? await importKek(ring.previous) : null,
+	};
+}
+
+/**
+ * Refuse to boot with the integrations gate on and a ring that cannot load: no usable active key, a
+ * malformed previous key, a previous key equal to the active one, or two colliding `key_id`s. Called
+ * once by `apps/web/main.ts` after the env files load, in production too; throws, so the server never
+ * starts listening.
+ */
+export function assertVaultKeyAllowed(): void {
+	if (!isIntegrationsBackendLive()) return;
+	const ring = readRing();
+	if (!ring.ok) {
+		throw new Error(`Refusing to start: INTEGRATIONS_BACKEND_LIVE is on, but ${ring.problem}`);
+	}
+}
+
+/** The `key_id` new rows record: `env:` + the first 8 hex of sha256(the active KEK). */
 export async function activeKeyId(): Promise<string> {
-	return (await loadKek()).keyId;
+	return (await loadKeyRing()).active.keyId;
 }
 
 // #endregion
@@ -141,7 +224,7 @@ export async function seal(
 	if (!isIntegrationsBackendLive()) {
 		throw new Error("token-vault: sealing is disabled while INTEGRATIONS_BACKEND_LIVE is off.");
 	}
-	const { kek, keyId } = await loadKek();
+	const { kek, keyId } = (await loadKeyRing()).active;
 	const dek = crypto.getRandomValues(new Uint8Array(32));
 	try {
 		const key = await crypto.subtle.importKey("raw", dek, "AES-GCM", false, ["encrypt"]);
@@ -180,8 +263,9 @@ export async function seal(
  * Open one credential of a sealed row, or `null` when the row holds none of that kind.
  *
  * The plaintext must never be returned to a route, echoed into a `ServiceResult`, written to a log
- * line, or attached to an error. A row under another key refuses; a failed tag is a tamper signal and
- * throws, never a partial read.
+ * line, or attached to an error. The row opens under whichever ring key its `key_id` names; a row under
+ * any other key refuses before any decryption. A failed tag is a tamper signal and throws, never a
+ * partial read.
  */
 export async function unseal(
 	connectionId: string,
@@ -191,12 +275,14 @@ export async function unseal(
 	if (!isIntegrationsBackendLive()) {
 		throw new Error("token-vault: unsealing is disabled while INTEGRATIONS_BACKEND_LIVE is off.");
 	}
-	const { kek, keyId } = await loadKek();
-	if (secret.key_id !== keyId) {
+	const ring = await loadKeyRing();
+	const ringKey = [ring.active, ring.previous].find((key) => key?.keyId === secret.key_id);
+	if (!ringKey) {
 		throw new Error(
-			`token-vault: this row was sealed under ${secret.key_id}, not the current key.`,
+			`token-vault: this row was sealed under ${secret.key_id}, not the current key or the previous one.`,
 		);
 	}
+	const { kek, keyId } = ringKey;
 	const [cipherColumn, nonceColumn] = COLUMNS[kind];
 	const cipher = secret[cipherColumn];
 	const nonce = secret[nonceColumn];
@@ -227,6 +313,25 @@ export async function unseal(
 		throw new Error(`token-vault: the ${kind} failed its tag check; the row was altered.`);
 	} finally {
 		dek?.fill(0);
+	}
+}
+
+/**
+ * Re-seal one row under the active key (key rotation, CFG2): open every kind it holds, under whichever
+ * ring key its `key_id` names, then {@link seal} them again with a fresh DEK and fresh nonces. Each
+ * open and the seal zero their own DEK. A row that will not open throws, as {@link unseal} does, and
+ * the plaintexts never leave this call.
+ */
+export async function reseal(connectionId: string, secret: SealedSecret): Promise<SealedSecret> {
+	const plaintexts: SecretPlaintexts = {};
+	try {
+		for (const kind of KINDS) {
+			const plaintext = await unseal(connectionId, secret, kind);
+			if (plaintext !== null) plaintexts[kind] = plaintext;
+		}
+		return await seal(connectionId, plaintexts);
+	} finally {
+		for (const kind of KINDS) delete plaintexts[kind];
 	}
 }
 

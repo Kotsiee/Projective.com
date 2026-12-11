@@ -174,7 +174,7 @@ The operator's ruling is MW-59; it is not this file's row.
 | PJ-69 | ✅ · High · UAT   | PJZ                            | The note says email and push are built locally and the hosted send is CD2's |
 | PJ-71 | 🟡 · High · UAT   | COMMS CD2 (an invitation case) | A hosted send of an invitation is recorded                                  |
 | PJ-72 | 🟡 · Normal · UAT | CD2 (NO4 ✅, #571)           | A hosted send is recorded                                                   |
-| PJ-75 | 🟡 · High · UAT   | OPS CFG2                       | Vault keys rotate with a rewrap                                             |
+| PJ-75 | ✅ · High · UAT    | OPS CFG2 ✅ (#754)              | Flipped: the vault key rotates by a re-seal, drilled (SA §The token vault)  |
 | PJ-76 | 🟡 · High · UAT   | **LP1** (you)                  | Microsoft consent, busy read and mirror run on a live tenant                |
 | PJ-77 | 🟡 · High · UAT   | **LP1** (you)                  | A room on each provider is created, joined and read for presence            |
 
@@ -193,7 +193,7 @@ after PM-WP1. The paths follow §0.2's order:
 | Messaging                      |   61% | MS5 ✅ (#595) → P2d ✅ (#630) 67% (CH1 ✅, #562; CH3 ✅, #560) → CH2 ✅ (#561) → LK1 ✅ (#624) 74% → CH4 ✅ (#559) + SN1 ✅ (#621) + SN2 ✅ (#637) + SN3 ✅ (#645) 78% → a hosted node (PRD-D10) 85% → T&S P-chain + SN6 91% → R2 100% |
 | Notifications                  |   75% | CD2 94% → NT5 100% (MS4 ✅, #590; NO2 ✅, #565; NO3 ✅, #567)                                                                    |
 | Files & assets                 |   64% | LK1 ✅ (#624) 68% → PJ-66's dialog note ✅ (`0a862f88`) 77% (FL3 ✅, #563) → FL2 + you 82% → SN1 ✅ (#621) + SN2 91% → blocking (PJ-78, no work order) 100% (FL4 ✅, #570; FL1 ✅, #564)   |
-| Calendar, integrations & rooms |   68% | CFG2 75% → CD2 86% → LP1 100% (NO4 ✅, #571)                                                                    |
+| Calendar, integrations & rooms |   68% | CFG2 ✅ (#754) 75% → CD2 86% → LP1 100% (NO4 ✅, #571)                                                                    |
 
 **What MVP needs from this cluster:** the eight Critical · MVP rows not yet ✅, which are PJ-17,
 26, 27, 29, 30, 47, 49 and 57 (PJ-23 ✅, TK2). Their work orders, in order: D7a + P6, S3, WP9, WP6, CD2
@@ -202,7 +202,7 @@ after PM-WP1. The paths follow §0.2's order:
 
 **What UAT adds:** PJ-60 (CD2; NO2 ✅, #565) (PJ-21 ✅, WP4b, #605; PJ-31 ✅, GH1, #599; PJ-39 ✅, WP4a, #602; PJ-43 ✅, EX2 + EX3).
 Those are the Critical · UAT rows. Below them come the High · UAT rows:
-CFG2 and LP1 (WP5a ✅, #606; FL4 ✅, #570; FL3 ✅, #563; PJ-66 ✅, `0a862f88`).
+LP1 (CFG2 ✅, #754; WP5a ✅, #606; FL4 ✅, #570; FL3 ✅, #563; PJ-66 ✅, `0a862f88`).
 
 ### 0.2 Run order
 
@@ -268,7 +268,7 @@ marked (★00001150) never runs beside a Queue M prompt that holds `00001150`: W
   this one with N0–N4 built; a hosted environment still needs its own node (PRD-D3, PRD-D10).
 - T&S ✅ P1d (#628) → ✅ P2a (#634) → ✅ P2b (#636) → ✅ P2c (#742), ✅ P2d (#630), ✅ SN6 (#653), and ✅ R2
   (#635; R1, R3, R4, R5 landed).
-- OPS CFG2.
+- OPS CFG2 ✅ (#754).
 
 **Hot files across this file:**
 

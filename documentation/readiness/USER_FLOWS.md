@@ -34,8 +34,8 @@ signed-in person).
 | Tier             |   Score | Flows counted | ✅ |  🟡 | ❌ | Critical not ✅ |
 | :--------------- | ------: | ------------: | -: | --: | -: | --------------: |
 | **Investor MVP** | **94%** |            61 | 54 |   7 |  0 |               5 |
-| **UAT**          | **88%** |           194 | 149 |  43 |  2 |              10 |
-| **Production**   | **83%** |           257 | 172 |  72 | 13 |              17 |
+| **UAT**          | **88%** |           194 | 150 |  42 |  2 |              10 |
+| **Production**   | **83%** |           257 | 173 |  71 | 13 |              17 |
 
 Seven ⏸ flows are excluded. The flow scores run higher than PRODUCTION_READINESS.md's because most
 flows complete end to end today; what they lack sits mostly in the platform layer that file tracks
@@ -45,7 +45,7 @@ flows complete end to end today; what they lack sits mostly in the platform laye
 | :----------------------------------------------- | ----: | -: | -: | -: | -: | ----: |
 | ID — Identity, account, profile & public site    |    56 | 36 | 18 |  0 |  2 |   83% |
 | MK — Discovery, marketplace, checkout & sessions |    66 | 40 | 21 |  4 |  1 |   81% |
-| PJ — Projects, collaboration, files & calendar   |    78 | 61 | 14 |  1 |  2 |   91% |
+| PJ — Projects, collaboration, files & calendar   |    78 | 62 | 13 |  1 |  2 |   92% |
 | MW — Money, workspaces, legal & operator         |    64 | 35 | 19 |  8 |  2 |   74% |
 
 **Critical flows not yet ✅, by the tier they gate:**
@@ -381,7 +381,7 @@ Notification preferences are ID-42.
 | PJ-72 | Guest RSVP by token                                   | Guest              | `/rsvp/:token`                                             | 🟡     | Normal | UAT  | The hosted send (CD2). Guest mail honours bounces and the suppression list, from its own sender (NO4, #571); the POST is origin-checked since #475 (PRD-C12 ✅) |
 | PJ-73 | Reschedule handshake and vote; courtesy no-show marks | Any                | EventModal, `/api/scheduling/{reschedule,calls}`           | ✅     | High   | UAT  | — (a vote past its deadline settles on a timer, `scheduling-settle-votes`; only the electorate's ballots count; OPS2, #513, PRD-G4 ✅) |
 | PJ-74 | Project calendar                                      | Client, Freelancer | `/projects/:slug/calendar`                                 | ⏸      | Normal | UAT  | Read and RSVP only by ruling (#343 C7 (a), #413)                        |
-| PJ-75 | Connect and disconnect integrations                   | Any                | Settings → Integrations, `/api/integrations/*`             | 🟡     | High   | UAT  | Off unless `INTEGRATIONS_BACKEND_LIVE`; no vault key rotation (PRD-H2)  |
+| PJ-75 | Connect and disconnect integrations                   | Any                | Settings → Integrations, `/api/integrations/*`             | ✅      | High   | UAT  | Live behind `INTEGRATIONS_BACKEND_LIVE`; the vault key rotates without a reconnect (PRD-H2 ✅, CFG2, #754) |
 | PJ-76 | Calendar sync (busy in, mirror out)                   | Any                | jobs `integrations-calendar-sync`, `outbound-sync`         | 🟡     | High   | UAT  | Google proven; Microsoft never run (#386)                               |
 | PJ-77 | Rooms (Meet, Teams, Zoom, custom), join, presence     | Any                | `/meet/:roomSlug`, `/api/integrations/webhooks/:provider`  | 🟡     | High   | UAT  | Built (SCH-WP4b/5); unproven on live Teams, Zoom, Meet (#386, #392)     |
 
@@ -684,3 +684,4 @@ editing (MK-48), session cancel and attendance (MK-52, MK-53) and the operator's
 | 2026-12-11 | ID-45 screen sharing switch (#297 ST5, `5a089f18`): ID-45 ❌ → 🟡 (the Settings section, account-menu switch, chord and top-bar mark ship once the sweep passes with JavaScript on and off; open: the chord's browser check by a person, and toast amounts) | 93% | 88% | 82% |
 | 2026-12-11 | PJ-66 Link settings dialog (`0a862f88`, #570 (d)): PJ-66 🟡 → ✅ (the share dialog's panel was static, so the absolutely positioned scrim painted over it once its enter transition settled, blurring it and catching every press, in every browser and not only headless Chromium; the panel is positioned now, and the Drive browser, which shares the rule, with it) | 93% | 88% | 82% |
 | 2026-12-11 | FBP UI3 (`e8b2ca49`): MW-01 🟡 → ✅ (FA's last UI gate on it, D7, is fixed: each pot in the lane opens the Pots dialog); MW-06 ❌ → 🟡 (pots run for a personal wallet: the Pots dialog creates, edits and archives them and moves money in and out, and Available and Earmarked are stated side by side; a team wallet's pots have no surface yet); MW-07 narrowed (each rule's row menu pauses, resumes, re-prices or removes it), still 🟡 on the cron secret (PRD-G6) | 94% | 88% | 83% |
+| 2026-12-11 | OPS CFG2 (#754): PJ-75 🟡 → ✅ (the token vault's key rotates without stranding a connection or losing a refresh, drilled on a throwaway DB; PRD-H2 ✅) | 94% | 88% | 83% |

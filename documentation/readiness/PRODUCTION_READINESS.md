@@ -45,7 +45,7 @@ a gap here updates the row (status + evidence), recomputes the scoreboard below,
 | :--------------- | ------: | -----------: | --: | -: | -: | ----------: |
 | **Investor MVP** | **100%** |           14 |  14 |  0 |  0 |           0 |
 | **UAT**          | **90%** |           74 |  62 |  9 |  3 |           0 |
-| **Production**   | **77%** |          184 | 124 | 34 | 26 |           4 |
+| **Production**   | **78%** |          184 | 125 | 34 | 25 |           4 |
 
 One ⏸ row (PRD-F18) is excluded.
 
@@ -58,7 +58,7 @@ One ⏸ row (PRD-F18) is excluded.
 | E. Communications & delivery       |   21 | 13 |  7 |  1 |   76% |
 | F. Money, ledger & reconciliation  |   25 | 19 |  4 |  2 |   84% |
 | G. Scheduled jobs & operations     |   10 |  6 |  2 |  2 |   68% |
-| H. Secrets & configuration         |    5 |  2 |  1 |  2 |   61% |
+| H. Secrets & configuration         |    5 |  3 |  1 |  1 |   83% |
 | I. Data contract                   |    5 |  2 |  1 |  2 |   61% |
 | J. Routing, URLs & SEO             |    6 |  3 |  2 |  1 |   72% |
 | K. Quality gates & testing         |    6 |  2 |  2 |  2 |   46% |
@@ -284,7 +284,7 @@ Work orders for every open row, with the run order:
 | ID     | Requirement                                                             | Status | Crit     | Gate | Evidence / what's missing                                                                                                                                     | Track |
 | :----- | :---------------------------------------------------------------------- | :----- | :------- | :--- | :------------------------------------------------------------------------------------------------------------------------------------------------------------ | :---- |
 | PRD-H1 | Integration tokens sealed (AES-256-GCM envelope under `ENCRYPTION_KEY`) | ✅     | Critical | UAT  | `services/integrations/token-vault.ts`; boot refuses without a key (#343 C4(c))                                                                               | #343  |
-| PRD-H2 | Vault key rotation and rewrap                                           | ❌     | High     | PROD | `SYSTEM_ARCHITECTURE.md` §The token vault                                                                                                                     | CFG2  |
+| PRD-H2 | Vault key rotation and rewrap                                           | ✅     | High     | PROD | `SYSTEM_ARCHITECTURE.md` §The token vault: a two-key ring, a re-seal job under the refresh's own lease, a per-key census and the rotation runbook; drilled on a throwaway DB, 250 rows onto the new key and every one opening with the old key removed (CFG2, #754) | CFG2 ✅ |
 | PRD-H3 | A live Stripe key is refused outside production                         | ✅     | High     | UAT  | `core/stripe.ts:145-154`; `apps/web/main.ts:18`                                                                                                               | —     |
 | PRD-H4 | The env contract is complete and read through `env.ts`                  | 🟡     | Normal   | PROD | SA's contract lacks `RESEND_API_KEY`, `MAIL_FROM`, `USE_MOCKS`; `APP_URL` and `SUPABASE_*` read directly (`routes/api/_middleware.ts:10`, `utils/csp.ts:141`) | CFG1  |
 | PRD-H5 | Keys for the planned providers named in the contract                    | ❌      | Normal   | PROD | VAPID, `SAFETY_NODE_URL` / `SAFETY_NODE_TOKEN` (in the contract with their reader since T&S SN1, #621), `COMMS_DISPATCH_SECRET`, `RESEND_WEBHOOK_SECRET` absent everywhere (#335); Turnstile is in the contract, test keys only (#447)        | #335 · CFG1 |
@@ -623,3 +623,4 @@ Work orders for every open row, with the run order:
 | 2026-12-11 | FBP UI5 (`6c7269c3`, #746): PRD-F20 🟡 → ✅ (a converted figure reads as an estimate with its rates' date, a stale rate says so, and a total names the currencies it excludes; every figure in the wallet dialogs, the checkout rail and the stage-funding dialog is a `MoneyView`); PRD-F21 stays 🟡, narrowed (the staleness mark is rendered; the App ID is left, a human step) | 100% | 90% | 76% |
 | 2026-12-11 | PRD-D23 + PRD-D24 (#748): PRD-D23 ❌ → ✅ (the rest of a public profile and every team's, business's and organisation's name are screened for hate and abuse by the service that writes them, and `create_workspace`, `save_portfolio_piece`, `save_showcase` and `update_enterprise` are service-role doors), PRD-D24 ❌ → ✅ (a person's own name refuses contact details, each half and the two side by side; `/join` answers under the field before the account exists, and provisioning withholds a refused name rather than failing the sign-up) | 100% | 90% | 77% |
 | 2026-12-11 | PRD-D19 + PRD-D21 + PRD-D25 (#750): PRD-D19 ❌ → ✅ (an entry on someone's own schedule is masked as its writer and everyone seated on it are, and asked again when a seat is taken), PRD-D21 ❌ → ✅ (every engagement text outside SEC L7's list is masked as its surfaces are, or as a marketplace pair's for a quote and a discovery call, refused as public copy for the rest of a brief, or argued exempt, and each writer runs Tier 1 first), PRD-D25 ❌ → ✅ (a masked bank detail no longer hides the text after it); PRD-D26 ❌ found by it (those surfaces are not queued for Tier 3) | 100% | 90% | 77% |
+| 2026-12-11 | OPS CFG2 (#754): PRD-H2 ❌ → ✅ (the token vault's key rotates: a two-key ring, and a re-seal job that takes the refresh's own lease and commits only over what it read; drilled on a throwaway DB, 250 rows re-sealed onto the new key and every one opening once the old key was removed; the runbook is SA §The token vault) | 100% | 90% | 78% |

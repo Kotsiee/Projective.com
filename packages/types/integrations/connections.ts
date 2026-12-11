@@ -63,6 +63,8 @@ export const ConnectionAction = z.enum([
 	"reconnected",
 	"refreshed",
 	"refresh_failed",
+	/** The vault key's rotation re-sealed the row under the active key (CFG2). */
+	"rewrapped",
 	"scope_changed",
 	"sync_started",
 	"sync_completed",

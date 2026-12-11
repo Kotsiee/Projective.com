@@ -54,7 +54,7 @@ and each function here is one SQL call, so a connection, its sealed tokens and i
 fail together. All live in `00001500`, run `SECURITY DEFINER` with `search_path = ''`, and are the
 **service role's alone** unless noted. None sees a plaintext: `p_secret` is the envelope
 `token-vault.ts` sealed, keyed by column (`SealedSecretSchema`), with each `bytea` as `\x` hex. A
-proof: `supabase/probes/integrations_runtime.sql`.
+proof: `supabase/probes/integrations_runtime.sql`; the key rotation's doors: `vault_rewrap.sql`.
 
 | Function                                                                                                                                                                                                             | Does                                                                                                                                                                                                                                                                                                                          |
 | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -72,6 +72,9 @@ proof: `supabase/probes/integrations_runtime.sql`.
 | `fn_record_presence_delivery(p_provider, p_meeting_id, p_action, p_at, p_event_key, p_participant_key, p_email, p_registrant_id, p_account_id) → jsonb`                                                                                                        | Claims the delivery and calls `scheduling.record_presence` in one SQL call: a replay answers `replayed` with no effect, and a failed effect leaves no claim to swallow the redelivery.                                                                                                                                          |
 | `fn_revoke_connection(p_connection_id, p_detail) → boolean`                                                                                                                                                          | The revoke-on-disconnect door, and the one account erasure calls. Deletes the secret row, sets `revoked`, expires the connection's channels, archives its busy rows (`scheduling.events` by `source_connection_id`: `status = 'cancelled'`, `archived_at`), removes their `connected_event_details`, deletes its read cursor and mirror queue, and puts `sync_direction` back to `inbound` with `outbound_calendar_id` forgotten. `false` when nothing was left to close. The provider is told by the app, after this commits. |
 | `fn_deauthorize_connection(p_provider_slug, p_external_account_id, p_delivery_id) → integer`                                                                                                                         | A provider says the app was removed (Zoom's `app_deauthorized`): claims the delivery, then revokes that account's connections.                                                                                                                                                                                                |
+| `fn_claim_secrets_for_rewrap(p_active_key_id, p_limit) → jsonb` | The key rotation's claim (OPERATIONS CFG2, Decision #754): the `connection_secrets` rows whose `key_id` is not `p_active_key_id` (`env:` + 8 hex, else `22023`), on a connection no refresh holds, oldest `user_connections.updated_at` first, `SKIP LOCKED`, up to `p_limit` (1–500). It sets the same `refresh_claimed_at` lease a refresh takes, so a refresh skips the row while it is re-sealed, and answers each sealed row with that lease's `claimed_at`. Any connection status: an S3 key pair, which never refreshes, is claimed too. |
+| `fn_commit_rewrap(p_connection_id, p_claimed_at, p_read_key_id, p_read_wrapped_dek, p_secret) → boolean` | Lands one re-seal through `fn_write_secret`, only while the claim's lease (`p_claimed_at`) stands and the row still holds the `key_id` and wrapped data key the sweep read; otherwise false, writing nothing. Keeps the row's expiries, stamps `rotated_at`, clears the lease and writes one `rewrapped` line. A NULL `p_secret` releases a row that would not open: false, the lease cleared and nothing else written, which moves the connection to the back of the queue. |
+| `fn_vault_key_census() → TABLE (table_name, key_id, row_count)` | The rows per `key_id` in `connection_secrets` and `erased_grants`: the rotation runbook's check (SYSTEM_ARCHITECTURE.md §The token vault). `STABLE`. |
 | `fn_write_secret(…)` · `fn_claim_webhook_delivery(p_provider_slug, p_external_delivery_id)`                                                                                                                          | **Internal, no role may call them**, like `finance.fn_claim_stripe_event`. A `webhook_deliveries` row exists only for a delivery that verified.                                                                                                                                                                               |
 
 **A refresh cannot share one transaction with its read.** The exchange is a network call, and
@@ -79,6 +82,14 @@ PostgREST holds no transaction across two calls. The lease keeps a second run of
 flight, and the conditional commit lands the rotated token atomically or not at all, which is the
 guarantee a held transaction would give. A crash after the provider rotates and before the commit
 strands the connection either way: its next refresh answers `invalid_grant`, and its owner reconnects.
+
+**A re-seal shares the refresh's lease (CFG2).** A key rotation re-seals every row, and a re-seal
+changes the cipher a refresh in flight will commit over. So the rewrap's claim and the refresh's claim
+take the one `refresh_claimed_at` lease and skip a row the other holds, and each commit is a
+compare-and-swap on what its own run read. A refresh that started first keeps its row, and its commit
+seals under the active key anyway. A re-seal that started first makes the refresh wait out its lease.
+Once a lease has run out the row is the refresh's again, and the late re-seal's commit answers false.
+Proof: `supabase/probes/vault_rewrap.sql`.
 
 ### Calendar sync (Decision #383, ruling R3)
 

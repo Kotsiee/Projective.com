@@ -214,7 +214,7 @@ These are the hosts each runtime must reach. The table feeds the production fire
 | App env (`.env.local` locally; the host's secret manager when deployed) | Stripe, Voyage, link safety, OAuth clients, cron bearers, the S3 principal, the vault key, Turnstile (#447), email (NT3), the VAPID keys (NT4), (**Proposed**) the safety-node bearer | `packages/backend/core/env.ts` → fat services | Operator, per environment                                            | Redeploy                               |
 | Supabase Vault (`vault.secrets`)                                        | `CRON_APP_URL`, `*_CRON_SECRET`, `COMMS_DISPATCH_SECRET` (#344 (a))                                                                                   | pg_net dispatchers inside Postgres            | `SELECT vault.create_secret('<value>', '<NAME>')` per environment    | `vault.update_secret(id, '<value>')`   |
 | Edge Function secrets                                                   | None planned: the dispatcher and its transports read the app env (#344 (a)); `scan-file` is a defect (§9.5)                                                 | Edge Functions (`Deno.env.get`)               | `supabase secrets set`                                               | Set again with `supabase secrets set`  |
-| Enveloped rows (`integrations.connection_secrets`)                      | Per-user OAuth access and refresh tokens; S3-compatible key pairs                                                                                             | `token-vault.ts`, service role only           | The consent callback                                                 | No rewrap yet: reconnect (§9.4)        |
+| Enveloped rows (`integrations.connection_secrets`)                      | Per-user OAuth access and refresh tokens; S3-compatible key pairs                                                                                             | `token-vault.ts`, service role only           | The consent callback                                                 | Two-key ring, then a re-seal (§9.4)    |
 | GoTrue configuration                                                    | The Google **sign-in** client, SMTP credentials, the captcha secret, Twilio                                                                                   | GoTrue                                        | `supabase/config.toml` `env(...)` locally; the dashboard when hosted | Dashboard / CLI                        |
 | Browser-visible, served by a route                                      | The Stripe publishable key, the Turnstile site key, the VAPID public key                                                                                      | Islands, through `/api/*` responses           | App env                                                              | With their secret pair                 |
 
@@ -1430,6 +1430,7 @@ These rows are in `00005060_seed_scheduled_jobs.sql`, with the cadence held only
 | :---------------------------- | :------------ | :------------------------------------------------------------------------------------ | :------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `integrations-refresh-tokens` | every 10 min  | `POST /api/integrations/cron/refresh?limit=100`                                       | `INTEGRATIONS_CRON_SECRET` | Claims `active`/`degraded` connections whose access token expires within 15 min **and** that synced or connected in the last 7 days (a use writes `last_synced_at`), plus a **keep-alive** for any connection not refreshed in 30 days. That keep-alive defeats Google's ~6-month idle lapse and finds revoked grants early. `SKIP LOCKED` and a 5-minute lease; one refresh per connection per run |
 | `integrations-renew-channels` | hourly :35    | `POST /api/integrations/cron/channels?limit=100`                                      | `INTEGRATIONS_CRON_SECRET` | Renews `webhook_subscriptions` whose `expires_at < now() + 24 h`. A failed renewal increments `failure_count`; at 3 the connection becomes `degraded`                                                                                                                                                                                          |
+| `integrations-rewrap-secrets` | hourly :56    | `POST /api/integrations/cron/rewrap?limit=100`                                        | `INTEGRATIONS_CRON_SECRET` | Re-seals each `connection_secrets` row whose `key_id` is not the active key's, under the refresh's own 5-minute lease (`SKIP LOCKED`), so a refresh and a re-seal never hold one row at once; a commit lands only over the envelope it read. With every row on the active key it claims nothing (§9.4)                                         |
 | `integrations-calendar-sync`  | every 5 min   | `POST /api/integrations/cron/sync?limit=50`                                           | `INTEGRATIONS_CRON_SECRET` | Claims each calendar a push marked due or an hour unread, under a 10-minute lease (`SKIP LOCKED`). A read lands in one SQL call, only while its claim is held. It opens a push channel where there is none. Three failed reads degrade the connection, and a good one heals it |
 | `integrations-outbound-sync`  | every 5 min, :02 | `POST /api/integrations/cron/sync?task=outbound&limit=100`                         | `INTEGRATIONS_CRON_SECRET` | Claims each dirty copy under a 10-minute lease (`SKIP LOCKED`), so no copy goes out twice at once, and writes it idempotently (Decision #383, ruling R3). A refusal backs off from 5 minutes, doubling, and the eighth stops until the event next changes |
 | `integrations-consent-sweep`  | daily 03:25   | `integrations.fn_sweep_consent_states()`                                              | none                       | Deletes only spent or expired CSRF bindings. The DDL comment already says "a spent row is swept"                                                                                                                                                                                                                                               |
@@ -2022,19 +2023,24 @@ AND (api_secret_cipher    IS NULL OR api_secret_nonce    IS NOT NULL))
    `refresh_token` or `api_secret`. A ciphertext moved to another row or column fails its tag. Web
    Crypto appends the 16-byte tag to the ciphertext, so no tag column exists.
 4. **Zero the DEK** (`fill(0)`) once the call ends. Never log it, return it or cache it.
-5. **Unseal:** refuse a row whose `key_id` is not the current key's, before any decryption. Unwrap the
-   DEK and open with the nonce and AAD. A tag failure is a tamper signal and fails loudly.
+5. **Unseal:** take the ring key the row's `key_id` names (`ENCRYPTION_KEY`, or during a rotation
+   `ENCRYPTION_KEY_PREVIOUS`), and refuse any other row before any decryption. Unwrap the DEK and open
+   with the nonce and AAD. A tag failure is a tamper signal and fails loudly.
 
 **Boot.** `assertVaultKeyAllowed()` (called from `apps/web/main.ts`, the same pattern as
 `assertStripeKeyAllowed`) refuses to start with a missing, placeholder or short key whenever
-`INTEGRATIONS_BACKEND_LIVE` is on, in production too.
+`INTEGRATIONS_BACKEND_LIVE` is on, in production too. It also refuses a malformed
+`ENCRYPTION_KEY_PREVIOUS`, one equal to the active key, and two keys whose `key_id`s collide.
 
 **Generating and keeping a key.** `openssl rand -hex 32`, once per environment, in the host's secret
 manager and never in a file that is committed. Environments never share a key.
 
-**Rotation is not built.** There is no rewrap: a changed key strands every sealed row, each refresh
-fails on its row until the connection is `degraded`, and its owner has to reconnect. `key_id` finds
-the rows when a rewrap is built, which it must be before the first rotation.
+**Rotation (OPERATIONS CFG2, Decision #754).** A two-key ring: `ENCRYPTION_KEY` seals, and
+`ENCRYPTION_KEY_PREVIOUS` still opens while the job `integrations-rewrap-secrets` (§7.6) re-seals
+every row under the new key with a fresh DEK and fresh nonces. The AAD binds `key_id`, so a rotation
+is always a full re-seal, never a re-wrap of the DEK. The sweep takes the refresh's own lease, so it
+never discards a rotated refresh token. The steps, the check and the compromise response are the
+runbook in SYSTEM_ARCHITECTURE.md §The token vault.
 
 ### 9.5 Edge Functions
 

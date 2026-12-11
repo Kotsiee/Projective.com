@@ -280,7 +280,7 @@ CREATE TYPE integrations.sync_direction AS ENUM ('inbound', 'outbound', 'bidirec
 CREATE TYPE integrations.webhook_status AS ENUM ('active', 'expiring', 'expired', 'failed');
 
 CREATE TYPE integrations.connection_action AS ENUM (
-    'connected', 'reconnected', 'refreshed', 'refresh_failed', 'scope_changed',
+    'connected', 'reconnected', 'refreshed', 'refresh_failed', 'rewrapped', 'scope_changed',
     'sync_started', 'sync_completed', 'sync_failed',
     'webhook_registered', 'webhook_renewed', 'webhook_expired',
     'expired', 'revoked', 'error', 'synced'

@@ -251,6 +251,8 @@ export const ENV_MANIFEST: readonly EnvEntry[] = [
 	app("SIGHTENGINE_API_USER", "config"),
 	app("SIGHTENGINE_API_SECRET", "secret"),
 	app("ENCRYPTION_KEY", "secret", HOSTED),
+	// The token vault's previous key, set only while a rotation's re-seal sweep runs (CFG2, PRD-H2).
+	app("ENCRYPTION_KEY_PREVIOUS", "secret"),
 	app("S3_ACCESS_KEY_ID", "secret"),
 	app("S3_SECRET_ACCESS_KEY", "secret"),
 	app("S3_PLATFORM_ACCOUNT_ID", "config"),

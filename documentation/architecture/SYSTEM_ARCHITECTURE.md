@@ -2128,15 +2128,98 @@ ruling C4 (c), which resolves Decision #59; the columns are Decision #335 (b)). 
 mints a fresh 256-bit data key (DEK), wraps it under the key-encryption key (KEK) with AES-256-GCM and
 its own nonce, and seals each token under the DEK with its own 96-bit nonce and the AAD
 `<connection_id>|<kind>|<key_id>`, so a ciphertext moved to another row or column fails its tag.
-`key_id` is `env:` + the first 8 hex of sha256(key): `unseal()` refuses a row whose `key_id` is not the
-current key's, and a failed tag fails loudly. The DEK is zeroed after use and never logged. The server
-refuses to boot with a missing, placeholder or short key while `INTEGRATIONS_BACKEND_LIVE` is on, in
-production too. There is no rewrap yet: a changed key strands every row until it is reconnected, and
-`key_id` finds the rows when one is built.
+`key_id` is `env:` + the first 8 hex of sha256(key), and a failed tag fails loudly. The DEK is zeroed
+after use and never logged.
+
+**The key ring (OPERATIONS CFG2, PRD-H2; Decision #754).** Two env names make the ring.
+`ENCRYPTION_KEY` is the active key and the only one `seal()` uses. `ENCRYPTION_KEY_PREVIOUS` is
+optional: while a rotation runs, `unseal()` accepts it by `key_id`. A row under any other key refuses
+to open. At most two keys are live, so a third rotation waits until the census shows no row under the
+previous key. While `INTEGRATIONS_BACKEND_LIVE` is on, in production too, the server refuses to boot
+with a missing, placeholder or short active key, a malformed previous key, a previous key equal to the
+active one, or two keys whose `key_id`s collide. No refusal quotes a key.
+
+**A rotation is a re-seal, never a re-wrap.** Each token's AAD holds the `key_id`, so a data key
+re-wrapped under a new key would leave ciphertexts that fail their tag. `reseal()` opens every kind a
+row holds through the ring and seals them again under the active key, with a fresh DEK and fresh
+nonces. The AAD format does not change, and a test pins it. Every refresh already re-seals its row
+under the active key. The job `integrations-rewrap-secrets` (hourly :56,
+`VaultRotationBackendService.rewrapDue`) re-seals the rest: S3 key pairs, which never refresh, and rows
+no refresh reached. With every row on the active key it claims nothing.
+
+**The race a re-seal must not win.** A refresh claims its connection under `refresh_claimed_at`, a
+5-minute lease. It spends the refresh token at the provider, then commits only over the cipher it read.
+A re-seal in between would change that cipher: the refresh's commit would discard the new tokens, and a
+provider that rotates refresh tokens would then answer `invalid_grant`. So the sweep takes the same
+lease. `fn_claim_secrets_for_rewrap` skips a row a refresh holds and leases each row it returns, so a
+refresh skips that row in turn. `fn_commit_rewrap` lands only while its own lease stands and the row
+still holds the `key_id` and wrapped data key the sweep read; otherwise it answers false and writes
+nothing. A landed re-seal keeps the row's expiries, stamps `rotated_at`, clears the lease and writes one
+`rewrapped` audit line. A row that will not open (a third key, a failed tag) is logged to
+`ops.log_entries` (scope `integrations.vault`, the connection id only). Its lease is released and it
+goes to the back of the queue, so it never blocks the rest and is never retried in a loop.
+`supabase/probes/vault_rewrap.sql` proves the doors and the race.
+
+**The census.** `integrations.fn_vault_key_census()` counts the rows per `key_id` in
+`connection_secrets` and in `erased_grants`, the erasure outbox, which holds envelopes too. Every
+answer from the job carries it, and it is the runbook's check.
 
 Service-role only — `connection_secrets` has RLS on, **no policy, no view, no `authenticated` grant**,
 so column safety is structural rather than a policy someone could loosen. Clients read
 `integrations.v_my_connections`, which physically cannot project a token column.
+
+##### Rotating the key: the runbook
+
+Rotate on a staff change and on a suspected compromise, and at least once a year. That cadence is an
+architect default (Decision #754); the owner may set another. A rotation is env changes and deploys
+only: no code and no migration.
+
+**Routine rotation.**
+
+1. Generate key B with `openssl rand -hex 32`, into the host's secret manager, never into a committed
+   file. Environments never share a key.
+2. Set `ENCRYPTION_KEY=B` and `ENCRYPTION_KEY_PREVIOUS=A` in the app env, and deploy. The boot check
+   refuses a pair that is malformed, equal or colliding. From this deploy every write and every refresh
+   seals under B, and rows under A still open.
+3. Let `integrations-rewrap-secrets` run (hourly :56, 100 rows a run), or run it now with
+   `deno task cron:run integrations-rewrap-secrets`. Each answer prints `claimed`, `rewrapped`,
+   `skipped`, `unopenable` and `failed`, and the `census`. Repeat until the census shows only B's
+   `key_id`, in both tables. The sweep passes over a row a refresh holds, and that refresh seals it
+   under B itself. An `erased_grants` row under A leaves when the erasure sweep revokes its grant, or
+   after five failed attempts.
+4. If `unopenable` is not 0, read `ops.log_entries` (scope `integrations.vault`) for the connection
+   ids. Such a row was under neither key before this rotation began, so it was stranded already: it
+   waits for its owner to reconnect, and it does not hold up step 5. A `failed` row met a database
+   error, and the next run takes it again.
+5. When the census shows no row under A, remove `ENCRYPTION_KEY_PREVIOUS` and deploy. Never remove A
+   while a row is still under it: that row would be stranded.
+
+A re-seal touches `connection_secrets.updated_at`, which the refresh job's 30-day keep-alive reads. So a
+rotation moves each re-sealed row's next keep-alive refresh up to 30 days later, once. Google's idle
+lapse is about six months.
+
+**On a suspected compromise.**
+
+1. Do the routine rotation now, running step 3 by hand rather than waiting for the hour.
+2. Then treat every provider token as exposed. Backups and point-in-time recovery still hold ciphertext
+   that key A opens, so a re-seal is not enough.
+3. Force a refresh of every refresh-token connection, so each provider issues new tokens. Two gaps are
+   open here (Decision #754). No door forces a refresh of every connection today: the refresh job takes
+   a connection only when its access token is about to end on one used in the last 7 days, or when its
+   row is 30 days old. And a refresh retires the old refresh token only where the provider rotates it
+   (Microsoft and Zoom do, §3.3; Google does not), so only a revoke is certain everywhere.
+4. Ask the owners of api-secret connections (S3) to rotate their key pairs at the provider.
+5. Record it as an incident.
+
+**The drill (CFG2, 2026-12-11).** On a throwaway database, with a private PostgREST and throwaway keys,
+never `.env.local`: 250 rows under A (240 OAuth connections with refresh tokens and 10 S3 key pairs).
+B went live with A as previous while a refresh held three rows. Three runs of the job's route at
+`limit=100` re-sealed the other 247 rows in 15.3 s (about 62 ms a row). The refresh committed its own
+B-sealed tokens over the rows the sweep had passed, and a fourth run claimed nothing. With A removed,
+all 500 sealed values opened under B alone and matched what was stored. There were 247 `rewrapped`
+lines, no lease left behind and no unopenable row. The whole drill took 102 s, and no key, token or
+plaintext reached any output. At 100 rows an hour, n rows take ⌈n/100⌉ runs; a by-hand run may pass
+`?limit=` up to 500.
 
 #### Database
 
@@ -3012,6 +3095,7 @@ UPDATE ops.scheduled_jobs SET enabled = false WHERE name = 'account-erasures';  
 | `integrations-presence-reconcile`   | every 15 min                      | `POST /api/integrations/cron/rooms?task=reconcile`                       | Integrations — `RoomBackendService`                               | Reads each ended meeting's attendance from its provider. A failed read stamps nothing, so a sitting that needed it stays held. |
 | `integrations-refresh-tokens`       | every 10 min                      | `POST /api/integrations/cron/refresh?limit=100` · `INTEGRATIONS_CRON_SECRET` | Integrations — `IntegrationsBackendService.refreshDue` (#343 C4) | Claims each connection due under a 5-minute lease (`SKIP LOCKED`); a commit lands only over the refresh token its run read, so a repeat cannot double-spend one.
 | `integrations-renew-channels`       | hourly :35                        | `POST /api/integrations/cron/channels?limit=100` · `INTEGRATIONS_CRON_SECRET` | Integrations — `IntegrationsBackendService.renewChannels` (#343 C4) | Claims each channel within 24 h of lapsing once (`expiring`, `SKIP LOCKED`); a third failure degrades its connection.
+| `integrations-rewrap-secrets`       | hourly :56                        | `POST /api/integrations/cron/rewrap?limit=100` · `INTEGRATIONS_CRON_SECRET`   | Integrations — `VaultRotationBackendService.rewrapDue` (CFG2, #754) | Claims each vault row under another key that no refresh holds, under the refresh's own 5-minute lease (`SKIP LOCKED`); a commit lands only over the envelope it read, while its lease stands. With every row on the active key it claims nothing.
 | `integrations-calendar-sync`        | every 5 min                       | `POST /api/integrations/cron/sync?limit=50` · `INTEGRATIONS_CRON_SECRET` | Integrations — `CalendarSyncBackendService.syncDue` (#383 R3) | Claims each calendar a push marked due or an hour unread, under a 10-minute lease (`SKIP LOCKED`); a read lands in one call and only while its claim is held, so a repeat changes nothing.
 | `comms-dispatch-sweep`              | every minute                      | `POST /api/comms/cron/dispatch?limit=200` · `COMMS_DISPATCH_SECRET` | Comms — `NotificationDispatchService.dispatch` (Decision #344 (a)) | Claims through `comms.fn_claim_deliveries` (`SKIP LOCKED`, a 15-minute lease on a queued row, results recorded forward only), so an overlapping run sends nothing twice; claims nothing while `comms.dispatch_webhook` is off.
 | `comms-digest-send`                 | every 10 min from :03             | `POST /api/comms/cron/digests?limit=50` · `COMMS_DISPATCH_SECRET` | Comms — `DigestMailService.send` (PROJECTS NO2) | Claims through `comms.fn_claim_digests` (`SKIP LOCKED`, a 15-minute lease, the digest decided again against preferences, snooze and suppression), records each send through `comms.fn_record_digest_result` (2^attempts-minute backoff, failed at the fifth), so an overlapping run sends nothing twice; claims nothing while `comms.dispatch_webhook` is off. |
@@ -5223,6 +5307,7 @@ schema.
 - **The token vault is split and enveloped.** Secrets live in `connection_secrets` (a separate
   table, **no policy, no view, service-role only**) under **envelope encryption** — a per-row data
   key wrapped by the `ENCRYPTION_KEY` env, which `key_id` names (Decision #343, ruling C4 (c)).
+  A rotation re-seals every row under the new key while the old one still opens (§The token vault).
   `user_connections` itself is definer-only; clients read `v_my_connections`, which cannot project a
   token. Safety is **structural, not a policy**.
 - **Webhooks are a distributed-systems problem.** Provider push channels are registered rows with a
@@ -5262,6 +5347,8 @@ network call in it that no database transaction can hold open.
   moves the connection to `expired` and tells its owner.
 - **Channel renewal** (`integrations-renew-channels`): each push channel is renewed a day before it
   lapses, and a third failure degrades its connection.
+- **Key rotation** (`integrations-rewrap-secrets`): re-seals each vault row still under another key,
+  under the refresh's own lease, so no refresh loses its tokens (§The token vault, CFG2).
 - **One webhook route** (`POST /api/integrations/webhooks/[provider]`): verify, then dispatch, with
   the delivery claimed in `webhook_deliveries` inside the same SQL call as its effect. Presence goes
   to `SessionBackendService.handlePresenceWebhook`. A calendar push only marks its calendar due: no
@@ -5829,9 +5916,13 @@ SIGHTENGINE_API_SECRET=XXXX-XXXX
 # Security
 # The token vault's key-encryption key: 32 bytes as 64 hex characters (§Asset Management → The token
 # vault). The server refuses to boot with a missing, placeholder or short key while
-# INTEGRATIONS_BACKEND_LIVE is on, in production too. Changing it strands every sealed row until each
-# connection is reconnected: there is no rewrap yet.
+# INTEGRATIONS_BACKEND_LIVE is on, in production too. Never just change it: rotate it with the
+# runbook (§The token vault), which re-seals every row onto the new key.
 ENCRYPTION_KEY=XXXX-XXXX
+# The key being rotated out (OPERATIONS CFG2), set only while integrations-rewrap-secrets re-seals
+# the vault onto ENCRYPTION_KEY. Rows under it still open; remove it once the census shows none.
+# Boot refuses one that is malformed, equal to ENCRYPTION_KEY, or sharing its key_id.
+ENCRYPTION_KEY_PREVIOUS=XXXX-XXXX
 
 # The master switch over every gate below, one-way: true = no database (`deno task dev:mock`); each
 # gated domain serves its fixture road and every other one its 503. mocks/registry.ts says which.

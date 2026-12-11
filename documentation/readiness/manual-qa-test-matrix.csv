@@ -747,7 +747,7 @@ Ref: PJ-72 (NO4, #571)","","","",""
 * A vote past its deadline settles on a timer (scheduling-settle-votes)
 Ref: PJ-73 (OPS2, #513)","","","",""
 "SESS-08","Sessions & Calendar","Connect / disconnect integrations","Built","Any; INTEGRATIONS_BACKEND_LIVE on","Settings > Integrations, /api/integrations/*","1. Connect Google; disconnect it","* OAuth round trip; tokens vaulted; disconnect revokes
-* Gap: no vault key rotation (PRD-H2)
+* The vault key rotates without a reconnect: a re-seal job moves every row onto the new key (CFG2, #754; the runbook is SA §The token vault)
 Ref: PJ-75","","","",""
 "SESS-09","Sessions & Calendar","Google Calendar two-way sync","Built","Connected Google account","Jobs integrations-calendar-sync, outbound-sync","1. Create a busy event in Google
 2. Create an entry in Projective","* Google busy time blocks Projective availability

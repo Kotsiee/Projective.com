@@ -506,9 +506,20 @@ export interface ServerEnv {
 	/**
 	 * The token vault's key-encryption key, from `ENCRYPTION_KEY`: 32 bytes as 64 hex characters
 	 * (Decision #343, ruling C4 (c)). Server-only, and read at call time so a changed key takes effect
-	 * on the next seal. A row sealed under another key refuses to open (`token-vault.ts`).
+	 * on the next seal. The ring's active key: every seal uses it. A row sealed under a key outside the
+	 * ring refuses to open (`token-vault.ts`).
 	 */
 	encryptionKey: string | undefined;
+	/**
+	 * The token vault's previous key, from `ENCRYPTION_KEY_PREVIOUS` (OPERATIONS CFG2, PRD-H2): set only
+	 * during a rotation, so a row sealed under the old key still opens while the `integrations-rewrap-
+	 * secrets` job re-seals it under {@link ServerEnv.encryptionKey}. Optional everywhere; unset or the
+	 * `XXXX-XXXX` placeholder means no previous key. While `INTEGRATIONS_BACKEND_LIVE` is on the server
+	 * refuses to boot with one that is malformed, equal to the active key, or whose `key_id` collides
+	 * with it. Removed once the census shows every row on the active key (SYSTEM_ARCHITECTURE.md §The
+	 * token vault).
+	 */
+	encryptionKeyPrevious: string | undefined;
 	/**
 	 * The OAuth client of a Google connection, from `GOOGLE_INTEGRATION_CLIENT_ID` /
 	 * `GOOGLE_INTEGRATION_CLIENT_SECRET`. Never the sign-in client: sign-in and connections share
@@ -722,6 +733,7 @@ export function serverEnv(): ServerEnv {
 		filesCronSecret: firstEnv("FILES_CRON_SECRET"),
 		zoomWebhookSecret: firstEnv("ZOOM_WEBHOOK_SECRET"),
 		encryptionKey: firstEnv("ENCRYPTION_KEY"),
+		encryptionKeyPrevious: firstEnv("ENCRYPTION_KEY_PREVIOUS"),
 		googleIntegrationClientId: firstEnv("GOOGLE_INTEGRATION_CLIENT_ID"),
 		googleIntegrationClientSecret: firstEnv("GOOGLE_INTEGRATION_CLIENT_SECRET"),
 		microsoftIntegrationClientId: firstEnv("MICROSOFT_INTEGRATION_CLIENT_ID"),

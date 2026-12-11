@@ -61,7 +61,7 @@ export const ErasedGrantRowSchema = z.object({
 	nonce: bytea.nullable(),
 	refresh_token_cipher: bytea.nullable(),
 	refresh_token_nonce: bytea.nullable(),
-	/** As the vault wrote it; `unseal()` refuses a row under any key but the current one. */
+	/** As the vault wrote it; `unseal()` refuses a row under any key outside the ring (CFG2). */
 	key_id: z.string().min(1),
 	encryption_alg: z.string(),
 	wrapped_dek: bytea,

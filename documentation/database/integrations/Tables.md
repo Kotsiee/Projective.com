@@ -233,10 +233,10 @@ policy, no view, no `authenticated` grant** — service-role only.
 | `access_token_cipher` · `refresh_token_cipher` · `api_secret_cipher` | bytea      | ⚠️ **Ciphertext only, never plaintext.** `api_secret_cipher` is an S3-compatible secret or an API key. |
 | `nonce` · `refresh_token_nonce` · `api_secret_nonce`               | bytea        | One nonce per ciphertext; `nonce` is the access token's. `ck_secret_nonces` refuses a cipher without its nonce. |
 | `wrapped_dek` · `wrapped_dek_nonce`                                | bytea        | The row's data key under `ENCRYPTION_KEY`, and that wrap's own nonce. Both required.    |
-| `key_id`                                                           | text         | `env:` + the first 8 hex of sha256(the key). A row under any other key refuses to open. |
+| `key_id`                                                           | text         | `env:` + the first 8 hex of sha256(the key). A row under a key outside the ring (`ENCRYPTION_KEY`, and `ENCRYPTION_KEY_PREVIOUS` during a rotation) refuses to open. |
 | `token_type` · `encryption_alg`                                    | text         | Usually `bearer` · `aes-256-gcm`.                                                       |
 | `access_token_expires_at` · `refresh_token_expires_at`             | timestamptz  | Authoritative expiries.                                                                 |
-| `rotated_at`                                                       | timestamptz  | Last key rotation. No writer yet: there is no rewrap.                                   |
+| `rotated_at`                                                       | timestamptz  | When a key rotation last re-sealed the row (`fn_commit_rewrap`, CFG2); NULL until one does. |
 
 > ⚠️ **Envelope encryption under `ENCRYPTION_KEY`** (Decision #343, ruling C4 (c)). Each write of a row
 > mints a fresh data key, wrapped by the env key `key_id` names, and each token is sealed under it with
@@ -320,7 +320,7 @@ the lifecycle stamps.
 
 The consent trail — _"when did I grant this, and what has happened since?"_ Denormalised
 `provider_slug` so a line reads standalone; `action` is the `connection_action` enum (`connected` /
-`refreshed` / `refresh_failed` / `scope_changed` / `sync_*` / `webhook_*` / `revoked` / …). `detail`
+`refreshed` / `refresh_failed` / `rewrapped` / `scope_changed` / `sync_*` / `webhook_*` / `revoked` / …). `detail`
 carries human context but **never a token or PII** beyond the account label.
 
 **Retention (PRD-C41, Decision #741).** The trail is in the security-log class (12 months,
@@ -482,7 +482,7 @@ CREATE TYPE integrations.auth_scheme           AS ENUM ('oauth2','oauth1','api_k
 CREATE TYPE integrations.connection_status     AS ENUM ('pending','active','degraded','expired','revoked','disconnected','error');
 CREATE TYPE integrations.sync_direction        AS ENUM ('inbound','outbound','bidirectional');
 CREATE TYPE integrations.webhook_status        AS ENUM ('active','expiring','expired','failed');
-CREATE TYPE integrations.connection_action     AS ENUM ('connected','reconnected','refreshed','refresh_failed','scope_changed','sync_started','sync_completed','sync_failed','webhook_registered','webhook_renewed','webhook_expired','expired','revoked','error','synced');
+CREATE TYPE integrations.connection_action     AS ENUM ('connected','reconnected','refreshed','refresh_failed','rewrapped','scope_changed','sync_started','sync_completed','sync_failed','webhook_registered','webhook_renewed','webhook_expired','expired','revoked','error','synced');
 CREATE TYPE integrations.plugin_status         AS ENUM ('draft','submitted','in_review','approved','published','suspended','delisted');
 CREATE TYPE integrations.plugin_version_status AS ENUM ('draft','submitted','in_review','approved','published','deprecated','yanked');
 CREATE TYPE integrations.plugin_runtime        AS ENUM ('iframe','declarative','headless');

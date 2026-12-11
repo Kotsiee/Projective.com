@@ -479,6 +479,136 @@ BEGIN
 END;
 $$;
 
+-- The vault key's rotation (OPERATIONS CFG2, PRD-H2). The app holds the keys, so a re-seal is an app
+-- round trip, as a refresh is, and it takes the refresh's own lease: a refresh that spent its token while
+-- a re-seal rewrote the row would fail its commit and drop a rotated refresh token, and the connection
+-- would die on invalid_grant. So the refresh claim skips a row this sweep holds, this sweep skips a row
+-- a refresh holds, and each commit is a compare-and-swap.
+
+-- Claim up to p_limit (1–500) rows sealed under any key but p_active_key_id whose connection holds no
+-- live refresh lease, SKIP LOCKED, and lease each one exactly as the refresh claim does. The connections
+-- touched least recently go first: the lease itself touches updated_at, so a row the app cannot open
+-- goes to the back of the queue rather than block it. Answers each row's sealed envelope and the lease
+-- it now holds (`claimed_at`), which fn_commit_rewrap checks. Every status counts: an expired
+-- connection's tokens still have to open for its disconnect to revoke them.
+CREATE OR REPLACE FUNCTION integrations.fn_claim_secrets_for_rewrap(
+    p_active_key_id text,
+    p_limit integer DEFAULT 100
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_rows jsonb;
+BEGIN
+    IF p_active_key_id IS NULL OR p_active_key_id !~ '^env:[0-9a-f]{8}$' THEN
+        RAISE EXCEPTION 'The active key id must be env: and 8 hex characters.' USING ERRCODE = '22023';
+    END IF;
+    WITH due AS (
+        SELECT c.id
+          FROM integrations.user_connections c
+          JOIN integrations.connection_secrets s ON s.connection_id = c.id
+         WHERE s.key_id <> p_active_key_id
+           AND (c.refresh_claimed_at IS NULL
+                OR c.refresh_claimed_at < pg_catalog.now() - interval '5 minutes')
+         ORDER BY c.updated_at, c.id
+         LIMIT GREATEST(LEAST(COALESCE(p_limit, 100), 500), 1)
+           FOR UPDATE OF c SKIP LOCKED
+    ), claimed AS (
+        UPDATE integrations.user_connections c
+           SET refresh_claimed_at = pg_catalog.now()
+          FROM due
+         WHERE c.id = due.id
+        RETURNING c.id, c.refresh_claimed_at
+    )
+    SELECT COALESCE(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
+               'secret', pg_catalog.to_jsonb(s),
+               'claimed_at', claimed.refresh_claimed_at
+           ) ORDER BY s.connection_id), '[]'::jsonb)
+      INTO v_rows
+      FROM claimed
+      JOIN integrations.connection_secrets s ON s.connection_id = claimed.id;
+    RETURN v_rows;
+END;
+$$;
+
+-- Land a re-seal: the envelope under the active key through fn_write_secret with the row's own
+-- expiries unchanged, rotated_at stamped, the lease cleared and a `rewrapped` line, in one transaction.
+-- It writes only while the connection still holds the lease the claim answered (p_claimed_at) AND the
+-- row still holds the envelope the claim read (p_read_key_id, p_read_wrapped_dek). A lease that ran out
+-- and went to a refresh, or a reconnect, answers false, writes nothing and leaves that lease alone; a
+-- row a revoke deleted answers false and releases this claim's lease. A NULL p_secret is a row the app
+-- could not open: nothing is written and this claim's lease is released, so a refresh is never kept off
+-- it.
+CREATE OR REPLACE FUNCTION integrations.fn_commit_rewrap(
+    p_connection_id uuid,
+    p_claimed_at timestamptz,
+    p_read_key_id text,
+    p_read_wrapped_dek bytea,
+    p_secret jsonb
+)
+RETURNS boolean
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    c integrations.user_connections;
+    s integrations.connection_secrets;
+BEGIN
+    SELECT * INTO c FROM integrations.user_connections u
+     WHERE u.id = p_connection_id AND u.refresh_claimed_at = p_claimed_at
+       FOR UPDATE;
+    IF NOT FOUND THEN
+        RETURN false;
+    END IF;
+    SELECT * INTO s FROM integrations.connection_secrets x
+     WHERE x.connection_id = p_connection_id
+       AND x.key_id = p_read_key_id
+       AND x.wrapped_dek = p_read_wrapped_dek
+       FOR UPDATE;
+    IF NOT FOUND OR p_secret IS NULL THEN
+        UPDATE integrations.user_connections u SET refresh_claimed_at = NULL WHERE u.id = c.id;
+        RETURN false;
+    END IF;
+    PERFORM integrations.fn_write_secret(
+        p_connection_id, p_secret, s.access_token_expires_at, s.refresh_token_expires_at
+    );
+    UPDATE integrations.connection_secrets x
+       SET rotated_at = pg_catalog.now()
+     WHERE x.connection_id = p_connection_id;
+    UPDATE integrations.user_connections u SET refresh_claimed_at = NULL WHERE u.id = c.id;
+    INSERT INTO integrations.connection_audit (connection_id, user_id, provider_slug, action)
+    VALUES (c.id, c.user_id, c.provider_slug, 'rewrapped');
+    RETURN true;
+END;
+$$;
+
+-- The vault's rows per key: the runbook's check that a rotation's sweep has finished before the old key
+-- is removed. connection_secrets is what the sweep re-seals; erased_grants holds the sealed copies an
+-- account erasure left, which the erasure sweep revokes and deletes on its own within five runs. No
+-- number names a person.
+CREATE OR REPLACE FUNCTION integrations.fn_vault_key_census()
+RETURNS TABLE (table_name text, key_id text, row_count bigint)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT 'connection_secrets'::text, s.key_id, pg_catalog.count(*)
+      FROM integrations.connection_secrets s
+     GROUP BY s.key_id
+    UNION ALL
+    SELECT 'erased_grants'::text, g.key_id, pg_catalog.count(*)
+      FROM integrations.erased_grants g
+     GROUP BY g.key_id
+     ORDER BY 1, 2;
+$$;
+
 -- Claim the push channels within 24 hours of lapsing, and answer each with its connection's sealed row
 -- (the renewal is made with the access token). `expiring` marks one in flight, and a run that died
 -- leaves it claimable again after 30 minutes.

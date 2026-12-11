@@ -6,8 +6,8 @@
 > OPS7) and the env contract and the vault key's rotation (CFG1, CFG2). Decision #512 rules the
 > deployment and holds its open stops; #444 governs the tracker.
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 2 open, 2 partly done, 9 done (§0 ledger).
-> Runnable now: CFG1, CFG2.
+> **Verified against code 2026-11-23 at `f2e25929`.** 1 open, 2 partly done, 10 done (§0 ledger).
+> Runnable now: CFG1.
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -40,6 +40,7 @@ runbook, linked and not restated.
 | LD2                      | `money-gate.ts`: every money write refuses 503 with `FINANCE_BACKEND_LIVE` off (#497)                         | `ac7d4348`, `1d9b6dc7` | `f2e25929` (`LIVE_DATA_BUILD_PROMPTS.md`) |
 | LD3                      | `MocksForcedError` under `USE_MOCKS`; the registry pinned by a test; `PROFILE_BACKEND_LIVE` retired (#505)    | `322c4dc9`, `b496f1df` | `f2e25929` (`LIVE_DATA_BUILD_PROMPTS.md`) |
 | LD4                      | Production never serves fixtures: one rule, a 503 per refusing domain, a boot report (#738)                   | `e4b48571`               | `f72030d2`                                 |
+| CFG2                     | The vault key rotates: a two-key ring, a re-seal job under the refresh's own lease, a per-key census, the runbook; drilled (#754) | this commit | `d11790c9` |
 
 ### 0.1 Row → work order
 
@@ -57,7 +58,7 @@ PRD-B1–B4, G1–G5, H1 and H3 are ✅. The open rows:
 | PRD-G8  | PROD | Critical | **OPS6** → 🟡 · **OPS7** → ✅                                                     | The runbook has been executed once on staging, rollback and restore drills included                                               |
 | PRD-G10 | PROD | Normal   | — (found by OPS5, #518 (a); no work order)                                        | A channel says when an alert's condition has cleared                                                                              |
 | PRD-G11 | UAT  | Normal   | ✅ PM-WP5a (PM, #606) — an unfunded suspended ticket resumes to `todo`             | A report's way out resumes an unfunded ticket too                                                                                 |
-| PRD-H2  | PROD | High     | **CFG2**                                                                          | The rotation drill ends with every row re-sealed under the new key, the old one removed, and every row opening                    |
+| PRD-H2  | PROD | High     | ✅ CFG2 (#754) — the vault key rotates by a re-seal under the refresh's own lease; runbook in SA §The token vault | The rotation drill ends with every row re-sealed under the new key, the old one removed, and every row opening                    |
 | PRD-H4  | PROD | Normal   | **CFG1**                                                                          | `env-contract.contract.test.ts` is green, and no code under `apps/` or `packages/` reads the env outside `env.ts`                 |
 | PRD-H5  | PROD | Normal   | **CFG1** (names them planned)                                                     | Every planned provider key is in the manifest, the contract and `.env.example`, each naming the work order that makes it live     |
 
@@ -69,7 +70,6 @@ flips with OPS7. PRD-F9 stays MR4's; #507 (E)(3) holds it 🟡 until a hosted se
 | Lane   | Prompt             | Holds                                                                                  | When                                                                                                                       |
 | :----- | :----------------- | :------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------- |
 | App    | **CFG1**           | `env.ts`, `env-manifest.ts`, `.env.example`, SA's contract, the direct-read files      | Any time. Other prompts add keys to these files, so rebase right before you commit: the new test names any key they added. |
-| SQL    | **CFG2**           | `00001500`, `00002510`, `00005060`                                                     | When the shared SQL lane hands it `00002510` and `00005060` (one writer each, across all tracks).                          |
 | Config | **OPS6** steps 4–6 | The host's files, `DEPLOYMENT_RUNBOOK.md`, SA §Deployment & environments               | After #512's stops (a)–(f) are ruled. No migration.                                                                        |
 | Hosted | **OPS7**           | — (you and a session)                                                                  | After OPS6, with a hosted staging project.                                                                                 |
 
@@ -97,15 +97,12 @@ flips with OPS7. PRD-F9 stays MR4's; #507 (E)(3) holds it 🟡 until a hosted se
 4. **PRD-B7** was ruled 2026-12-11 (#497 (a): yes, refuse them) and built (#734). **PRD-B9**
    (🧑 #734 (b)), the board's own escrow side effects, has no prompt here until the owner rules it.
 
-CFG1 and CFG2 have no stop. Their architect defaults are written in the prompts, for you to confirm
-or override:
+CFG1 has no stop. Its architect defaults are written in the prompt, for you to confirm or override
+(CFG2's were confirmed and built, Decision #754):
 
 - **CFG1:** planned keys sit in `.env.example` as commented lines in a "Planned" block, so a copied
   file sets nothing that nothing reads; tooling variables are listed in the contract, marked as
   tooling.
-- **CFG2:** the ring is two keys, `ENCRYPTION_KEY` and `ENCRYPTION_KEY_PREVIOUS`; the re-seal sweep
-  runs hourly as a no-op until a rotation starts; routine rotation is at least yearly. The vault
-  keys on an env variable, not a KMS (Decision #343, ruling C4 (c)), and CFG2 keeps that ruling.
 
 ---
 
@@ -380,8 +377,8 @@ STEPS:
        copied: drill on staging only, and replace the scratch project's Vault entries first
        (#512 (i)).
      - Secret rotation. Cron bearers: the app env first, then Vault, then OPS1's --check.
-       ENCRYPTION_KEY: never rotate it until CFG2 (PRD-H2) lands; then link CFG2's runbook in
-       SA §The token vault. Stripe and Resend keys.
+       ENCRYPTION_KEY: link CFG2's runbook (#754), SA §The token vault, "Rotating the key:
+       the runbook". Stripe and Resend keys.
      - A "Last executed" line per environment, which OPS7 fills.
   6. SYSTEM_ARCHITECTURE.md gets a short §Deployment & environments with the binding rules only:
      two projects; the artefact; the schema-delivery rule from (c); no seed personas outside local;
@@ -579,147 +576,6 @@ ACCEPTANCE:
 Readiness rows: **PRD-H4 → ✅**. **PRD-H5 → ✅**: every planned provider key is named in the
 contract with its work order; making each one live belongs to that prompt.
 
-### CFG2 — The token vault rotates its key without stranding a row or losing a refresh
-
-Closes PRD-H2.
-
-> **Status 2026-11-23:** open. Nothing in the tree builds the ring or the sweep yet.
-
-```text
-PROMPT CFG2: A two-key ring, a lease-safe re-seal sweep and a rotation runbook for the token vault
-
-ROLE: Security + backend engineer. SQL lane (00001500, 00002510, 00005060), plus token-vault.ts,
-the integrations service and one thin cron route. Holds 00002510 and 00005060 while it runs.
-
-CONTEXT:
-  - token-vault.ts seals under ENCRYPTION_KEY only.
-      key_id = 'env:' + the first 8 hex of sha256(the key).
-      unseal() refuses any row whose key_id is not the current key's (:195).
-      Its header (:25) says: "no rewrap, a changed ENCRYPTION_KEY strands every row until each is
-        reconnected; build rewrap before the first key rotation". SA §The token vault says the
-        same.
-    That is PRD-H2.
-  - The key_id is inside each token's AAD: <connection_id>|<kind>|<key_id> (:65). So the data key
-    cannot simply be re-wrapped under a new key: the stored ciphertexts would then fail their tag
-    under the new key_id. A rotation is a full RE-SEAL: unseal under the old key, then seal() under
-    the new one, with a fresh DEK and fresh nonces. Do not change the AAD format; every existing row
-    depends on it.
-  - Refreshed rows migrate by themselves: every refresh already re-seals under the active key
-    (fn_commit_refresh → fn_write_secret, 00001500:306, :117). API-key and S3 connections
-    (api_secret) and rarely refreshed rows never do, so the sweep finishes the job.
-  - THE RACE.
-      A refresh claims its connection under refresh_claimed_at, a 5-minute lease
-        (fn_claim_connections_for_refresh, 00001500:256-285).
-      It spends the refresh token at the provider.
-      It commits only if refresh_token_cipher still equals what it read (fn_commit_refresh).
-    A re-seal in between changes that cipher, so the commit fails and discards the new tokens. If
-    the provider rotated the refresh token, the connection then dies on invalid_grant. So the sweep
-    takes the SAME lease (skipping any row already leased), and its write is a compare-and-swap.
-  - Only the token vault reads ENCRYPTION_KEY (serverEnv().encryptionKey). The column
-    connection_secrets.rotated_at exists: check what writes it before you reuse it.
-  - No seed writes connection_secrets; only the integrations_runtime.sql probe does.
-  - The ruling stands: the key is an env variable, not a KMS (Decision #343, ruling C4 (c)).
-
-Architect defaults (confirm or override; none blocks):
-  - The ring is two names. ENCRYPTION_KEY is the active key, and seal() uses only it.
-    ENCRYPTION_KEY_PREVIOUS is optional, and unseal() accepts it by key_id. At most two keys are
-    live; a third rotation waits until the sweep has finished.
-  - Boot refuses three things: a malformed PREVIOUS; a PREVIOUS equal to the active key; and two
-    keys whose key_ids collide.
-  - The sweep is an http job, because the app holds the keys: integrations-rewrap-secrets, hourly
-    on a free minute, '/api/integrations/cron/rewrap?limit=100', INTEGRATIONS_CRON_SECRET. With
-    every row on the active key it is a cheap no-op.
-
-FILES:
-  - packages/backend/services/integrations/token-vault.ts:
-      loadKeyRing();
-      seal() unchanged (the active key);
-      unseal() picks the ring key whose id matches the row, and otherwise refuses as today;
-      reseal(connectionId, secret): unseal every kind present, then seal under the active key,
-        zeroing every DEK;
-      the header's "shortcut" paragraph replaced by the rotation rule.
-  - packages/backend/core/env.ts: encryptionKeyPrevious, and its packages/backend/core/env-manifest.ts
-    entry (optional everywhere).
-  - 00001500, three functions, all service_role only:
-      integrations.fn_claim_secrets_for_rewrap(p_active_key_id text, p_limit integer DEFAULT 100):
-        rows whose key_id differs from the active id and whose connection holds no live refresh
-        lease. It sets that same refresh_claimed_at lease, so a refresh skips them, with SKIP
-        LOCKED, and returns the envelopes;
-      integrations.fn_commit_rewrap(p_connection_id, p_read_key_id, p_read_wrapped_dek,
-        p_secret jsonb): writes through fn_write_secret only if the row still holds both
-        p_read_key_id and p_read_wrapped_dek, else returns false. It passes the row's own expiry
-        values unchanged, clears the lease, and adds a connection_audit line ('rewrapped');
-      integrations.fn_vault_key_census(): the row count per key_id, for the runbook's check.
-  - 00002510: the three functions.
-  - 00005060: the job row.
-  - packages/backend/services/integrations/ (IntegrationsBackendService.ts, or a new
-    VaultRotationBackendService.ts): rewrapDue(limit) runs claim → reseal → commit. A row that will
-    not open is logged (ops.log_entries, scope 'integrations.vault', the connection id only) and its
-    lease released. Never retry it in a tight loop.
-  - apps/web/routes/api/integrations/cron/rewrap.ts: thin, with the packages/backend/core/bearer.ts
-    guard (404 otherwise).
-  - Tests:
-      token-vault.test.ts: the ring, reseal, the refusals;
-      the service, with a fake database;
-      supabase/probes/vault_rewrap.sql (ROLLBACK): the claim skips a leased row and leases what it
-        returns; the commit's compare-and-swap refuses a row that changed; a refresh claim skips a
-        row the rewrap leased; the census counts.
-  - Docs:
-      SA §The token vault: rotation, the ring, the race, the job;
-      SA §Scheduled jobs: the row;
-      SA §Environment Variable Contract and .env.example: ENCRYPTION_KEY_PREVIOUS (XXXX-XXXX);
-      documentation/database/integrations/Functions.md;
-      the runbook (step 6).
-
-STEPS:
-  1. Reproduce the strand: seal under key A, switch to key B, and unseal() throws.
-  2. Build the ring and reseal(), unit-tested:
-     - a row sealed under A opens with B active and A as PREVIOUS;
-     - reseal() yields key_id B, with a fresh DEK and fresh nonces;
-     - the AAD format is unchanged (pin it with a test).
-  3. Write the SQL doors and the probe, race included: the refresh's claim and the rewrap's claim
-     exclude each other through the one lease, and a commit after a concurrent refresh returns
-     false and writes nothing.
-  4. Build the service, the route and the job.
-  5. Run a rotation drill on a THROWAWAY database with a throwaway env, never the shared .env.local.
-     A database made inside supabase_db_Projective is wiped by any peer's `deno task db:reset`,
-     because the reset recreates that container. Prefer a separate container; otherwise check that
-     yours still exists right before the drill.
-     - seed connections under A, at least one with an api_secret and one with a refresh token;
-     - rotate to B, with A as PREVIOUS;
-     - run the sweep until the census shows only B;
-     - drop A, and prove every row still opens;
-     - time it.
-  6. Write the runbook in SA §The token vault. Link it from
-     documentation/architecture/DEPLOYMENT_RUNBOOK.md if OPS6 has written that file.
-     Routine rotation:
-       generate key B;
-       set ENCRYPTION_KEY=B and ENCRYPTION_KEY_PREVIOUS=A in the app env, and deploy;
-       let the job run, or run `deno task cron:run integrations-rewrap-secrets`, until the census
-         shows only B;
-       remove PREVIOUS, and deploy.
-     On suspected compromise:
-       do the routine rotation;
-       then treat every provider token as exposed. Backups and PITR still hold ciphertext the old
-         key opens, so a re-seal is not enough;
-       force a refresh of every refresh-token connection (the provider issues new tokens);
-       ask the owners of api-secret connections (S3) to rotate their keys at the provider;
-       record it as an incident.
-     Cadence: on a staff change or a compromise, and at least yearly. That is an architect
-     default; the owner may set another.
-
-ACCEPTANCE:
-  - The unit tests and vault_rewrap.sql pass.
-  - The drill ends with every row on B, A removed, and no plaintext or key in any output.
-  - scheduled_jobs.sql and integrations_runtime.sql pass.
-  - check, lint, test:unit green.
-```
-
-Readiness rows: **PRD-H2 → ✅** (the drill is the evidence) and USER_FLOWS **PJ-75 → ✅**.
-`INTEGRATIONS_BACKEND_LIVE` defaults off (`env.ts:486`), but a row is judged with every live gate
-on, so that gate is not PJ-75's gap. The first hosted rotation follows the runbook and needs no new
-code.
-
 ---
 
 ## Map of merged files
@@ -740,7 +596,7 @@ either with `git show f2e25929:documentation/readiness/<file>`.
 | SECRETS_CONFIG §0.3 stops (architect defaults)                 | §0.3                                                                                               |
 | SECRETS_CONFIG §1.1 + §1.2                                     | §1 (its Secrets rules, its file categories and the §H readiness line)                              |
 | SECRETS_CONFIG §2 (the keys other prompts make live)           | CFG1's CONTEXT; NT2–NT4, OPS5, MR4, SAC6 and OPS1 have made theirs live                            |
-| SECRETS_CONFIG §3 CFG1, CFG2                                   | §2                                                                                                 |
+| SECRETS_CONFIG §3 CFG1, CFG2                                   | §2; CFG2 has since landed (§0.0, #754)                                                             |
 | LIVE_DATA §0.1 (§B row map)                                    | §0.1                                                                                               |
 | LIVE_DATA §0.2 run order                                       | §0.2 until LD4 landed (`e4b48571`, §0.0)                                                             |
 | LIVE_DATA §0.3 stops                                           | Done: #505 ruled LD3's one default                                                                 |

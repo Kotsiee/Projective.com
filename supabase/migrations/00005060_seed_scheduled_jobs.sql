@@ -455,8 +455,9 @@ ON CONFLICT (name) DO NOTHING;
 -- #endregion
 
 -- #region [integrations] Token refresh, channel renewal, calendar sync, the consent sweep (providers spec §7.6)
--- Refresh, renewal and sync call providers with stored credentials, so they run in the app, as http
--- jobs on their own secret. The consent sweep touches only the database, so it is a sql job.
+-- Refresh, renewal and sync call providers with stored credentials, and the key rotation's re-seal
+-- needs the vault's keys, so they run in the app, as http jobs on their own secret. The consent
+-- sweep touches only the database, so it is a sql job.
 INSERT INTO ops.scheduled_jobs (name, kind, schedule, command, path, secret_name, description) VALUES
     ('integrations-mint-rooms', 'http', '* * * * *',
         NULL, '/api/integrations/cron/rooms?limit=25', 'INTEGRATIONS_CRON_SECRET',
@@ -470,6 +471,9 @@ INSERT INTO ops.scheduled_jobs (name, kind, schedule, command, path, secret_name
     ('integrations-renew-channels', 'http', '35 * * * *',
         NULL, '/api/integrations/cron/channels?limit=100', 'INTEGRATIONS_CRON_SECRET',
         'Renews each provider push channel within 24 hours of lapsing; a third failure fails the channel and degrades its connection (IntegrationsBackendService.renewChannels).'),
+    ('integrations-rewrap-secrets', 'http', '56 * * * *',
+        NULL, '/api/integrations/cron/rewrap?limit=100', 'INTEGRATIONS_CRON_SECRET',
+        'Re-seals under the active ENCRYPTION_KEY each token-vault row still under another key, taking the refresh lease so no refresh loses its token; with every row on the active key it claims nothing (VaultRotationBackendService.rewrapDue, CFG2).'),
     ('integrations-calendar-sync', 'http', '*/5 * * * *',
         NULL, '/api/integrations/cron/sync?limit=50', 'INTEGRATIONS_CRON_SECRET',
         'Reads busy time from each connected primary calendar that a push marked due or that has gone an hour unread, and opens its push channel if it has none (CalendarSyncBackendService.syncDue).'),
