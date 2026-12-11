@@ -13,6 +13,7 @@ import { CaptchaField } from "./CaptchaField.tsx";
 import { identifierError, isEmailIdentifier, requiredError } from "../core/validate.ts";
 import { AuthService } from "../core/AuthService.ts";
 import { safeRedirect, withRedirect } from "../core/redirect.ts";
+import { credentialsFormAction } from "../core/unhydrated-sign-in.ts";
 import { useCaptcha } from "../hooks/useCaptcha.ts";
 
 /**
@@ -34,6 +35,10 @@ import { useCaptcha } from "../hooks/useCaptcha.ts";
  *
  * Every attempt carries a fresh Turnstile token, which GoTrue's password grant requires
  * (Decision #447); the widget is reset after each one, because a token is spent once.
+ *
+ * Before the island hydrates, Sign in is the browser's own submit, so the form is `method="post"` to
+ * `/login` (PRD-C35): the fields travel in a body `/login` discards unread, never in a GET's query
+ * string, and the reader lands back on `/login` with a notice (`core/unhydrated-sign-in.ts`).
  */
 export interface CredentialsFormProps {
 	/** The sanitised in-app path to land on after signing in. */
@@ -129,7 +134,7 @@ export function CredentialsForm(
 				)
 				: null}
 
-			<form onSubmit={onSubmit} noValidate>
+			<form method="post" action={credentialsFormAction(redirectTo)} onSubmit={onSubmit} noValidate>
 				<div class="auth-credentials">
 					<FormControl
 						error={errors.value.identifier ?? undefined}

@@ -5,12 +5,51 @@
 
 -- #endregion
 
+-- #region 3b. The two-step hold (PRD-C40, Decision #736)
+-- A token of a person with a VERIFIED authenticator that has not given the code (`aal1`: the
+-- password or Google alone) leaves the hook with the role `two_step_pending` in place of
+-- `authenticated`. The role holds no privilege anywhere (00000001, 00002500), so PostgREST and
+-- Storage refuse such a token and Realtime sends it no row, until the code upgrades the session to
+-- `aal2`, whose tokens carry `authenticated` again. Only an `authenticated` claim is ever
+-- rewritten (an `anon` or service token passes), and a malformed `user_id` is never held and never
+-- raises, because the hook's error path calls this too.
+CREATE OR REPLACE FUNCTION security.fn_two_step_hold(p_event jsonb)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_user uuid;
+BEGIN
+  IF p_event #>> '{claims,role}' IS DISTINCT FROM 'authenticated'
+     OR COALESCE(p_event #>> '{claims,aal}', 'aal1') IN ('aal2', 'aal3') THEN
+    RETURN p_event;
+  END IF;
+  IF (p_event ->> 'user_id') ~* '^[0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12}$' THEN
+    v_user := (p_event ->> 'user_id')::uuid;
+  END IF;
+  IF v_user IS NOT NULL AND EXISTS (
+    SELECT 1 FROM auth.mfa_factors f WHERE f.user_id = v_user AND f.status = 'verified'
+  ) THEN
+    RETURN pg_catalog.jsonb_set(p_event, '{claims,role}', '"two_step_pending"'::jsonb, false);
+  END IF;
+  RETURN p_event;
+END;
+$$;
+
+COMMENT ON FUNCTION security.fn_two_step_hold(jsonb) IS
+  'PRD-C40 (#736): the access-token hook''s event with claims.role = two_step_pending when an authenticated, non-aal2 token belongs to a person with a verified authenticator; otherwise unchanged. Called only by public.custom_access_token_hook, on both its paths.';
+-- #endregion
+
 -- #region 4. The custom access token hook
 -- Resolves the acting context from session_context and stamps it into the JWT claims. Runs as the
 -- GoTrue admin role (supabase_auth_admin); SECURITY DEFINER so it can read the org/security tables
 -- regardless of RLS. `search_path = ''` (all identifiers fully qualified) hardens it against
--- search_path hijacking. It MUST NOT raise — any failure returns the event unchanged so token
--- issuance (i.e. login) never breaks over a chrome-only claim.
+-- search_path hijacking. It MUST NOT raise — any failure returns the event with no chrome claim
+-- added so token issuance (i.e. login) never breaks over a chrome-only claim. The two-step hold
+-- (security.fn_two_step_hold, PRD-C40) is not chrome: both paths return the event through it.
 CREATE OR REPLACE FUNCTION public.custom_access_token_hook(event jsonb)
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -295,10 +334,11 @@ BEGIN
   );
   v_claims := jsonb_set(v_claims, '{app_metadata}', v_app_meta, true);
 
-  RETURN jsonb_set(event, '{claims}', v_claims, true);
+  RETURN security.fn_two_step_hold(jsonb_set(event, '{claims}', v_claims, true));
 EXCEPTION
   WHEN OTHERS THEN
     -- Never block token issuance on a chrome-claim failure; the app degrades to a guest/personal shell.
-    RETURN event;
+    -- The two-step hold is not chrome: a failure here never lifts it (PRD-C40).
+    RETURN security.fn_two_step_hold(event);
 END;
 $$;

@@ -368,3 +368,25 @@ ALTER DEFAULT PRIVILEGES FOR ROLE postgres REVOKE EXECUTE ON FUNCTIONS FROM PUBL
 ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public
 REVOKE EXECUTE ON FUNCTIONS FROM anon, authenticated;
 -- #endregion
+
+-- #region The two-step pending role (PRD-C40)
+-- `two_step_pending` (00000001) is the role of a token that still owes its two-step code. The roles
+-- that switch to a token's role are made its members, as for `authenticated`: PostgREST's
+-- `authenticator` (Storage's `supabase_storage_admin` reaches it through that one) and `postgres`.
+-- So a held token is answered as a role with no privilege (42501, "permission denied"), never
+-- served. Realtime needs no grant (its reserved `supabase_realtime_admin` may not be given one): it
+-- accepts the subscription, but its per-change filter (`realtime.apply_rls`) checks the token's role's
+-- column privileges, so an insert or update reaches it as `Error 401: Unauthorized` with no row and a
+-- delete with no column. The role is granted nothing else: no schema USAGE, no table, no function.
+DO $$
+DECLARE
+    v_member text;
+BEGIN
+    FOREACH v_member IN ARRAY ARRAY['authenticator', 'postgres'] LOOP
+        IF EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = v_member) THEN
+            EXECUTE pg_catalog.format('GRANT two_step_pending TO %I', v_member);
+        END IF;
+    END LOOP;
+END
+$$;
+-- #endregion

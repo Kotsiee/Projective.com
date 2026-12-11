@@ -4,6 +4,7 @@ import { AuthShell } from "@features/auth/components/AuthShell.tsx";
 import { SceneAside } from "@features/auth/components/SceneAside.tsx";
 import LoginForm from "@features/auth/islands/LoginForm.island.tsx";
 import { readRedirect } from "@features/auth/core/redirect.ts";
+import { unhydratedSignInAnswer } from "@features/auth/core/unhydrated-sign-in.ts";
 import { captchaSiteKeyFor } from "@features/auth/core/captcha.ts";
 import { isSsoEnabled } from "@projective/backend/core/sso-gate.ts";
 import { oneTapConfigFor } from "@features/auth/core/one-tap.ts";
@@ -19,8 +20,15 @@ import { AuthBackendService } from "@server/services/auth/AuthBackendService.ts"
  *
  * A signed-out guest is offered Google One Tap when it is on here (`oneTapConfigFor`), never on the
  * two-step step, whose session is already held.
+ *
+ * `POST` is the sign-in form's native submit, sent only when Sign in was pressed before the island
+ * hydrated (PRD-C35). Its body is never read and it answers `303` back here with the
+ * `not_loaded` notice (`unhydratedSignInAnswer`), so the password never reaches a URL.
  */
 export const handler = define.handlers({
+	POST(ctx) {
+		return unhydratedSignInAnswer(ctx.req);
+	},
 	GET(ctx) {
 		const step = ctx.url.searchParams.get("step") === "two-step" ? "two-step" as const : null;
 		ctx.state.title = step ? "Enter your code · Projective" : "Sign in · Projective";

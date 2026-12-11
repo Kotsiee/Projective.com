@@ -20,6 +20,9 @@ const PAGE_WRITE_ROUTES: Record<string, string[]> = {
 	// The audit pack request form (LEGAL LG5, Decision #646): one same-origin field, every rule the
 	// door's, answered with a 303 back to the page.
 	"/legal/workspace/audit-packs": ["POST"],
+	// The sign-in form's native submit before the island hydrates (PRD-C35): the body is discarded
+	// unread and the answer is a 303 back to /login with a notice.
+	"/login": ["POST"],
 };
 
 const WEB = new URL("../", import.meta.url);

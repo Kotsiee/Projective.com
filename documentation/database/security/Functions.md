@@ -137,6 +137,29 @@ the token's claims:
 > the first refresh after the 18th birthday. Chrome only, like the rest: `resolveUserContext` reads
 > only an explicit `true`, and `org.fn_assert_adult` (`PM403`) is what refuses in every buy/sell door.
 
+> **`role` — the two-step hold (PRD-C40, Decision #736).** The one top-level claim the hook may
+> change. For a person with a VERIFIED authenticator, a token that is not `aal2` (the `aal1` token
+> GoTrue mints after the password or Google) leaves with `role = two_step_pending` instead of
+> `authenticated` (`security.fn_two_step_hold`, below). Unlike every chrome claim this one is not
+> skipped on failure: the hook's error path returns the event through the hold too.
+
+### `security.fn_two_step_hold(p_event jsonb) → jsonb`
+
+PRD-C40, Decision #736 (`00001700`). Returns the hook's event with `claims.role` set to
+`two_step_pending` when the claims' role is `authenticated`, the `aal` is neither `aal2` nor
+`aal3`, and `auth.mfa_factors` holds a `verified` factor for the event's `user_id`; otherwise the
+event unchanged (an `anon` or service token, a person with no factor or only an unverified one,
+a session that gave the code). A malformed `user_id` is never held and never raises.
+`two_step_pending` (`00000001`) is a `NOLOGIN` role with no privilege on any schema, table or
+function; `00002500` makes `authenticator` and `postgres` its members, so PostgREST and Storage
+answer a held token `42501`. Realtime accepts a held token's subscription but sends it no row: its
+per-change filter (`realtime.apply_rls`) answers an insert or update with `Error 401:
+Unauthorized` and a delete with no column, because the role may select no column. The app never
+makes a held token a session (`two-step-signin.ts` keeps it for the
+factor routes, which call GoTrue only), so this closes the other door: a token minted straight
+from GoTrue with the password alone. `STABLE`, `SECURITY DEFINER`, `search_path = ''`; called only
+by the hook, no client grant. Proven by `supabase/probes/two_step_token_role.sql`.
+
 > **`twoStep` — the two-step claim (Decision #612 (C)).** True when `auth.mfa_factors` holds a
 > VERIFIED factor for the user; an unverified one (an enrolment not yet confirmed) does not count. An
 > account fact, the same in every context. It decides routing only: the sign-in code step asks an

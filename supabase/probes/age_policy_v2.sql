@@ -107,6 +107,35 @@ BEGIN
     END;
     -- #endregion
 
+    -- #region Wallets (PRD-C37): a person's wallet is an adult's, by every path in
+    BEGIN
+        PERFORM finance.fn_ensure_wallet('user', v_teen, 'GBP');
+        RAISE EXCEPTION 'FAIL fn_ensure_wallet opened a wallet for a 16-year-old';
+    EXCEPTION WHEN SQLSTATE 'PM403' THEN
+        RAISE NOTICE 'PASS fn_ensure_wallet opens no wallet for a 16-year-old (PM403)';
+    END;
+    BEGIN
+        INSERT INTO finance.wallets (owner_type, owner_id, currency) VALUES ('freelancer', v_teen, 'EUR')
+        ON CONFLICT (owner_type, owner_id, currency) DO NOTHING;
+        RAISE EXCEPTION 'FAIL a direct insert opened a freelancer wallet for a 16-year-old';
+    EXCEPTION WHEN SQLSTATE 'PM403' THEN
+        RAISE NOTICE 'PASS no insert opens a wallet for a 16-year-old (PM403)';
+    END;
+    IF finance.fn_ensure_wallet('user', v_adult, 'GBP') IS NULL THEN
+        RAISE EXCEPTION 'FAIL fn_ensure_wallet opened no wallet for an adult';
+    END IF;
+    BEGIN
+        UPDATE finance.wallets w SET owner_id = v_teen
+         WHERE w.owner_type = 'user' AND w.owner_id = v_adult AND w.currency = 'GBP';
+        RAISE EXCEPTION 'FAIL an adult''s wallet was moved to a 16-year-old';
+    EXCEPTION WHEN SQLSTATE 'PM403' THEN
+        RAISE NOTICE 'PASS an adult''s wallet opens, and cannot be moved to a 16-year-old (PM403)';
+    END;
+    IF EXISTS (SELECT 1 FROM finance.wallets w WHERE w.owner_id = v_teen) THEN
+        RAISE EXCEPTION 'FAIL a 16-year-old holds a wallet';
+    END IF;
+    -- #endregion
+
     -- #region Scheduling
     INSERT INTO scheduling.schedules (owner_type, owner_id) VALUES ('user', v_teen);
     BEGIN

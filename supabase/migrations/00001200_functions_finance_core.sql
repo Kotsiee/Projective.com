@@ -571,6 +571,34 @@ BEGIN
 END;
 $$;
 
+-- #region A person's wallet is an adult's (PRD-C37)
+-- Every money door refuses a 13–17 account (org.fn_assert_adult), but a wallet row is created by many
+-- paths: fn_ensure_wallet above, and the inline inserts of an order's seller and royalty wallets and a
+-- team distribution's member wallet (00001210). So the rule sits on the table, where every path
+-- passes: a BEFORE INSERT OR UPDATE OF owner trigger (trg_wallets_owner_adult, 00001830) refuses a
+-- personal ('user' or 'freelancer') wallet whose owner is not provably 18 (org.fn_is_minor, which fails
+-- closed for an identity with no profile), with the same PM403 as every money door. A team, business or
+-- enterprise wallet belongs to an entity, which has no age: its people are checked where they are
+-- seated (org.trg_workspace_member_adult). An insert that hits an existing wallet (ON CONFLICT DO
+-- NOTHING) is checked too, which costs one indexed read.
+CREATE OR REPLACE FUNCTION finance.trg_wallet_owner_adult()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+    IF NEW.owner_type IN ('user', 'freelancer') THEN
+        PERFORM org.fn_assert_adult(NEW.owner_id);
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+COMMENT ON FUNCTION finance.trg_wallet_owner_adult() IS
+'BEFORE INSERT OR UPDATE OF owner_type, owner_id trigger on finance.wallets: refuses (PM403) a personal (user or freelancer) wallet whose owner is not provably 18 (org.fn_is_minor). Entity wallets pass. PRD-C37.';
+-- #endregion
+
 -- A per-currency platform param in one currency's minor units (Decision #337, ruling M5 (e)): the
 -- `security.platform_params` value is an object keyed by ISO code with an optional "default" for any
 -- currency it does not list, shaped like min_withdrawal_minor (on_account_limit_cents,

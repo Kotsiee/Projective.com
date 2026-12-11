@@ -3785,9 +3785,18 @@ PostgreSQL RLS.
     reset; a retry within the hour records nothing again. The 72-hour withdrawal hold that row
     starts (`mfa_reset_hold_hours`, its own dial, live whatever the ⚖️ AML switch says) is MFA3's,
     in `finance.fn_safety_hold`. **Not built yet.**
-  - **The remaining gap (Decision #612 flag (a)).** The sign-in code step guards the app. A token
-    minted straight from GoTrue with the password alone still reads whatever RLS allows through
-    PostgREST, because no policy reads `aal`. Tracked as a readiness row, not ruled.
+  - **A token that has not given the code reads nothing (PRD-C40, Decision #736, closing #612 flag
+    (a)).** The sign-in code step guards the app, and the database guards the rest: for a person
+    with a verified authenticator, the access-token hook (`security.fn_two_step_hold`) puts the
+    role `two_step_pending` in the `role` claim of every token that is not `aal2`. The role holds
+    no privilege anywhere (`00000001`; `00002500` lets `authenticator`, and so Storage, become
+    it), so a token minted straight from GoTrue with the password alone is refused by PostgREST
+    and Storage (`42501`), and Realtime, which accepts its subscription, sends it no row: its
+    per-change filter (`realtime.apply_rls`) answers an insert or update with `Error 401` and a
+    delete with no column. The code upgrades the session to `aal2`, whose tokens carry
+    `authenticated` again. No policy reads a JWT claim.
+    The hook applies the hold on its error path too: a chrome claim may fail open, the code step
+    may not (`supabase/probes/two_step_token_role.sql`).
 - **Age guardrails are enforced in Postgres (Decision #190).** PRODUCT_SPEC §Age guardrails holds on
   every path, not only `/join`: `public.provision_user_profile` runs `org.fn_check_dob` before any
   write, so an under-13 date of birth is refused (`PM422`) whether it arrives through
@@ -3797,7 +3806,9 @@ PostgreSQL RLS.
   `org.fn_is_minor(uid)` reads `dob` at every call, so it lifts on the 18th birthday with nothing to
   run. One gate, `org.fn_assert_adult`, raises `PM403` in every buy/sell door — become-partner,
   apply, accept (the applicant), ticket assignment, listing publish (a trigger on
-  `catalogue.listings`), wallet and on-account orders, card payments, `fund_*` and payouts. The
+  `catalogue.listings`), wallet and on-account orders, card payments, `fund_*` and payouts, and no
+  personal wallet row is created for such an account on any path (`trg_wallets_owner_adult`,
+  PRD-C37, Decision #736). The
   access-token hook stamps `active_context.isRestricted` (`UserContext.restricted`, chrome only).
   The API routes mirror the gate with `refuseIfRestricted` (`apps/web/utils/age-gate.ts`) and the
   services map `PM403` through `packages/backend/core/age-gate.ts`, so both answer the same 403

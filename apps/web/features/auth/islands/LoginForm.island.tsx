@@ -7,6 +7,7 @@ import { SsoPanel } from "../components/SsoPanel.tsx";
 import { TwoStepSignIn } from "../components/TwoStepSignIn.tsx";
 import { CheckIcon, WarnIcon } from "../components/icons.tsx";
 import { withRedirect } from "../core/redirect.ts";
+import { NOT_LOADED_NOTICE } from "../core/unhydrated-sign-in.ts";
 import type { OneTapConfig } from "../core/gis-js.ts";
 
 /**
@@ -67,6 +68,18 @@ export default function LoginForm(
 					<div class="auth-banner auth-banner--success" role="status">
 						<span class="auth-banner__icon">{CheckIcon()}</span>
 						<span>Email confirmed. Sign in to continue.</span>
+					</div>
+				)
+				: null}
+
+			{notice === NOT_LOADED_NOTICE
+				? (
+					<div class="auth-banner auth-banner--error" role="alert">
+						<span class="auth-banner__icon">{WarnIcon()}</span>
+						<span>
+							You weren't signed in: the page hadn't finished loading. Enter your details and try
+							again.
+						</span>
 					</div>
 				)
 				: null}

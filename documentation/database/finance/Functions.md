@@ -108,7 +108,8 @@ All functions are `SECURITY DEFINER` with a pinned `search_path` unless noted.
   `freelancer`, else `user`.
 - **`finance.fn_ensure_wallet(owner_type, owner_id, currency)`** → uuid (2026-09-28) — the owner's
   wallet in that currency, created if missing. Run before the first credit to an owner who may never
-  have held one, because `fn_wallet_credit` refuses a missing wallet (`PW404`).
+  have held one, because `fn_wallet_credit` refuses a missing wallet (`PW404`). A personal wallet for
+  a 13–17 account is refused (`PM403`) by `trg_wallets_owner_adult` below, whichever path inserts it.
 - **`finance.fn_team_split_plan(team_id, payout)`** → jsonb (2026-09-28) — the team payout plan
   (finance-model §5), **one implementation** read by the release and by the console's preview, so
   what a team is shown it will receive is what it receives. Integer arithmetic, floored at every cut:
@@ -154,6 +155,17 @@ All functions are `SECURITY DEFINER` with a pinned `search_path` unless noted.
 - **`finance.fn_sync_vault_on_wallet()`** — trigger function for `trg_wallets_sync_vault_permissions`
   (`AFTER INSERT ON finance.wallets`, `00001830`): a new team or business wallet is governed from
   birth — `org.fn_sync_vault_permissions` projects the entity's members onto it.
+- **`finance.trg_wallet_owner_adult()`** (PRD-C37, Decision #736) — trigger function for
+  `trg_wallets_owner_adult` (`BEFORE INSERT OR UPDATE OF owner_type, owner_id ON finance.wallets`,
+  `00001830`): a personal (`user` or `freelancer`) wallet whose owner is not provably 18
+  (`org.fn_is_minor`, which fails closed for an identity with no profile) is refused with `PM403`,
+  the error of every money door (`org.fn_assert_adult`). It sits on the table because a wallet row
+  has several writers: `fn_ensure_wallet`, the inline seller and royalty inserts of
+  `place_wallet_order` and the member insert of a team distribution (`00001210`). An insert that
+  meets an existing wallet (`ON CONFLICT DO NOTHING`) is checked too. Team, business and
+  enterprise wallets pass: their people are checked where they are seated
+  (`org.trg_workspace_member_adult`). `SECURITY DEFINER`, `search_path = ''`. Proven by
+  `supabase/probes/age_policy_v2.sql` § Wallets.
 
 ## Escrow lifecycle (migrations `0009`, `0305`, `0310`)
 

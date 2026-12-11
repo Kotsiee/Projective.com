@@ -9,6 +9,11 @@ CREATE TRIGGER trg_wallets_sync_vault_permissions
 AFTER INSERT ON finance.wallets
 FOR EACH ROW EXECUTE FUNCTION finance.fn_sync_vault_on_wallet();
 
+-- A person's wallet is an adult's, by every path in (PRD-C37): a 13–17 account holds no wallet.
+CREATE TRIGGER trg_wallets_owner_adult
+BEFORE INSERT OR UPDATE OF owner_type, owner_id ON finance.wallets
+FOR EACH ROW EXECUTE FUNCTION finance.trg_wallet_owner_adult();
+
 -- A team's split totals exactly 100% (or nothing) at the end of every transaction that touches it.
 CREATE CONSTRAINT TRIGGER trg_contribution_agreements_total
 AFTER INSERT OR UPDATE ON finance.contribution_agreements

@@ -57,3 +57,20 @@ CREATE SCHEMA IF NOT EXISTS editorial;
 -- ideas, votes and status history. Every row is written by a person, through a definer door or the
 -- service role, never by a content generator. Contact requests stay in `ops`.
 CREATE SCHEMA IF NOT EXISTS community;
+
+-- #region The two-step pending role (PRD-C40)
+-- The Postgres role an access token carries while its session still owes the two-step code: GoTrue
+-- mints an `aal1` token after the password (or Google), and for a person with a verified
+-- authenticator the access-token hook (00001700, security.fn_two_step_hold) puts this role in its
+-- `role` claim in place of `authenticated`. It holds no privilege on any schema, table or function, so
+-- PostgREST and Storage refuse such a token and Realtime sends it no row, until the code upgrades the
+-- session to `aal2`, whose tokens carry `authenticated` again. A role is cluster-wide and outlives a database
+-- reset, so it is created only when missing. Its members (who may switch to it) are granted in 00002500.
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'two_step_pending') THEN
+        CREATE ROLE two_step_pending NOLOGIN NOINHERIT;
+    END IF;
+END
+$$;
+-- #endregion
