@@ -4237,20 +4237,15 @@ Ask in this order for a new read, then add its row to the placement table (§Whe
 or RLS-scoped answer: every viewer and every isolate is served the one value under `key`.
 
 ```ts
-// #region A platform dial (services/projects/live-home.ts)
-/** One numeric dial from `security.platform_params`, which every signed-in caller reads alike. */
-export function platformDial(
+// #region A reference table (services/reference-data.ts)
+/** Read a reference table that every signed-in caller reads alike, once an hour per key. */
+export async function cachedReference<T>(
 	accessToken: string,
-	key: string,
-	fallback: number,
-	min = 1,
-): Promise<number> {
-	return cachedGlobal(["params", key], 15 * 60_000, async () => {
-		const { data } = await getUserClient(accessToken).schema("security").from("platform_params")
-			.select("value").eq("key", key).maybeSingle();
-		const value = Number((data as { value?: unknown } | null)?.value);
-		return Number.isFinite(value) && value >= min ? value : fallback;
-	});
+	name: readonly string[],
+	fetch: (db: SupabaseClient) => Promise<T>,
+): Promise<T> {
+	const key = ["reference", ...name, await cacheVersionTag(REFERENCE_VERSION)];
+	return await cachedGlobal(key, REFERENCE_TTL_MS, () => fetch(clientOf(accessToken)));
 }
 // #endregion
 ```
@@ -4260,6 +4255,8 @@ export function platformDial(
 - `null`, `false`, `0` and `""` are values, not misses.
 - A value over 60 KiB stays in memory only. Without KV the tiers are memory → `fetch`.
 - A rejection of `fetch` reaches only that flight's callers and is never stored.
+- A version enters the key through `cacheVersionTag(scope)`, so a writer's bump re-keys every
+  isolate (§Invalidation).
 - A version enters the key through `cacheVersionTag` (the search neighbours carry
   `catalogVersionTag()`).
 
