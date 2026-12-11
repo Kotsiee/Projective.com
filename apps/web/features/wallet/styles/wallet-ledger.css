@@ -161,10 +161,14 @@
 	color: var(--on-surface);
 }
 
+/*
+ * The meta line and its parts clip the inline axis alone: the ellipsis holds, and a link's target
+ * padding (`.wlt-lrow__link`) reaches past the text above and below instead of being cut to it.
+ */
 .wlt-lrow__meta {
 	display: flex;
 	min-inline-size: 0;
-	overflow: hidden;
+	overflow-x: clip;
 	white-space: nowrap;
 	font-size: var(--text-sm);
 	color: var(--text-secondary);
@@ -173,7 +177,7 @@
 .wlt-lrow__part {
 	flex: 0 1 auto;
 	min-inline-size: 0;
-	overflow: hidden;
+	overflow-x: clip;
 	text-overflow: ellipsis;
 }
 
@@ -203,7 +207,14 @@
 	z-index: 1;
 }
 
+/*
+ * A link sits inside the row's own stretched target, so it meets the 24px floor (WCAG 2.2 AA 2.5.8) by
+ * its own size. Block-end padding on an inline box grows its box and its hit area without moving the
+ * line, downward into the row's own padding; block-start padding would reach into the title above,
+ * the row's open control, and take its clicks.
+ */
 .wlt-lrow__link {
+	padding-block-end: max(0px, calc(var(--fld-hit) - 1em));
 	color: inherit;
 	text-decoration: underline;
 	text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
