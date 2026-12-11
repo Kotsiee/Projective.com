@@ -1309,12 +1309,17 @@ Ref: ID-41","","","",""
 Ref: ID-43","","","",""
 "SET-11","Settings & Screen Sharing","Scheduling & call terms","Built","Seller","Settings > Scheduling","1. Set notice period, buffers and call platforms","* Booking flows respect them
 Ref: ID-44","","","",""
-"SET-12","Settings & Screen Sharing","Screen sharing mode switch","Partial","Any","Settings > Privacy & screen sharing; account menu row; top-bar eye-off mark","1. Look for the switch in Settings and in the account menu","* Spec: one per-device switch; the top bar shows an eye-off mark while on
-* Today: engine built (carriers, pre-paint, cross-tab, tiers); no user switch yet (waits on the ST5 sweep)
-Ref: ID-45 (#297)","","","",""
-"SET-13","Settings & Screen Sharing","Screen sharing chord Ctrl/Cmd+Shift+S","Not Built / Planned","Any","Keyboard","1. Press Ctrl+Shift+S (Cmd+Shift+S on Mac), also inside a text field","* Spec: turns the mode on at once, even while typing
-* Today: ships with the switch (ST5)
-Ref: ID-45","","","",""
+"SET-12","Settings & Screen Sharing","Screen sharing mode switch","Built","Any","Settings > Privacy & screen sharing; account menu row; top-bar eye-off mark","1. Turn the mode on in Settings > Privacy & screen sharing
+2. Open a second tab
+3. Turn it off with the eye-off mark in the top bar, then on and off with the account menu switch","* Every money figure, email address, phone number, client legal name and meeting link is hidden in both tabs at once
+* The top bar shows the eye-off mark while it is on; pressing it turns the mode off everywhere
+* The account menu row shows the keys beside its switch
+Ref: ID-45 (#297, ST5)","","","",""
+"SET-13","Settings & Screen Sharing","Screen sharing chord Ctrl/Cmd+Shift+S","Built","Any; run in Chrome, Edge, Firefox and Safari","Keyboard","1. In each browser, press Ctrl+Shift+S (Cmd+Shift+S on Mac) on a page, then inside a text field
+2. In Firefox and Edge, note whether the browser's own screenshot tool opens instead","* The mode turns on at once and nothing is typed into the field; a second press turns it off
+* Record per browser whether the page or the browser gets the keys. If any browser keeps them, the chord is replaced everywhere by G then S (#297 ruling (a))
+* Settings > Keyboard shortcuts can turn the chord off
+Ref: ID-45 (#297 flag (a))","","","",""
 "SET-14","Settings & Screen Sharing","Screen sharing obscure tiers (engine)","Built","Tester sets the cookie pj.screen_share=1 by hand","/wallet, /wallet/transactions, a profile, /files, a call","1. Set the cookie; reload each page
 2. Open a second tab","* A Mask: money becomes a fixed dot run, currency kept, same width; hold to Show
 * B Solid: emails, phones, KYC; C Blur: thumbnails; D Omit: client legal names, meeting links, keys (not rendered)

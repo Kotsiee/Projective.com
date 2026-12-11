@@ -35,7 +35,7 @@ signed-in person).
 | :--------------- | ------: | ------------: | -: | --: | -: | --------------: |
 | **Investor MVP** | **93%** |            61 | 53 |   8 |  0 |               6 |
 | **UAT**          | **88%** |           194 | 147 |  45 |  2 |              11 |
-| **Production**   | **82%** |           257 | 170 |  72 | 15 |              18 |
+| **Production**   | **82%** |           257 | 170 |  73 | 14 |              18 |
 
 Seven ⏸ flows are excluded. The flow scores run higher than PRODUCTION_READINESS.md's because most
 flows complete end to end today; what they lack sits mostly in the platform layer that file tracks
@@ -43,7 +43,7 @@ flows complete end to end today; what they lack sits mostly in the platform laye
 
 | Cluster                                          | Flows | ✅ | 🟡 | ❌ |  ⏸ | Score |
 | :----------------------------------------------- | ----: | -: | -: | -: | -: | ----: |
-| ID — Identity, account, profile & public site    |    56 | 36 | 17 |  1 |  2 |   83% |
+| ID — Identity, account, profile & public site    |    56 | 36 | 18 |  0 |  2 |   83% |
 | MK — Discovery, marketplace, checkout & sessions |    66 | 40 | 21 |  4 |  1 |   81% |
 | PJ — Projects, collaboration, files & calendar   |    78 | 60 | 15 |  1 |  2 |   90% |
 | MW — Money, workspaces, legal & operator         |    64 | 34 | 19 |  9 |  2 |   72% |
@@ -131,7 +131,7 @@ PRODUCTION_READINESS.md.
 | ID-42 | Notification preferences and quiet hours                     | Any     | Settings → Notifications, `/api/user/notifications` | 🟡     | High     | UAT  | Toggles save, but email, push and SMS send nothing yet (PRD-E4, E5, E7, E8); each channel now says so (ST2) |
 | ID-43 | Messaging preferences (receipts, away replies)               | Any     | Settings → Messaging                                | ✅     | Normal   | UAT  | —                                                                                                           |
 | ID-44 | Scheduling and call terms                                    | Any     | Settings → Scheduling                               | ✅     | Normal   | UAT  | —                                                                                                           |
-| ID-45 | Screen-sharing privacy mode                                  | Any     | Settings → Privacy, ⌘⇧S                             | ❌     | Normal   | PROD | ST3–ST4 built (#297 amended 2026-11-18): cookie + `localStorage` carriers, pre-paint restorer, `ScreenShareBridge` (cross-tab, sweep, announcement), `ui-obscure` tiers, masked `MoneyView` and money fields with a hold-to-Show, charts and Gantt. No switch yet: ST5's sweep (`tests/e2e/screen-share.spec.ts`) must pass first, then the Settings section, menu row, chord and indicator ship |
+| ID-45 | Screen-sharing privacy mode                                  | Any     | Settings → Privacy, ⌘⇧S                             | 🟡     | Normal   | PROD | ST3–ST5 built (#297, ST5 build notes 2026-12-11, `5a089f18`): Settings → Privacy & screen sharing, the account-menu switch, Ctrl/⌘ + Shift + S and the top-bar eye-off mark, over the engine (carriers, pre-paint restorer, cross-tab bridge with a text scrub, `ui-obscure` tiers, masked money fields with a hold-to-Show, masked inbox rows). `tests/e2e/screen-share.spec.ts` passes with JavaScript on and off, and its live test drives all four switches across two tabs. Open: whether Firefox, Edge and Safari let the page have the chord needs a person (#297 (a), QA SET-13), and toasts that embed a pre-formatted amount are not masked (#297 (f)) |
 | ID-46 | Delete account (30 days, cancellable)                        | Any     | Settings → Account, job `account-erasures`          | ✅     | Critical | PROD | Erasure reaches every personal row and sweeps the files' bytes (ERA1, #616, `daafc08b`); scheduling it leaves every seat (ERA3, #623, `1f5c2e86`); a person with money records leaves only a legal hold in Vault, destroyed when its periods pass, and a restore replays the erasure from its tombstone (ERA4, #631, `ERA4SHA`) (PRD-C19) |
 | ID-47 | Personal data export                                         | Any     | Settings → Account, job `account-data-exports`      | 🟡     | High     | PROD | Built (#450): request (recent sign-in, one a day) → ZIP of 15 domains → 7-day download, proved live on the shared stack; the hosted job dispatch waits on PRD-G6, the email on NT3 (PRD-E5) |
 
@@ -681,3 +681,4 @@ editing (MK-48), session cancel and attendance (MK-52, MK-53) and the operator's
 | 2026-12-11 | PRD-A3 (`438f63bf`): MW-41 ❌ → ✅ (Standing and Verification live in Analytics and Settings since #713; no console module shows "Not built yet") | 93% | 88% | 82% |
 | 2026-12-11 | FBP SV8 step 3 (`6e44f059`): MW-16 narrowed (the wallet overview and the console Finance tab say a bank payout failed, with the payout details link, until a later one re-pays it); no row flips, still 🟡 on the in-app-only notice (PRD-E4–E6) and M9's counsel | 93% | 88% | 82% |
 | 2026-12-11 | FBP UI5 (`6c7269c3`): no row flips; MW-01, MW-11 and MK-28 narrowed (every converted figure reads as an estimate with its rates' date and says when a rate is stale, and a wallet total names the currencies it excludes); MW-01 stays 🟡 for FA's UI gate D7 (UI3), MW-11 and MK-28 for the FX App ID (a human step) | 93% | 88% | 82% |
+| 2026-12-11 | ID-45 screen sharing switch (#297 ST5, `5a089f18`): ID-45 ❌ → 🟡 (the Settings section, account-menu switch, chord and top-bar mark ship once the sweep passes with JavaScript on and off; open: the chord's browser check by a person, and toast amounts) | 93% | 88% | 82% |

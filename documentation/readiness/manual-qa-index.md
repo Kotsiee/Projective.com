@@ -141,9 +141,9 @@ Rows marked Built - Feature Flag Off:
   rows are marked Built.
 - The report entry points on messages and files (T&S R2) are uncommitted in the working tree at the
   time of writing, so "Report a message or file" is marked Partial.
-- **ID-45** (screen sharing) is missing in the tracker. The engine is built and the switch is not,
-  so the matrix splits it: the switch is Partial, the chord is Not Built, the obscure tiers are
-  Built.
+- **ID-45** (screen sharing) is missing in the tracker. The switch, chord and obscure tiers are
+  built (ST5); SET-13 is the one row only a person can settle: whether each browser lets the page
+  have Ctrl/⌘ + Shift + S.
 - **ID-50** says uploads have no malware scan, while **PJ-56** and **PJ-63** say every upload is
   scanned since SN1 (#621). One of them is stale.
 

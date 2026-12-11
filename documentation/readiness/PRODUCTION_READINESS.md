@@ -444,8 +444,9 @@ Work orders for every open row, with the run order:
   read live (`live-basket`, `live-orders`).
 - #422 flag (a) (a dead Reserve seat on `/view`) looks fixed by #424's seat dialog but is not
   closed.
-- `PRODUCT_SPEC.md` §Settings calls Screen sharing mode "specified … not yet built", yet its
-  `pj.screen_share` cookie is set (`features/shell/core/screen-share-state.ts`; found by LG1, #531).
+- ~~`PRODUCT_SPEC.md` §Settings calls Screen sharing mode "specified … not yet built", yet its
+  `pj.screen_share` cookie is set (`features/shell/core/screen-share-state.ts`; found by LG1, #531).~~
+  Fixed (ID-45 ST5, `5a089f18`): the mode is built and §Settings says so.
 - The Acceptable Use Policy's "Keep payments on Projective" clause
   (`apps/web/features/legal/core/content/acceptable-use.ts`, `PAYMENTS_ON_PLATFORM`) says contact
   details in a protected project's messages are replaced with a placeholder; since T&S P1d (#628) the
