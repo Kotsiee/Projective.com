@@ -1130,7 +1130,7 @@ opener, so it opens on its title and hands focus to the control that opens it (F
 #584). On a phone `useIsMobile()`
 gives `position: "bottom"` (FA M3 ✅). The open dialog is not mirrored in the URL, and Back leaves
 the page, as the Back rule says (FA M4, optional). Nothing in the wallet enlarges (FA M5); ruled E3
-FA (h): an optional Expand opens one Dialog, with no `/inspect` → FBP UI4.
+FA (h): an optional Expand opens one Dialog, with no `/inspect` → built (FBP UI4, `eef09c07`).
 
 ### 9.4 Catalogue, view, profile, invites, messaging
 

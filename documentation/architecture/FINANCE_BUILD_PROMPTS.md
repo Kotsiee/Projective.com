@@ -8,8 +8,8 @@
 > [`FOUNDER_QUESTIONNAIRE.md`](FOUNDER_QUESTIONNAIRE.md) Part C); the readiness rows add #423, #435
 > and #460–#472.
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 8 open, 1 partly done, 43 done or superseded
-> (§0 ledger). Runnable now: UI3, UI4
+> **Verified against code 2026-11-23 at `f2e25929`.** 7 open, 1 partly done, 44 done or superseded
+> (§0 ledger). Runnable now: UI3
 > and UI6 (app lane, §0.2 for which may overlap).
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
@@ -70,6 +70,7 @@
 | SV8  | A failed bank payout reaches whoever can fix it: `record_bank_payout` tells a team's, business's or enterprise's owner and every member who may withdraw, once each, linking the payout details; the wallet overview and the console Finance tab say so (one `InlineNotice`, `payoutBankFailed`) until a later bank payout re-pays it (#337 M9) | `06525205`, `6e44f059` | `6e44f059^` |
 | UI1  | The wallet sheets pass the §3 gates: a high-contrast block (opaque inks and glass, a dimmed ground, no live aurora), the static ground held at 4.5:1, the reserved-violet licence, opaque no-blur glass, §B.4.2 tints, marks-only dims, spacing for row rules, tokens for radii, borders and boxes; `wallet-contrast.test.ts`. Re-run on #680/#681's sheets: the ledger's re-read quiets marks only again, the board's forced-colours rim is a token, and the test pins the sheets' gates (`transparent` operands, opacity, reduced-motion twins) | `1a2672ea`; re-run `9aa1cf62` | `46c68872` |
 | UI2  | The wallet acts on the server's `decidable`; statement, bill and receipt PDFs fetched, a refusal said in words; Show more tier 4; `Button` href mode; a linked dialog opens on its title and returns focus; D-13's lane Top up superseded by #438 | `c2d24149` (#584)      | `8f104305` |
+| UI4  | Every digit in the wallet tabular (one `wallet-tokens.css` "Figures" rule on the page, the lane and the three portalled dialogs); the ledger status a `Tag` severity and its meta a `MetaLine`; release pips and marks shape-coded (the meter's hatch in a ring) under a legend; release dates and ticks in the viewer's locale; a tier-5 Expand on the analytics tiles and the ledger preview opens one wide `Dialog`, a bottom sheet on a phone; a toned `MoneyView`'s minor digits at full ink (axe found a credit tail at 2.43:1); D20 left; D26 verified (5.14:1) | `eef09c07`             | `eef09c07^` |
 | MR0  | The finance work orders refreshed, §F Track cells set, the money decision pack ruled (#466–#472)          | `19697b94`             | `f2e25929` |
 | MR1  | An unclaimed escrow binds no payee on any project kind, so it is refunded, never paid (#474)              | `47f493c6`             | `f2e25929` |
 | MR2  | A brief settles its escrow before it cancels; nothing archives while money is held (#479)                 | `18f0ed13`             | `f2e25929` |
@@ -97,7 +98,7 @@ file-disjoint. Inside a wave, §0.2 and §0.3 still decide what may overlap.
 | :------ | :--------------------------------------------------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------- |
 | 2 (UAT) | ✅ PM-GH1 (F23, #599) · ✅ DB14 (F6, #574)                                                                                            | ✅ SV5 (F20 → 🟡, #588) · ✅ UI1                                                                        |
 | ✔       | **UAT checkpoint:** F6, F14, F20 and F23 closed (F5: DB6, #532); re-score (MR9 step 1)                                               |                                                                                                           |
-| 3       | ✅ SV8 steps 1–2 (F11) → ✅ DB13 (#578) → ✅ DB20 (#579) → ✅ DB13b (#582; F13 closed with its ruled (a)) → ✅ MR3 (F12, #589) → ✅ MR5 (F8, #600)                           | ✅ UI2 (#584) → **UI6** · **UI4** (UI1, their wait, is done) · **UI3** · ✅ SV7 · **UI5** · ✅ SV8 step 3                                                                         |
+| 3       | ✅ SV8 steps 1–2 (F11) → ✅ DB13 (#578) → ✅ DB20 (#579) → ✅ DB13b (#582; F13 closed with its ruled (a)) → ✅ MR3 (F12, #589) → ✅ MR5 (F8, #600)                           | ✅ UI2 (#584) → **UI6** · ✅ UI4 (`eef09c07`) · **UI3** · ✅ SV7 · **UI5** · ✅ SV8 step 3                                                                         |
 | 4       | ✅ MR8a → MR8b (F16, #607), alone in the SQL lane                                                                                   | —                                                                                                         |
 | Later   | ✅ DB18 step 4 (#586) · **E3** (SCH-WP6 landed, #581)                                                                                                     | **E1** (after PRD-K3, the SQL lane through MR3, UI3, UI5) → **E2** (after every UI prompt)           |
 | Last    | **MR9** re-scores §F → **Z1** sweeps the docs                                                                                      |                                                                                                           |
@@ -130,7 +131,7 @@ Why this order:
   done). `WalletDialogs.tsx`, `WalletHome.island.tsx`: UI3, UI5.
 - `apps/web/features/checkout/**`: UI5, UI6. Check `git status` for the Decision #243 peers
   before any UI prompt.
-- `packages/ui` and `DESIGN_SYSTEM.md`: UI4, UI5, UI6. Pull before each edit.
+- `packages/ui` and `DESIGN_SYSTEM.md`: UI5, UI6. Pull before each edit.
 
 ### 0.3 Hot files shared with other tracks (§B.0)
 
@@ -493,44 +494,6 @@ HOT: WalletDialogs.tsx (never beside UI5), live-wallet.ts + wallet-scope.ts (RED
 WP2), features/devtools + dev-seam.ts (SBP S6; IDG F6). RED WP4 landed before this prompt
 (`a93dc688`): WalletHero's More menu is an ActionMenu and the display currency a CurrencySelect;
 keep them.
-```
-
-### UI4 — Ledger, analytics and charts: tabular, accessible, shape-coded, expandable
-
-```text
-PROMPT UI4: Every figure tabular, every series distinguishable without colour, and an Expand
-
-ROLE: Frontend + data-viz engineer.
-
-CONTEXT: FA D12-D15, D20 and D26; FA §4.4. Decision #337, ruling E3 FA (h): an optional Expand opens
-one Dialog; there is no /inspect for finance documents. Decision #341, ruling E3 Q3: focus rings are
-not ruled yet, so #245 (a) and the FA D20 allocation-ring exception stand until the owner's design.
-
-FILES: apps/web/features/wallet/components/{LedgerRow,AnalyticsView,CashFlow,FlowAreaChart}.tsx;
-apps/web/features/wallet/styles/{wallet-ledger,wallet-analytics,wallet-flow,wallet-meter,
-wallet-sheet}.css; packages/ui display charts only if AreaChart's ticks lack tabular-nums (then fix
-it there, with a §C.1 note).
-
-STEPS:
-  1. D12: the ledger status is a Tag severity (a lifecycle status, so a container is allowed), not
-     the hand-rolled .wlt-status; method, category and counterparty are MetaLine text.
-  2. D13: the release-schedule pips get the meter's hatch and ring shape channel; legends name the
-     encoding.
-  3. D14: tabular-nums on .wlt-chart__when, the ledger dates, the FX rate, the hero meta and every
-     SVG tick (each <text> gets font-variant-numeric through a class).
-  4. D15: a wlt-section__count that holds a label becomes meta text; the viewer's locale replaces
-     the hard-coded en-GB.
-  5. D20: leave the allocation term's ring as it is (#341, ruling E3 Q3); add no ring anywhere.
-  6. D26: .wlt-textlink's ink ≥ 4.5:1 in light mode at --text-sm, else the link token.
-  7. FA (h): a tier-5 "Expand" on the cash-flow chart and on the ledger opens one Dialog (replace in
-     place) hosting the same AreaChart or DataTable at full width; no /inspect hand-off.
-
-ACCEPTANCE: a Playwright evaluate shows that every element inside .wlt-* whose text matches /\d/ has
-tabular-nums; axe-core shows zero serious issues on /wallet/analytics; screenshots of the Expand
-dialog at 390 (bottom sheet) and 1440.
-
-SAME CHANGE: a DESIGN_SYSTEM.md §C.1 note if packages/ui charts change.
-HOT: the wallet ledger and analytics sheets (UI1 has landed on them).
 ```
 
 ### UI5 — Estimates, staleness and MoneyView on money surfaces (M5 (f), #341 E2)

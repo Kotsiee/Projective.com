@@ -62,7 +62,7 @@ read (`271a2c06`).
 | Phase                               | Prompts                           | Why this order                                                                                                                                                                                            |
 | :---------------------------------- | :-------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **2 — Read paths**                  | WP2; ✅ WP11; ✅ WP13              | WP2 memoised the wallet context (`e43fab18`); its Q13 check found two shown figures from the 1,000-row window, and WP11 put every wallet figure on SQL aggregates (`e52b1a0e`). WP2's step 5 is runnable: WP5a landed ticketHref() (`7598b916`). WP13 landed (`3ae0cf84`); its badge step is COMMS NT6 (#726). |
-| **3 — Shared rules & server flags** | ✅ WP5b → ✅ WP6; Q15             | WP5b landed the status-set predicates (`df23f51a`); WP6 put Claim, the funding ask and the wallet's cover on server flags (`fd93578f`). Q15 follows WP2 (the wallet DTO) and F·UI3/UI4 (the wallet literals). |
+| **3 — Shared rules & server flags** | ✅ WP5b → ✅ WP6; Q15             | WP5b landed the status-set predicates (`df23f51a`); WP6 put Claim, the funding ask and the wallet's cover on server flags (`fd93578f`). Q15 follows WP2 (the wallet DTO) and F·UI3 (the wallet literals; F·UI4 landed, `eef09c07`). |
 | **4 — UI & design system**          | ✅ WP16; WP7; ✅ WP8 → WP9          | WP7 follows the finance UI prompts that edit the same files. WP8 landed the stylesheet gate (`ec1ead02`) that WP9 drives to zero. WP16 put all ten app modals on `useAppModal()` (`f1500f46`, `522960a5`).              |
 | **Last**                            | Z1                                | Docs sweep and the audit's status column.                                                                                                                                                                 |
 
@@ -72,7 +72,7 @@ read (`271a2c06`).
 | :--------------------- | :---------------------------------------------------------------------------- | :------------------------------------------------------------------------------------ |
 | WP2                    | F·SV5 (`live-wallet.ts` / `wallet-scope.ts`)                                  | Met: F·SV5 merged (#588). Its flag (a), the newest-rate-per-quote view, landed outside a prompt (`271a2c06`). |
 | WP7                    | F·UI5, S·S5 (and F·UI3, which edits `WalletDialogs.tsx`)                      | Open: on 2026-12-11 F·UI3 and F·UI5 had not started; S5 is done (`44fdc428`), and WP7 leaves `PlanBlock.tsx`. Its 🧑 is ruled (#727). |
-| Q15                    | WP2; F·UI3, F·UI4 (`wallet-home.ts`, `AnalyticsView.tsx`)                     | Open: WP2's `home()` landed (`e43fab18`); F·UI3 and F·UI4 are open.                     |
+| Q15                    | WP2; F·UI3, F·UI4 (`wallet-home.ts`, `AnalyticsView.tsx`)                     | Open: WP2's `home()` landed (`e43fab18`); F·UI4 landed (`eef09c07`); F·UI3 is open.                     |
 | WP9                    | PM-WP8 and PM-WP9, while they are open on the modal files                     | Met: PM-WP8 (#601) and PM-WP9 (#604) have landed.                                     |
 
 These cannot run in parallel because they edit the same files:
@@ -304,8 +304,8 @@ parity test on the landing (Decision #341, ruling E1 Q15; ADC Q15: A for product
 the landing, whose performance budget is #280's).
 
 WAITS: WP2's home() merged (met, `e43fab18`; hot file live-wallet.ts); WP5a merged (met,
-`7598b916`: evenSplit in @projective/types/workspace); F·UI3 and F·UI4 merged (they edit
-wallet-home.ts and AnalyticsView.tsx).
+`7598b916`: evenSplit in @projective/types/workspace); F·UI3 merged (it edits
+wallet-home.ts); F·UI4 merged (met, `eef09c07`; AnalyticsView.tsx).
 
 FILES:
   - packages/types/finance/wallet.ts (pendingReleaseDays on the wallet DTO) + the wallet read
