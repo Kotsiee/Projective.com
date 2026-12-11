@@ -2417,6 +2417,16 @@ REVOKE ALL ON FUNCTION files.fn_item_grant_role (uuid) FROM public, anon, authen
 
 REVOKE ALL ON FUNCTION files.fn_entity_admin (files.owner_kind, uuid) FROM public, anon, authenticated;
 
+-- Decision #568 ruling 2: whether the caller governs a library's mounts (answers only about the
+-- caller), and the door that takes mounts out of a library. Both are signed-in only.
+REVOKE ALL ON FUNCTION files.fn_manages_library (files.owner_kind, uuid) FROM public, anon;
+
+GRANT EXECUTE ON FUNCTION files.fn_manages_library (files.owner_kind, uuid) TO authenticated;
+
+REVOKE ALL ON FUNCTION files.unmount_items (uuid []) FROM public, anon;
+
+GRANT EXECUTE ON FUNCTION files.unmount_items (uuid []) TO authenticated;
+
 REVOKE ALL ON FUNCTION files.fn_grantee_card (files.grantee_kind, uuid) FROM public, anon, authenticated;
 
 -- The `workspace` storage policy's withheld-object check runs as the invoking role, so like
@@ -2431,16 +2441,6 @@ service_role;
 REVOKE ALL ON FUNCTION scheduling.save_owner_availability (
     scheduling.owner_type,
     uuid,
--- Decision #568 ruling 2: whether the caller governs a library's mounts (answers only about the
--- caller), and the door that takes mounts out of a library. Both are signed-in only.
-REVOKE ALL ON FUNCTION files.fn_manages_library (files.owner_kind, uuid) FROM public, anon;
-
-GRANT EXECUTE ON FUNCTION files.fn_manages_library (files.owner_kind, uuid) TO authenticated;
-
-REVOKE ALL ON FUNCTION files.unmount_items (uuid []) FROM public, anon;
-
-GRANT EXECUTE ON FUNCTION files.unmount_items (uuid []) TO authenticated;
-
     jsonb
 )
 FROM public, anon;
