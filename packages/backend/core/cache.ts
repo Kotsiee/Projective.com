@@ -127,6 +127,42 @@ export function tenantPrefix(tenant: CacheTenant): string {
 	return `${tenant.userId}\u0000${tenant.contextId}\u0000`;
 }
 
+/**
+ * The anonymous tenant: the one partition for an answer every guest is given alike — a public read
+ * model such as the guest's profile view, the Similar rail or the public metrics (Decision #341,
+ * ruling E1 Q11). A key under it is served to anyone who asks, so only a read made as `anon`, or over
+ * data every viewer reads alike, may be stored under it; a signed-in viewer's own answer never is.
+ */
+export const ANONYMOUS_TENANT: CacheTenant = Object.freeze({ userId: "", contextId: "" });
+
+// #endregion
+
+// #region Answers that are not stored
+
+/**
+ * An answer to give a read's callers without storing it: a rate table one of whose quotes failed, a
+ * list one of whose rows could not be read, an empty neighbourhood the index may fill in a moment.
+ * Throw it from an {@link ArcCache.through} compute or a `cachedGlobal` fetch (`kv.ts`): a rejection
+ * reaches only that flight's callers and is never stored, so the next miss computes afresh. The caller
+ * reads the value back with {@link answerOf}.
+ */
+export class Uncached<V> extends Error {
+	constructor(readonly value: V) {
+		super("An answer served without being stored.");
+		this.name = "Uncached";
+	}
+}
+
+/** `read`'s value, or the value an {@link Uncached} rejection carries; any other rejection passes on. */
+export async function answerOf<V>(read: Promise<V>): Promise<V> {
+	try {
+		return await read;
+	} catch (error) {
+		if (error instanceof Uncached) return error.value as V;
+		throw error;
+	}
+}
+
 // #endregion
 
 // #region Cache

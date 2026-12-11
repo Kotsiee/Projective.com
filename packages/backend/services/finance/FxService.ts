@@ -18,7 +18,8 @@ import {
 } from "@projective/types/finance";
 import { isBearerAuthorised } from "../../core/bearer.ts";
 import { serverEnv } from "../../core/env.ts";
-import { openSharedKv } from "../../core/kv.ts";
+import { answerOf, Uncached } from "../../core/cache.ts";
+import { bumpCacheVersion, cachedGlobal, cacheVersionTag } from "../../core/kv.ts";
 import { getAnonClient, isSupabaseConfigured, useMocks } from "../../core/supabase.ts";
 import { fail, ok, type ServiceResult } from "../ServiceResult.ts";
 import {
@@ -45,12 +46,15 @@ import {
  *
  * ## Caching
  *
- * Rates are cached per base for {@link CACHE_TTL_MS} (15 minutes) in **Deno KV**, so every isolate
- * serving the app shares one warm table instead of each re-reading `finance.fx_rates`. KV is opened
- * lazily and its absence is not an error: an environment without `--unstable-kv`, without the
- * permission, or with a read failure falls through to a per-isolate in-memory cache with the same
- * TTL. The two layers are checked in that order and written in both, so behaviour degrades from
- * "shared cache" to "local cache" to "read every time" without any caller noticing.
+ * A table is cached per base for {@link CACHE_TTL_MS} (15 minutes) through `cachedGlobal` (`kv.ts`),
+ * in the order Decision #341, ruling E1 Q11 places it: **memory → Deno KV → `finance.fx_rates`**. A
+ * memory hit answers at once, so a request (the 30 s poller's included) costs no KV read; a KV hit
+ * fills memory for the rest of the table's TTL, so another isolate's read warms this one; a miss reads
+ * the database ONCE per base however many requests wait on it (ruling E1 Q10), answers, and writes KV
+ * without waiting. Without KV it is memory → database. The key carries the `fx` version
+ * ({@link FX_VERSION}), which {@link FxService.invalidate} bumps after the feed records new rates, so
+ * every isolate re-reads within a second; a write made outside the service (the seed, the SQL console)
+ * is covered by the TTL alone.
  *
  * ## Failing
  *
@@ -88,50 +92,15 @@ const CACHE_TTL_MS = 15 * 60 * 1000;
  */
 const STALE_AFTER_MS = FX_RATE_MAX_AGE_HOURS * 60 * 60 * 1000;
 
-/** The KV key prefix for a cached table, namespaced so it cannot collide with another domain's. */
+/** The key prefix for a cached table, namespaced so it cannot collide with another domain's. */
 const KV_PREFIX = ["finance", "fx", "table"] as const;
 
-/** A cached table plus the wall-clock instant it was resolved at. */
-interface CacheEntry {
-	table: FxRateTable;
-	cachedAt: number;
-}
+/** The FX version scope (`["cache","v","fx"]`, Decision #339, ruling N2), bumped by every rate writer. */
+const FX_VERSION = ["fx"] as const;
 
-/** Per-isolate fallback cache, used whenever Deno KV is unavailable. */
-const memoryCache = new Map<string, CacheEntry>();
-
-/** Whether a cache entry is still inside the TTL. */
-function fresh(entry: CacheEntry, now: number): boolean {
-	return now - entry.cachedAt < CACHE_TTL_MS;
-}
-
-/** Read a cached table for `base` from KV, then memory. Returns `null` on a miss or any failure. */
-async function readCache(base: string, now: number): Promise<FxRateTable | null> {
-	const kv = await openSharedKv();
-	if (kv) {
-		try {
-			const hit = await kv.get<CacheEntry>([...KV_PREFIX, base]);
-			if (hit.value && fresh(hit.value, now)) return hit.value.table;
-		} catch {
-			// A KV read failure is a cache miss, never an error surfaced to the caller.
-		}
-	}
-	const local = memoryCache.get(base);
-	return local && fresh(local, now) ? local.table : null;
-}
-
-/** Write a resolved table to both cache layers. Never throws. */
-async function writeCache(base: string, table: FxRateTable, now: number): Promise<void> {
-	const entry: CacheEntry = { table, cachedAt: now };
-	memoryCache.set(base, entry);
-	const kv = await openSharedKv();
-	if (!kv) return;
-	try {
-		await kv.set([...KV_PREFIX, base], entry, { expireIn: CACHE_TTL_MS });
-	} catch {
-		// Memory cache already holds it; a KV write failure costs freshness across isolates, not
-		// correctness.
-	}
+/** The cache key of `base`'s table: the prefix, the base and the `fx` version as it stands. */
+async function tableKey(base: string): Promise<Deno.KvKey> {
+	return [...KV_PREFIX, base, await cacheVersionTag(FX_VERSION)];
 }
 // #endregion
 
@@ -265,6 +234,32 @@ async function readLiveTable(
 	};
 }
 
+/** A live read: the table as read, and whether every quote answered. */
+type LiveTable = { table: FxRateTable; complete: boolean };
+
+/** The database read, or `null` where no database is configured. */
+function readFromDatabase(now: number): Promise<LiveTable | null> {
+	return isSupabaseConfigured() ? readLiveTable(now) : Promise.resolve(null);
+}
+
+/** Where a table is read from — the database, or a test's fake ({@link setFxSourceForTesting}). */
+let readSource: (now: number) => Promise<LiveTable | null> = readFromDatabase;
+
+/**
+ * The miss path for `base`: read the database, re-base the table, and answer. A table that is to be
+ * answered but never stored — the unavailable one, or one missing a quote it failed to read — is
+ * thrown as {@link Uncached}, so it reaches only this read's waiting callers and the next miss reads
+ * again.
+ */
+async function loadTable(base: string): Promise<FxRateTable> {
+	const now = Date.now();
+	const live = await readSource(now);
+	if (!live) throw new Uncached(unavailableTable(base, now));
+	const table = rebase(live.table, base, now);
+	if (!live.complete) throw new Uncached(table);
+	return table;
+}
+
 /**
  * The observation a converted figure states (FA C6): the pair's own ({@link pairObservation}, the
  * older of the quotes it reads), else the table's for the identity.
@@ -348,27 +343,23 @@ function refreshResult(answer: FxRecordAnswer, named: readonly string[]): FxRefr
 
 export class FxService {
 	/**
-	 * The current rate table for `base` (defaults to the platform base), cached for 15 minutes.
+	 * The current rate table for `base` (defaults to the platform base), cached for 15 minutes in
+	 * memory and KV (see "Caching" above).
 	 *
 	 * Total: a read that fails yields a table that converts nothing rather than an error, so a caller
 	 * never has to branch on "did FX work" — only on whether an individual pair resolved. That table is
-	 * not cached: a database that comes back is read on the very next request.
+	 * not cached, nor is one missing a quote it failed to read: a database that comes back is read on
+	 * the very next request.
 	 */
 	static async rates(base: string = PLATFORM_BASE_CURRENCY): Promise<FxRateTable> {
 		const code = (base || PLATFORM_BASE_CURRENCY).toUpperCase();
-		const now = Date.now();
-
-		const cached = await readCache(code, now);
-		if (cached) return cached;
-
-		const live = isSupabaseConfigured() ? await readLiveTable(now) : null;
-		if (!live) return unavailableTable(code, now);
-
-		const table = rebase(live.table, code, now);
-		// A table missing a quote it failed to read is answered with, never cached: the next request
-		// reads that quote again.
-		if (live.complete) await writeCache(code, table, now);
-		return table;
+		try {
+			return await answerOf(
+				cachedGlobal(await tableKey(code), CACHE_TTL_MS, () => loadTable(code)),
+			);
+		} catch {
+			return unavailableTable(code, Date.now());
+		}
 	}
 
 	/**
@@ -506,15 +497,26 @@ export class FxService {
 		return ok(refreshResult(answer, named));
 	}
 
-	/** Drop every cached table. For tests and for an operational rate-refresh hook. */
+	/**
+	 * Retire every cached table on every isolate: bump the `fx` version ({@link FX_VERSION}), which
+	 * every table key carries, so this isolate's next read misses at once and every other isolate's
+	 * within a second. Called by each rate writer after its write commits — today
+	 * {@link FxService.refreshRates}, the one writer besides the seed. The retired entries age out
+	 * under their own TTL. Never rejects.
+	 */
 	static async invalidate(): Promise<void> {
-		memoryCache.clear();
-		const kv = await openSharedKv();
-		if (!kv) return;
-		try {
-			for await (const entry of kv.list({ prefix: [...KV_PREFIX] })) await kv.delete(entry.key);
-		} catch {
-			// The memory cache is already cleared; a KV failure only delays cross-isolate refresh.
-		}
+		await bumpCacheVersion(FX_VERSION);
 	}
 }
+
+// #region Testing
+/**
+ * Swap the database read for a test's fake (`null` restores it). The caches are `kv.ts`'s: reset them
+ * with `setSharedKvForTesting`. Tests only.
+ */
+export function setFxSourceForTesting(
+	read: ((now: number) => Promise<LiveTable | null>) | null,
+): void {
+	readSource = read ?? readFromDatabase;
+}
+// #endregion

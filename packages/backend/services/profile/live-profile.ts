@@ -41,6 +41,13 @@ import { workspaceHref } from "@projective/types/workspace";
 import type { MediaRef } from "@projective/types/files";
 import type { ExploreOwner, ProjectItem } from "@projective/types/explore";
 import { getAnonClient, getUserClient } from "../../core/supabase.ts";
+import {
+	ANONYMOUS_TENANT,
+	ArcCache,
+	cachedRead,
+	cacheKey,
+	READ_CACHE_MAX_ENTRIES,
+} from "../../core/cache.ts";
 import { stripSuggestive, viewerWithholdsSuggestive } from "../files/suggestive-media.ts";
 import { canReadLive, type ReadActor } from "../read-actor.ts";
 import { resolveSkill } from "../explore/skills.ts";
@@ -74,23 +81,75 @@ import { directoryLogoUrl } from "./directory.ts";
 
 // #region Client + call
 
-/**
- * The client a read runs as: the viewer's own (so the RPCs see who is asking) or the anonymous one.
- * A read is never made with the service role — the RPCs' visibility rules must see the real caller.
- */
-function clientFor(actor: ReadActor): SupabaseClient {
-	return canReadLive(actor) ? getUserClient(actor.accessToken) : getAnonClient();
+/** A PostgREST error, as much of it as these reads look at. */
+interface RpcError {
+	code?: string;
+	message?: string;
 }
 
+/**
+ * One `org` RPC over the wire: under the viewer's own token, or as `anon` when `accessToken` is
+ * `null`. A read is never made with the service role — the RPCs' visibility rules must see the real
+ * caller.
+ */
+export type ProfileRpc = (
+	accessToken: string | null,
+	fn: string,
+	args: Record<string, unknown>,
+) => Promise<{ data: unknown; error: RpcError | null }>;
+
+/** The real call: the viewer's own client, or the anonymous one. */
+const callOverWire: ProfileRpc = async (accessToken, fn, args) => {
+	const client: SupabaseClient = accessToken === null
+		? getAnonClient()
+		: getUserClient(accessToken);
+	const { data, error } = await client.schema("org").rpc(fn, args);
+	return { data, error };
+};
+
+/** The call every read makes — the wire, or a test's fake ({@link setProfileRpcForTesting}). */
+let call: ProfileRpc = callOverWire;
+
 /** An expired or rejected session token. The public read then retries as a guest. */
-function isAuthFailure(error: { code?: string; message?: string } | null): boolean {
+function isAuthFailure(error: RpcError | null): boolean {
 	if (!error) return false;
 	return error.code === "PGRST301" || error.code === "PGRST302" ||
 		/jwt|token|expired|unauthori[sz]ed/i.test(error.message ?? "");
 }
 
 /**
- * Call an `org` RPC as the actor, falling back to an anonymous call when their session token is
+ * How long a guest's answer is reused (D-16; Decision #341, ruling E1 Q11). A minute rather than
+ * Q11's 5–15 for a public read model, because no version is bumped yet by the writers that change what
+ * a profile shows (a follow, a review, the hours, a status), so the TTL is the only guarantee.
+ */
+export const PROFILE_GUEST_TTL_MS = 60_000;
+
+/**
+ * The guest's answers: each `org.get_profile_*` read made as `anon`, under the ANONYMOUS tenant,
+ * because every guest asking it is asking the same question. Only a guest's read lands here
+ * ({@link orgRpc}): a signed-in viewer's answer carries `viewer_is_owner`, `viewer_follows` and their
+ * own seat's doors, so it is read afresh every time and never served from, or stored in, this cache.
+ */
+const guestReads = new ArcCache<unknown>({
+	maxEntries: READ_CACHE_MAX_ENTRIES,
+	ttlMs: PROFILE_GUEST_TTL_MS,
+});
+
+/**
+ * `fn` as `anon`, through {@link guestReads}: concurrent guests share one read, and a profile that
+ * does not exist (`null`) is an answer like any other. A failure rejects and is never stored.
+ */
+function guestRpc<T>(fn: string, args: Record<string, unknown>): Promise<T | null> {
+	return cachedRead(guestReads, cacheKey(ANONYMOUS_TENANT, `profile.${fn}`, args), async () => {
+		const { data, error } = await call(null, fn, args);
+		if (error) throw new Error(`org.${fn} failed — ${error.code ?? ""} ${error.message ?? ""}`);
+		return (data ?? null) as T | null;
+	});
+}
+
+/**
+ * Call an `org` RPC as the actor. A guest is answered through {@link guestRpc}. A signed-in viewer's
+ * read runs under their token, falling back to an anonymous call (never cached) when that token is
  * refused — a stale cookie must not turn a public profile into an error page. Returns `undefined`
  * on failure, else the RPC's data (which may be `null`).
  */
@@ -100,10 +159,11 @@ async function orgRpc<T>(
 	args: Record<string, unknown>,
 ): Promise<T | null | undefined> {
 	try {
-		const first = await clientFor(actor).schema("org").rpc(fn, args);
+		if (!canReadLive(actor)) return await guestRpc<T>(fn, args);
+		const first = await call(actor.accessToken, fn, args);
 		if (!first.error) return first.data as T | null;
-		if (canReadLive(actor) && isAuthFailure(first.error)) {
-			const retry = await getAnonClient().schema("org").rpc(fn, args);
+		if (isAuthFailure(first.error)) {
+			const retry = await call(null, fn, args);
 			// An anonymous read projects marked pictures; a viewer whose session was refused cannot be
 			// shown to be 18, so the request's answer withholds them (Decision #686).
 			if (!retry.error) {
@@ -1099,6 +1159,16 @@ export async function fetchEditModel(
 			visibility: individual,
 		},
 	};
+}
+
+// #endregion
+
+// #region Testing
+
+/** Swap the RPC call for a test's fake (`null` restores the wire) and forget every guest answer. Tests only. */
+export function setProfileRpcForTesting(next: ProfileRpc | null): void {
+	call = next ?? callOverWire;
+	guestReads.clear();
 }
 
 // #endregion

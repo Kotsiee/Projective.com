@@ -6,8 +6,8 @@
 > its §4 remediation map, and §2's questions Q1–Q17, formerly ADC) under the owner's rulings on
 > Decision #341 (E1–E3).
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 15 open, 1 partly done, 6 done (§0 ledger).
-> Runnable now: Q9, WP10b (steps 2–6), WP5a. Q12's 🧑 step 3 is with the owner (§0.2).
+> **Verified against code 2026-11-23 at `f2e25929`.** 14 open, 1 partly done, 7 done (§0 ledger).
+> Runnable now: Q9, WP5a. Q12's 🧑 step 3 is with the owner (§0.2).
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -36,6 +36,7 @@ these with their `O·` prefix (Decision #412).
 | WP10a     | Single-flight in `ArcCache.through`, one `request-memo.ts`, `cachedGlobal` and the KV version keys                                  | `7f6b43d5` (merge `508c2290`) | `f2e25929` |
 | WP3b      | `invalidateCatalog()` bumps `["cache","v","catalogue"]`; other isolates refresh through SWR; a 5 min TTL                            | `0c1e474f` (merge `7e476d6e`) | `f2e25929` |
 | WP17      | SA §Caching Strategy: four tiers and their rules, Q11's placement table, version keys; `cachedGlobal` replaces `withCache`          | `568d2d22`                    | `568d2d22^` |
+| WP10b     | FX memory → KV → DB under `["fx"]`; guest profile and similar-rail caches; a 1 h reference memo; the lane's seats in one entry      | `WP10BSHA`                    | `WP10BSHA^` |
 | RED WP3   | D-09 keyset paging past `max_rows`, articles without `body`, SWR on expiry, parallel `byIds`, QW-8, QW-9                            | `92c7941f` (merge `b91de658`) | — (Wave 0) |
 | RED WP15  | QW-10's registry glyphs and one brand-marks module; QW-11's dead CSS (its search half went to RED WP14)                             | `e30b4111` (merge `8c825070`) | — (Wave 0) |
 | QW-1–QW-3 | `formatTicketMoney` takes a currency and its exponent; no sheet uses the four undefined tokens; `QuoteRequestModal` on `MoneyInput` | `660c9658`                    | — (Wave 0) |
@@ -47,7 +48,7 @@ Fixed outside any prompt: U-09's shared scope picker (`ScopeSelect`, `21309eeb`)
 
 | Phase                               | Prompts                           | Why this order                                                                                                                                                                                            |
 | :---------------------------------- | :-------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **2 — Read paths**                  | WP2 → WP11; WP10b; Q12; Q9 → WP13 | WP2 memoises the wallet context and runs the Q13 check that sets WP11's priority (**P0** if a shown figure comes from the 1,000-row window). WP13 needs Q9's claims (its badge step is COMMS NT6, #726).  |
+| **2 — Read paths**                  | WP2 → WP11; Q12; Q9 → WP13        | WP2 memoises the wallet context and runs the Q13 check that sets WP11's priority (**P0** if a shown figure comes from the 1,000-row window). WP13 needs Q9's claims (its badge step is COMMS NT6, #726).  |
 | **3 — Shared rules & server flags** | WP5a → WP5b → WP6; Q15            | WP5b and WP6 write the projects function files, so they follow PM-WP6. Q15 follows WP2 (the wallet DTO) and F·UI3/UI4 (the wallet literals).                                                              |
 | **4 — UI & design system**          | WP4; WP7; WP8 → WP9 → WP16        | WP4 and WP7 follow the finance UI prompts that edit the same files. WP8 lands the stylesheet gate that WP9 drives to zero. WP16 goes last because it touches the ten modal files that track P also edits. |
 | **Last**                            | Z1                                | Docs sweep and the audit's status column.                                                                                                                                                                 |
@@ -61,7 +62,6 @@ Fixed outside any prompt: U-09's shared scope picker (`ScopeSelect`, `21309eeb`)
 | WP7                    | F·UI5, S·S5 (and F·UI3, which edits `WalletDialogs.tsx`)                      | Open: on 2026-12-11 F·UI3 and F·UI5 had not started; S5 is done (`44fdc428`), and WP7 leaves `PlanBlock.tsx`. Its 🧑 is ruled (#727). |
 | WP13                   | COMMS MS3 (the ETag long-poll)                                                | Moot: MS3's long-poll serves chats only; the badge went to COMMS NT6 (#726).          |
 | WP5b, WP6              | PM-WP6 (`00001110` / `00001140` and the board files)                          | Met: PM-WP6 landed (`4be0dc3e`), with L-03 (§0.3).                                   |
-| WP10b (FxService step) | F·SV5, which edits `FxService.ts` (FBP DB17's feed landed there, #539) | Met: F·SV5 merged (#588; FxService reads one row per quote, cached only when whole).  |
 | Q15                    | WP2; F·UI3, F·UI4 (`wallet-home.ts`, `AnalyticsView.tsx`)                     | Open.                                                                                 |
 | WP8                    | F·UI1 (the wallet sheets, `wlt-account`)                                      | Met: F·UI1 landed (the sheets; `wlt-account` itself left with #438).                  |
 | WP9, WP16              | PM-WP8 and PM-WP9, while they are open on the modal files                     | Met: PM-WP8 (#601) and PM-WP9 (#604) have landed.                                     |
@@ -106,7 +106,6 @@ These cannot run in parallel because they edit the same files:
 | WP7   | SC-5 (L-11, L-13), FDD N10, L-01's locale half                             | #341 E2                     |
 | WP8   | SC-6, SC-11 (U-21, U-22, U-28)                                             | #341 E3 Q6                  |
 | WP9   | SC-7, SC-8 (U-23, U-24, U-25, U-27), the split panes                       | #341 E3 Q4, Q5              |
-| WP10b | QW-7, DB-6, DB-7 (D-12, D-16, D-17, D-21, D-24, D-25)                      | #341 E1 Q11, Q10            |
 | WP11  | DB-2 (D-03, D-20)                                                          | #341 E1 Q13                 |
 | WP13  | DB-5 (D-08)                                                                | #341 E1 Q9; #339 N2         |
 | WP16  | SC-10 (G-1)                                                                | #341 E3 Q17                 |
@@ -380,62 +379,6 @@ ACCEPTANCE:
   - grep -n "LEDGER_WINDOW" packages/backend/services/finance/live-wallet.ts → no use that feeds a
     figure.
   - finance_invariants.sql and function_grants.sql pass; `deno task test:probes:fresh` is clean.
-```
-
-### WP10b — Each cacheable read in its Q11 tier
-
-> **Status 2026-11-28:** Open. Every step can run: F·SV5 merged (#588), and FBP DB17's feed landed (#539).
-
-```text
-PROMPT WP10b: Put each cacheable read in its Q11 tier
-
-ROLE: Backend engineer. Code only.
-
-CONTEXT: FxService reads KV first, and a KV hit never fills memory, so every request (the 30 s
-poller included) pays a KV read, with no single-flight on expiry (D-12, QW-7). The public profile
-view and its section RPCs run on every anonymous hit (D-16). The /view similar rail runs a vector
-search per request (D-17). Reference data (standing_*, plans, platform_params) is read per call
-(D-24). The seller console builds actors with one resolveWorkspaceDetail read per team (D-21).
-The reviews tab re-reads get_profile_view (D-25). Ruled: memory first, KV only for small global
-values, per the placement table (Decision #341, ruling E1 Q11); single-flight (ruling E1 Q10).
-
-WAITS: none. F·SV5 merged (#588): FxService now reads the newest row of each quote and caches only a
-whole table; keep both. FBP DB17's feed (#337 M5 (f)) landed there too (#539).
-
-FILES:
-  - packages/backend/services/finance/FxService.ts (the tier order :69-95; :214-227;
-    invalidate() :338, which has no caller)
-  - packages/backend/services/profile/live-profile.ts (:481 get_profile_view and the section
-    RPCs) and ProfileBackendService.ts (:209-211)
-  - packages/backend/services/explore/live-view.ts (:354 fn_nearest_to_entity)
-  - packages/backend/services/finance/wallet-standing.ts (:54-55), PlanBackendService.ts (:75),
-    live-buyer.ts (:759)
-  - apps/web/features/catalogue/core/catalogue-lane-slot.tsx (:52-54)
-  - the matching tests; documentation/architecture/SYSTEM_ARCHITECTURE.md placement table
-
-STEPS:
-  1. FxService: memory → KV → DB (the EmbeddingBackendService order). A KV hit fills memory; one
-     in-flight refresh per base. invalidate() bumps the "fx" version (WP10a), and every rate writer
-     calls it.
-  2. An anonymous-tenant ArcCache for get_profile_view and its section RPCs, ONLY when
-     !canReadLive(actor): the signed-in payload carries isOwner and follows. The same for
-     fn_nearest_to_entity, keyed by entity (the PublicMetricsService pattern). Start at 60 s; once
-     profile and listing writers bump a version, use Q11's 5-15 min.
-  3. Reference data: for each of security.platform_params, finance.standing_levels,
-     finance.standing_commission_tiers and the plan tables, read its RLS policies and record in the
-     commit message whether the answer varies by viewer. Only an invariant table gets a 1 h module
-     memo (cachedGlobal if it is small), invalidated by the "reference" version. A table whose
-     answer varies by viewer stays uncached.
-  4. D-21: take the needed capabilities from the roster read, or one tenant-scoped ArcCache entry;
-     never one detail read per team.
-  5. D-25: pass in the rating the page already holds.
-  6. SA: each adopter appears in the placement table.
-
-ACCEPTANCE:
-  - FxService test: N reads inside the TTL → no KV read after the first fill; concurrent expiry →
-    one DB read.
-  - A signed-in viewer never receives a cached anonymous payload (a test with two actors).
-  - The per-table RLS finding is in the commit message.
 ```
 
 ### Q12 — Measure the in-memory catalogue and name the switch
@@ -783,8 +726,9 @@ F·UI4 merged (they edit wallet-home.ts and AnalyticsView.tsx).
 
 FILES:
   - packages/types/finance/wallet.ts (pendingReleaseDays on the wallet DTO) + the wallet read
-    (live-wallet.ts or WalletBackendService.home(); read security.platform_params once per request,
-    or through WP10b's reference memo if its RLS check cleared the table)
+    (live-wallet.ts or WalletBackendService.home(); read security.platform_params through
+    platformParams in services/reference-data.ts, WP10b's 1 h reference memo: the table reads alike
+    for every signed-in viewer)
   - apps/web/features/wallet/core/wallet-home.ts (:276, :390), apps/web/features/wallet/components/
     AnalyticsView.tsx (:249), and the other product literals (grep for "7 days", "seven days" and a
     bare 7 in wallet, payments and projects; the landing excluded)

@@ -15,6 +15,7 @@ import {
 	STANDING_TERMS,
 } from "@projective/types/org";
 import { getUserClient } from "../../core/supabase.ts";
+import { cachedReference, platformParams } from "../reference-data.ts";
 import type { TxnRow } from "./wallet-ledger.ts";
 import type { WalletContext } from "./wallet-scope.ts";
 
@@ -29,6 +30,22 @@ import type { WalletContext } from "./wallet-scope.ts";
  * with no row yet is a new seller — rung 1, score 0 — which is the truth, not a placeholder. Standing is
  * earned and can never be bought, so nothing here reads a plan.
  */
+
+// #region Reference rows
+/** One rung of `org.standing_levels`, as PostgREST returns it (`numeric` as a string). */
+interface StandingLevelRow {
+	level: number;
+	label: string;
+	min_score: number | string;
+	min_completed_stages: number;
+}
+
+/** One row of `finance.standing_commission_tiers`. */
+interface CommissionTierRow {
+	level: number;
+	marketplace_commission_bp: number;
+}
+// #endregion
 
 // #region Components
 /** The dials the breakdown reads: every term's weight, and the minimum history (PM-WP5b, #597 (C)). */
@@ -101,9 +118,22 @@ export async function standingFor(
 	// `finance.fn_effective_platform_fee_bp` (a negotiated rate, else the platform param) for a caller
 	// who can see the subject's finances. A person is a `user` owner; a team vault is a `team`.
 	const ownerType = subject.type === "team" ? "team" : "user";
-	const [levelsRes, tiersRes, standingRes, feeRes, salesRes, dialsRes] = await Promise.all([
-		db.schema("org").from("standing_levels").select("level, label, min_score, min_completed_stages").order("level"),
-		db.schema("finance").from("standing_commission_tiers").select("level, marketplace_commission_bp"),
+	const token = ctx.actor.accessToken;
+	// The ladder, the commission per rung and the dials are reference data, held for an hour
+	// (`reference-data.ts`); the subject's own row, fee and sales are read every time.
+	const [levels, tiers, standingRes, feeRes, salesRes, dialValues] = await Promise.all([
+		cachedReference(token, ["org", "standing_levels"], async (ref) => {
+			const { data, error } = await ref.schema("org").from("standing_levels")
+				.select("level, label, min_score, min_completed_stages").order("level");
+			if (error) throw new Error(`org.standing_levels read failed: ${error.message}`);
+			return (data ?? []) as StandingLevelRow[];
+		}),
+		cachedReference(token, ["finance", "standing_commission_tiers"], async (ref) => {
+			const { data, error } = await ref.schema("finance").from("standing_commission_tiers")
+				.select("level, marketplace_commission_bp");
+			if (error) throw new Error(`finance.standing_commission_tiers read failed: ${error.message}`);
+			return (data ?? []) as CommissionTierRow[];
+		}),
 		db.schema("org").from("entity_standing")
 			.select(
 				"level, score, stages_completed, components, delivery_samples, on_time_samples, estimate_accuracy, load_resilience",
@@ -121,13 +151,8 @@ export async function standingFor(
 			p_subject_id: subject.id,
 		}),
 		// The Standing weights and the minimum history are dials any signed-in caller may read.
-		db.schema("security").from("platform_params").select("key, value").in("key", STANDING_DIALS),
+		platformParams(token, STANDING_DIALS),
 	]);
-	if (dialsRes.error) {
-		throw new Error(`security.platform_params read failed: ${dialsRes.error.message}`);
-	}
-	if (levelsRes.error) throw new Error(`org.standing_levels read failed: ${levelsRes.error.message}`);
-	if (tiersRes.error) throw new Error(`finance.standing_commission_tiers read failed: ${tiersRes.error.message}`);
 	if (standingRes.error) throw new Error(`org.entity_standing read failed: ${standingRes.error.message}`);
 	if (feeRes.error) throw new Error(`finance.get_purchase_owner failed: ${feeRes.error.message}`);
 	if (salesRes.error) throw new Error(`finance.get_seller_commission failed: ${salesRes.error.message}`);
@@ -135,15 +160,8 @@ export async function standingFor(
 	const sales = SellerCommissionSchema.parse(salesRes.data);
 
 	const commission = new Map<number, number>();
-	for (const t of (tiersRes.data ?? []) as { level: number; marketplace_commission_bp: number }[]) {
-		commission.set(Number(t.level), Number(t.marketplace_commission_bp));
-	}
-	const ladder: StandingRung[] = ((levelsRes.data ?? []) as {
-		level: number;
-		label: string;
-		min_score: number | string;
-		min_completed_stages: number;
-	}[]).map((l) => ({
+	for (const t of tiers) commission.set(Number(t.level), Number(t.marketplace_commission_bp));
+	const ladder: StandingRung[] = levels.map((l) => ({
 		level: Number(l.level),
 		label: l.label,
 		minScore: Math.round(Number(l.min_score)),
@@ -175,9 +193,9 @@ export async function standingFor(
 	// `components` holds each input's POINT contribution (e.g. 23.5 of its 25); the surface shows how
 	// the subject scored on that input, 0–100, and which efficiency terms still read the baseline.
 	const dials = new Map<string, number>();
-	for (const d of (dialsRes.data ?? []) as { key: string; value: unknown }[]) {
-		const n = Number(d.value);
-		if (Number.isFinite(n)) dials.set(d.key, n);
+	for (const [key, value] of Object.entries(dialValues)) {
+		const n = Number(value);
+		if (Number.isFinite(n)) dials.set(key, n);
 	}
 	const components = standingComponentsOf(row, dials);
 

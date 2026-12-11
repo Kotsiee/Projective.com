@@ -13,6 +13,7 @@ import {
 import { fail, ok, type ServiceResult } from "../ServiceResult.ts";
 import { getUserClient, isFinanceBackendLive } from "../../core/supabase.ts";
 import { canReadLive, type ReadActor } from "../read-actor.ts";
+import { cachedReference, platformParams } from "../reference-data.ts";
 
 /**
  * PlanBackendService — the plan a holder holds: the person's own for Settings → Billing's
@@ -24,7 +25,8 @@ import { canReadLive, type ReadActor } from "../read-actor.ts";
  * Read-only by design: there is no plan checkout yet, so nothing here changes a subscription. The
  * reads run on the caller's token under `finance.plans` "Read public plans",
  * `finance.subscriptions` "View own subscriptions" and `security.platform_params` "Read platform
- * params".
+ * params". The public plans and the grace param are held for an hour (`reference-data.ts`); the
+ * subscription is read every time.
  *
  * Which subscription is held is `finance.fn_active_plan`'s rule, applied here by its TS twin
  * (`HELD_PLAN_STATES` + `holdsPlan`, Decision #252 (m)): trialing and active inside their period,
@@ -90,33 +92,31 @@ export class PlanBackendService {
 		if (!holder) return ok({ plan: null });
 		if (!isFinanceBackendLive() || !canReadLive(actor)) return ok({ plan: null });
 		try {
-			const client = getUserClient(actor.accessToken);
-			const db = client.schema("finance");
-			const [plans, subs, grace] = await Promise.all([
-				db.from("plans")
-					.select(PLAN_COLUMNS)
-					.eq("audience", holder.audience)
-					.eq("is_public", true)
-					.order("sort_order"),
-				db.from("subscriptions")
+			const token = actor.accessToken;
+			const [rows, subs, params] = await Promise.all([
+				// The audience's public plans are reference data, the same for every signed-in viewer under
+				// "Read public plans" once filtered to `is_public` (`reference-data.ts`).
+				cachedReference(token, ["finance", "plans", "public", holder.audience], async (ref) => {
+					const { data, error } = await ref.schema("finance").from("plans")
+						.select(PLAN_COLUMNS)
+						.eq("audience", holder.audience)
+						.eq("is_public", true)
+						.order("sort_order");
+					if (error) throw new Error(error.message);
+					return (data ?? []) as PlanRow[];
+				}),
+				getUserClient(token).schema("finance").from("subscriptions")
 					.select("plan_id, state, current_period_end, cancel_at_period_end")
 					.in("subject_type", [...holder.subjectTypes])
 					.eq("subject_id", holder.subjectId)
 					.in("state", [...HELD_PLAN_STATES])
 					.order("started_at", { ascending: false })
 					.limit(1),
-				client.schema("security")
-					.from("platform_params")
-					.select("value")
-					.eq("key", "subscription_grace_days")
-					.maybeSingle(),
+				platformParams(token, ["subscription_grace_days"]),
 			]);
-			if (plans.error) throw new Error(plans.error.message);
 			if (subs.error) throw new Error(subs.error.message);
-			if (grace.error) throw new Error(grace.error.message);
 
-			const rows = (plans.data ?? []) as PlanRow[];
-			const graceDays = subscriptionGraceDaysFrom((grace.data as { value: unknown } | null)?.value);
+			const graceDays = subscriptionGraceDaysFrom(params.subscription_grace_days);
 			const latest = ((subs.data ?? []) as SubscriptionRow[])[0] ?? null;
 			const held = latest &&
 					holdsPlan(

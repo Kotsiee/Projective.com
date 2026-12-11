@@ -2,7 +2,7 @@ import type { ComponentChildren } from "preact";
 import type { UserContext } from "@projective/types/auth";
 import type { ReadActor } from "@server/services/read-actor.ts";
 import { WorkspaceBackendService } from "@server/services/workspace/WorkspaceBackendService.ts";
-import { once, resolveWorkspaceDetail } from "@features/workspaces/core/workspace-memo.ts";
+import { once } from "@features/workspaces/core/workspace-memo.ts";
 import { readCookies } from "@web/utils/auth-cookies.ts";
 import { CookieKeys } from "@web/utils/storage-keys.ts";
 import CatalogueLane, { type LaneTeam } from "../islands/CatalogueLane.island.tsx";
@@ -23,8 +23,9 @@ import { type ConsoleUrlState, parseConsoleUrl } from "../types/catalogue-types.
  * `CatalogueLane`). On `/catalogue` the filter is the address and Your listings shares the page's
  * memoised read; on `/catalogue/[id]` the filter is the lane memory cookie, so the lane paints as it
  * was left. The team sections are the teams whose Catalogue the viewer may open (the team console's
- * gate), less the one the session is acting as; the open ones are read here, as the team, so they
- * paint in the first byte. Returns `null` off `/catalogue`. Server-only.
+ * gate), less the one the session is acting as, taken from the caller's seats (one tenant-scoped
+ * read for every team, never a detail read per team: D-21); the open ones are read here, as the team,
+ * so they paint in the first byte. Returns `null` off `/catalogue`. Server-only.
  *
  * A lane whose read failed still renders — it is the way to the other listings and to New listing,
  * and the canvas beside it already says the catalogue could not be reached.
@@ -49,15 +50,18 @@ async function sellableTeams(url: URL, actor: ReadActor): Promise<SellableTeam[]
 	if (!roster.ok || !roster.data) return [];
 	const actingId = roster.data.actingId;
 	const candidates = roster.data.items.filter((t) => t.status !== "archived" && t.id !== actingId);
-	const details = await Promise.all(
-		candidates.map((t) => resolveWorkspaceDetail("team", t.handle, actor, url)),
-	);
-	return details.flatMap((detail) => {
-		const teamActor = detail ? teamSellerActor(detail, actor) : null;
-		return detail && teamActor
-			? [{ team: { handle: detail.handle, name: detail.name }, actor: teamActor }]
-			: [];
-	});
+	if (candidates.length === 0) return [];
+	const seats = await WorkspaceBackendService.seats("team", candidates.map((t) => t.id), actor);
+	if (!seats.ok || !seats.data) return [];
+	const order = new Map(candidates.map((t, i) => [t.id, i]));
+	return [...seats.data]
+		.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0))
+		.flatMap((seat) => {
+			const teamActor = teamSellerActor(seat, actor);
+			return teamActor
+				? [{ team: { handle: seat.handle, name: seat.name }, actor: teamActor }]
+				: [];
+		});
 }
 
 /** The lane for a `/catalogue*` request, or `null` off the catalogue. */

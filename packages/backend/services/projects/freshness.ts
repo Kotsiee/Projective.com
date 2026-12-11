@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "supabaseClient";
 import type { BoardCard } from "@projective/types/projects";
-import { bumpCacheVersion, cachedGlobal, cacheVersionTag } from "../../core/kv.ts";
-import { getUserClient } from "../../core/supabase.ts";
+import { bumpCacheVersion, cacheVersionTag } from "../../core/kv.ts";
+import { platformParams } from "../reference-data.ts";
 
 /**
  * freshness.ts — how a write by one party to a shared project reaches the OTHER party's next read
@@ -145,14 +145,15 @@ export function claimSweepDue(
 	);
 }
 
-/** `security.platform_params.claim_ttl_minutes`: global reference data, read once per 15 minutes. */
-function claimTtlMinutes(accessToken: string): Promise<number> {
-	return cachedGlobal(["params", "claim_ttl_minutes"], 15 * 60_000, async () => {
-		const { data } = await getUserClient(accessToken).schema("security").from("platform_params")
-			.select("value").eq("key", "claim_ttl_minutes").maybeSingle();
-		const minutes = Number((data as { value?: unknown } | null)?.value);
+/** `security.platform_params.claim_ttl_minutes`, through the reference tier (`reference-data.ts`). */
+async function claimTtlMinutes(accessToken: string): Promise<number> {
+	try {
+		const params = await platformParams(accessToken, ["claim_ttl_minutes"]);
+		const minutes = Number(params.claim_ttl_minutes);
 		return Number.isFinite(minutes) && minutes >= 1 ? minutes : CLAIM_TTL_DEFAULT_MINUTES;
-	});
+	} catch {
+		return CLAIM_TTL_DEFAULT_MINUTES;
+	}
 }
 
 /** {@link claimSweepDue} for a board read, reading the TTL only when a card is still only claimed. */

@@ -37,6 +37,7 @@ import { isLive, type LiveActor, signedOut, unavailable } from "./live-support.t
 import { readRoster } from "./live-roster.ts";
 import { checkHandle } from "./live-handle.ts";
 import { readDetail } from "./live-detail.ts";
+import { readSeats, type WorkspaceSeat } from "./live-seats.ts";
 import { readBench } from "./live-bench.ts";
 import { readProjects } from "./live-projects.ts";
 import { previewSpendEnvelope, previewTeamSplit } from "./live-money.ts";
@@ -92,6 +93,20 @@ export class WorkspaceBackendService {
 		actor: ReadActor,
 	): Promise<ServiceResult<WorkspaceDetail>> {
 		return guarded("detail", actor, (live) => readDetail(kind, handleOrId, live));
+	}
+
+	/**
+	 * The caller's seat — handle, name and capabilities — on each of several entities of a kind, by
+	 * row id: one tenant-scoped cache entry for the whole set (D-21), so a surface that only needs to
+	 * know where the caller may act reads no detail per entity on each navigation. An entity they are
+	 * not an active member of is left out.
+	 */
+	static seats(
+		kind: WorkspaceKind,
+		entityIds: readonly string[],
+		actor: ReadActor,
+	): Promise<ServiceResult<WorkspaceSeat[]>> {
+		return guarded("seats", actor, async (live) => ok(await readSeats(kind, entityIds, live)));
 	}
 
 	/**

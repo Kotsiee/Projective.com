@@ -29,7 +29,12 @@ export const handler = define.handlers({
 			recordViewInBackground(ctx, profile.handle.replace(/^@/, ""));
 		}
 		const panels = profile
-			? await resolveProfilePanels(profile.handle, tabsFor(profile.kind), readActor(ctx))
+			? await resolveProfilePanels(
+				profile.handle,
+				tabsFor(profile.kind),
+				readActor(ctx),
+				profile.rating,
+			)
 			: null;
 		return page({ panels, reviewStance: parseReviewStance(ctx.url.searchParams.get("as")) });
 	},

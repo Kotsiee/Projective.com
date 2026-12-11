@@ -25,6 +25,7 @@ import { isPlanGateRefusal, planGateHeaders, planGateRefusal } from "../../core/
 import { getUserClient } from "../../core/supabase.ts";
 import { fetchPartyCards } from "../profile/party-cards.ts";
 import { canReadLive, type ReadActor } from "../read-actor.ts";
+import { platformParams } from "../reference-data.ts";
 import type { MoneyProjector } from "./commerce-money.ts";
 import type { ResolvedOwner } from "./commerce-owner.ts";
 import { MONEY_WRITES_OFF, moneyWritesLive } from "./money-gate.ts";
@@ -769,19 +770,15 @@ function periodLapsed(
  * one a business wallet with no threshold of its own answers to (`finance.fn_business_threshold`), in
  * the wallet's currency and its minor units: the per-currency map's entry, else its default
  * (`paramMinor`, Decision #337, ruling M5 (e)). `null` when it is unset or zero — no threshold. Read
- * as the caller ("Read platform params" — any signed-in member).
+ * as the caller ("Read platform params" — any signed-in member) through the hour's reference tier
+ * (`reference-data.ts`).
  */
 async function platformThresholdCents(
 	accessToken: string,
 	currency: string,
 ): Promise<number | null> {
-	const { data, error } = await getUserClient(accessToken).schema("security")
-		.from("platform_params")
-		.select("value")
-		.eq("key", "vault_approval_threshold_cents")
-		.maybeSingle();
-	if (error) throw new Error(`security.platform_params read failed: ${error.message}`);
-	const cents = paramMinor((data as { value: unknown } | null)?.value, currency);
+	const params = await platformParams(accessToken, ["vault_approval_threshold_cents"]);
+	const cents = paramMinor(params.vault_approval_threshold_cents, currency);
 	return cents !== null && cents > 0 ? cents : null;
 }
 

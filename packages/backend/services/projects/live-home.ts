@@ -6,8 +6,7 @@ import {
 	submissionAutoApproveAt,
 } from "@projective/types/projects";
 import type { HomeAttentionItem } from "@projective/types/home";
-import { cachedGlobal } from "../../core/kv.ts";
-import { getUserClient } from "../../core/supabase.ts";
+import { platformParams } from "../reference-data.ts";
 import type { ReadActor } from "../read-actor.ts";
 import { projectsDb } from "./live-support.ts";
 import { fetchStageDisplays, stageDisplayFallback } from "./stage-display.ts";
@@ -55,22 +54,21 @@ export interface AttentionRead {
 export const CLAIM_TTL_DEFAULT_MINUTES = 1440;
 
 /**
- * One numeric dial from `security.platform_params`, read once per 15 minutes per isolate — global
- * reference data, the same key `freshness.ts` caches `claim_ttl_minutes` under. An unreadable or
- * out-of-range value reads `fallback`.
+ * One numeric dial from `security.platform_params`, through the reference tier (`reference-data.ts`:
+ * the whole table, read once an hour). A missing, unreadable or out-of-range value reads `fallback`.
  */
-export function platformDial(
+export async function platformDial(
 	accessToken: string,
 	key: string,
 	fallback: number,
 	min = 1,
 ): Promise<number> {
-	return cachedGlobal(["params", key], 15 * 60_000, async () => {
-		const { data } = await getUserClient(accessToken).schema("security").from("platform_params")
-			.select("value").eq("key", key).maybeSingle();
-		const value = Number((data as { value?: unknown } | null)?.value);
+	try {
+		const value = Number((await platformParams(accessToken, [key]))[key]);
 		return Number.isFinite(value) && value >= min ? value : fallback;
-	});
+	} catch {
+		return fallback;
+	}
 }
 // #endregion
 

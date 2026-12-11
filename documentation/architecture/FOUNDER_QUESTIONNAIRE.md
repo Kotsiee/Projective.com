@@ -996,7 +996,7 @@ slot B takes only prompts that leave `00002510` alone: PM-D7a, I·HK1, O·Q9, I�
 | App 1   | SCH-WP10 (calendar URL state, authoring hidden, Month) | `features/calendar`, `packages/ui/calendar`, DESIGN_SYSTEM, ROUTING        | ✅ PM-WP8 (#601), SCH-WP9 (`EventModal`)                     |
 | App 2   | ✅ I·SSO1 (#613) → ✅ I·LOW1                           | `features/auth`, `env.ts`, devtools + `dev-seam.ts` (SSO1), ROUTING        | another devtools writer (SCH-WP7, S·S4, S·S6, F·UI3) |
 | App 3   | ✅ F·UI1 (wallet stylesheet gates)                     | the wallet stylesheets, DESIGN_SYSTEM                                      | F·UI2, F·UI4, O·WP8 (they follow it)                         |
-| Docs    | ✅ O·WP17 → S·X1 → S·X2                                 | SYSTEM_ARCHITECTURE; PRODUCT_SPEC §7, `finance-model.md`, one decision row | O·Q9, O·WP10b, O·Q12 (SYSTEM_ARCHITECTURE)                   |
+| Docs    | ✅ O·WP17 → S·X1 → S·X2                                 | SYSTEM_ARCHITECTURE; PRODUCT_SPEC §7, `finance-model.md`, one decision row | O·Q9, O·Q12 (SYSTEM_ARCHITECTURE)                            |
 
 **For the owner, in parallel.** Each item unblocks a step below; a prompt reaching an unanswered one
 skips it.
@@ -1027,7 +1027,7 @@ among them. SCH-WP7 came next because SCH-WP6, paid consultations, waited on it 
 
 | When this merges                | Start (app lane, at most three at once, file-disjoint)                      |
 | :------------------------------ | :-------------------------------------------------------------------------- |
-| The stage-intensity change      | ✅ PM-WP8 (#601) · O·WP10b · O·WP5a                                |
+| The stage-intensity change      | ✅ PM-WP8 (#601) · ✅ O·WP10b (`WP10BSHA`) · O·WP5a                 |
 | ✅ M·MS1 (`bbcf3506`)           | ✅ M·MS2 → ✅ M·MS3 (#591); ✅ M·MS4 (#590) → ✅ M·MS5 (#595)                |
 | ✅ I·SSO1 (#613), ✅ I·LOW1     | ✅ I·MFA1 (#612)                                                             |
 | ✅ F·UI1                        | F·UI2 → F·UI4 · O·WP8                                                       |

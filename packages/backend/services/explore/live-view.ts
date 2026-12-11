@@ -3,8 +3,30 @@ import { publicObjectUrl } from "../../core/storage-url.ts";
 import { sittingMinutes, stagePriceSpan } from "@projective/types/catalogue";
 import { lowestActivePrice } from "./query.ts";
 import { resolveSkill } from "./skills.ts";
-import type { BlueprintRow, Catalog, CatalogMedia, ProfileRow } from "./live-catalog.ts";
-import { displayPrice, entityKey, peekCatalog, readArticleBody, stampOf } from "./live-catalog.ts";
+import type {
+	BlueprintRow,
+	Catalog,
+	CatalogEntity,
+	CatalogMedia,
+	ProfileRow,
+} from "./live-catalog.ts";
+import {
+	CATALOG_TTL_MS,
+	displayPrice,
+	entityKey,
+	peekCatalog,
+	readArticleBody,
+	stampOf,
+} from "./live-catalog.ts";
+import {
+	ANONYMOUS_TENANT,
+	answerOf,
+	ArcCache,
+	cachedRead,
+	cacheKey,
+	READ_CACHE_MAX_ENTRIES,
+	Uncached,
+} from "../../core/cache.ts";
 import { nearestToEntity } from "../search/embedding-index.ts";
 import { reportEmbeddingFallback } from "../search/EmbeddingBackendService.ts";
 import {
@@ -22,6 +44,7 @@ import {
 	type ExploreItem,
 	type ExploreOwner,
 	licenceTerms,
+	type NearestEntityRow,
 	parseSessionPlan,
 	parseStoredList,
 	pipelineTicketSpan,
@@ -350,6 +373,43 @@ function similarTo(catalog: Catalog, item: ExploreItem): ExploreItem[] {
 }
 
 /**
+ * The Similar rail's neighbours, held under the ANONYMOUS tenant (D-17; Decision #341, ruling E1
+ * Q11): `search.fn_nearest_to_entity` runs as `anon` over public index rows and answers ids and
+ * scores, the same for every viewer. An entry is keyed by the entity and by the catalogue load it was
+ * read against (`Catalog.loadedAt`), so a published change — which bumps the catalogue's version and
+ * so reloads it — re-keys every entry, and it lives no longer than that load ({@link CATALOG_TTL_MS}).
+ * The excluded ids are the owner's items in that same load, so the entity and the load name them.
+ */
+const nearestReads = new ArcCache<unknown>({
+	maxEntries: READ_CACHE_MAX_ENTRIES,
+	ttlMs: CATALOG_TTL_MS,
+});
+
+/**
+ * `entity`'s nearest neighbours of its own kind, less `owned`, through {@link nearestReads}:
+ * concurrent views of one item share one search. An empty neighbourhood (no vector yet) is answered
+ * but never stored, so the rail turns semantic as soon as the item is embedded; a failure rejects.
+ * `read` is the search (a test's fake). Exported for tests.
+ */
+export function nearestNeighbours(
+	catalog: Pick<Catalog, "loadedAt">,
+	entity: CatalogEntity,
+	owned: readonly string[],
+	read: typeof nearestToEntity = nearestToEntity,
+): Promise<NearestEntityRow[]> {
+	const key = cacheKey(ANONYMOUS_TENANT, "explore.nearest-to-entity", {
+		kind: entity.kind,
+		id: entity.id,
+		loadedAt: catalog.loadedAt,
+	});
+	return answerOf(cachedRead(nearestReads, key, async () => {
+		const rows = await read(entity, [entity.kind], owned, SIMILAR_LIMIT * 2);
+		if (rows.length === 0) throw new Uncached(rows);
+		return rows;
+	}));
+}
+
+/**
  * The "Similar" rail from voyage-4 vectors (Decision #179): the same type's public items nearest this
  * item's STORED vector (`search.fn_nearest_to_entity`), excluding the item and everything its owner
  * published, best first, topped up from {@link similarTo} under the same exclusions. `null` — the
@@ -367,7 +427,7 @@ export async function semanticSimilarTo(
 			const e = catalog.entityById.get(it.id);
 			return e ? [e.id] : [];
 		});
-		const rows = await nearestToEntity(entity, [entity.kind], owned, SIMILAR_LIMIT * 2);
+		const rows = await nearestNeighbours(catalog, entity, owned);
 		const picks: ExploreItem[] = [];
 		for (const row of rows) {
 			const id = catalog.itemIdByEntity.get(entityKey(row.entity_type, row.entity_id));

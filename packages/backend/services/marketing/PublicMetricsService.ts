@@ -6,7 +6,7 @@ import {
 	PublicMetricsSchema,
 	type PublicProtectedTotal,
 } from "@projective/types/marketing";
-import { ArcCache, cacheKey, type CacheTenant } from "../../core/cache.ts";
+import { ANONYMOUS_TENANT, ArcCache, cacheKey, type CacheTenant } from "../../core/cache.ts";
 import { getServiceClient, isFinanceBackendLive } from "../../core/supabase.ts";
 import { fail, ok, type ServiceResult } from "../ServiceResult.ts";
 import { FxService } from "../finance/FxService.ts";
@@ -77,7 +77,7 @@ export interface PublicMetricsDeps {
 }
 
 /** The tenant every public-metrics key is scoped to: the anonymous one (the answer is public). */
-export const PUBLIC_METRICS_TENANT: CacheTenant = Object.freeze({ userId: "", contextId: "" });
+export const PUBLIC_METRICS_TENANT: CacheTenant = ANONYMOUS_TENANT;
 
 /** The cache namespace. */
 const NAMESPACE = "marketing.public-metrics";

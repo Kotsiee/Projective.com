@@ -58,7 +58,12 @@ export const handler = define.handlers({
 			// profile is a missing page too, and must not answer 200 with a "not found" body.
 			return page({ tab: null, panels: null }, { status: 404 });
 		}
-		const panels = await resolveProfilePanels(profile.handle, tabsFor(profile.kind), readActor(ctx));
+		const panels = await resolveProfilePanels(
+			profile.handle,
+			tabsFor(profile.kind),
+			readActor(ctx),
+			profile.rating,
+		);
 		ctx.state.title = `${TAB_LABEL[tab]} · ${profile.name} · Projective`;
 		// Reviews carries its stance filter in `?as=` so a filtered view is shareable; SSR honours it.
 		const reviewStance = parseReviewStance(ctx.url.searchParams.get("as"));

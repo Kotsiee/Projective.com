@@ -60,8 +60,7 @@ import {
 } from "@projective/types/projects";
 import { isMountedSource } from "../files/asset-row.ts";
 import { UUID_RE } from "./live-support.ts";
-import { cachedGlobal } from "../../core/kv.ts";
-import { getUserClient } from "../../core/supabase.ts";
+import { platformParams } from "../reference-data.ts";
 
 /**
  * live-submissions — the RLS-scoped Postgres read path for the Submissions explorer
@@ -1033,17 +1032,18 @@ async function fetchOpenRounds(
 }
 
 /**
- * `security.platform_params.submission_auto_approve_days` (Decision #599): global reference data, read
- * once per 15 minutes, the same dial the sweep reads. Missing, unreadable or not a number, the seeded
- * {@link SUBMISSION_AUTO_APPROVE_DAYS} applies, exactly as the SQL helper falls back.
+ * `security.platform_params.submission_auto_approve_days` (Decision #599), through the reference tier
+ * (`reference-data.ts`), the same dial the sweep reads. Missing, unreadable or not a number, the
+ * seeded {@link SUBMISSION_AUTO_APPROVE_DAYS} applies, exactly as the SQL helper falls back.
  */
-function autoApproveDays(accessToken: string): Promise<number> {
-	return cachedGlobal(["params", "submission_auto_approve_days"], 15 * 60_000, async () => {
-		const { data } = await getUserClient(accessToken).schema("security").from("platform_params")
-			.select("value").eq("key", "submission_auto_approve_days").maybeSingle();
-		const days = Number((data as { value?: unknown } | null)?.value);
+async function autoApproveDays(accessToken: string): Promise<number> {
+	try {
+		const params = await platformParams(accessToken, ["submission_auto_approve_days"]);
+		const days = Number(params.submission_auto_approve_days);
 		return Number.isFinite(days) && days >= 1 ? Math.trunc(days) : SUBMISSION_AUTO_APPROVE_DAYS;
-	});
+	} catch {
+		return SUBMISSION_AUTO_APPROVE_DAYS;
+	}
 }
 
 /**

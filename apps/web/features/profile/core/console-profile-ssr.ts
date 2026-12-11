@@ -113,7 +113,7 @@ export async function resolveConsoleProfilePage(
 	const [services, products, panels, score] = await Promise.all([
 		business ? Promise.resolve([] as ServiceItem[]) : resolveProfileServices(profile.handle),
 		business ? Promise.resolve([] as ProductItem[]) : resolveProfileProducts(profile.handle),
-		resolveProfilePanels(profile.handle, tabs, actor),
+		resolveProfilePanels(profile.handle, tabs, actor, profile.rating),
 		entity.kind === "team"
 			? readOwnScore(actor, { type: "team", teamId: entity.id })
 			: Promise.resolve(null),

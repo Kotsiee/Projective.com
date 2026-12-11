@@ -194,11 +194,16 @@ export class ProfileBackendService {
 	 * The payload for one profile section. Each collection is its own read, in parallel; the Work
 	 * section's listings come from the public catalogue (the same corpus `/explore` renders, so a
 	 * profile and the card that linked to it agree), everything else from the profile RPCs.
+	 *
+	 * `rating` is the profile's rating as the caller already holds it — the page's `ProfileView`, read
+	 * as the same actor — which the Reviews section's summary is built from (D-25). Without it (the
+	 * `/api/profile` read) the profile is read for it.
 	 */
 	static async tab(
 		handle: string,
 		tab: ProfileTab,
 		actor: ReadActor = ANONYMOUS_READER,
+		rating?: ProfileView["rating"],
 	): Promise<ServiceResult<{ payload: ProfileTabPayload }>> {
 		if (isReservedHandle(handle)) return reserved(handle);
 		const at = atHandle(handle);
@@ -257,14 +262,14 @@ export class ProfileBackendService {
 		}
 
 		if (tab === "reviews") {
-			const [reviews, profile] = await Promise.all([
+			const [reviews, held] = await Promise.all([
 				fetchReviews(handle, actor),
-				fetchProfileView(handle, actor),
+				rating ? { rating } : fetchProfileView(handle, actor),
 			]);
-			if (reviews === undefined || profile === undefined) return unavailable();
-			if (reviews === null || profile === null) return notFound(handle);
-			const helper = profile.rating.asHelper;
-			const client = profile.rating.asClient;
+			if (reviews === undefined || held === undefined) return unavailable();
+			if (reviews === null || held === null) return notFound(handle);
+			const helper = held.rating.asHelper;
+			const client = held.rating.asClient;
 			return ok({
 				payload: {
 					...base,

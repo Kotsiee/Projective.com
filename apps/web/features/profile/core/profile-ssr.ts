@@ -37,13 +37,18 @@ export async function resolveProfile(handle: string, actor: ReadActor): Promise<
 	return { profile: null, status: res.status === 503 ? 503 : 404 };
 }
 
-/** Resolve one profile section's payload for SSR, or `null` when it could not be read. */
+/**
+ * Resolve one profile section's payload for SSR, or `null` when it could not be read. `rating` is the
+ * profile's own, already resolved for the page as the same actor, so the Reviews section does not
+ * read the profile again.
+ */
 export async function resolveProfileTab(
 	handle: string,
 	tab: ProfileTab,
 	actor: ReadActor,
+	rating?: ProfileView["rating"],
 ): Promise<ProfileTabPayload | null> {
-	const res = await ProfileBackendService.tab(handle, tab, actor);
+	const res = await ProfileBackendService.tab(handle, tab, actor, rating);
 	return res.ok && res.data ? res.data.payload : null;
 }
 
@@ -53,13 +58,17 @@ export type ProfilePanels = Partial<Record<ProfileTab, ProfileTabPayload | null>
 /**
  * Resolve EVERY section's payload for SSR (Decision #689): the tab bar switches sections in place,
  * so the page carries all of its panels from the first byte — one read per section, in one wave.
+ * `rating` is the page's profile's ({@link resolveProfileTab}).
  */
 export async function resolveProfilePanels(
 	handle: string,
 	tabs: readonly ProfileTab[],
 	actor: ReadActor,
+	rating?: ProfileView["rating"],
 ): Promise<ProfilePanels> {
-	const payloads = await Promise.all(tabs.map((tab) => resolveProfileTab(handle, tab, actor)));
+	const payloads = await Promise.all(
+		tabs.map((tab) => resolveProfileTab(handle, tab, actor, rating)),
+	);
 	return Object.fromEntries(tabs.map((tab, i) => [tab, payloads[i]]));
 }
 
