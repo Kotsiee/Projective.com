@@ -6,8 +6,8 @@
 > its §4 remediation map, and §2's questions Q1–Q17, formerly ADC) under the owner's rulings on
 > Decision #341 (E1–E3).
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 6 open, 2 partly done, 14 done (§0 ledger).
-> Runnable now: WP6, WP2 (step 5), WP11 (P0), WP16 (step 3).
+> **Verified against code 2026-11-23 at `f2e25929`.** 5 open, 2 partly done, 15 done (§0 ledger).
+> Runnable now: WP6, WP2 (step 5), WP16 (step 3).
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -44,6 +44,7 @@ these with their `O·` prefix (Decision #412).
 | WP5a      | Parity-tested homes: pipeline range, IQR floor, even split, work sets, Chain Reaction default, `ticketHref`, money/rate/% text      | `7598b916`                    | `7598b916^` |
 | WP4       | 13 menus on `ActionMenu` (a locked row reads its reason); money radios on `SelectButton`; `Select`, `CurrencySelect`, `TabStrip`, `AutoComplete`, `Textarea`; the header's Escape on the shared stack; U-26 | `a93dc688` | `a93dc688^` |
 | WP5b      | SQL `fn_is_work_status`, `fn_is_work_locked_status`, `fn_is_held_status`; 00001140 reads them; one probe matrix, two runners        | `df23f51a`                    | `df23f51a^` |
+| WP11      | `finance.ledger_totals` and `ledger_project_flow` (INVOKER); `list_ledger` filters before its LIMIT; every wallet figure from SQL, `LEDGER_WINDOW` deleted; the CSV pages to the end | `e52b1a0e`                    | `e52b1a0e^` |
 | RED WP3   | D-09 keyset paging past `max_rows`, articles without `body`, SWR on expiry, parallel `byIds`, QW-8, QW-9                            | `92c7941f` (merge `b91de658`) | — (Wave 0) |
 | RED WP15  | QW-10's registry glyphs and one brand-marks module; QW-11's dead CSS (its search half went to RED WP14)                             | `e30b4111` (merge `8c825070`) | — (Wave 0) |
 | QW-1–QW-3 | `formatTicketMoney` takes a currency and its exponent; no sheet uses the four undefined tokens; `QuoteRequestModal` on `MoneyInput` | `660c9658`                    | — (Wave 0) |
@@ -55,7 +56,7 @@ Fixed outside any prompt: U-09's shared scope picker (`ScopeSelect`, `21309eeb`)
 
 | Phase                               | Prompts                           | Why this order                                                                                                                                                                                            |
 | :---------------------------------- | :-------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **2 — Read paths**                  | WP2 → WP11; ✅ WP13                | WP2 memoised the wallet context (`e43fab18`); its Q13 check found two shown figures from the 1,000-row window, so WP11 is **P0**. WP2's step 5 is runnable: WP5a landed ticketHref() (`7598b916`). WP13 landed (`3ae0cf84`); its badge step is COMMS NT6 (#726). |
+| **2 — Read paths**                  | WP2; ✅ WP11; ✅ WP13              | WP2 memoised the wallet context (`e43fab18`); its Q13 check found two shown figures from the 1,000-row window, and WP11 put every wallet figure on SQL aggregates (`e52b1a0e`). WP2's step 5 is runnable: WP5a landed ticketHref() (`7598b916`). WP13 landed (`3ae0cf84`); its badge step is COMMS NT6 (#726). |
 | **3 — Shared rules & server flags** | ✅ WP5b → WP6; Q15                | WP5b landed the status-set predicates (`df23f51a`); WP6 follows it on the projects function files. Q15 follows WP2 (the wallet DTO) and F·UI3/UI4 (the wallet literals).                                  |
 | **4 — UI & design system**          | WP16; WP7; ✅ WP8 → WP9            | WP7 follows the finance UI prompts that edit the same files. WP8 landed the stylesheet gate (`ec1ead02`) that WP9 drives to zero. WP16's last step is ready: WP4 has landed.                                            |
 | **Last**                            | Z1                                | Docs sweep and the audit's status column.                                                                                                                                                                 |
@@ -64,7 +65,7 @@ Fixed outside any prompt: U-09's shared scope picker (`ScopeSelect`, `21309eeb`)
 
 | Prompt                 | Waits for                                                                     | Status on 2026-11-23                                                                  |
 | :--------------------- | :---------------------------------------------------------------------------- | :------------------------------------------------------------------------------------ |
-| WP2, WP11              | F·SV5 (`live-wallet.ts` / `wallet-scope.ts`)                                  | Met: F·SV5 merged (#588); its flag (a) asks WP11 for a newest-rate-per-quote view.    |
+| WP2                    | F·SV5 (`live-wallet.ts` / `wallet-scope.ts`)                                  | Met: F·SV5 merged (#588). Its flag (a), a newest-rate-per-quote view, has no prompt (§0.3). |
 | WP7                    | F·UI5, S·S5 (and F·UI3, which edits `WalletDialogs.tsx`)                      | Open: on 2026-12-11 F·UI3 and F·UI5 had not started; S5 is done (`44fdc428`), and WP7 leaves `PlanBlock.tsx`. Its 🧑 is ruled (#727). |
 | WP6                    | PM-WP6 (`00001110` / `00001140` and the board files)                          | Met: PM-WP6 landed (`4be0dc3e`), with L-03 (§0.3).                                   |
 | Q15                    | WP2; F·UI3, F·UI4 (`wallet-home.ts`, `AnalyticsView.tsx`)                     | Open: WP2's `home()` landed (`e43fab18`); F·UI3 and F·UI4 are open.                     |
@@ -72,17 +73,16 @@ Fixed outside any prompt: U-09's shared scope picker (`ScopeSelect`, `21309eeb`)
 
 These cannot run in parallel because they edit the same files:
 
-- WP2 / WP11 / Q15 (`live-wallet.ts`, `WalletBackendService.ts`, the wallet DTO) (F·SV5 merged,
-  #588)
+- WP2 / Q15 (`live-wallet.ts`, `WalletBackendService.ts`, the wallet DTO) (F·SV5 merged, #588)
 - WP6 / WP7 (`stage-funding.ts`)
 - WP9 / WP16 (the modal sheets)
-- SQL: WP11 and WP6. At most two at once, never two on `00002510`
+- SQL: WP6 is the last O prompt with SQL. Never two sessions on `00002510`
 
 **Hot files (§B.0).**
 
-- `live-wallet.ts` / `wallet-scope.ts`: WP11 (P0), WP2's step 5 and Q15. One O writer at a time
+- `live-wallet.ts` / `wallet-scope.ts`: WP2's step 5 and Q15. One O writer at a time
   (F·SV5 merged, #588).
-- `00002510` (grants): WP11 and WP6. One writer across all tracks.
+- `00002510` (grants): WP6. One writer across all tracks.
 - `features/devtools` + `apps/web/utils/dev-seam.ts`: no O prompt writes them. Q9 kept the
   `layoutDirection` override winning over the new claim without an edit there (Settings yields
   `dir` to it, `features/settings/core/direction.ts`).
@@ -104,7 +104,6 @@ These cannot run in parallel because they edit the same files:
 | WP6   | SC-4 (L-06, L-08, L-20)                                                    | #338 P5 (e) = #341 flag (n) |
 | WP7   | SC-5 (L-11, L-13), FDD N10, L-01's locale half                             | #341 E2                     |
 | WP9   | SC-7, SC-8 (U-23, U-24, U-25, U-27), the split panes                       | #341 E3 Q4, Q5              |
-| WP11  | DB-2 (D-03, D-20)                                                          | #341 E1 Q13                 |
 | WP16  | SC-10 (G-1)                                                                | #341 E3 Q17                 |
 | Q15   | L-15, L-18, L-19                                                           | #341 E1 Q15                 |
 
@@ -139,6 +138,10 @@ These cannot run in parallel because they edit the same files:
   plan half; #252 D11).
 - **No work package, recorded Open by Z1:** U-12, U-17 (field and tooltip hygiene); G-2, G-3, G-5
   (package proposals); G-4 and G-6, which block U-15's `ContactList` and `RoleToggle` rows.
+- **No work package: #588 flag (a)**, a `finance.v_fx_rates_current` view (`DISTINCT ON (base,
+  quote)`, `security_invoker`) so `FxService.ts` reads the newest rate per quote in one read instead
+  of eleven (FA C20). It was routed to WP11, whose steps cover the ledger only, and WP11
+  (`e52b1a0e`) did not build it. `FxService.ts` is track F's file.
 
 ---
 
@@ -259,8 +262,9 @@ commit as the work:
 > `ctx.state.walletLane`, so the lane reads nothing. Counting tests: one resolution for `/wallet`,
 > `/wallet/transactions`, `/wallet/analytics` and `/wallet/invoices`, lane included (before: 6 a
 > page, 7–8 with a vault's access or invoices, and 3 more for the lane). The Q13 check found two
-> shown figures folded from the 1,000-row window, so WP11 is P0 (the table is in that commit's
-> message and the audit's D-03 row). Step 5's wait is met: WP5a landed ticketHref() in `7598b916`.
+> shown figures folded from the 1,000-row window, so WP11 was P0 (the table is in that commit's
+> message and the audit's D-03 row); it landed in `e52b1a0e`. Step 5's wait is met: WP5a landed
+> ticketHref() in `7598b916`.
 
 ```text
 PROMPT WP2: /wallet resolves its wallet context once per request, and the Q13 check runs
@@ -268,86 +272,20 @@ PROMPT WP2: /wallet resolves its wallet context once per request, and the Q13 ch
 ROLE: Backend engineer. Code only. You are the only writer of the §B.0 hot file live-wallet.ts
 while this runs.
 
-CONTEXT: The overview's held amounts build their ticket link by hand (live-wallet.ts :1181,
+CONTEXT: The overview's held amounts build their ticket link by hand (live-wallet.ts :1225,
 `/projects/${slug}/board?tkv=`). WP5a gives that link one home, ticketHref(), and leaves this hot
 file to WP2.
 
 WAITS: WP5a merged (met, `7598b916`: ticketHref() in @projective/types/projects).
 
 FILES:
-  - packages/backend/services/finance/live-wallet.ts (:1181)
+  - packages/backend/services/finance/live-wallet.ts (:1225)
 
 STEPS:
-  5. Adopt WP5a's ticketHref() (@projective/types/projects) at live-wallet.ts:1181 (WP5a left this
+  5. Adopt WP5a's ticketHref() (@projective/types/projects) at live-wallet.ts:1225 (WP5a left this
      hot file to you).
 
 ACCEPTANCE: the held amounts' links are unchanged for a seeded persona.
-```
-
-### WP11 — Wallet figures from SQL aggregates
-
-> **Status 2026-12-11:** **P0**, runnable. WP2's Q13 check (`e43fab18`) found two rendered figures
-> folded from the 1,000-row window: Analytics' per-project "Moved" (`activityOf` →
-> `topProjects[].moved`) and the invoices panel's month-to-date totals (`invoicesOf`'s accruing
-> statement, read from the 1st of the month). `lifetime`, the overview `flow`, `spentThisMonth`
-> and `byProject` are window-derived but not rendered; `recent` is exact; the smoother's
-> eligibility (the first earning) reads the window and gates a shown action, with no figure; the
-> CSV export stops at 1,000 rows.
-
-```text
-PROMPT WP11: Wallet figures come from SQL aggregates, never a 1,000-row JS fold
-
-ROLE: Postgres + backend engineer. SQL prompt.
-
-CONTEXT: overviewOf, activityOf and payoutsOf each pull up to 1,000 finance.transactions rows and
-fold them in JS (D-03). The ledger filters run after the keyset page, so pages come back short or
-empty while hasMore is true (D-20). Ruled: SQL aggregates after the memoised context, P0 if any
-displayed figure is window-derived (Decision #341, ruling E1 Q13); fetch less rather than cache
-more (ruling E1 Q11, option C). WP2's commit message (`e43fab18`) holds the verification table.
-
-WAITS: none: WP2's steps 1–4 merged (`e43fab18`), and so has F·SV5 (#588). Not while any session
-writes 00001210 or 00002510.
-
-FILES:
-  - supabase/migrations/00001210_functions_finance_kyc_wallet.sql (finance.list_ledger :3199,
-    with the fundState / category / project filters pushed in; finance.ledger_flow :3290; the new
-    aggregate function(s) beside them)
-  - supabase/migrations/00002510_permissions_function_grants.sql (:1831-1838, plus the new
-    functions' REVOKE / GRANT)
-  - packages/backend/services/finance/wallet-ledger.ts (LEDGER_WINDOW :50; the post-page filters
-    :1095-1097; readFlowBuckets :1178) and live-wallet.ts (every readLedger(…, LEDGER_WINDOW))
-  - packages/types/finance/{ledger,wallet}.ts (any DTO field whose meaning changes)
-  - supabase/probes/wallet_aggregates.sql (new)
-  - documentation/database/finance/Functions.md
-
-SQL RULES (§B.0): there is one local Supabase DB. Run probes with `deno task test:probes`. At most
-2 SQL sessions at once, on disjoint migration files; announce each `deno task db:reset` to the other
-sessions before you run it. Finish with your own clean `deno task test:probes:fresh`.
-
-STEPS:
-  1. Reproduce in a ROLLBACK probe: seed 1,200 earning credits on a test wallet and show that a
-     1,000-row window understates the lifetime sum; page list_ledger with a category filter and get
-     a short page while more matching rows exist.
-  2. finance.list_ledger: the filters move into the WHERE before the keyset LIMIT (edit in place;
-     the signature change re-grants in 00002510). The service stops filtering after the page.
-  3. Add the smallest set of read functions that covers every window-derived figure WP2 confirmed,
-     with ledger_flow's security model (RLS applies to the caller). For example one
-     finance.wallet_summary(p_wallet_ids uuid[], p_since timestamptz) returning per-currency
-     lifetime earned and spent, the first earning instant, and per-project moved sums. Sums stay
-     per currency; conversion stays in the service (sumOf), unchanged.
-  4. Replace each confirmed window fold with its aggregate. `recent` uses list_ledger limit 8; the
-     overview flow uses ledger_flow (readFlowBuckets), as analytics already does. The CSV export
-     pages list_ledger to the end instead of stopping at LEDGER_WINDOW (same content type).
-  5. If no figure still needs LEDGER_WINDOW, delete it; otherwise leave one comment naming the
-     remaining non-figure use.
-  6. Zod and Functions.md in the same change.
-
-ACCEPTANCE:
-  - wallet_aggregates.sql passes: the 1,200-row lifetime and per-project sums are exact, a filtered
-    page is full while more rows exist, and the export returns every row.
-  - grep -n "LEDGER_WINDOW" packages/backend/services/finance/live-wallet.ts → no use that feeds a
-    figure.
-  - finance_invariants.sql and function_grants.sql pass; `deno task test:probes:fresh` is clean.
 ```
 
 ---

@@ -4115,9 +4115,9 @@ other miss waits for its read, which concurrent callers share.
    fills a cache is never awaited before the answer is sent. A writer's version bump is not a fill:
    a write may wait for it before it answers (§Invalidation).
 5. **Aggregates are computed in Postgres**, not folded in JS from cached or windowed rows. The
-   inbox's previews come from one `comms.inbox_tails` call (Decision #508). The wallet's overview,
-   activity and payouts still fold up to 1,000 rows in JS: **Not built yet** (Decision #341, ruling
-   E1 Q13), O·WP11.
+   inbox's previews come from one `comms.inbox_tails` call (Decision #508). The wallet's figures
+   come from `finance.ledger_totals`, `ledger_flow` and `ledger_project_flow`, and its lists and CSV
+   export page `finance.list_ledger` (Decision #341, ruling E1 Q13; O·WP11, `e52b1a0e`).
 6. **Never cached across requests:** an answer that a write must show at once and that no version
    key re-keys, and anything derived from a token that outlives it (`cache.ts` §What must never be
    cached here).
