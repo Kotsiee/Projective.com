@@ -268,7 +268,8 @@ appends all 12 GBP-based rates at the provider's `as_of`, or none (Functions.md 
 the newest `as_of` wins over the floor.
 
 **Readers use the GBP-based rows only.** `FxService` (`@server/services/finance/FxService.ts`) reads
-`base = 'GBP'`, caches per base for 15 minutes, derives a QUOTE → GBP multiplier as 1 / rate
+`base = 'GBP'` through `finance.v_fx_rates_current` (each pair's newest row in one query, FA C20;
+Functions.md §Views), caches per base for 15 minutes, derives a QUOTE → GBP multiplier as 1 / rate
 (`resolveRate`) and reports `provider`/`asOf`, so a seeded or stale rate is always distinguishable from
 a live one; `finance.quote_fx_conversion` pivots every pair through GBP. The seed's inverse rows
 (QUOTE → GBP) are read by no conversion: `org.fn_supported_display_currency` only checks that a

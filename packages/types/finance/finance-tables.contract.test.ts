@@ -3,7 +3,8 @@
  *
  * Every `finance.*` table in `00000017_tables_finance.sql` either has a row schema here, compared
  * column for key, or is named in {@link PROJECTION_ONLY} with the reason it has none. A new column
- * with no Zod key, a Zod key with no column, and a new table in neither list each fail.
+ * with no Zod key, a Zod key with no column, and a new table in neither list each fail. A view a
+ * service reads rows from is held to its row schema the same way (`finance.v_fx_rates_current`).
  */
 import { assertEquals } from "@std/assert";
 import type { z } from "zod";
@@ -26,6 +27,7 @@ import {
 	EscrowSchema,
 	FxConversionQuoteSchema,
 	FxConversionSchema,
+	FxRateCurrentSchema,
 	FxRateSchema,
 	PayoutSplitSchema,
 	PendingReleaseSchema,
@@ -174,3 +176,25 @@ for (const [table, contract] of Object.entries(ROWS)) {
 		assertEquals(drift, { missingKeys: [], extraKeys: [], staleAllowlist: [] });
 	});
 }
+
+// #region Views
+/**
+ * The output columns of `finance.v_fx_rates_current` (`00003004`): its select list, between the
+ * DISTINCT ON and FROM, each entry's last identifier (an alias, else the column).
+ */
+function fxRatesCurrentColumns(): string[] {
+	const views = readRepoFile(
+		"supabase/migrations/00003004_views_finance_integrations_analytics.sql",
+	);
+	const match =
+		/CREATE OR REPLACE VIEW finance\.v_fx_rates_current\b[\s\S]*?SELECT DISTINCT ON \([^)]*\)([\s\S]*?)\bFROM\b/
+			.exec(views);
+	if (!match) throw new Error("CREATE OR REPLACE VIEW finance.v_fx_rates_current not found");
+	return match[1].split(",").map((entry) => entry.trim().split(/[\s.]+/).pop() ?? "");
+}
+
+Deno.test("finance.v_fx_rates_current ⇄ FxRateCurrentSchema: zero drift (FA C20, #588 (a))", () => {
+	const drift = columnDrift(fxRatesCurrentColumns(), Object.keys(FxRateCurrentSchema.shape));
+	assertEquals(drift, { missingKeys: [], extraKeys: [], staleAllowlist: [] });
+});
+// #endregion

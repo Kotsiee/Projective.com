@@ -569,6 +569,16 @@ Tax-inclusive (#626 (A)): the money doors that earn a fee (`fn_release_ticket_es
   at Stripe; `held_minor` (wallets + escrow + pending + tax to remit) is beside it for the operator.
   Stripe's own fees and the platform's own bank payouts are read from the balance activity, never
   ledgered. `service_role`-only (`00003005`). Probe: `stripe_reconciliation.sql`.
+- **`finance.v_fx_rates_current`** (`00003004`; FA C20, Decision #588 flag (a)) — the newest
+  `finance.fx_rates` observation of every `(base, quote)` pair: `DISTINCT ON (base, quote) … ORDER BY
+  base, quote, as_of DESC`, one row per pair (`uq_fx_rate_observation` leaves no tie). Columns: `base`,
+  `quote`, `rate`, `as_of`, `provider` (Zod: `FxRateCurrentSchema`, `ledger.ts`). A `base = …` filter
+  is pushed under the DISTINCT ON onto `idx_fx_rates_pair_asof`. `FxService` reads its rate table from
+  it in ONE query (`base = 'GBP'`, the live quotes), where it made one per quote; each pair answers
+  with its own newest row, so a quote refreshed less often never falls out behind the others.
+  `security_invoker`: the reader's own policy on `fx_rates` applies (`anon` and `authenticated`,
+  public reference data). SELECT to `anon`, `authenticated` and `service_role` (`00003005`). Probe:
+  `fx_rates_current.sql`.
 
 ### Ledger integrity (Decision #186)
 

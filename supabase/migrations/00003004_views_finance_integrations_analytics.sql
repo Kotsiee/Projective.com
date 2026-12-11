@@ -111,6 +111,24 @@ SELECT l.currency,
   FROM legs l
  GROUP BY l.currency;
 
+-- The newest observation of every (base, quote) pair in finance.fx_rates (FA C20, Decision #588 flag
+-- (a)): FxService's rate table in ONE read. Each pair answers with its own newest row, so a quote
+-- refreshed less often never falls out behind the others (a global newest-first window let it). One
+-- row per pair: uq_fx_rate_observation makes (base, quote, as_of) unique, so the order has no tie. A
+-- `base = …` filter on the view is pushed under the DISTINCT ON onto idx_fx_rates_pair_asof.
+-- security_invoker: the reader's own policy on finance.fx_rates applies ("Read FX rates": anon and
+-- authenticated, public reference data). Granted in 00003005.
+CREATE OR REPLACE VIEW finance.v_fx_rates_current
+WITH (security_invoker = true) AS
+SELECT DISTINCT ON (r.base, r.quote)
+       r.base,
+       r.quote,
+       r.rate,
+       r.as_of,
+       r.provider
+  FROM finance.fx_rates r
+ ORDER BY r.base, r.quote, r.as_of DESC;
+
 -- Every wallet whose cached balance differs from the SUM of its signed ledger rows or from its newest
 -- row's balance_after_cents, or whose pots drift from their movements or earmark more than it holds
 -- (FINANCE_AUDIT L7). Empty while every movement went through finance.fn_wallet_credit / fn_wallet_debit

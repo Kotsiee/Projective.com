@@ -61,6 +61,11 @@ REVOKE ALL ON finance.v_journal_subledger_drift FROM PUBLIC, anon, authenticated
 GRANT SELECT ON finance.v_journal_subledger_drift TO service_role;
 REVOKE ALL ON finance.v_journal_ties FROM PUBLIC, anon, authenticated;
 GRANT SELECT ON finance.v_journal_ties TO service_role;
+-- The newest rate per pair (FA C20, #588 (a)): security_invoker over finance.fx_rates, whose policy
+-- admits anon and authenticated, so it reaches exactly what the table does: public reference data that
+-- FxService reads as `anon` to convert a price for a signed-out visitor too (Decision #69). Read-only.
+REVOKE ALL ON finance.v_fx_rates_current FROM PUBLIC, anon, authenticated;
+GRANT SELECT ON finance.v_fx_rates_current TO anon, authenticated, service_role;
 -- #endregion
 
 -- #region analytics

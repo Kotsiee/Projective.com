@@ -67,10 +67,12 @@ import {
  *
  * ## The source
  *
- * `finance.fx_rates`, read as `anon`: the rates are public reference data (the policy is `USING
- * (true)` for `anon` and `authenticated`), and SSR converts a price for a signed-out visitor exactly
- * as for a signed-in one. The migrations seed a floor for every offerable currency, so a fresh
- * database always has an answer; the daily feed's observations land beside it and win by `as_of`.
+ * `finance.v_fx_rates_current`, each pair's newest `finance.fx_rates` row, read in one query per table
+ * load (FA C20, Decision #588 flag (a)) as `anon`: the rates are public reference data (the view is
+ * `security_invoker` and the table's policy is `USING (true)` for `anon` and `authenticated`), and SSR
+ * converts a price for a signed-out visitor exactly as for a signed-in one. The migrations seed a
+ * floor for every offerable currency, so a fresh database always has an answer; the daily feed's
+ * observations land beside it and win by `as_of`.
  *
  * ## The feed
  *
@@ -105,7 +107,10 @@ async function tableKey(base: string): Promise<Deno.KvKey> {
 // #endregion
 
 // #region Table assembly
-/** One row shape as read from `finance.fx_rates`. */
+/**
+ * One row as read from `finance.v_fx_rates_current`: `FxRateCurrent`'s columns (`@projective/types`),
+ * unmapped, `rate` as PostgREST serialises a `numeric`.
+ */
 interface FxRow {
 	base: string;
 	quote: string;
@@ -165,48 +170,49 @@ const LIVE_QUOTES: readonly string[] = DISPLAY_CURRENCIES
 	.map((entry) => entry.code)
 	.filter((quote) => quote !== PLATFORM_BASE_CURRENCY);
 
-/** One quote's newest observation as read, or why it was not. */
-type QuoteRead = { row: FxRow | null; failed: boolean };
-
-/** The newest `finance.fx_rates` row of one quote against the platform base, by the pair index. */
-async function readNewestQuote(quote: string): Promise<QuoteRead> {
+/**
+ * Every live quote's newest `finance.fx_rates` row against the platform base, in ONE read of
+ * `finance.v_fx_rates_current` (FA C20, Decision #588 flag (a): `DISTINCT ON (base, quote)`, newest
+ * `as_of` first, `00003004`). The `base` filter reaches `idx_fx_rates_pair_asof` under the DISTINCT
+ * ON, so each quote answers with its own newest row, whatever the others did. `null` when the read
+ * failed; never a throw.
+ */
+async function readCurrentRows(): Promise<FxRow[] | null> {
 	try {
 		const { data, error } = await getAnonClient()
 			.schema("finance")
-			.from("fx_rates")
+			.from("v_fx_rates_current")
 			.select("base,quote,rate,as_of,provider")
 			.eq("base", PLATFORM_BASE_CURRENCY)
-			.eq("quote", quote)
-			.order("as_of", { ascending: false })
-			.limit(1);
-		if (error || !Array.isArray(data)) return { row: null, failed: true };
-		return { row: (data[0] as FxRow | undefined) ?? null, failed: false };
+			.in("quote", [...LIVE_QUOTES]);
+		if (error || !Array.isArray(data)) return null;
+		return data as FxRow[];
 	} catch {
-		return { row: null, failed: true };
+		return null;
 	}
 }
 
 /**
- * Read the newest observation of EACH quote against the PLATFORM base from `finance.fx_rates` (FA
- * C20): one read per quote, newest first and limited to one row, on `idx_fx_rates_pair_asof`. A
- * global newest-first window would let a quote refreshed less often fall out of it; read one by one,
- * every quote answers with its own newest row, whatever the others did.
+ * Read the newest observation of EACH quote against the PLATFORM base ({@link readCurrentRows}: one
+ * query per table load, never one per quote, never a global newest-first window a quote refreshed
+ * less often could fall out of).
  *
  * Read as `anon`: the rates are public reference data, and SSR reads them for signed-out visitors
- * too. `complete` is false when any read failed: that table is used but never cached. `null` — never
- * a throw — when no quote could be read.
+ * too. `complete` is false when a live quote is missing from the answer: that table is used but never
+ * cached, so the next miss reads again. `null` — never a throw — when the read failed or no quote
+ * answered.
  */
 async function readLiveTable(
 	now: number,
 ): Promise<{ table: FxRateTable; complete: boolean } | null> {
 	const base = PLATFORM_BASE_CURRENCY;
-	const reads = await Promise.all(LIVE_QUOTES.map(readNewestQuote));
+	const rows = await readCurrentRows();
+	if (!rows) return null;
 
 	const rates: Record<string, number> = { [base]: 1 };
 	const observed: Record<string, FxObservation> = {};
 	let newest: FxObservation | null = null;
-	for (const { row } of reads) {
-		if (!row) continue;
+	for (const row of rows) {
 		const quote = String(row.quote ?? "").toUpperCase();
 		const rate = typeof row.rate === "number" ? row.rate : Number.parseFloat(String(row.rate));
 		if (!quote || quote === base || !Number.isFinite(rate) || rate <= 0) continue;
@@ -230,7 +236,7 @@ async function readLiveTable(
 			stale: newest.stale,
 			observed,
 		},
-		complete: reads.every((read) => !read.failed),
+		complete: LIVE_QUOTES.every((quote) => Object.hasOwn(observed, quote)),
 	};
 }
 
@@ -247,9 +253,8 @@ let readSource: (now: number) => Promise<LiveTable | null> = readFromDatabase;
 
 /**
  * The miss path for `base`: read the database, re-base the table, and answer. A table that is to be
- * answered but never stored — the unavailable one, or one missing a quote it failed to read — is
- * thrown as {@link Uncached}, so it reaches only this read's waiting callers and the next miss reads
- * again.
+ * answered but never stored — the unavailable one, or one missing a live quote — is thrown as
+ * {@link Uncached}, so it reaches only this read's waiting callers and the next miss reads again.
  */
 async function loadTable(base: string): Promise<FxRateTable> {
 	const now = Date.now();
@@ -348,8 +353,8 @@ export class FxService {
 	 *
 	 * Total: a read that fails yields a table that converts nothing rather than an error, so a caller
 	 * never has to branch on "did FX work" — only on whether an individual pair resolved. That table is
-	 * not cached, nor is one missing a quote it failed to read: a database that comes back is read on
-	 * the very next request.
+	 * not cached, nor is one missing a quote: a database that comes back is read on the very next
+	 * request.
 	 */
 	static async rates(base: string = PLATFORM_BASE_CURRENCY): Promise<FxRateTable> {
 		const code = (base || PLATFORM_BASE_CURRENCY).toUpperCase();

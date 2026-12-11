@@ -242,6 +242,20 @@ export const FxRateSchema = z.object({
 });
 export type FxRate = z.infer<typeof FxRateSchema>;
 
+/**
+ * A row of `finance.v_fx_rates_current` (`00003004`; FA C20, Decision #588 flag (a)): the newest
+ * {@link FxRateSchema} observation of one `(base, quote)` pair. `FxService` reads its rate table from
+ * it in one query, as `anon` (the view is `security_invoker` over the table's public-read policy).
+ */
+export const FxRateCurrentSchema = FxRateSchema.pick({
+	base: true,
+	quote: true,
+	rate: true,
+	asOf: true,
+	provider: true,
+});
+export type FxRateCurrent = z.infer<typeof FxRateCurrentSchema>;
+
 /** The FX snapshot captured on a transaction/escrow at commit (reproducible settlement). */
 export const FxSnapshotSchema = z.object({
 	fxRate: z.number().nullable(),
