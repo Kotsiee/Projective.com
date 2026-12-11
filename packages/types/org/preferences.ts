@@ -136,6 +136,7 @@ export const ToggleableShortcutId = z.enum([
 	"focus-search",
 	"focus-header-search",
 	"focus-lane-search",
+	"screen-share",
 	"open-feedback",
 	"save",
 	"emoji-picker",

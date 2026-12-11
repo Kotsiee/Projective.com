@@ -4,6 +4,7 @@ import { computed, useSignal } from "@preact/signals";
 import { Button, DatePicker, MultiSelect, Select, SelectButton } from "@projective/ui/fields";
 import { RichTextEditor } from "@projective/ui/editor";
 import { HintPopover, Tooltip } from "@projective/ui/feedback";
+import { useMaskFigures } from "@projective/ui/utils/screen-share";
 import { TabStrip } from "@projective/ui/navigation";
 import { Icon } from "@projective/ui/icons";
 import { sanitizeRichText } from "@projective/types/richtext";
@@ -280,7 +281,9 @@ export function StageInspector(props: StageInspectorProps): JSX.Element {
 	/** The TabStrip names each tab `{PANEL_ID}-tab-{key}`, so the one panel labels itself by it. */
 	const tabId = (t: string) => `${PANEL_ID}-tab-${t}`;
 	const baseCents = ref.unitPriceCents ?? stage?.unitPriceCents ?? null;
-	const owed = fundingAskSentence(props.owed, formatTicketMoney, "work");
+	const mask = useMaskFigures();
+	const owedSentence = fundingAskSentence(props.owed, formatTicketMoney, "work");
+	const owed = owedSentence ? mask(owedSentence) : null;
 	const fixed = stageIntensityLocked(stage);
 	const back = props.nav === "back";
 

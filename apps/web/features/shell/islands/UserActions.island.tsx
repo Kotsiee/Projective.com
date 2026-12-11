@@ -1,5 +1,5 @@
 import type { JSX } from "preact";
-import { useSignal, useSignalEffect } from "@preact/signals";
+import { useComputed, useSignal, useSignalEffect } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
 import type { ContextType, UserContext } from "@projective/types/auth";
 import { PERSONAL_MEMBER_CONTEXT } from "@projective/types/auth";
@@ -71,6 +71,13 @@ import { onAvatarChanged } from "@web/utils/avatar-sync.ts";
 import { openFeedback } from "@web/features/feedback/core/feedback-bridge.ts";
 import { ProfileProgressAvatar } from "@web/features/shell/components/ProfileProgressAvatar.tsx";
 import { ContextSwitcherView } from "@web/features/shell/components/ContextSwitcherView.tsx";
+import { ScreenShareIndicator } from "@web/features/shell/components/ScreenShareIndicator.tsx";
+import { setScreenShareMode } from "@web/features/shell/core/screen-share-request.ts";
+import { screenShareChordOff } from "@web/features/shell/core/screen-share-state.ts";
+import { isAppleDevice, screenShareShortcutLabel } from "@web/features/shell/core/shortcuts.ts";
+import { screenShareActive } from "@projective/ui/utils/screen-share";
+import { ToggleSwitch } from "@projective/ui/fields";
+import { Icon } from "@projective/ui/icons";
 import { AllowanceMeter } from "@features/proposals/components/AllowanceMeter.tsx";
 import {
 	readShellSnapshot,
@@ -432,6 +439,18 @@ export default function UserActions(
 	].filter(Boolean).join(", ");
 
 	const theme = THEME_CONTROL[themePreference.value];
+
+	// Screen sharing mode's row (Decision #297): the switch reads the store and asks the bridge to
+	// change it, so cookie, sweep and announcement run once wherever the change starts. The chord hint
+	// is read once hydrated (the server cannot tell an Apple device) and drops when the chord is off.
+	const shareOn = useComputed(() => screenShareActive.value);
+	const shareChord = useSignal<string | null>(null);
+	useEffect(() => {
+		if (screenShareChordOff()) return;
+		const nav = globalThis.navigator;
+		const apple = isAppleDevice(nav.platform || nav.userAgent);
+		shareChord.value = screenShareShortcutLabel(apple);
+	}, []);
 
 	// #region Header right-click menu (Decision #370)
 	// Who the viewer may act as besides who they are acting as now. The token says whether they hold a
@@ -837,6 +856,43 @@ export default function UserActions(
 
 			<div class="ui-menu-separator" role="separator" />
 
+			{
+				/* Screen sharing mode (Decision #297): a switch, not a menuitemcheckbox, because this panel
+				   is a labelled dialog rather than a menu. Its text is its label, so a press anywhere on the
+				   words flips it; the chord is its description. */
+			}
+			<div class="shell-account__share">
+				<span class="ui-menu-item__icon shell-menu__icon" aria-hidden="true">
+					<Icon name={shareOn.value ? "eye-off" : "eye"} />
+				</span>
+				<label
+					class="shell-account__share-text"
+					for={focusRef ? "acct-share" : "acct-share-sheet"}
+				>
+					<span class="shell-menu__label">Screen sharing mode</span>
+					{shareChord.value
+						? (
+							<span
+								class="shell-account__share-chord"
+								id={focusRef ? "acct-share-keys" : "acct-share-keys-sheet"}
+							>
+								{shareChord.value}
+							</span>
+						)
+						: null}
+				</label>
+				<ToggleSwitch
+					id={focusRef ? "acct-share" : "acct-share-sheet"}
+					size="sm"
+					value={shareOn}
+					onValueChange={(on) => setScreenShareMode(on)}
+					aria-label="Screen sharing mode"
+					aria-describedby={shareChord.value
+						? (focusRef ? "acct-share-keys" : "acct-share-keys-sheet")
+						: undefined}
+				/>
+			</div>
+
 			{/* Footer rig — the theme preference (light → dark → system) and Log out. */}
 			<div class="shell-account__foot">
 				<Button
@@ -930,6 +986,9 @@ export default function UserActions(
 
 	return (
 		<div class="shell-util">
+			{/* Screen sharing mode's reminder (Decision #297): drawn only while it is on; a press turns it off. */}
+			<ScreenShareIndicator class="shell-util__btn shell-util__btn--share" />
+
 			{/* Create — context-aware quick-create menu (desktop; Create is a bottom-nav primary on mobile) */}
 			<ActionMenu
 				model={createOptions.map((opt) => ({

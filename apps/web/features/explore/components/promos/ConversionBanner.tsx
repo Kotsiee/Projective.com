@@ -2,6 +2,7 @@ import type { JSX } from "preact";
 import { AvatarStack, MetaLine, ProgressiveImage } from "@projective/ui/display";
 import { Button } from "@projective/ui/fields";
 import { Icon } from "@projective/ui/icons";
+import { useMaskFigures } from "@projective/ui/utils/screen-share";
 import { KhatamField } from "../KhatamField.tsx";
 import type { CtaAction, CtaPromo, CtaProofStage, CtaTrack } from "../../types/explore-types.ts";
 
@@ -97,6 +98,8 @@ function ProofBanner({ slot, authed }: { slot: ProofPromo; authed: boolean }): J
 function EscrowProof(
 	{ caption, stages }: { caption: string; stages: CtaProofStage[] },
 ): JSX.Element {
+	// An example's figures are masked too while screen sharing: the frame shows no amount at all.
+	const mask = useMaskFigures();
 	return (
 		<figure class="ex-proof">
 			<figcaption class="ex-proof__caption">
@@ -115,7 +118,7 @@ function EscrowProof(
 						{stage.note
 							? (
 								<span class={`ex-proof__note ex-proof__note--${stage.state}`}>
-									{stage.note}
+									{mask(stage.note)}
 								</span>
 							)
 							: null}

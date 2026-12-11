@@ -11,7 +11,9 @@ import {
 	isFocusLaneSearchShortcut,
 	isFocusSearchShortcut,
 	isOpenFeedbackShortcut,
+	isScreenShareShortcut,
 	isToggleSidebarShortcut,
+	screenShareShortcutLabel,
 	type ShortcutKey,
 	type ShortcutPress,
 	type ShortcutTarget,
@@ -269,5 +271,40 @@ Deno.test("bareLetterOf — lowercase letters, and the key position on a non-Lat
 	assertEquals(bareLetterOf(press({ key: "а", code: "KeyF", ctrlKey: false })), "f");
 	assertEquals(bareLetterOf(press({ key: "Enter", code: "Enter", ctrlKey: false })), null);
 	assertEquals(bareLetterOf(press({ key: "1", code: "Digit1", ctrlKey: false })), null);
+});
+// #endregion
+
+// #region Screen sharing mode — Ctrl/Cmd + Shift + S (Decision #297)
+Deno.test("isScreenShareShortcut — Ctrl or Cmd with Shift and S, either case", () => {
+	const s = (patch: Partial<ShortcutKey>) =>
+		press({ key: "S", code: "KeyS", shiftKey: true, ...patch });
+	assertEquals(isScreenShareShortcut(s({})), true);
+	assertEquals(isScreenShareShortcut(s({ ctrlKey: false, metaKey: true })), true);
+	assertEquals(isScreenShareShortcut(s({ key: "s" })), true);
+	// Both command modifiers at once still mean the chord: the spec reads ctrlKey || metaKey.
+	assertEquals(isScreenShareShortcut(s({ metaKey: true })), true);
+});
+
+Deno.test("isScreenShareShortcut — no Shift, Alt, a held key or a taken key never fires it", () => {
+	const s = (patch: Partial<ShortcutKey>) =>
+		press({ key: "S", code: "KeyS", shiftKey: true, ...patch });
+	assertEquals(isScreenShareShortcut(s({ shiftKey: false, key: "s" })), false);
+	assertEquals(isScreenShareShortcut(s({ altKey: true })), false);
+	assertEquals(isScreenShareShortcut(s({ repeat: true })), false);
+	assertEquals(isScreenShareShortcut(s({ defaultPrevented: true })), false);
+	assertEquals(isScreenShareShortcut(s({ ctrlKey: false, metaKey: false })), false);
+	assertEquals(isScreenShareShortcut(s({ key: "D", code: "KeyD" })), false);
+});
+
+Deno.test("isScreenShareShortcut — matched by position on a non-Latin layout, never by position on a Latin one", () => {
+	const s = (patch: Partial<ShortcutKey>) => press({ code: "KeyS", shiftKey: true, ...patch });
+	assertEquals(isScreenShareShortcut(s({ key: "Ы" })), true);
+	// Dvorak puts O on the KeyS position: a Latin letter is matched by itself, never by position.
+	assertEquals(isScreenShareShortcut(s({ key: "O" })), false);
+});
+
+Deno.test("screenShareShortcutLabel — the one hint every surface shows", () => {
+	assertEquals(screenShareShortcutLabel(true), "⌘⇧S");
+	assertEquals(screenShareShortcutLabel(false), "Ctrl+Shift+S");
 });
 // #endregion

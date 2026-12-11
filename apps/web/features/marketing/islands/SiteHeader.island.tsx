@@ -2,6 +2,7 @@ import "../styles/site-shell.css";
 import { useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
 import ThemeToggle from "@web/features/theme/islands/ThemeToggle.island.tsx";
+import { ScreenShareIndicator } from "@web/features/shell/components/ScreenShareIndicator.tsx";
 import { MEGA_MENUS } from "../core/megamenu-data.ts";
 import { Icon } from "@projective/ui/icons";
 import { Drawer } from "@projective/ui/feedback";
@@ -302,6 +303,9 @@ export default function SiteHeader(
 						/>
 					</label>
 				</form>
+
+				{/* Screen sharing mode's reminder (Decision #297): drawn only while it is on, at every width. */}
+				<ScreenShareIndicator class="site-header__share" />
 
 				<div class="site-header__actions">
 					<ThemeToggle />

@@ -44,6 +44,7 @@ export const SettingsSectionKey = z.enum([
 	"language",
 	"appearance",
 	"shortcuts",
+	"privacy",
 	"notifications",
 	"messaging",
 	"scheduling",
@@ -199,6 +200,17 @@ export const ShortcutsSectionSchema = z.object({
 	live: z.boolean(),
 });
 
+/**
+ * Privacy & screen sharing (Decision #297) — screen sharing mode, per device. Nothing is stored on the
+ * account: `screenShare` is the request's own reading (the `pj.screen_share` cookie mirror, as
+ * `ctx.state.screenShare`), so the section's first paint matches the page under it. Once hydrated the
+ * switch follows the device's store, which the chord, the account menu and other tabs also move.
+ */
+export const PrivacySectionSchema = z.object({
+	section: z.literal("privacy"),
+	screenShare: z.boolean(),
+});
+
 export const NotificationsSectionSchema = z.object({
 	section: z.literal("notifications"),
 	center: NotificationCenterSchema.nullable(),
@@ -259,6 +271,7 @@ export const SettingsSectionDataSchema = z.discriminatedUnion("section", [
 	LanguageSectionSchema,
 	AppearanceSectionSchema,
 	ShortcutsSectionSchema,
+	PrivacySectionSchema,
 	NotificationsSectionSchema,
 	MessagingSectionSchema,
 	SchedulingSectionSchema,

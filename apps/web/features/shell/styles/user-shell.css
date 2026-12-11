@@ -203,6 +203,28 @@
     color: var(--primary-ink);
 }
 
+/* Screen sharing mode's reminder (Decision #297) wears the open state's tint for as long as it is
+   drawn: the mode is on, and a press turns it off. Its eye-off glyph is the second channel. The
+   fill is the solid `--primary-tint`: a resting fill is never translucent (§B.4.2). */
+.shell-util__btn--share {
+    background: var(--primary-tint);
+    color: var(--primary-ink);
+}
+
+.shell-util__btn--share:active {
+    transform: scale(var(--btn-press-scale));
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .shell-util__btn--share:active {
+        transform: none;
+    }
+}
+
+:root[data-motion="reduced"] .shell-util__btn--share:active {
+    transform: none;
+}
+
 .shell-util__btn:focus-visible,
 .shell-util__profile:focus-visible {
     outline: none;
@@ -753,6 +775,31 @@ a.shell-setup__step:hover {
     justify-content: space-between;
     gap: var(--space-2);
     padding: var(--space-px) var(--space-1);
+}
+
+/* Screen sharing mode: icon, the words (its label) with the chord as a meta line under them, the
+   switch at the end. The panel is too narrow to hold the words and the chord on one line. */
+.shell-account__share {
+    display: flex;
+    align-items: center;
+    gap: var(--space-2);
+    padding: var(--space-1) var(--space-2);
+    color: var(--on-surface);
+}
+
+.shell-account__share-text {
+    display: flex;
+    flex: 1 1 auto;
+    flex-direction: column;
+    align-items: flex-start;
+    min-inline-size: 0;
+    cursor: pointer;
+}
+
+.shell-account__share-chord {
+    font-size: var(--text-xs);
+    color: var(--text-secondary);
+    white-space: nowrap;
 }
 
 .shell-account__theme svg,

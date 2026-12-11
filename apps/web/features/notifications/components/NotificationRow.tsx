@@ -5,6 +5,7 @@ import type { NotificationInboxItem } from "@projective/types/comms";
 import { Button, Checkbox } from "@projective/ui/fields";
 import { Tooltip } from "@projective/ui/feedback";
 import { Icon } from "@projective/ui/icons";
+import { maskSensitiveText, useScreenShareActive } from "@projective/ui/utils/screen-share";
 import { UserAvatar } from "@web/components/UserAvatar.tsx";
 import { metaLine } from "../core/notification-model.ts";
 import { CATEGORY_ICON } from "../core/inbox-icons.ts";
@@ -30,10 +31,16 @@ export interface NotificationRowProps {
  * in `--text-secondary` — category · context · time · group count — never pills. An unread row sits
  * on the next solid surface step and carries a dot the link's accessible name repeats. The whole row
  * is a link to its `actionUrl`; a row with no unambiguous destination is a button that only marks it
- * read. Archive is a sibling control, never nested in the link, revealed on hover or focus.
+ * read. Archive is a sibling control, never nested in the link, revealed on hover or focus. While
+ * screen sharing mode is on (Decision #297 flag (f)) the title and body are read through
+ * `maskSensitiveText`: their copy arrives pre-formatted, so a figure, email address or phone number
+ * in it is masked here, in the accessible names too.
  */
 export function NotificationRow(props: NotificationRowProps): JSX.Element {
 	const { item, now, onOpen, onArchive, selected, onSelect } = props;
+	const sharing = useScreenShareActive();
+	const title = sharing ? maskSensitiveText(item.title) : item.title;
+	const body = sharing ? maskSensitiveText(item.body) : item.body;
 	const ticked = useSignal(!!selected);
 	useEffect(() => {
 		ticked.value = !!selected;
@@ -52,9 +59,9 @@ export function NotificationRow(props: NotificationRowProps): JSX.Element {
 			<span class="ntf-row__body">
 				<span class="ntf-row__title">
 					{item.isUnread ? <span class="ui-visually-hidden">Unread:</span> : null}
-					{item.title}
+					{title}
 				</span>
-				<span class="ntf-row__text">{item.body}</span>
+				<span class="ntf-row__text">{body}</span>
 				<span class="ntf-row__meta">{metaLine(item, now)}</span>
 			</span>
 		</>
@@ -67,7 +74,7 @@ export function NotificationRow(props: NotificationRowProps): JSX.Element {
 					<span class="ntf-row__select">
 						<Checkbox
 							value={ticked}
-							aria-label={`Select: ${item.title}`}
+							aria-label={`Select: ${title}`}
 							onValueChange={(on) => onSelect(item, on)}
 						/>
 					</span>
@@ -95,7 +102,7 @@ export function NotificationRow(props: NotificationRowProps): JSX.Element {
 								size="sm"
 								iconOnly
 								icon={<Icon name="archive-box" />}
-								aria-label={`Archive: ${item.title}`}
+								aria-label={`Archive: ${title}`}
 								onClick={() => onArchive(item)}
 							/>
 						</Tooltip>

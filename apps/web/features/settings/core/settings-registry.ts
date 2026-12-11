@@ -126,6 +126,14 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionMeta[] = [
 		surface: "modal",
 	},
 	{
+		key: "privacy",
+		label: "Privacy & screen sharing",
+		description: "Hide money, contact details and client names while you show your screen",
+		icon: "eye-off",
+		keywords: ["screen sharing", "streamer mode", "streaming", "presenting", "privacy"],
+		surface: "modal",
+	},
+	{
 		key: "notifications",
 		label: "Notifications",
 		description: "What reaches you, where, and when it stays quiet",
@@ -321,7 +329,15 @@ export const SETTINGS_REGISTRY: readonly SettingsRegistryEntry[] = [
 		label: "Discovery visibility",
 		description: "Public, unlisted or private",
 		icon: "eye",
-		keywords: ["public", "private", "unlisted", "hide profile", "search results", "discoverable"],
+		keywords: [
+			"public",
+			"private",
+			"unlisted",
+			"hide profile",
+			"search results",
+			"discoverable",
+			"privacy",
+		],
 		surface: "modal",
 		anchor: "visibility",
 	},
@@ -528,6 +544,26 @@ export const SETTINGS_REGISTRY: readonly SettingsRegistryEntry[] = [
 		keywords: ["hotkeys", "keys", "disable shortcut", "slash", "accidental", "speech input"],
 		surface: "modal",
 		anchor: "shortcut-list",
+	},
+	// Privacy & screen sharing (Decision #297): per device, so it has no gate and saves nothing to the account.
+	{
+		key: "privacy.screen-share",
+		section: "privacy",
+		label: "Screen sharing mode",
+		description: "Hide money, contact details and client names on this device",
+		icon: "eye-off",
+		keywords: [
+			"streamer mode",
+			"stream",
+			"screen share",
+			"presentation",
+			"demo",
+			"hide balance",
+			"hide amounts",
+			"obs",
+		],
+		surface: "modal",
+		anchor: "screen-share",
 	},
 	// Notifications
 	{

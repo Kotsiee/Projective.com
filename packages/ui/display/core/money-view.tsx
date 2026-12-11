@@ -283,12 +283,15 @@ export function MoneyView(props: MoneyViewProps): JSX.Element {
 	// `data-money-live` tells the app's DOM sweep to leave this instance alone, because it will
 	// re-render itself from the store. It can ONLY be set from an effect — which is exactly right:
 	// an effect runs on hydration and never during SSR, so the flag answers "is this instance
-	// actually reactive" with the one signal that genuinely knows, rather than with a guess.
+	// actually reactive" with the one signal that genuinely knows, rather than with a guess. Screen
+	// sharing mode swaps the plain figure for `MaskedMoney` and back, and each swap mounts a new
+	// element, so the flag is set again whenever the branch changes; without it the next sweep would
+	// rewrite a live figure and the bridge would count it as masked from the first byte.
 	const host = useRef<HTMLSpanElement>(null);
+	const masked = useScreenShareActive();
 	useEffect(() => {
 		if (host.current) host.current.dataset.moneyLive = "1";
-	}, []);
-	const masked = useScreenShareActive();
+	}, [masked]);
 
 	if (masked) {
 		return (

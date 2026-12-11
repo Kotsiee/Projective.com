@@ -1,11 +1,16 @@
 import { assertEquals } from "@std/assert";
 import { renderToString } from "npm:preact-render-to-string@^6.7.0";
 import {
+	maskContacts,
 	maskFigures,
+	maskSensitiveText,
+	SCREEN_SHARE_EMAIL_STAND_IN,
+	SCREEN_SHARE_PHONE_STAND_IN,
 	screenShareActive,
 	ScreenShareContext,
 	setAmbientScreenShareResolver,
 	setScreenShareActive,
+	useMaskContacts,
 	useMaskFigures,
 	useScreenShareActive,
 } from "./screen-share.ts";
@@ -92,4 +97,43 @@ Deno.test("maskFigures — money becomes its symbol and the fixed run; dates and
 	];
 	for (const [input, want] of cases) assertEquals(maskFigures(input), want, input);
 	assertEquals(maskFigures("£5"), maskFigures("£987,654,321"));
+});
+Deno.test("maskContacts — email addresses and international phone numbers become stand-ins", () => {
+	const E = SCREEN_SHARE_EMAIL_STAND_IN;
+	const P = SCREEN_SHARE_PHONE_STAND_IN;
+	const cases: Array<[string, string]> = [
+		["Remove maris.delacroix@example.com?", `Remove ${E}?`],
+		["We sent a link to a.b+tag@mail.co.uk.", `We sent a link to ${E}.`],
+		["Call +44 20 7946 0958 today", `Call ${P} today`],
+		["+1 (415) 555-0132", P],
+		["Ticket 4 of 12 · due 12/03/2026", "Ticket 4 of 12 · due 12/03/2026"],
+		["@handle mentioned you", "@handle mentioned you"],
+		["+3 more", "+3 more"],
+	];
+	for (const [input, want] of cases) assertEquals(maskContacts(input), want, input);
+});
+
+Deno.test("maskSensitiveText — figures and contacts in one pass", () => {
+	assertEquals(
+		maskSensitiveText("Sent £1,200.00 to ops@example.com"),
+		`Sent £•••••• to ${SCREEN_SHARE_EMAIL_STAND_IN}`,
+	);
+});
+
+Deno.test("useMaskContacts — masks only while the mode is on", () => {
+	function Label() {
+		return <b>{useMaskContacts()("Signed in as ops@example.com")}</b>;
+	}
+	const on = renderToString(
+		<ScreenShareContext.Provider value={{ active: true }}>
+			<Label />
+		</ScreenShareContext.Provider>,
+	);
+	const off = renderToString(
+		<ScreenShareContext.Provider value={{ active: false }}>
+			<Label />
+		</ScreenShareContext.Provider>,
+	);
+	assertEquals(on, `<b>Signed in as ${SCREEN_SHARE_EMAIL_STAND_IN}</b>`);
+	assertEquals(off, "<b>Signed in as ops@example.com</b>");
 });

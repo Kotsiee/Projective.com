@@ -21,6 +21,7 @@ import { Button } from "@projective/ui/fields";
 import { Icon, type IconName } from "@projective/ui/icons";
 import { ScrollRail } from "@projective/ui/layout";
 import { Obscure } from "@projective/ui/utils";
+import { useMaskFigures } from "@projective/ui/utils/screen-share";
 import { setupStepHref } from "@features/shell/core/account-setup.ts";
 import {
 	ATTENTION_ACTION,
@@ -70,6 +71,9 @@ function AttentionQueue(
 	},
 ) {
 	const stamp = useContext(HomeStampContext);
+	// A queue item's title and context can name an amount ("…request for US$16,000.00"): masked while
+	// screen sharing; the structured `amount` beside them is a MoneyView.
+	const mask = useMaskFigures();
 	const inbox = attention.notifications.ok ? attention.notifications.data : null;
 	const unread = inbox && inbox.unread > 0 ? inbox : null;
 	// One queue: the unread notifications are a row of it, so "All caught up" means truly nothing.
@@ -123,11 +127,11 @@ function AttentionQueue(
 										</span>
 										<div class="home-row__text">
 											<p class="home-row__title">
-												<a href={item.href}>{item.title}</a>
+												<a href={item.href}>{mask(item.title)}</a>
 											</p>
 											<MetaLine
 												items={[
-													...item.context,
+													...item.context.map(mask),
 													due
 														? {
 															text: due,

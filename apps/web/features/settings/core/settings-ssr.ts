@@ -60,6 +60,8 @@ export interface SettingsReadInput {
 	actor: ReadActor;
 	/** The device's own overlays (the `pj.a11y` cookie) — the appearance fallback. */
 	a11y?: A11yOverlays | null;
+	/** Screen sharing mode as this request reads it (`ctx.state.screenShare`, Decision #297). */
+	screenShare?: boolean;
 	/** The Dev Context Switcher's channel-delivery override ({@link deliveryOverrideOf}). */
 	deliveryOverride?: ChannelLivenessOverride | null;
 	/** The Dev Context Switcher's email-deliverability override ({@link deliverabilityOverrideOf}). */
@@ -216,6 +218,8 @@ async function readSection(
 				error: null,
 			};
 		}
+		case "privacy":
+			return { data: emptySection(key, input), error: null };
 		case "notifications": {
 			const [res, under16] = await Promise.all([
 				NotificationCenterBackendService.center(actor),
@@ -311,6 +315,8 @@ function emptySection(key: SettingsSectionKey, input: SettingsReadInput): Settin
 			return { section: "appearance", appearance: emptyAppearance(input), live: false };
 		case "shortcuts":
 			return { section: "shortcuts", uiSettings: deviceUi(input), live: false };
+		case "privacy":
+			return { section: "privacy", screenShare: input.screenShare === true };
 		case "notifications":
 			return { section: "notifications", center: null, delivery: NO_LIVE_CHANNELS, under16: false };
 		case "messaging":

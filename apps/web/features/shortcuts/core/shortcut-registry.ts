@@ -319,6 +319,15 @@ const SHORTCUTS: readonly ShortcutDefinition[] = [
 		keys: ["Mod", "S"],
 		isProtected: false,
 	},
+	{
+		id: "screen-share",
+		category: "General",
+		label: "Screen sharing mode",
+		description:
+			"Hides money, contact details and client names on this device, or shows them again. Works from inside a field. Firefox and Edge use these keys for screenshots: turn this off to keep theirs.",
+		keys: ["Mod", "Shift", "S"],
+		isProtected: false,
+	},
 ];
 // #endregion
 

@@ -9,8 +9,11 @@ import { type Browser, chromium, type Page } from "npm:playwright-core@1.56.1";
  * `data-*`, `title` or `aria-*` attribute — and no project header names its client's legal name.
  *
  * It drives a RUNNING dev server on the LIVE local database (`deno task dev`), signs in as the
- * seeded personas (Seed.md) and walks their surfaces. Every non-GET API call is aborted, so nothing
- * is written. Message text is exempt (it stays readable by rule); island props serialized into
+ * seeded personas (Seed.md) and walks their surfaces twice: once as the browser paints them, and once
+ * with JavaScript off, so the server's own first byte is held to the same rule (a page that flashes a
+ * real balance before hiding it is a defect). A third test turns the mode on and off the four ways a
+ * person can (the chord, the top-bar mark, the account menu, Settings) and checks another tab
+ * follows. Every non-GET API call is aborted, so nothing is written. Message text is exempt (it stays readable by rule); island props serialized into
  * `<script>` are outside the threat model (Decision #297 flag (g)) and are not read.
  *
  *   deno test --allow-env --allow-read --allow-write --allow-net --allow-run --allow-sys \
@@ -19,7 +22,8 @@ import { type Browser, chromium, type Page } from "npm:playwright-core@1.56.1";
  * Environment: `E2E_BASE_URL` (default `http://localhost:13041`), `E2E_PASSWORD` (default the shared
  * dev password documented in Seed.md, read at runtime — never committed), `E2E_CHROMIUM`,
  * `E2E_DOCKER`, `E2E_DB_CONTAINER` (as `billing.spec.ts`), `E2E_AREAS` (a comma list to run a
- * subset), `E2E_SHOTS` (a directory to save a screenshot per page).
+ * subset), `E2E_SHOTS` (a directory to save a screenshot per page), `E2E_TIMEOUT_MS` (a page's
+ * load budget, default 120 s; a cold dev server under load needs more).
  */
 
 // #region Configuration
@@ -29,6 +33,7 @@ const DOCKER = Deno.env.get("E2E_DOCKER") ?? "docker";
 const CONTAINER = Deno.env.get("E2E_DB_CONTAINER") ?? "supabase_db_Projective";
 const SHOTS = Deno.env.get("E2E_SHOTS");
 const ONLY = Deno.env.get("E2E_AREAS")?.split(",").map((a) => a.trim()).filter(Boolean);
+const PAGE_TIMEOUT = Number(Deno.env.get("E2E_TIMEOUT_MS") ?? 120_000);
 
 interface Area {
 	area: string;
@@ -52,8 +57,12 @@ const AREAS: Area[] = [
 			"/settings/billing",
 			"/settings/verification",
 			"/settings/integrations",
+			"/settings/privacy",
 		],
 	},
+	{ area: "home", who: "marisdelacroix", paths: ["/home", "/home/analytics", "/home/activity"] },
+	{ area: "home-team", who: "kwamemensah", paths: ["/home", "/home/activity"] },
+	{ area: "notifications", who: "marisdelacroix", paths: ["/notifications"] },
 	{ area: "projects", who: "noor", paths: ["{project}", "{project}/board"] },
 	{ area: "projects-team", who: "hannahcole", paths: ["{project}", "{project}/board"] },
 	{ area: "calendar", who: "marisdelacroix", paths: ["/calendar"] },
@@ -139,12 +148,25 @@ async function projectsOf(who: string): Promise<Array<{ slug: string; legal: str
 	});
 }
 
-async function signIn(browser: Browser, who: string): Promise<Page> {
+/** How a walk's browser starts: with the mode's cookie or without, and with JavaScript or without. */
+interface WalkOptions {
+	sharing: boolean;
+	javaScript: boolean;
+}
+
+async function signIn(
+	browser: Browser,
+	who: string,
+	options: WalkOptions = { sharing: true, javaScript: true },
+): Promise<Page> {
 	const context = await browser.newContext({
 		baseURL: BASE,
 		viewport: { width: 1440, height: 960 },
+		javaScriptEnabled: options.javaScript,
 	});
-	await context.addCookies([{ name: "pj.screen_share", value: "1", url: BASE }]);
+	if (options.sharing) {
+		await context.addCookies([{ name: "pj.screen_share", value: "1", url: BASE }]);
+	}
 	await context.route("**/api/**", async (route) => {
 		const req = route.request();
 		const path = new URL(req.url()).pathname;
@@ -165,15 +187,23 @@ async function signIn(browser: Browser, who: string): Promise<Page> {
 
 /**
  * Every text node in the document (messages exempt; screen-reader-only text counts, because it is
- * in the DOM and in the accessible name) and every `data-*`, `title` and `aria-*` value.
+ * in the DOM and in the accessible name) and every `data-*`, `title` and `aria-*` value. Text
+ * nodes of one element join with a space; text in different elements joins with U+2063, which no
+ * detector's `\s` crosses, so a currency code ending one line and a count starting the next
+ * ("Listed at US$•••••• USD" beside a stage numbered "1") are never read as one figure.
  */
 function harvest(): { text: string; attributes: string[]; active: string | null } {
 	const exempt =
 		"script, style, template, .msg-bubble__body, .msg-conv__body, .msg-ctx__body, [data-dev-overlay]";
 	const parts: string[] = [];
+	let last: Element | null = null;
 	const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
 	for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-		if (!node.parentElement?.closest(exempt)) parts.push(node.textContent ?? "");
+		const parent = node.parentElement;
+		if (!parent || parent.closest(exempt)) continue;
+		if (parts.length > 0) parts.push(parent === last ? " " : "\u2063");
+		parts.push(node.textContent ?? "");
+		last = parent;
 	}
 	const attributes: string[] = [];
 	for (const el of document.body.querySelectorAll("*")) {
@@ -186,7 +216,7 @@ function harvest(): { text: string; attributes: string[]; active: string | null 
 		}
 	}
 	return {
-		text: parts.join(" "),
+		text: parts.join(""),
 		attributes,
 		active: document.documentElement.getAttribute("data-screen-share"),
 	};
@@ -201,57 +231,201 @@ function headerText(): string {
 // #endregion
 
 // #region The gate
+/** Walk every area with the mode on and return what leaked. */
+async function sweep(javaScript: boolean): Promise<string[]> {
+	const browser = await launch();
+	const findings: string[] = [];
+	const pass = javaScript ? "" : " (server render)";
+	try {
+		for (const { area, who, paths } of AREAS) {
+			if (ONLY && !ONLY.includes(area)) continue;
+			const page = await signIn(browser, who, { sharing: true, javaScript });
+			const projects = paths.some((p) => p.includes("{project}")) ? await projectsOf(who) : [];
+			const routes = paths.flatMap((p) =>
+				p.includes("{project}")
+					? projects.map((pr) => ({
+						path: p.replace("{project}", `/projects/${pr.slug}`),
+						legal: pr.legal,
+					}))
+					: [{ path: p, legal: null as string | null }]
+			);
+			for (const { path, legal } of routes) {
+				const res = await page.goto(path, { waitUntil: "load", timeout: PAGE_TIMEOUT });
+				await page.waitForLoadState("networkidle", { timeout: 15_000 }).catch(() => {});
+				await page.waitForTimeout(600);
+				const status = res?.status() ?? 0;
+				const seen = await page.evaluate(harvest);
+				if (SHOTS) {
+					await page.screenshot({
+						path: `${SHOTS}/${area}${javaScript ? "" : "-ssr"}-${path.replace(/\W+/g, "_")}.png`,
+					});
+				}
+				if (seen.active !== "active") {
+					findings.push(`${area} ${path}${pass}: the mode is not on (${status})`);
+				}
+				for (const [kind, re] of DETECTORS) {
+					const inText = seen.text.match(re);
+					if (inText) findings.push(`${area} ${path}${pass}: ${kind} in text "${inText[0]}"`);
+					const inAttr = seen.attributes.find((a) => re.test(a));
+					if (inAttr) findings.push(`${area} ${path}${pass}: ${kind} in ${inAttr.slice(0, 120)}`);
+				}
+				if (legal) {
+					const header = await page.evaluate(headerText);
+					if (header.includes(legal)) {
+						findings.push(`${area} ${path}${pass}: client legal name "${legal}" in header`);
+					}
+				}
+			}
+			await page.context().close();
+		}
+	} finally {
+		await browser.close();
+	}
+	return findings;
+}
+
 Deno.test({
 	name: "screen sharing mode — no sensitive value reaches the frame on any walked surface",
 	sanitizeOps: false,
 	sanitizeResources: false,
 	async fn() {
+		const findings = await sweep(true);
+		assert(findings.length === 0, `screen sharing leaks:\n${findings.join("\n")}`);
+	},
+});
+
+Deno.test({
+	name: "screen sharing mode — the server's first byte is already masked (JavaScript off)",
+	sanitizeOps: false,
+	sanitizeResources: false,
+	async fn() {
+		const findings = await sweep(false);
+		assert(findings.length === 0, `screen sharing leaks before hydration:\n${findings.join("\n")}`);
+	},
+});
+// #endregion
+
+// #region The switches
+/** What the page shows now: whether the mode is on, the top-bar mark, and a raw figure in its text. */
+function shown(moneySource: string): { active: boolean; mark: boolean; money: boolean } {
+	const money = new RegExp(moneySource);
+	const exempt = "script, style, template, [data-dev-overlay]";
+	const parts: string[] = [];
+	let last: Element | null = null;
+	const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+	for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+		const parent = node.parentElement;
+		if (!parent || parent.closest(exempt)) continue;
+		if (parts.length > 0) parts.push(parent === last ? " " : "\u2063");
+		parts.push(node.textContent ?? "");
+		last = parent;
+	}
+	return {
+		active: document.documentElement.getAttribute("data-screen-share") === "active",
+		mark: !!document.querySelector('button[aria-label="Screen sharing mode on, turn off"]'),
+		money: money.test(parts.join("")),
+	};
+}
+
+async function state(page: Page) {
+	return await page.evaluate(shown, MONEY.source);
+}
+
+/** Wait until `page` shows the mode as `on` (and, when on, its mark), or fail naming `how`. */
+async function expectMode(page: Page, on: boolean, how: string): Promise<void> {
+	const until = Date.now() + 15_000;
+	let last = await state(page);
+	while (Date.now() < until) {
+		last = await state(page);
+		if (last.active === on && last.mark === on && (!on || !last.money)) return;
+		await page.waitForTimeout(250);
+	}
+	throw new Error(`${how}: expected the mode ${on ? "on" : "off"}, saw ${JSON.stringify(last)}`);
+}
+
+/**
+ * Press the chord until the bridge answers: a key pressed before the page hydrates reaches no
+ * listener, and a cold dev server can take a minute to hydrate.
+ */
+async function pressChordUntil(page: Page, on: boolean): Promise<void> {
+	const until = Date.now() + PAGE_TIMEOUT;
+	while (Date.now() < until) {
+		await page.keyboard.press("Control+Shift+S");
+		await page.waitForTimeout(1_500);
+		if ((await state(page)).active === on) return;
+	}
+	throw new Error(`the chord never turned the mode ${on ? "on" : "off"}`);
+}
+
+Deno.test({
+	name:
+		"screen sharing mode — the chord, the top-bar mark, the account menu and Settings switch it, in every tab",
+	sanitizeOps: false,
+	sanitizeResources: false,
+	async fn() {
+		if (ONLY && !ONLY.includes("switches")) return;
 		const browser = await launch();
-		const findings: string[] = [];
 		try {
-			for (const { area, who, paths } of AREAS) {
-				if (ONLY && !ONLY.includes(area)) continue;
-				const page = await signIn(browser, who);
-				const projects = paths.some((p) => p.includes("{project}")) ? await projectsOf(who) : [];
-				const routes = paths.flatMap((p) =>
-					p.includes("{project}")
-						? projects.map((pr) => ({
-							path: p.replace("{project}", `/projects/${pr.slug}`),
-							legal: pr.legal,
-						}))
-						: [{ path: p, legal: null as string | null }]
-				);
-				for (const { path, legal } of routes) {
-					const res = await page.goto(path, { waitUntil: "load", timeout: 120_000 });
-					await page.waitForLoadState("networkidle", { timeout: 15_000 }).catch(() => {});
-					await page.waitForTimeout(600);
-					const status = res?.status() ?? 0;
-					const seen = await page.evaluate(harvest);
-					if (SHOTS) {
-						await page.screenshot({ path: `${SHOTS}/${area}-${path.replace(/\W+/g, "_")}.png` });
-					}
-					if (seen.active !== "active") {
-						findings.push(`${area} ${path}: the mode is not on (${status})`);
-					}
-					for (const [kind, re] of DETECTORS) {
-						const inText = seen.text.match(re);
-						if (inText) findings.push(`${area} ${path}: ${kind} in text "${inText[0]}"`);
-						const inAttr = seen.attributes.find((a) => re.test(a));
-						if (inAttr) findings.push(`${area} ${path}: ${kind} in ${inAttr.slice(0, 120)}`);
-					}
-					if (legal) {
-						const header = await page.evaluate(headerText);
-						if (header.includes(legal)) {
-							findings.push(`${area} ${path}: client legal name "${legal}" in header`);
-						}
-					}
-				}
-				await page.context().close();
+			const page = await signIn(browser, "marisdelacroix", { sharing: false, javaScript: true });
+			const other = await page.context().newPage();
+			for (const tab of [page, other]) {
+				await tab.goto("/wallet", { waitUntil: "load", timeout: PAGE_TIMEOUT });
+				await tab.waitForLoadState("networkidle", { timeout: 15_000 }).catch(() => {});
 			}
+			const before = await state(page);
+			assert(!before.active && !before.mark, "the mode is on before anything turned it on");
+			assert(
+				before.money,
+				"the wallet shows no figure with the mode off, so the walk proves nothing",
+			);
+
+			// The chord, from the page body: this tab masks, the other tab follows.
+			await page.bringToFront();
+			await pressChordUntil(page, true);
+			await expectMode(page, true, "the chord");
+			await expectMode(other, true, "the other tab after the chord");
+			const cookie = (await page.context().cookies()).find((c) => c.name === "pj.screen_share");
+			assertEquals(cookie?.value, "1", "the cookie mirror is not written");
+
+			// The top-bar mark turns it off everywhere.
+			await page.click('button[aria-label="Screen sharing mode on, turn off"]');
+			await expectMode(page, false, "the top-bar mark");
+			await expectMode(other, false, "the other tab after the mark");
+
+			// The account menu's switch.
+			await page.click("button.shell-util__profile.shell-util__slot--desktop");
+			const menuSwitch = page.locator('[role="switch"][aria-label="Screen sharing mode"]').first();
+			await menuSwitch.waitFor({ state: "visible", timeout: 15_000 });
+			if (SHOTS) await page.screenshot({ path: `${SHOTS}/switches-account-menu.png` });
+			assertEquals(await menuSwitch.getAttribute("aria-checked"), "false");
+			await menuSwitch.click();
+			await expectMode(page, true, "the account menu");
+			if (SHOTS) await page.screenshot({ path: `${SHOTS}/switches-account-menu-on.png` });
+			assertEquals(await menuSwitch.getAttribute("aria-checked"), "true");
+			await menuSwitch.click();
+			await expectMode(page, false, "the account menu, again");
+			await page.keyboard.press("Escape");
+
+			// Settings → Privacy & screen sharing, and the chord from inside a field.
+			await page.goto("/settings/privacy", { waitUntil: "load", timeout: PAGE_TIMEOUT });
+			await page.waitForLoadState("networkidle", { timeout: 15_000 }).catch(() => {});
+			const setting = page.locator('#stg-screen-share [role="switch"]');
+			await setting.waitFor({ state: "visible", timeout: 15_000 });
+			await setting.click();
+			await expectMode(page, true, "Settings");
+			await expectMode(other, true, "the other tab after Settings");
+			await setting.click();
+			await expectMode(page, false, "Settings, again");
+
+			const field = page.locator('input[type="search"]').first();
+			await field.click();
+			await pressChordUntil(page, true);
+			assert(!(await field.inputValue()).includes("S"), "the chord typed into the field");
+			await pressChordUntil(page, false);
+			await expectMode(other, false, "the other tab at the end");
 		} finally {
 			await browser.close();
 		}
-		assert(findings.length === 0, `screen sharing leaks:\n${findings.join("\n")}`);
 	},
 });
 // #endregion

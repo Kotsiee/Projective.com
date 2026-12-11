@@ -3,6 +3,7 @@ import { useEffect, useRef } from "preact/hooks";
 import { type Signal, useSignal } from "@preact/signals";
 import { Dialog } from "@projective/ui/feedback";
 import { Button, Checkbox, FormControl, Password } from "@projective/ui/fields";
+import { Obscure } from "@projective/ui/utils";
 import { SIGN_IN_CHANGE_LIMIT, type UserEmail } from "@projective/types/org";
 import { CaptchaField } from "@features/auth/components/CaptchaField.tsx";
 import { useCaptcha } from "@features/auth/hooks/useCaptcha.ts";
@@ -86,7 +87,11 @@ export function SignInChangeDialog(props: SignInChangeDialogProps): JSX.Element 
 		props.onChanged(res.data, changedCopy(res.data, res.message, current?.email ?? null));
 	}
 
-	const currentLabel = current?.email ?? "your current address";
+	// Screen sharing (Decision #297): both addresses are redacted, never printed.
+	const hidden = (email: string) => (
+		<Obscure tier="solid" label="Email address hidden while screen sharing">{email}</Obscure>
+	);
+	const currentLabel = current?.email ? hidden(current.email) : "your current address";
 
 	return (
 		<Dialog
@@ -111,7 +116,7 @@ export function SignInChangeDialog(props: SignInChangeDialogProps): JSX.Element 
 				? (
 					<div class="stg-signin__body">
 						<p class="stg-signin__lede">
-							You'll sign in with <strong>{target.email}</strong> instead of {currentLabel}.
+							You'll sign in with <strong>{hidden(target.email)}</strong> instead of {currentLabel}.
 						</p>
 						<ul class="stg-signin__list">
 							<li>Your other devices will be signed out.</li>

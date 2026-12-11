@@ -6,6 +6,7 @@ import { Button } from "@projective/ui/fields";
 import { Tooltip } from "@projective/ui/feedback";
 import { useId } from "@projective/ui/hooks";
 import { Icon } from "@projective/ui/icons";
+import { useMaskFigures } from "@projective/ui/utils/screen-share";
 import type {
 	FundingState,
 	FundingStatus as FundingFacts,
@@ -174,6 +175,8 @@ export function FundingStatus(props: FundingStatusProps): JSX.Element | null {
 	const { forced, autoFund } = useFundingPreview();
 	const lineId = useId(undefined, "fst");
 	const facts = useLiveFunding(props.funding, pollSlug);
+	// The sentence names amounts (`Fund US$18,000.00 so work can start.`): masked while screen sharing.
+	const mask = useMaskFigures();
 
 	if (!facts) return null;
 	const previewed = previewFunding(facts, forced.value);
@@ -193,7 +196,7 @@ export function FundingStatus(props: FundingStatusProps): JSX.Element | null {
 	});
 	const prepaidStages = props.prepaidStages ?? [];
 	const prepaid = prepaidSentence(prepaidStages.map((s) => s.name));
-	const sentence = prepaid ? `${base} ${prepaid}` : base;
+	const sentence = mask(prepaid ? `${base} ${prepaid}` : base);
 
 	if (compact) {
 		if (COLUMN_SAYS.has(f.state) || f.state === "refunded") return null;

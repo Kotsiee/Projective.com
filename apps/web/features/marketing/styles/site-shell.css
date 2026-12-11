@@ -673,7 +673,8 @@
 
 /* The theme toggle — a circular ghost icon button (overrides the base `.theme-toggle` chrome;
    higher specificity). Scoped to the bar and its drawer: `AuthShell` styles its own. */
-:is(.site-header, .site-header__drawer) .theme-toggle.theme-toggle--icon {
+:is(.site-header, .site-header__drawer) .theme-toggle.theme-toggle--icon,
+.site-header__share {
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
@@ -697,24 +698,33 @@
 	color: var(--on-surface);
 }
 
-:is(.site-header, .site-header__drawer) .theme-toggle.theme-toggle--icon svg {
+:is(.site-header, .site-header__drawer) .theme-toggle.theme-toggle--icon svg,
+.site-header__share svg {
 	display: block;
 }
 
+/* Screen sharing mode's reminder (Decision #297): the icon toggle's circle, tinted for as long as it
+   is drawn, because the mode is on and a press turns it off. The fill is the solid `--primary-tint`:
+   a resting fill is never translucent (§B.4.2). */
+.site-header__share {
+	background: var(--primary-tint);
+	color: var(--primary-ink);
+}
+
 /* Press feedback is scale only, and goes under both reduced-motion channels. */
-:is(.site-header__cta, .site-header__signin, .site-header__burger, .theme-toggle.theme-toggle--icon):active {
+:is(.site-header__cta, .site-header__signin, .site-header__burger, .site-header__share, .theme-toggle.theme-toggle--icon):active {
 	transform: scale(var(--site-press-scale));
 	transition-duration: var(--dur-press);
 }
 
 @media (prefers-reduced-motion: reduce) {
-	:is(.site-header__cta, .site-header__signin, .site-header__burger, .theme-toggle.theme-toggle--icon):active {
+	:is(.site-header__cta, .site-header__signin, .site-header__burger, .site-header__share, .theme-toggle.theme-toggle--icon):active {
 		transform: none;
 	}
 }
 
 :root[data-motion="reduced"]
-	:is(.site-header__cta, .site-header__signin, .site-header__burger, .theme-toggle.theme-toggle--icon):active {
+	:is(.site-header__cta, .site-header__signin, .site-header__burger, .site-header__share, .theme-toggle.theme-toggle--icon):active {
 	transform: none;
 }
 

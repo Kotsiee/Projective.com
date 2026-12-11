@@ -4507,8 +4507,8 @@ interactivity must be strictly maintained.
 
 ### Screen sharing mode — the pre-paint privacy overlay (Decision #297)
 
-_Specified 2026-10-19; not yet built. Business rules: `PRODUCT_SPEC.md` §Screen Sharing & Privacy
-Mode. Visual contract: `DESIGN_SYSTEM.md` §B.14._ The mode follows the accessibility overlays'
+_Specified 2026-10-19; built 2026-12-11 (ST3–ST5; the switch shipped once `tests/e2e/screen-share.spec.ts`
+passed). Business rules: `PRODUCT_SPEC.md` §Screen Sharing & Privacy Mode. Visual contract: `DESIGN_SYSTEM.md` §B.14._ The mode follows the accessibility overlays'
 pattern (`pj.a11y`, §The Settings engine → "Appearance paints from the first byte") with one
 difference: there is **no durable row**, because the state belongs to the device whose screen is
 shown.
@@ -4555,7 +4555,7 @@ shown.
 | :-- | :-- | :-- |
 | **Server** | The cookie reached the request. | Server components read `ScreenShareContext`. `MoneyView` renders the mask and **omits** `data-money-minor` and the figure-bearing `title` / `aria-label`. Omit-tier content is not rendered, and is **not serialized into island props**. |
 | **Pre-paint CSS** | Only `localStorage` knew, before hydration. | `:root[data-screen-share="active"]` rules in `@projective/ui` paint the mask, the solid block, the blur and `display: none` for `.ui-obscure--omit`. They protect the **frame**, not the DOM, until the next layer runs. |
-| **Hydrated** | Islands are live. | Islands render from the store. `ScreenShareBridge` sweeps server-rendered nodes (`[data-money]` and `[data-obscure]`) and scrubs their text and data attributes into an in-memory `WeakMap`. `CurrencyBridge` skips any node marked `data-money-masked`. |
+| **Hydrated** | Islands are live. | Islands render from the store. `ScreenShareBridge` sweeps server-rendered nodes (`[data-money]` and `[data-obscure]`) and scrubs their text and data attributes into an in-memory `WeakMap`. `CurrencyBridge` skips any node marked `data-money-masked`. A live toggle cannot re-run a server component's `useMaskFigures` / `useMaskContacts`, so the bridge also scrubs figures, email addresses and phone numbers out of every other text node and `title` / `aria-label` / `aria-description` / `aria-valuetext` / `alt` value (`scrubServerText`; fields, rich text, message bodies and marked nodes are skipped), and on the way off puts back each one still as it left it. |
 
 **Turning it on and off.** The bridge applies a change in this order: store (same frame) →
 attribute → cookie → `localStorage` (the `storage` event carries it to other tabs) → a polite
@@ -4564,7 +4564,8 @@ from the `WeakMap`, and islands re-render from props they already hold. A figure
 **from the first byte** never reached the client, so it stays masked until the next navigation.
 A toast says so. A reload is never forced, because it would discard unsaved drafts. Every
 control (and devtools) asks for a change through `setScreenShareMode(active?)`
-(`features/shell/core/screen-share-state.ts`) or a `pj:screen-share` `CustomEvent` on `document`
+(`features/shell/core/screen-share-request.ts`, import-free so a header island can carry it, and
+re-exported by `screen-share-state.ts`) or a `pj:screen-share` `CustomEvent` on `document`
 (`detail.active`; omitted = toggle); the bridge is the only code that applies one.
 
 **Keyboard.** `shell/core/shortcuts.ts` gains `isScreenShareShortcut`: `ctrlKey || metaKey`, plus
@@ -4572,7 +4573,17 @@ Shift and S, with no Alt, not `repeat`, and not already `defaultPrevented`. It m
 "KeyS"` on non-Latin layouts, like `isToggleSidebarShortcut`. Unlike `/`, it **does** fire inside
 editable targets, because the shortcut exists for the person who is already live and typing. The
 bridge calls `preventDefault()`. Some browsers reserve the chord (see Decision #297 flag (a)), so
-the account-menu row and Settings remain the guaranteed paths.
+the account-menu row and Settings remain the guaranteed paths. The chord is the shortcut registry's
+`screen-share` entry (General, not protected), so Settings → Keyboard shortcuts can turn it off
+(`data-shortcuts-off`) for a person who wants the browser's own screenshot keys back.
+
+**The controls.** Three, and each asks the bridge rather than writing the state. Settings →
+Privacy & screen sharing (`PrivacySection`, a `ToggleSwitch`) reads `PrivacySectionSchema`
+`{ screenShare }` from `state.screenShare`, passed by both `/settings/[section]` and
+`GET /api/settings/[section]`. The account panel's row is a `role="switch"`, because the panel is
+a labelled dialog, not a menu. The top-bar mark is `ScreenShareIndicator`, drawn in the signed-in
+tray and the public header. All three read the store back, so a change made by any of them, the
+chord or another tab moves the rest.
 
 **Boundaries.**
 - **Services never read it.** It is a render concern of routes, components and islands. RLS, API

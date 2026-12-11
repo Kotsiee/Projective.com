@@ -3,6 +3,8 @@ import { useEffect } from "preact/hooks";
 import { type Signal, useSignal } from "@preact/signals";
 import { Button, InputText } from "@projective/ui/fields";
 import { InlineNotice } from "@projective/ui/feedback";
+import { Obscure } from "@projective/ui/utils";
+import { useMaskContacts } from "@projective/ui/utils/screen-share";
 import type { EmailDeliveryOutcome, EmailVerifyOutcome, UserEmail } from "@projective/types/org";
 import { EMAIL_TOKEN_PARAM, MAX_USER_EMAILS } from "@projective/types/org";
 import {
@@ -92,6 +94,8 @@ export function EmailsBlock(props: EmailsBlockProps): JSX.Element {
 	const pending = useSignal<string | null>(null);
 	const signInOpen = useSignal(false);
 	const signInTarget = useSignal<UserEmail | null>(null);
+	// Screen sharing (Decision #297): every sentence and label that names an address says "hidden".
+	const mask = useMaskContacts();
 
 	useEffect(() => {
 		verify.value = takeVerifyOutcome();
@@ -209,7 +213,9 @@ export function EmailsBlock(props: EmailsBlockProps): JSX.Element {
 				? (
 					<InlineNotice
 						align="start"
-						text={`We can't deliver email to ${bounced.email}, so nothing is sent there. Change your primary address, or confirm this one again.`}
+						text={mask(
+							`We can't deliver email to ${bounced.email}, so nothing is sent there. Change your primary address, or confirm this one again.`,
+						)}
 					/>
 				)
 				: null}
@@ -220,7 +226,11 @@ export function EmailsBlock(props: EmailsBlockProps): JSX.Element {
 						{list.map((e) => (
 							<li key={e.id} class="stg-emails__item">
 								<div class="stg-emails__main">
-									<span class="stg-emails__address">{e.email}</span>
+									<span class="stg-emails__address">
+										<Obscure tier="solid" label="Email address hidden while screen sharing">
+											{e.email}
+										</Obscure>
+									</span>
 									<span class="stg-emails__meta">
 										{e.isPrimary
 											? <StatusMark tone="neutral" glyph="check" label="Primary" />
@@ -234,7 +244,11 @@ export function EmailsBlock(props: EmailsBlockProps): JSX.Element {
 								</div>
 								{confirming.value === e.id
 									? (
-										<div class="stg-emails__confirm" role="group" aria-label={`Remove ${e.email}?`}>
+										<div
+											class="stg-emails__confirm"
+											role="group"
+											aria-label={mask(`Remove ${e.email}?`)}
+										>
 											<span class="stg-emails__ask">Remove this address?</span>
 											<Button
 												size="sm"
@@ -292,7 +306,7 @@ export function EmailsBlock(props: EmailsBlockProps): JSX.Element {
 														size="sm"
 														variant="text"
 														label="Use to sign in"
-														aria-label={`Sign in with ${e.email}`}
+														aria-label={mask(`Sign in with ${e.email}`)}
 														onClick={() => {
 															signInTarget.value = e;
 															signInOpen.value = true;
@@ -307,7 +321,7 @@ export function EmailsBlock(props: EmailsBlockProps): JSX.Element {
 														variant="text"
 														severity="danger"
 														label="Remove"
-														aria-label={`Remove ${e.email}`}
+														aria-label={mask(`Remove ${e.email}`)}
 														onClick={() => (confirming.value = e.id)}
 													/>
 												)
@@ -351,7 +365,7 @@ export function EmailsBlock(props: EmailsBlockProps): JSX.Element {
 					</form>
 				)
 				: null}
-			<SaveStatus state={status.value} />
+			<SaveStatus state={{ ...status.value, text: mask(status.value.text) }} />
 			<SignInChangeDialog
 				open={signInOpen}
 				target={signInTarget.value}

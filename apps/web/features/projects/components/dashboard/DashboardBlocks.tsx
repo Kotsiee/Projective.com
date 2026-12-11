@@ -1,6 +1,7 @@
 import type { ComponentChildren, JSX } from "preact";
 import { Icon, type IconName } from "@projective/ui/icons";
 import { MoneyView } from "@projective/ui/display/money";
+import { useMaskFigures } from "@projective/ui/utils/screen-share";
 import type {
 	ChannelKind,
 	ProjectAssignment,
@@ -49,15 +50,19 @@ import { statusLabel, statusTone } from "../../core/board-model.ts";
  * Keyed by INDEX rather than by value. The server dedupes what it can, but a component must not
  * depend on its caller having done so — a type label and a workspace name can legitimately collide,
  * and keying by the string risks mis-reconciling the row.
+ *
+ * A fact can carry a formatted figure (`Fixed price · US$54,000.00`), so each one is masked while
+ * screen sharing (Decision #297).
  */
 export function MetaFacts({ items }: { items: readonly string[] }): JSX.Element | null {
+	const mask = useMaskFigures();
 	if (items.length === 0) return null;
 	return (
 		<span class="pjd-meta">
 			{items.map((item, i) => (
-				<span class="pjd-meta__item" key={`${i}:${item}`}>
+				<span class="pjd-meta__item" key={`${i}:${mask(item)}`}>
 					{i > 0 && <span class="pjd-meta__sep" aria-hidden="true">·</span>}
-					<span>{item}</span>
+					<span>{mask(item)}</span>
 				</span>
 			))}
 		</span>

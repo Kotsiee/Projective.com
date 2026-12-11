@@ -1,5 +1,6 @@
 import type { JSX } from "preact";
 import { Icon } from "@projective/ui/icons";
+import { useMaskFigures } from "@projective/ui/utils/screen-share";
 import { deltaLabel, percentLabel, periodPhrase } from "../core/analytics-view.ts";
 import type { CatalogueStats } from "../types/catalogue-types.ts";
 
@@ -61,13 +62,15 @@ interface Stat {
 
 /** Gross volume, orders and conversion over the window, each a figure over its label. */
 export function CatalogueSales({ stats }: CatalogueRollupsProps): JSX.Element {
+	// Gross volume arrives pre-formatted (`$143`): masked while screen sharing (Decision #297).
+	const mask = useMaskFigures();
 	const window = periodPhrase(stats.period);
 	const sold = stats.revenue > 0 || stats.orders > 0;
 	const items: Stat[] = [
 		{
 			key: "revenue",
 			label: `Gross · ${window}`,
-			value: sold ? stats.revenueLabel : "Nothing sold",
+			value: sold ? mask(stats.revenueLabel) : "Nothing sold",
 			delta: sold ? stats.revenueChange : null,
 		},
 		{ key: "orders", label: "Orders", value: stats.orders.toLocaleString("en-US") },

@@ -9,6 +9,7 @@ import {
 	VerificationStampBadge,
 } from "@projective/ui/display";
 import { Icon } from "@projective/ui/icons";
+import { useMaskFigures } from "@projective/ui/utils/screen-share";
 import { HomeOverviewView } from "@features/home/components/HomeOverviewView.tsx";
 import { HomeEmpty, HomeSection } from "@features/home/components/HomeSection.tsx";
 import { STAMP_OF } from "@features/home/components/HomeBand.tsx";
@@ -290,6 +291,9 @@ function Wallet({ panel }: { panel: WalletPanel }): JSX.Element {
 function RecentSpend(
 	{ panel, locale, timeZone }: { panel: SpendPanel; locale: string; timeZone: string },
 ): JSX.Element {
+	// A spend row is a sentence with its amount in it ("Priya Raman added US$60,000.00"): masked while
+	// screen sharing (Decision #297).
+	const mask = useMaskFigures();
 	return (
 		<HomeSection
 			id="wsp-home-spend"
@@ -320,7 +324,7 @@ function RecentSpend(
 									</span>
 									<div class="home-row__text">
 										<p class="home-row__title">
-											{row.href ? <a href={row.href}>{row.text}</a> : row.text}
+											{row.href ? <a href={row.href}>{mask(row.text)}</a> : mask(row.text)}
 										</p>
 										<MetaLine items={[row.actor, formatDate(row.at, locale, timeZone)]} />
 									</div>

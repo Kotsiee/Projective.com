@@ -47,6 +47,31 @@ export function maskFigures(text: string): string {
 			: `${SCREEN_SHARE_MASK}${groups.trail ?? ""}`;
 	});
 }
+
+/** What stands in for an email address inside a sentence or a label while the mode is on. */
+export const SCREEN_SHARE_EMAIL_STAND_IN = "a hidden email address";
+/** What stands in for a phone number inside a sentence or a label while the mode is on. */
+export const SCREEN_SHARE_PHONE_STAND_IN = "a hidden phone number";
+
+const EMAIL = /[A-Z0-9._%+-]+@[A-Z0-9-]+(?:\.[A-Z0-9-]+)*\.[A-Z]{2,}/gi;
+const PHONE = /\+\d[\d\s().-]{7,}\d/g;
+
+/**
+ * Replace every email address and international phone number in free text (a status line, an
+ * `aria-label`, a sentence that names the address) with words that say one is hidden. Tier B for
+ * text a component cannot wrap in `Obscure`: a solid block cannot sit inside a string.
+ */
+export function maskContacts(text: string): string {
+	return text.replace(EMAIL, SCREEN_SHARE_EMAIL_STAND_IN).replace(
+		PHONE,
+		SCREEN_SHARE_PHONE_STAND_IN,
+	);
+}
+
+/** Both text treatments: money figures masked, contact details replaced. */
+export function maskSensitiveText(text: string): string {
+	return maskContacts(maskFigures(text));
+}
 // #endregion
 
 // #region Store
@@ -117,6 +142,14 @@ const identity = (text: string): string => text;
  */
 export function useMaskFigures(): (text: string) => string {
 	return useScreenShareActive() ? maskFigures : identity;
+}
+
+/**
+ * The text filter for strings that name an email address or a phone number: {@link maskContacts}
+ * while the mode is on, the text unchanged otherwise.
+ */
+export function useMaskContacts(): (text: string) => string {
+	return useScreenShareActive() ? maskContacts : identity;
 }
 // #endregion
 

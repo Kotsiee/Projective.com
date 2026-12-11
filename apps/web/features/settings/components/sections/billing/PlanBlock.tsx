@@ -1,6 +1,7 @@
 import type { JSX } from "preact";
 import { MoneyView } from "@projective/ui/display";
 import { InlineNotice } from "@projective/ui/feedback";
+import { useMaskFigures } from "@projective/ui/utils/screen-share";
 import type { CurrentPlan, PlanOffer } from "@projective/types/finance";
 import { SettingsBlock, StatusMark } from "../../SettingsParts.tsx";
 import { longDate } from "../../../core/settings-dates.ts";
@@ -68,6 +69,9 @@ function stateLine(plan: CurrentPlan, locale: string): string | null {
  */
 export function PlanBlock(props: PlanBlockProps): JSX.Element {
 	const { plan } = props;
+	// The catalogue's pricing note is a pre-formatted sentence (`£12.99/mo or £99/yr`): its figures
+	// are masked while screen sharing, like the MoneyView beside it.
+	const mask = useMaskFigures();
 	return (
 		<SettingsBlock
 			anchor="plan"
@@ -113,7 +117,7 @@ export function PlanBlock(props: PlanBlockProps): JSX.Element {
 													: null}
 											</span>
 											{offer.pricingNote
-												? <span class="stg-plans__note">{offer.pricingNote}</span>
+												? <span class="stg-plans__note">{mask(offer.pricingNote)}</span>
 												: null}
 										</div>
 										<span class="stg-plans__price stg-tabular">

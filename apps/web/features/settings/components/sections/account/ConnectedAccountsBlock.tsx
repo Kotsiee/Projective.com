@@ -3,6 +3,7 @@ import { useEffect } from "preact/hooks";
 import { useSignal } from "@preact/signals";
 import { Button } from "@projective/ui/fields";
 import { InlineNotice } from "@projective/ui/feedback";
+import { Obscure } from "@projective/ui/utils";
 import {
 	type ConnectedAccounts,
 	type ConnectedIdentity,
@@ -104,7 +105,13 @@ export function ConnectedAccountsBlock(props: ConnectedAccountsBlockProps): JSX.
 									<div class="stg-provider__text">
 										<span class="stg-provider__name">{PROVIDER_LABEL.email}</span>
 										<span class="stg-provider__meta">
-											{emailIdentity.email ?? "Your sign-in address"} · managed above
+											{emailIdentity.email
+												? (
+													<Obscure tier="solid" label="Email address hidden while screen sharing">
+														{emailIdentity.email}
+													</Obscure>
+												)
+												: "Your sign-in address"} · managed above
 										</span>
 									</div>
 								</li>
@@ -125,7 +132,24 @@ export function ConnectedAccountsBlock(props: ConnectedAccountsBlockProps): JSX.
 										<span class="stg-provider__name">{name}</span>
 										<span class="stg-provider__meta">
 											{identity
-												? `Connected${identity.email ? ` · ${identity.email}` : ""}`
+												? (
+													<>
+														Connected
+														{identity.email
+															? (
+																<>
+																	{" · "}
+																	<Obscure
+																		tier="solid"
+																		label="Email address hidden while screen sharing"
+																	>
+																		{identity.email}
+																	</Obscure>
+																</>
+															)
+															: null}
+													</>
+												)
 												: offered
 												? "Not connected"
 												: "Not available yet"}

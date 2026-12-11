@@ -5050,7 +5050,7 @@ bucket to be configured.
 
 ### Screen Sharing & Privacy Mode
 
-_Specified 2026-10-19 (root `CLAUDE.md` §8, Decision #297); not yet built. Technical contract:
+_Specified 2026-10-19 (root `CLAUDE.md` §8, Decision #297); built 2026-12-11 (ST3–ST5). Technical contract:
 `SYSTEM_ARCHITECTURE.md` §3 and §State Hydration. Visual contract: `DESIGN_SYSTEM.md` §B.14._
 
 **The problem.** People show Projective to an audience more and more. Freelancers stream their
@@ -5574,7 +5574,7 @@ full **Settings console** (`/settings`), one page per section. One search finds 
   An enterprise owner's account starts the same way. All of it is changeable in Settings.
 - **Display currency is presentation only** (§Global Multi-Currency & Localized Money): it changes
   how prices read, never what is charged or paid.
-- **Screen sharing mode** (specified, Decision #297; not yet built). It adds a twelfth section,
+- **Screen sharing mode** (Decision #297, built). It is the thirteenth section,
   **Privacy & screen sharing**, holding the one per-device switch that hides money, personal
   details and client identities while the screen is shown to others. It is also in the account
   menu and on Ctrl/⌘ + Shift + S. The behaviour is in §Screen Sharing & Privacy Mode.

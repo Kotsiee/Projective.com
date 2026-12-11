@@ -1,4 +1,5 @@
 import {
+	maskSensitiveText,
 	SCREEN_SHARE_ACTIVE,
 	SCREEN_SHARE_AMOUNT_LABEL,
 	SCREEN_SHARE_ATTRIBUTE,
@@ -26,24 +27,11 @@ import {
  */
 
 // #region Requests
-/** The `document` event every control (and devtools) turns the mode on or off with. */
-export const SCREEN_SHARE_EVENT = "pj:screen-share";
-
-/** The detail of a {@link SCREEN_SHARE_EVENT}. `active` omitted means "toggle". */
-export interface ScreenShareRequest {
-	active?: boolean;
-}
-
-/**
- * Ask the bridge to turn screen sharing mode on (`true`), off (`false`) or over (omitted). The
- * bridge applies it synchronously, inside this call.
- */
-export function setScreenShareMode(active?: boolean): void {
-	if (typeof document === "undefined") return;
-	document.dispatchEvent(
-		new CustomEvent<ScreenShareRequest>(SCREEN_SHARE_EVENT, { detail: { active } }),
-	);
-}
+export {
+	SCREEN_SHARE_EVENT,
+	type ScreenShareRequest,
+	setScreenShareMode,
+} from "@web/features/shell/core/screen-share-request.ts";
 // #endregion
 
 // #region Carriers
@@ -214,5 +202,111 @@ export function restoreServerNodes(): number {
 		reprojectServerMoney(displayCurrency.value, displayLocale.value, fxTable.value);
 	}
 	return kept;
+}
+// #endregion
+
+// #region The text scrub
+/**
+ * Where the scrub never reaches: code, fields and editors (what the person is typing stays theirs),
+ * message text (readable by rule, §Screen Sharing — boundaries), nodes the sweep above owns, and the
+ * dev overlay.
+ */
+const TEXT_EXEMPT = [
+	"script",
+	"style",
+	"template",
+	"noscript",
+	"textarea",
+	"select",
+	"[contenteditable]:not([contenteditable='false'])",
+	".ui-rte",
+	".msg-bubble__body",
+	".msg-conv__body",
+	".msg-ctx__body",
+	"[data-money]",
+	"[data-obscure]",
+	"[data-dev-overlay]",
+].join(", ");
+/** The attributes a figure or an address can hide in. */
+const TEXT_ATTRIBUTES = ["title", "aria-label", "aria-description", "aria-valuetext", "alt"];
+
+/** What a scrubbed text node or attribute held, and what the scrub wrote in its place. */
+interface Scrubbed {
+	original: string;
+	masked: string;
+}
+
+const scrubbedText = new Map<Text, Scrubbed>();
+const scrubbedAttributes = new Map<Element, Map<string, Scrubbed>>();
+
+/**
+ * Mask every money figure and replace every email address and phone number in the page's plain text
+ * and accessible names — the sentences a server component rendered before the mode was on ("…request
+ * for US$16,000.00"), which carry no `[data-money]` / `[data-obscure]` marker for the sweep to find.
+ * The originals are held in memory for {@link restoreServerText}. Run after {@link sweepServerNodes},
+ * whose nodes it skips. It is the hydrated layer's safety net, never a surface's treatment: a
+ * surface still renders its own tier from the first byte (DESIGN_SYSTEM.md §B.14 merge gate).
+ */
+export function scrubServerText(
+	root: Element = document.body,
+	mask: (text: string) => string = maskSensitiveText,
+): void {
+	const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+	for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
+		if (scrubbedText.has(node) || node.parentElement?.closest(TEXT_EXEMPT)) continue;
+		const masked = mask(node.data);
+		if (masked === node.data) continue;
+		scrubbedText.set(node, { original: node.data, masked });
+		node.data = masked;
+	}
+	const selector = TEXT_ATTRIBUTES.map((name) => `[${name}]`).join(", ");
+	for (const el of root.querySelectorAll(selector)) {
+		if (el.closest(TEXT_EXEMPT)) continue;
+		for (const name of TEXT_ATTRIBUTES) {
+			const value = el.getAttribute(name);
+			if (value === null) continue;
+			const masked = mask(value);
+			if (masked === value) continue;
+			const held = scrubbedAttributes.get(el) ?? new Map<string, Scrubbed>();
+			if (!held.has(name)) held.set(name, { original: value, masked });
+			scrubbedAttributes.set(el, held);
+			el.setAttribute(name, masked);
+		}
+	}
+}
+
+/**
+ * Put back what {@link scrubServerText} took, where nothing has rewritten it since (an island that
+ * re-rendered owns its text again). Returns how many visible text runs still show the mask: figures
+ * masked from the first byte, which never reached the client.
+ */
+export function restoreServerText(root: Element = document.body): number {
+	for (const [node, entry] of scrubbedText) {
+		if (node.data === entry.masked) node.data = entry.original;
+	}
+	scrubbedText.clear();
+	for (const [el, held] of scrubbedAttributes) {
+		for (const [name, entry] of held) {
+			if (el.getAttribute(name) === entry.masked) el.setAttribute(name, entry.original);
+		}
+	}
+	scrubbedAttributes.clear();
+	let kept = 0;
+	const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+	for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
+		if (node.data.includes(SCREEN_SHARE_MASK) && !node.parentElement?.closest(TEXT_EXEMPT)) kept++;
+	}
+	return kept;
+}
+// #endregion
+
+// #region The chord
+/**
+ * Whether Ctrl/⌘ + Shift + S is switched off on this device (Settings → Keyboard shortcuts,
+ * `<html data-shortcuts-off>`). Read here rather than through the shortcut registry, which this
+ * always-mounted bridge would otherwise carry into every page's first script.
+ */
+export function screenShareChordOff(): boolean {
+	return (document.documentElement.dataset.shortcutsOff ?? "").split(" ").includes("screen-share");
 }
 // #endregion

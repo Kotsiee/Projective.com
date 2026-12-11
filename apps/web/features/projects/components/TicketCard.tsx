@@ -2,6 +2,7 @@ import type { JSX } from "preact";
 import { Tooltip } from "@projective/ui/feedback";
 import { Tag } from "@projective/ui/display";
 import { Icon } from "@projective/ui/icons";
+import { useMaskFigures } from "@projective/ui/utils/screen-share";
 import { type BoardCard, linkedCardLine, TICKET_INTENSITY_LABEL } from "../types/projects-types.ts";
 import { asksToFund, type FundingSide } from "../core/funding-ui.ts";
 import { FundingStatus } from "./FundingStatus.tsx";
@@ -52,6 +53,8 @@ export function TicketCard(
 	const overdue = isOverdue(card.dueDate) && card.status !== "completed";
 	// The projects spun off this ticket that the viewer may read (Decision #678), as one quiet line.
 	const linked = linkedCardLine(card.linkedProjects);
+	// The budget arrives pre-formatted (`$22,000`), so it is masked as text while screen sharing.
+	const mask = useMaskFigures();
 	return (
 		<div
 			class="tkt"
@@ -194,7 +197,7 @@ export function TicketCard(
 						side={side}
 						freelancer={card.assignee?.name ?? null}
 					/>
-					{card.budgetLabel ? <span class="tkt__budget">{card.budgetLabel}</span> : null}
+					{card.budgetLabel ? <span class="tkt__budget">{mask(card.budgetLabel)}</span> : null}
 					{card.assignee
 						? (
 							<UserAvatar

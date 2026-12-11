@@ -1,4 +1,5 @@
 import type { JSX } from "preact";
+import { useMaskFigures } from "@projective/ui/utils/screen-share";
 import { type HrefContext, isModifiedClick, itemHref } from "../core/routing.ts";
 import type { ExploreItem } from "../types/explore-types.ts";
 
@@ -8,6 +9,7 @@ import type { ExploreItem } from "../types/explore-types.ts";
  * positioned overlay via `.ex-card__link`; owner/skill sub-anchors sit ABOVE it and stay independently
  * clickable. When `onSelect` is supplied (Search Results, State B) a PLAIN left-click is intercepted to
  * open the in-place detail drawer instead of navigating; every modified click falls through untouched.
+ * Its accessible name carries the card's price (`… — $4,800`), masked while screen sharing.
  */
 export function CardLink(
 	{ item, ctx, onSelect, label }: {
@@ -17,11 +19,12 @@ export function CardLink(
 		label: string;
 	},
 ): JSX.Element {
+	const mask = useMaskFigures();
 	return (
 		<a
 			class="ex-card__link"
 			href={itemHref(item, ctx)}
-			aria-label={label}
+			aria-label={mask(label)}
 			onClick={onSelect
 				? (e: JSX.TargetedMouseEvent<HTMLAnchorElement>) => {
 					if (isModifiedClick(e as unknown as MouseEvent)) return;

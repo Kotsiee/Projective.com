@@ -5,6 +5,7 @@ import { ActionMenu, type MenuItem } from "@projective/ui/navigation";
 import { Icon } from "@projective/ui/icons";
 import { MetaLine } from "@projective/ui/display";
 import { estimateNoteItems, MoneyView, useMoneyEstimate } from "@projective/ui/display/money";
+import { useScreenShareActive } from "@projective/ui/utils/screen-share";
 import type {
 	FundState,
 	MoneyView as Money,
@@ -76,12 +77,16 @@ function metricsOf(o: WalletOverview): Metric[] {
 }
 
 function Conversion({ overview }: { overview: WalletOverview }): JSX.Element | null {
+	const sharing = useScreenShareActive();
 	const origin = overview.available.origin;
 	const shown = overview.capital.currency.toUpperCase();
 	const held = origin?.currency.toUpperCase();
 	if (!origin || !held || held === shown) return null;
 	const rate = origin.fxRate.toLocaleString("en-GB", { maximumFractionDigits: 4 });
-	const detail = `Held in ${held}, shown in ${shown} at 1 ${held} = ${rate} ${shown}.`;
+	// While screen sharing the rate goes too: beside a masked balance it says nothing, and it is a figure.
+	const detail = sharing
+		? `Held in ${held}, shown in ${shown}.`
+		: `Held in ${held}, shown in ${shown} at 1 ${held} = ${rate} ${shown}.`;
 	return (
 		<p class="wlt-hero__fx">
 			<Tooltip content={detail}>

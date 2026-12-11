@@ -133,6 +133,7 @@ import {
 import { buyNowOpen, requestBuyNow } from "@web/features/checkout/core/buy-now-state.ts";
 import BuyNowModal from "@web/features/checkout/islands/BuyNowModal.island.tsx";
 import { InlineNotice, Tooltip, useSkeletonGate } from "@projective/ui/feedback";
+import { useMaskFigures } from "@projective/ui/utils/screen-share";
 import { fundingAskSentence, prepaidRefundNotice, previewFunding } from "../core/funding-ui.ts";
 import { PaymentsService } from "@web/features/payments/core/PaymentsService.ts";
 import { FundStageDialog } from "@web/features/payments/components/FundStageDialog.tsx";
@@ -257,6 +258,8 @@ export default function ProjectBoard(props: ProjectBoardProps): JSX.Element {
 	const { scope, channelId, initial } = props;
 	/** The address the server parsed — what every view signal falls back to until the viewer changes it. */
 	const address = props.query;
+	/** The board's money sentence names totals, so it is masked while screen sharing (Decision #297). */
+	const maskFigures = useMaskFigures();
 
 	// #region State
 	const cards = useSignal<BoardCard[]>(initial?.cards ?? []);
@@ -1588,7 +1591,7 @@ export default function ProjectBoard(props: ProjectBoardProps): JSX.Element {
 					<InlineNotice
 						class="brd-funding"
 						align="start"
-						text={fundingAskSentence(fundingAsk.value, formatTicketMoney) ?? ""}
+						text={maskFigures(fundingAskSentence(fundingAsk.value, formatTicketMoney) ?? "")}
 						actionLabel={boardStageId ? "Fund stage" : "Fund all"}
 						onAction={() => {
 							if (boardStageId) fundStageOpen.value = true;

@@ -48,6 +48,7 @@ export const handler = define.handlers({
 			context: asAuthenticatedContext(ctx.state.userContext),
 			actor,
 			a11y: ctx.state.a11y,
+			screenShare: ctx.state.screenShare,
 			deliveryOverride: deliveryOverrideOf(ctx.req),
 			deliverabilityOverride: deliverabilityOverrideOf(ctx.req),
 			payoutNotReady: isPayoutNotReadyRequest(ctx.req),

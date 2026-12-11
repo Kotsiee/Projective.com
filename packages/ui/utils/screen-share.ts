@@ -6,17 +6,22 @@
 
 export {
 	hydrateScreenShareFromDom,
+	maskContacts,
 	maskFigures,
+	maskSensitiveText,
 	SCREEN_SHARE_ACTIVE,
 	SCREEN_SHARE_AMOUNT_LABEL,
 	SCREEN_SHARE_ATTRIBUTE,
+	SCREEN_SHARE_EMAIL_STAND_IN,
 	SCREEN_SHARE_HIDDEN_LABEL,
 	SCREEN_SHARE_MASK,
+	SCREEN_SHARE_PHONE_STAND_IN,
 	screenShareActive,
 	ScreenShareContext,
 	setAmbientScreenShareResolver,
 	setScreenShareActive,
 	useHoldToReveal,
+	useMaskContacts,
 	useMaskFigures,
 	useScreenShareActive,
 } from "./core/screen-share.ts";

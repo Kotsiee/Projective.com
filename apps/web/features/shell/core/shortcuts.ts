@@ -106,6 +106,29 @@ export function findInThreadShortcutLabel(apple: boolean): string {
 }
 
 /**
+ * Ctrl or ⌘ with Shift and S — turn screen sharing mode on or off (Decision #297 (E)(a)). Never with
+ * Alt (Ctrl+Alt types a character on AltGr layouts), never a held key, never one a handler already
+ * took. Matched by position (`KeyS`) on a non-Latin layout. Unlike `/` it fires inside a field: the
+ * person it exists for is already live and may be typing. The listener calls `preventDefault()`, so
+ * Firefox's Take Screenshot and Edge's Web capture stay closed where the page wins the chord.
+ */
+export function isScreenShareShortcut(event: ShortcutKey): boolean {
+	if (event.defaultPrevented || event.repeat || event.altKey || !event.shiftKey) return false;
+	if (!event.ctrlKey && !event.metaKey) return false;
+	const key = event.key.toLowerCase();
+	return key === "s" || (!/^[a-z]$/.test(key) && event.code === "KeyS");
+}
+
+/**
+ * The hint for {@link isScreenShareShortcut}, as a menu row and Settings spell it: `⌘⇧S` on an Apple
+ * device, `Ctrl+Shift+S` elsewhere. The one string every surface shows, so a change of chord
+ * (Decision #297 (E)(a)'s `G` then `S` fallback) is a change here.
+ */
+export function screenShareShortcutLabel(apple: boolean): string {
+	return apple ? "⌘⇧S" : "Ctrl+Shift+S";
+}
+
+/**
  * The hint for {@link isFocusHeaderSearchShortcut}, as the search pills show it: `⌘ /` on an Apple
  * device, `Ctrl /` elsewhere. Read from the user agent once hydrated; the server renders `Ctrl /`.
  */
