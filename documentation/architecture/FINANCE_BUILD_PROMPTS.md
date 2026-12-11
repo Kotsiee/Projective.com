@@ -8,9 +8,8 @@
 > [`FOUNDER_QUESTIONNAIRE.md`](FOUNDER_QUESTIONNAIRE.md) Part C); the readiness rows add #423, #435
 > and #460–#472.
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 7 open, 1 partly done, 44 done or superseded
-> (§0 ledger). Runnable now: UI3
-> and UI6 (app lane, §0.2 for which may overlap).
+> **Verified against code 2026-11-23 at `f2e25929`.** 7 open, 0 partly done, 45 done or superseded
+> (§0 ledger). Runnable now: UI3 (app lane, §0.2 for which may overlap).
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -71,6 +70,7 @@
 | UI1  | The wallet sheets pass the §3 gates: a high-contrast block (opaque inks and glass, a dimmed ground, no live aurora), the static ground held at 4.5:1, the reserved-violet licence, opaque no-blur glass, §B.4.2 tints, marks-only dims, spacing for row rules, tokens for radii, borders and boxes; `wallet-contrast.test.ts`. Re-run on #680/#681's sheets: the ledger's re-read quiets marks only again, the board's forced-colours rim is a token, and the test pins the sheets' gates (`transparent` operands, opacity, reduced-motion twins) | `1a2672ea`; re-run `9aa1cf62` | `46c68872` |
 | UI2  | The wallet acts on the server's `decidable`; statement, bill and receipt PDFs fetched, a refusal said in words; Show more tier 4; `Button` href mode; a linked dialog opens on its title and returns focus; D-13's lane Top up superseded by #438 | `c2d24149` (#584)      | `8f104305` |
 | UI4  | Every digit in the wallet tabular (one `wallet-tokens.css` "Figures" rule on the page, the lane and the three portalled dialogs); the ledger status a `Tag` severity and its meta a `MetaLine`; release pips and marks shape-coded (the meter's hatch in a ring) under a legend; release dates and ticks in the viewer's locale; a tier-5 Expand on the analytics tiles and the ledger preview opens one wide `Dialog`, a bottom sheet on a phone; a toned `MoneyView`'s minor digits at full ink (axe found a credit tail at 2.43:1); D20 left; D26 verified (5.14:1) | `eef09c07`             | `eef09c07^` |
+| UI6  | The checkout sheets pass the §3 gates: solid ramp tones and opaque status tints, full ink, kind labels as `MetaLine` text, reduced motion under both channels, token press scales; Apply tier 4; Buy Now's Pay accent and in COMMITS; Details links `?edit=1` and Payment's 302 keeps the search string; every Pay names the exact charge (`buyerCharge`, N29) | `1d8fc3e6`, `8b63f2b0`, `05654653` | `f2e25929` |
 | MR0  | The finance work orders refreshed, §F Track cells set, the money decision pack ruled (#466–#472)          | `19697b94`             | `f2e25929` |
 | MR1  | An unclaimed escrow binds no payee on any project kind, so it is refunded, never paid (#474)              | `47f493c6`             | `f2e25929` |
 | MR2  | A brief settles its escrow before it cancels; nothing archives while money is held (#479)                 | `18f0ed13`             | `f2e25929` |
@@ -98,7 +98,7 @@ file-disjoint. Inside a wave, §0.2 and §0.3 still decide what may overlap.
 | :------ | :--------------------------------------------------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------- |
 | 2 (UAT) | ✅ PM-GH1 (F23, #599) · ✅ DB14 (F6, #574)                                                                                            | ✅ SV5 (F20 → 🟡, #588) · ✅ UI1                                                                        |
 | ✔       | **UAT checkpoint:** F6, F14, F20 and F23 closed (F5: DB6, #532); re-score (MR9 step 1)                                               |                                                                                                           |
-| 3       | ✅ SV8 steps 1–2 (F11) → ✅ DB13 (#578) → ✅ DB20 (#579) → ✅ DB13b (#582; F13 closed with its ruled (a)) → ✅ MR3 (F12, #589) → ✅ MR5 (F8, #600)                           | ✅ UI2 (#584) → **UI6** · ✅ UI4 (`eef09c07`) · **UI3** · ✅ SV7 · **UI5** · ✅ SV8 step 3                                                                         |
+| 3       | ✅ SV8 steps 1–2 (F11) → ✅ DB13 (#578) → ✅ DB20 (#579) → ✅ DB13b (#582; F13 closed with its ruled (a)) → ✅ MR3 (F12, #589) → ✅ MR5 (F8, #600)                           | ✅ UI2 (#584) → ✅ UI6 (`05654653`) · ✅ UI4 (`eef09c07`) · **UI3** · ✅ SV7 · **UI5** · ✅ SV8 step 3                                                                         |
 | 4       | ✅ MR8a → MR8b (F16, #607), alone in the SQL lane                                                                                   | —                                                                                                         |
 | Later   | ✅ DB18 step 4 (#586) · **E3** (SCH-WP6 landed, #581)                                                                                                     | **E1** (after PRD-K3, the SQL lane through MR3, UI3, UI5) → **E2** (after every UI prompt)           |
 | Last    | **MR9** re-scores §F → **Z1** sweeps the docs                                                                                      |                                                                                                           |
@@ -129,9 +129,9 @@ Why this order:
 
 - The wallet stylesheets: any two UI prompts that write the same sheet (UI1, which wrote them all, is
   done). `WalletDialogs.tsx`, `WalletHome.island.tsx`: UI3, UI5.
-- `apps/web/features/checkout/**`: UI5, UI6. Check `git status` for the Decision #243 peers
+- `apps/web/features/checkout/**`: UI5. Check `git status` for the Decision #243 peers
   before any UI prompt.
-- `packages/ui` and `DESIGN_SYSTEM.md`: UI5, UI6. Pull before each edit.
+- `packages/ui` and `DESIGN_SYSTEM.md`: UI5. Pull before each edit.
 
 ### 0.3 Hot files shared with other tracks (§B.0)
 
@@ -537,53 +537,6 @@ HOT: WalletDialogs.tsx (never beside UI3), apps/web/features/checkout/**, packag
 WP7 waits for this prompt; RED WP4 landed before it (`a93dc688`).
 ```
 
-### UI6 — Checkout design gates and the commit's honesty (N28)
-
-> **Status 2026-11-23:** steps 4–6 and step 1's press scale landed in `1d8fc3e6`, and step 3's
-> accent in `8b63f2b0` (Decision #404); the rest of step 1, step 2, step 3's COMMITS entry (Buy Now
-> is still missing from `checkout-commit-tier.test.ts`) and step 7 below are open. The style line
-> numbers in FILES have moved: grep for `transparent)` and `opacity`. Ruled 2026-12-11 (Decision
-> #728): step 1 owns every translucent fill in the checkout sheets, including the rows O·WP9 named
-> (`.cko-contract` and its two later fills in `checkout-payment.css`, `checkout-body.css`), and the
-> checkout kind labels; O·WP9 waits for it.
-
-```text
-PROMPT UI6: Checkout passes the design gates, and the commit names the exact charge
-
-ROLE: Frontend engineer (CSS + islands).
-
-CONTEXT: FCA N28 (translucent zebra rows, text opacity, kind labels as bordered pills, a boxed
-static banner, a literal scale(0.99) press, a reduced-motion rule present only under the media
-query), N9 (Buy Now's Pay is tier 3 and missing from checkout-commit-tier.test.ts), N11 (the
-stepper's Details link loops), N26 (the payment step's backward 302 drops display and the sim* dev
-axes) and N29 (Pay names the display estimate); FA D27 (PromoField's Apply) and D29 (translucent
-fills). Decision #337, ruling E3 D-13: amber marks every act that starts or commits a money flow.
-SV4 and UI2 have landed (f691a0bb; #584). Check git status first (the Decision #243 peers).
-
-FILES: apps/web/features/checkout/styles/{checkout-confirmation.css (:236, :612),
-checkout-body.css (:509), basket-body.css (:378, :765-767, :811, :968-975, :2151-2153),
-checkout-payment.css (:119-128, :330)}; apps/web/features/checkout/components/{PromoField.tsx (:97),
-CheckoutStepper.tsx (:97-105), ConfirmPayDialog.tsx (:18-21, a stale comment, N30; :79),
-OrderSummaryRail.tsx (:329)}; BuyNowModal.island.tsx (:623-631); checkout-commit-tier.test.ts;
-apps/web/routes/(dashboard)/checkout/payment.tsx (:42-51); packages/ui MoneyView.tsx (:103, the
-spoken rate's locale).
-
-STEPS:
-  1. N28 and D29: solid ramp tones and opaque tints; full ink; kind labels as inline meta text; the
-     static banner unboxed; the reduced-motion rule mirrored under :root[data-motion="reduced"].
-  2. D27: Apply → tier 4 neutral outlined.
-  3. N9: add Buy Now's Pay (already severity="accent") to COMMITS in checkout-commit-tier.test.ts.
-  7. Mobile: confirm on a 390 px screenshot that the price and Pay move, never duplicate (§3.10).
-
-ACCEPTANCE: checkout-commit-tier.test.ts is green with Buy Now; screenshots of the basket, payment
-and confirmation pages at 390 and 1440 in light, dark and high contrast; no `transparent` operand
-and no literal scale in the checkout styles.
-
-SAME CHANGE: DESIGN_SYSTEM.md only if a rule changes; ROUTING.md if the payment redirect's rule is
-stated there.
-HOT: apps/web/features/checkout/**, packages/ui (MoneyView: never beside UI5).
-```
-
 ---
 
 ## 6. Phase 4 — Playwright E2E, visual regression & cross-track contracts
@@ -662,7 +615,7 @@ SAME CHANGE: the deno.json task with its $comment; no rule or schema changes her
 ```text
 PROMPT E2: Wallet and checkout snapshot matrix across devices, themes, contrast and motion
 
-ROLE: QA engineer. Depends on UI1-UI6 and E1's harness.
+ROLE: QA engineer. Depends on UI1-UI6 (UI6 met, `05654653`) and E1's harness.
 
 FILES: apps/web/tests/e2e/wallet-visual.spec.ts (new); baselines under
 apps/web/tests/e2e/__snapshots__/wallet/ (committed PNGs, each under 300 KB); a deno.json task

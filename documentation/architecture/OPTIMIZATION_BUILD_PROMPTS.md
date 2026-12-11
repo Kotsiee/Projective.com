@@ -411,11 +411,14 @@ ACCEPTANCE:
 
 ### WP9 — No brand washes, no boxed facts, no metadata pills, one device per split pane
 
-> **Status 2026-12-11:** Open; waits on F·UI5 (not started) and F·UI6 step 1 (PM-WP9 landed, #604;
-> WP8 landed, `ec1ead02`). Ruled (Decision #728): F·UI6 step 1 owns every
+> **Status 2026-12-11:** Open; waits on F·UI5 (not started). F·UI6 step 1 has landed (`05654653`), as
+> have PM-WP9 (#604) and WP8 (`ec1ead02`). Ruled (Decision #728): F·UI6 step 1 owned every
 > translucent fill in the checkout sheets (`.cko-contract` in `checkout-payment.css`,
 > `checkout-body.css`) and the checkout kind labels, so WP9 fixes only the checkout rows WP8's gate
-> still lists after it. At `ec1ead02` the gate's rule (d) stands at 51 in 38 sheets, and its
+> still lists after it: none under rule (d) or (e) (UI6 cleared 3 brand washes and 15 translucent
+> fills). `BasketRow.tsx` and `BasketEngagement.tsx` print their kind labels as MetaLine text;
+> `CheckoutLine.tsx`, the third U-24 checkout file, is imported nowhere.
+> At `ec1ead02` the gate's rule (d) stands at 51 in 38 sheets, and its
 > rule (e) counts every translucent resting fill (250 in 87 sheets): a superset of U-23's 26
 > region backgrounds, so WP9 fixes the regions and leaves a status pill's tint to the ratchet.
 
@@ -435,8 +438,8 @@ a layout region inside an elevated panel carries one tonal step or one hairline,
 never both, and the list is refreshed (ruling E3 Q5). Audit SC-7, SC-8.
 
 WAITS: WP8 merged (the gate and its baseline; met, `ec1ead02`); F·UI5 merged (the checkout
-components); F·UI6 step 1 merged (it owns the checkout sheets' fills and kind labels, Decision
-#728). PM-WP9 has landed (#604).
+components); F·UI6 step 1 merged (met, `05654653`; it owned the checkout sheets' fills and kind labels,
+Decision #728). PM-WP9 has landed (#604).
 Re-read DESIGN_SYSTEM.md from main first.
 
 FILES:

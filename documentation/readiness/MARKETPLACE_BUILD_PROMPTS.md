@@ -139,7 +139,7 @@ is running. It shares that slot with SBP S1–S4 and the IDENTITY prompts.
 | `00005060` (jobs)                                | —                     | —                                                                 |
 | `00002500` / `00002510` / `00002520` (grants)    | every SQL prompt here | one writer at a time across all tracks                            |
 | `supabase/seeds/gen/*` (+ `db:seed:generate`)    | —                     | —                                                                 |
-| `features/checkout/**`, `live-orders.ts`         | —                     | FBP UI5, UI6                                                      |
+| `features/checkout/**`, `live-orders.ts`         | —                     | FBP UI5                                                           |
 | `USER_FLOWS.md`, `PRODUCTION_READINESS.md`       | every prompt          | every readiness track: edit your rows and the computed lines only |
 
 ### 0.3 Human stops on this path
