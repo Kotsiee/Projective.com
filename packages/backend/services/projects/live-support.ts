@@ -517,10 +517,16 @@ export const DELIVERED_STAGE_STATUS: ReadonlySet<string> = new Set(["approved", 
  *
  * Returning `null` for it is deliberate rather than coercing it into `expired`: a withdrawn
  * invitation is not an expired one. A caller filters a `null` out rather than displaying a lie.
+ *
+ * The one exception is a report: a withdrawn or lapsed invitation whose reader said it reached the
+ * wrong person (`wrongRecipientAt`, Decision #753) reads `wrong_recipient`, because the inviter
+ * needs to see that the address was wrong.
  */
 export function toInviteStatus(
 	raw: string | null | undefined,
-): "pending" | "accepted" | "expired" | "declined" | null {
+	wrongRecipientAt: string | null = null,
+): "pending" | "accepted" | "expired" | "declined" | "wrong_recipient" | null {
+	if (wrongRecipientAt && (raw === "revoked" || raw === "expired")) return "wrong_recipient";
 	if (raw === "pending") return "pending";
 	if (raw === "expired") return "expired";
 	// A decline stays in the list: it is the invitee's answer, it explains why the client cannot

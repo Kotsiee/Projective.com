@@ -3018,10 +3018,16 @@ There are two primary ways an engagement begins:
   > address, is told which address it was sent to (masked) and offered nothing to accept. A
   > newcomer signs up from the link with that address and lands back on it to **Accept** or
   > **Decline**, under the same rules as any invitation (payout setup for paid work, the client's
-  > trust score when the client is warned). Accepting puts them on the project. ⚖️ **The email to an
-  > address with no account is held off** (`project_invite_mail_enabled`) until counsel confirms the
-  > lawful basis for mailing someone who has no account; until then such an address is invited but
-  > not emailed (PROJECTS NO1, Decision #566).
+  > trust score when the client is warned). Accepting puts them on the project. **The email to an
+  > address with no account goes out** (`project_invite_mail_enabled`, on by the owner's ruling in
+  > place of counsel's, Decision #753, amending #566), and it explains itself: it says who entered
+  > the address and what they invited it to, and that Projective has made no account for the
+  > reader. It ends with two links that work signed out. **Stop these emails** stops every
+  > invitation email to that address, from anyone, without declining the invitation. **Not meant
+  > for me** does the same, withdraws the invitation and tells whoever sent it that it reached the
+  > wrong person; their Invitations list shows it as **Wrong address** until they dismiss it. A mail
+  > client offers the stop as its own one-click Unsubscribe. A link that was altered, or that no
+  > mail carried, only says it isn't valid.
 
 ##### Discovery & Courtesy Calls (the third path)
 

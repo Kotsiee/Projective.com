@@ -189,6 +189,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_channel_suppressions_active
 CREATE INDEX IF NOT EXISTS idx_channel_suppressions_user
     ON comms.channel_suppressions (user_id)
     WHERE lifted_at IS NULL;
+-- comms.fn_invite_mail_blocked's lookup (PJ-17, Decision #753).
+CREATE INDEX IF NOT EXISTS idx_invite_mail_opt_outs_hash
+    ON comms.invite_mail_opt_outs (email_hash);
 -- "New inquiries for this item" (Decision #217(g)).
 CREATE INDEX IF NOT EXISTS idx_dm_threads_subject_listing
     ON comms.dm_threads (subject_listing_id)

@@ -2,8 +2,9 @@
 -- Probe: an email invitation reaches an address with no account, and the account made from that
 -- address answers it (PROJECTS NO1; the owner's rulings 2026-11-25: the mailed token answers only for
 -- an account holding the invited address VERIFIED; one transactional mail per invitation behind
--- `project_invite_mail_enabled`, seeded off until counsel confirms the lawful basis ⚖️;
--- `application.received` gains the email channel).
+-- `project_invite_mail_enabled`; `application.received` gains the email channel), and the mail's two
+-- links (PJ-17, the owner's ruling 2026-12-11, Decision #753: the switch is seeded ON in place of
+-- counsel's sign-off, because every mail says why it came and carries a stop and a wrong-recipient link).
 --
 -- THE DEFECT (2026-11-25): `projects.invite_by_email` told only a VERIFIED account holder. An address
 -- with no account got nothing, because the token in `projects.project_invitations` was never mailed.
@@ -11,7 +12,7 @@
 -- every such row ("accepted through its link") and no door read the token (Decision #141 (a)).
 --
 -- What is asserted, as the project's owner unless named:
---   1. The switch is seeded off; with it off, an invitation to a new address queues no mail.
+--   1. The switch is seeded on (#753); with it off, an invitation to a new address queues no mail.
 --   2. With it on, the invitation queues exactly one mail in its own transaction. The service-role
 --      claim hands back the address, the token and the names once (a second claim inside the lease
 --      returns nothing), and finish records it sent. A row queued while on does not go once the
@@ -27,8 +28,17 @@
 --      roster; a second answer is refused 23514 and the landing reads `accepted`.
 --   7. An existing verified holder answers through the same link (#141 (a)): here, declines.
 --   8. An expired invitation reads `expired`.
---   9. `application.received` carries the email channel.
---  10. The landing and answer doors are `authenticated` only; claim and finish the service role's.
+--  8b. The mail's links, pressed through the service role's door (#753): Stop puts the address on the
+--      opt-out list by hash (never the address), drops its unsent mail from any project and leaves the
+--      invitation standing; a re-invite is then never queued, nor is one to a calendar guest who
+--      opted out. Wrong recipient also withdraws this project's open offers to the address, marks
+--      them, and tells the inviter once. Every press is idempotent; an unknown or unsent mail is
+--      `gone`; an invitation an account took is left alone; a client can neither set nor clear the
+--      mark.
+--   9. `application.received` carries the email channel; `invitation.wrong_recipient` exists.
+--  10. The landing and answer doors are `authenticated` only; claim, finish and the link door the
+--      service role's; the opt-out list and its two helpers are no client's (nor the service role's
+--      helpers).
 --
 -- Rollback-safe: one transaction, ends in ROLLBACK, writes nothing. Run against a migrated, seeded DB:
 --   docker exec -i supabase_db_Projective psql -U postgres -d postgres -X -q -v ON_ERROR_STOP=1 \
@@ -209,7 +219,8 @@ BEGIN
     PERFORM pg_temp.put('stranger', v_stranger::text);
     PERFORM pg_temp.put('seeded', (SELECT pp.value #>> '{}' FROM security.platform_params pp
                                     WHERE pp.key = 'project_invite_mail_enabled'));
-    FOREACH v_tag IN ARRAY ARRAY['off', 'new', 'bounced', 'again', 'dropped', 'late', 'expired'] LOOP
+    FOREACH v_tag IN ARRAY ARRAY['off', 'new', 'bounced', 'again', 'dropped', 'late', 'expired',
+                                 'stop', 'wrong', 'ctrl', 'guest'] LOOP
         PERFORM pg_temp.put('addr_' || v_tag,
             'no1-' || v_tag || '-' || pg_catalog.substr(pg_catalog.md5(pg_catalog.random()::text), 1, 10) || '@example.com');
     END LOOP;
@@ -219,10 +230,11 @@ BEGIN
 END $$;
 -- #endregion
 
--- #region 2. The switch is seeded off, and off sends nothing
+-- #region 2. The switch is seeded on (#753), and off sends nothing
 DO $$ BEGIN
-    PERFORM pg_temp.ok(pg_temp.s('seeded') = 'false', 'project_invite_mail_enabled is seeded false');
+    PERFORM pg_temp.ok(pg_temp.s('seeded') = 'true', 'project_invite_mail_enabled is seeded true (#753)');
 END $$;
+SELECT pg_temp.switch(false);
 
 SET LOCAL ROLE authenticated;
 SELECT pg_temp.act(pg_temp.u('owner'));
@@ -445,11 +457,206 @@ END $$;
 RESET ROLE;
 -- #endregion
 
--- #region 9. application.received emails
+-- #region 8b. The mail's two links (PJ-17, Decision #753)
+-- One press of a link through the service role's door: 'done' · 'taken' · 'gone', else SQLSTATE and message
+-- ('missing' without the door).
+CREATE FUNCTION pg_temp.press(p_mail uuid, p_action text) RETURNS text LANGUAGE plpgsql AS $$
+DECLARE v text;
+BEGIN
+    IF pg_catalog.to_regprocedure('projects.act_on_invitation_mail(uuid,text)') IS NULL THEN
+        RETURN 'missing';
+    END IF;
+    EXECUTE 'SELECT projects.act_on_invitation_mail($1, $2)' INTO v USING p_mail, p_action;
+    RETURN v;
+EXCEPTION WHEN OTHERS THEN
+    RETURN SQLSTATE || ' ' || SQLERRM;
+END $$;
+
+CREATE FUNCTION pg_temp.mail_of(p_invitation uuid) RETURNS uuid LANGUAGE sql AS $$
+    SELECT m.id FROM projects.invitation_mail m WHERE m.invitation_id = p_invitation;
+$$;
+
+-- Opt-out rows for an address and a reason, matched by a digest computed here rather than by the
+-- list's own helper; NULL while the list does not exist.
+CREATE FUNCTION pg_temp.opt_outs(p_email text, p_reason text) RETURNS integer LANGUAGE plpgsql AS $$
+DECLARE v integer;
+BEGIN
+    IF pg_catalog.to_regclass('comms.invite_mail_opt_outs') IS NULL THEN RETURN NULL; END IF;
+    EXECUTE 'SELECT count(*)::integer FROM comms.invite_mail_opt_outs o
+              WHERE o.email_hash = pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.lower($1), ''UTF8'')), ''hex'')
+                AND o.reason = $2'
+       INTO v USING p_email, p_reason;
+    RETURN v;
+END $$;
+
+GRANT EXECUTE ON FUNCTION pg_temp.press(uuid, text) TO authenticated, service_role;
+
+-- A calendar guest who asked for no more invitations (scheduling.guest_opt_out writes this).
+INSERT INTO scheduling.guest_mail_opt_outs (email_hash)
+VALUES (scheduling.fn_guest_hash(pg_temp.s('addr_guest')));
+
+-- As the owner: a stage invitation to each of stop, wrong, ctrl and guest; a second, whole-project
+-- offer to stop and to wrong (no mail of its own: once per project and address).
+SET LOCAL ROLE authenticated;
+SELECT pg_temp.act(pg_temp.u('owner'));
+DO $$ BEGIN
+    PERFORM pg_temp.put('inv_stop', pg_temp.invite(pg_temp.s('addr_stop'))::text);
+    PERFORM pg_temp.put('inv_stop_b', projects.invite_by_email(pg_temp.u('project'), NULL, pg_temp.s('addr_stop'), 'member')::text);
+    PERFORM pg_temp.put('inv_wrong', pg_temp.invite(pg_temp.s('addr_wrong'))::text);
+    PERFORM pg_temp.put('inv_wrong_b', projects.invite_by_email(pg_temp.u('project'), NULL, pg_temp.s('addr_wrong'), 'member')::text);
+    PERFORM pg_temp.put('inv_ctrl', pg_temp.invite(pg_temp.s('addr_ctrl'))::text);
+    PERFORM pg_temp.put('inv_guest', pg_temp.invite(pg_temp.s('addr_guest'))::text);
+END $$;
+RESET ROLE;
+
+DO $$ BEGIN
+    PERFORM pg_temp.ok(pg_temp.mails(pg_temp.u('inv_guest')) = 0,
+                       'a calendar guest who opted out of invitations is never queued a project invitation');
+    PERFORM pg_temp.ok(pg_temp.mails(pg_temp.u('inv_stop')) = 1 AND pg_temp.mails(pg_temp.u('inv_stop_b')) = 0,
+                       'a second offer to one address on the project queues no second mail');
+    -- The whole-project offer's own unsent mail, queued here as postgres, stands for mail to the
+    -- stopped address that has not left yet (from this project or any other).
+    INSERT INTO projects.invitation_mail (invitation_id) VALUES (pg_temp.u('inv_stop_b'));
+    PERFORM pg_temp.put('mail_stop', pg_temp.mail_of(pg_temp.u('inv_stop'))::text);
+    PERFORM pg_temp.put('mail_wrong', pg_temp.mail_of(pg_temp.u('inv_wrong'))::text);
+    PERFORM pg_temp.put('mail_ctrl', pg_temp.mail_of(pg_temp.u('inv_ctrl'))::text);
+    PERFORM pg_temp.put('mail_late', pg_temp.mail_of(pg_temp.u('inv_late'))::text);
+END $$;
+
+-- The sender sends the three: claim, then finish each.
+SET LOCAL ROLE service_role;
+SELECT pg_temp.claim(4);
+SELECT projects.finish_invitation_mail(pg_temp.u('mail_stop'), true);
+SELECT projects.finish_invitation_mail(pg_temp.u('mail_wrong'), true);
+SELECT projects.finish_invitation_mail(pg_temp.u('mail_ctrl'), true);
+
+-- The presses, signed out: the web service calls the door as the service role.
+DO $$ BEGIN
+    PERFORM pg_temp.put('p_stop1', pg_temp.press(pg_temp.u('mail_stop'), 'stop'));
+    PERFORM pg_temp.put('p_stop2', pg_temp.press(pg_temp.u('mail_stop'), 'stop'));
+    PERFORM pg_temp.put('p_wrong1', pg_temp.press(pg_temp.u('mail_wrong'), 'wrong_recipient'));
+    PERFORM pg_temp.put('p_wrong2', pg_temp.press(pg_temp.u('mail_wrong'), 'wrong_recipient'));
+    PERFORM pg_temp.put('p_gone', pg_temp.press(gen_random_uuid(), 'stop'));
+    PERFORM pg_temp.put('p_unsent', pg_temp.press(pg_temp.u('mail_late'), 'wrong_recipient'));
+    PERFORM pg_temp.put('p_taken', pg_temp.press(pg_temp.u('mail_new'), 'wrong_recipient'));
+    PERFORM pg_temp.put('p_bad', pg_temp.code(pg_temp.press(pg_temp.u('mail_ctrl'), 'unsubscribe')));
+END $$;
+RESET ROLE;
+
+DO $$
+DECLARE
+    i projects.project_invitations;
+    v_slug text;
+BEGIN
+    PERFORM pg_temp.ok(pg_temp.s('p_stop1') = 'done' AND pg_temp.s('p_stop2') = 'done',
+                       'Stop answers done, and again: ' || pg_temp.s('p_stop1') || ' / ' || pg_temp.s('p_stop2'));
+    PERFORM pg_temp.ok(pg_temp.opt_outs(pg_temp.s('addr_stop'), 'stop') = 1,
+                       'Stop puts the address on the opt-out list once, by its sha256');
+    PERFORM pg_temp.ok(NOT EXISTS (SELECT 1 FROM comms.invite_mail_opt_outs o
+                                    WHERE pg_catalog.strpos(o::text, pg_temp.s('addr_stop')) > 0
+                                       OR pg_catalog.strpos(o::text, pg_catalog.split_part(pg_temp.s('addr_stop'), '@', 1)) > 0),
+                       'the list keeps no part of the address');
+    PERFORM pg_temp.ok(pg_temp.mails(pg_temp.u('inv_stop_b')) = 0,
+                       'Stop drops the address''s mail that had not left yet');
+    SELECT * INTO i FROM projects.project_invitations WHERE id = pg_temp.u('inv_stop');
+    PERFORM pg_temp.ok(i.status = 'pending' AND i.wrong_recipient_at IS NULL,
+                       'Stop is not a decline: the invitation stands');
+    PERFORM pg_temp.ok(comms.fn_invite_mail_blocked(pg_catalog.upper(pg_temp.s('addr_stop')))
+                       AND NOT comms.fn_invite_mail_blocked(pg_temp.s('addr_ctrl')),
+                       'the gate refuses the stopped address (any case) and lets another through');
+
+    PERFORM pg_temp.ok(pg_temp.s('p_wrong1') = 'done' AND pg_temp.s('p_wrong2') = 'done',
+                       'Wrong recipient answers done, and again: ' || pg_temp.s('p_wrong1') || ' / ' || pg_temp.s('p_wrong2'));
+    PERFORM pg_temp.ok(pg_temp.opt_outs(pg_temp.s('addr_wrong'), 'wrong_recipient') = 1,
+                       'the report is recorded once, and it suppresses the address');
+    SELECT * INTO i FROM projects.project_invitations WHERE id = pg_temp.u('inv_wrong');
+    PERFORM pg_temp.ok(i.status = 'revoked' AND i.revoked_at IS NOT NULL AND i.wrong_recipient_at IS NOT NULL,
+                       'the reported invitation is withdrawn and marked wrong_recipient_at');
+    SELECT * INTO i FROM projects.project_invitations WHERE id = pg_temp.u('inv_wrong_b');
+    PERFORM pg_temp.ok(i.status = 'revoked' AND i.wrong_recipient_at IS NOT NULL,
+                       'the project''s other open offer to the address is withdrawn and marked too');
+    SELECT p.slug INTO v_slug FROM projects.projects p WHERE p.id = pg_temp.u('project');
+    PERFORM pg_temp.ok((SELECT count(*) = 1 AND bool_and(n.action_url = '/projects/' || v_slug || '/members')
+                          FROM comms.notifications n
+                         WHERE n.user_id = pg_temp.u('owner') AND n.type = 'invitation.wrong_recipient'
+                           AND n.entity_id = pg_temp.u('inv_wrong')),
+                       'the inviter is told once, linked to the project''s Members');
+
+    PERFORM pg_temp.ok(pg_temp.s('p_gone') = 'gone', 'an unknown mail is gone: ' || pg_temp.s('p_gone'));
+    PERFORM pg_temp.ok(pg_temp.s('p_unsent') = 'gone', 'a mail that never left is gone: ' || pg_temp.s('p_unsent'));
+    PERFORM pg_temp.ok((SELECT i2.status = 'pending' FROM projects.project_invitations i2 WHERE i2.id = pg_temp.u('inv_late')),
+                       'and its invitation is untouched');
+    PERFORM pg_temp.ok(pg_temp.s('p_taken') = 'taken'
+                       AND NOT EXISTS (SELECT 1 FROM comms.invite_mail_opt_outs o WHERE o.mail_id = pg_temp.u('mail_new'))
+                       AND (SELECT i2.status = 'accepted' FROM projects.project_invitations i2 WHERE i2.id = pg_temp.u('inv_new')),
+                       'an invitation an account took is left alone: ' || pg_temp.s('p_taken'));
+    PERFORM pg_temp.ok(pg_temp.s('p_bad') = '22023', 'any other action is refused 22023: ' || pg_temp.s('p_bad'));
+END $$;
+
+-- Invite each again past the once-per-project window: the stopped and the reported address get no
+-- mail, while a control address in the same position does, so the window is not what holds them.
+UPDATE projects.invitation_mail SET created_at = pg_catalog.now() - interval '15 days'
+ WHERE id IN (pg_temp.u('mail_stop'), pg_temp.u('mail_wrong'), pg_temp.u('mail_ctrl'));
+SET LOCAL ROLE authenticated;
+SELECT pg_temp.act(pg_temp.u('owner'));
+DO $$ BEGIN
+    PERFORM projects.act_on_invitation(pg_temp.u('inv_stop'), 'cancel');
+    PERFORM projects.act_on_invitation(pg_temp.u('inv_ctrl'), 'cancel');
+    PERFORM pg_temp.put('inv_stop2', pg_temp.invite(pg_temp.s('addr_stop'))::text);
+    PERFORM pg_temp.put('inv_wrong2', pg_temp.invite(pg_temp.s('addr_wrong'))::text);
+    PERFORM pg_temp.put('inv_ctrl2', pg_temp.invite(pg_temp.s('addr_ctrl'))::text);
+END $$;
+RESET ROLE;
+DO $$ BEGIN
+    PERFORM pg_temp.ok(pg_temp.u('inv_stop2') IS NOT NULL AND pg_temp.u('inv_wrong2') IS NOT NULL,
+                       'the re-invitations are issued: nothing tells the inviter about the address');
+    PERFORM pg_temp.ok(pg_temp.mails(pg_temp.u('inv_stop2')) = 0, 'a re-invite to a stopped address is not mailed');
+    PERFORM pg_temp.ok(pg_temp.mails(pg_temp.u('inv_wrong2')) = 0, 'a re-invite to a reported address is not mailed');
+    PERFORM pg_temp.ok(pg_temp.mails(pg_temp.u('inv_ctrl2')) = 1, 'the control address is mailed again');
+    -- A stop from another kind of invitation mail (a seat link) stops this kind too, at the claim.
+    PERFORM comms.fn_record_invite_mail_opt_out(pg_temp.s('addr_ctrl'), 'stop', 'seat_share', gen_random_uuid());
+END $$;
+SET LOCAL ROLE service_role;
+SELECT pg_temp.claim(5);
+RESET ROLE;
+DO $$ BEGIN
+    PERFORM pg_temp.ok(NOT EXISTS (SELECT 1 FROM probe_claimed WHERE round = 5 AND email = pg_temp.s('addr_ctrl'))
+                       AND pg_temp.mails(pg_temp.u('inv_ctrl2')) = 0,
+                       'an address opted out after its mail was queued is dropped at the claim, whichever mail it stopped');
+END $$;
+
+-- The mark is the platform's: a client can neither clear one nor file one, and the client may
+-- dismiss the reported row like any answered one.
+SET LOCAL ROLE authenticated;
+SELECT pg_temp.act(pg_temp.u('owner'));
+DO $$ BEGIN
+    PERFORM pg_temp.put('clear', pg_temp.try(pg_catalog.format(
+        'UPDATE projects.project_invitations SET wrong_recipient_at = NULL WHERE id = %L', pg_temp.u('inv_wrong'))));
+    PERFORM pg_temp.put('file', pg_temp.try(pg_catalog.format(
+        'UPDATE projects.project_invitations SET wrong_recipient_at = now() WHERE id = %L', pg_temp.u('inv_ctrl'))));
+    PERFORM pg_temp.put('dismiss', pg_temp.try(pg_catalog.format(
+        'SELECT projects.act_on_invitation(%L, %L)', pg_temp.u('inv_wrong_b'), 'dismiss')));
+END $$;
+RESET ROLE;
+DO $$ BEGIN
+    PERFORM pg_temp.ok((SELECT i.wrong_recipient_at IS NOT NULL FROM projects.project_invitations i WHERE i.id = pg_temp.u('inv_wrong')),
+                       'a client cannot clear the mark (' || pg_temp.s('clear') || ')');
+    PERFORM pg_temp.ok((SELECT i.wrong_recipient_at IS NULL FROM projects.project_invitations i WHERE i.id = pg_temp.u('inv_ctrl')),
+                       'a client cannot file one (' || pg_temp.s('file') || ')');
+    PERFORM pg_temp.ok(pg_temp.s('dismiss') = 'ok'
+                       AND (SELECT i.dismissed_at IS NOT NULL FROM projects.project_invitations i WHERE i.id = pg_temp.u('inv_wrong_b')),
+                       'the client dismisses a reported row: ' || pg_temp.s('dismiss'));
+END $$;
+-- #endregion
+
+-- #region 9. application.received emails; invitation.wrong_recipient exists
 DO $$ BEGIN
     PERFORM pg_temp.ok((SELECT 'email' = ANY (t.default_channels) FROM comms.notification_types t
                          WHERE t.key = 'application.received'),
                        'application.received carries the email channel');
+    PERFORM pg_temp.ok(EXISTS (SELECT 1 FROM comms.notification_types t
+                                WHERE t.key = 'invitation.wrong_recipient' AND t.category = 'work'),
+                       'invitation.wrong_recipient is in the catalogue, as work');
 END $$;
 -- #endregion
 
@@ -464,13 +671,25 @@ BEGIN
                            AND NOT pg_catalog.has_function_privilege('anon', v_fn, 'EXECUTE'),
                            v_fn || ' is callable by authenticated only');
     END LOOP;
-    FOREACH v_fn IN ARRAY ARRAY['projects.claim_invitation_mail(integer)', 'projects.finish_invitation_mail(uuid,boolean)'] LOOP
+    FOREACH v_fn IN ARRAY ARRAY['projects.claim_invitation_mail(integer)', 'projects.finish_invitation_mail(uuid,boolean)',
+                                'projects.act_on_invitation_mail(uuid,text)'] LOOP
         PERFORM pg_temp.ok(pg_catalog.to_regprocedure(v_fn) IS NOT NULL
                            AND pg_catalog.has_function_privilege('service_role', v_fn, 'EXECUTE')
                            AND NOT pg_catalog.has_function_privilege('authenticated', v_fn, 'EXECUTE')
                            AND NOT pg_catalog.has_function_privilege('anon', v_fn, 'EXECUTE'),
                            v_fn || ' is the service role''s alone');
     END LOOP;
+    FOREACH v_fn IN ARRAY ARRAY['comms.fn_invite_mail_blocked(text)',
+                                'comms.fn_record_invite_mail_opt_out(text,text,text,uuid)'] LOOP
+        PERFORM pg_temp.ok(pg_catalog.to_regprocedure(v_fn) IS NOT NULL
+                           AND NOT pg_catalog.has_function_privilege('service_role', v_fn, 'EXECUTE')
+                           AND NOT pg_catalog.has_function_privilege('authenticated', v_fn, 'EXECUTE')
+                           AND NOT pg_catalog.has_function_privilege('anon', v_fn, 'EXECUTE'),
+                           v_fn || ' is reached only through the definer doors');
+    END LOOP;
+    PERFORM pg_temp.ok(NOT pg_catalog.has_table_privilege('authenticated', 'comms.invite_mail_opt_outs', 'SELECT')
+                       AND NOT pg_catalog.has_table_privilege('anon', 'comms.invite_mail_opt_outs', 'SELECT'),
+                       'no client role reads the opt-out list');
 END $$;
 -- #endregion
 

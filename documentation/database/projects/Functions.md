@@ -2912,8 +2912,9 @@ derived as `invite_to_project` derives it. Records `invitation_sent` on `project
 `org.user_emails` address (never the caller) is sent `stage.invite` through `comms.fn_notify` in the
 same transaction, linked to the invitation's own `/invite/<token>`; nothing about whether anyone
 matched reaches the caller. Any other address is queued one row in `projects.invitation_mail` (PROJECTS
-NO1, Decision #566) while `project_invite_mail_enabled` is on, unless `comms.fn_is_suppressed` holds
-the address or the same (project, address) was queued a mail in the last 14 days. `search_path = ''`.
+NO1, Decision #566) while `project_invite_mail_enabled` is on (seeded on, #753), unless
+`comms.fn_invite_mail_blocked` holds the address (a hard bounce, a stop or a wrong-recipient report,
+a calendar guest opt-out) or the same (project, address) was queued a mail in the last 14 days. `search_path = ''`.
 Refuses a NULL `auth.uid()` first; `EXECUTE`: `authenticated`, `service_role`.
 
 ### `projects.email_invitation(p_token text) → jsonb`
@@ -2947,13 +2948,29 @@ Answers nothing while `project_invite_mail_enabled` is off, and what waits stays
 leases up to `p_limit` unsent, unfailed rows of `projects.invitation_mail` (`FOR UPDATE SKIP LOCKED`;
 a claim older than five minutes is taken again; `attempts + 1`) and deletes, unsent, any whose
 invitation is no longer an open offer to an address (cancelled, answered, lapsed, bound to an account)
-or whose address is now suppressed. Every text an inviter wrote passes `scheduling.fn_guest_safe_text`.
+or whose address is now blocked (`comms.fn_invite_mail_blocked`, #753). `mail_id` is what the mail's
+links sign. Every text an inviter wrote passes `scheduling.fn_guest_safe_text`.
 Definer, `search_path = ''`; `EXECUTE`: `service_role` only.
 
 ### `projects.finish_invitation_mail(p_mail uuid, p_sent boolean) → void`
 
 `00001135` §2b (PROJECTS NO1, Decision #566). Records a claimed mail `sent_at`, or `failed_at` once
 its fifth attempt is refused. Definer, `search_path = ''`; `EXECUTE`: `service_role` only.
+
+### `projects.act_on_invitation_mail(p_mail uuid, p_action text) → text`
+
+`00001135` §2b (PJ-17, Decision #753). One press of an invitation email's signed link, signed out,
+behind `InviteMailLinkService` (`/mail/stop`, `/mail/wrong-recipient`, `/api/comms/invite-mail`),
+which has already verified the link's HMAC; the link names the queue row, never the address.
+`stop`: the address goes on `comms.invite_mail_opt_outs`, and every unsent invitation mail to it,
+in any project, is dropped; the invitation stands. `wrong_recipient`: the same, and this project's
+open offers to the address are withdrawn (`revoked`) and marked `wrong_recipient_at` (the reported
+row too, if it had already lapsed or been withdrawn), and the inviter gets
+`invitation.wrong_recipient` once (in-app and email, linked to the project's Members). Answers
+`done`; `taken`, changing nothing, once an account holds the invitation (no address is left on it);
+`gone` for an unknown or unsent row. `22023` for any other action. Idempotent: a second press
+changes nothing and tells nobody again. Locks the invitation `FOR UPDATE`. Definer,
+`search_path = ''`; `EXECUTE`: `service_role` only. Probe: `invitation_email.sql` region 8b.
 
 ### `projects.set_member_role(p_project_id uuid, p_participant_id uuid, p_role text) → jsonb`
 

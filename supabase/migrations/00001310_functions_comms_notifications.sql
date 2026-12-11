@@ -2125,3 +2125,81 @@ $$;
 COMMENT ON FUNCTION comms.fn_enqueue_basket_nudges(integer) IS
     'The daily abandoned-basket finder (CK5): queues one basket.abandoned (Marketing, email) for each personal default basket holding a live line, untouched for the catalogue lead time, whose adult owner has not ordered since, has not been nudged since that touch nor inside the group window, opted into Marketing and can be reached (a primary verified address not suppressed for Marketing). Names the lines, never a price; the link opens /checkout. Returns how many it queued. Queues nothing while security.feature_flags comms.basket_nudge is off. Service role only.';
 -- #endregion
+
+-- #region 13. Invitation mail: the stop and the wrong-recipient report (PJ-17, Decision #753)
+-- Mail a person on Projective causes to be sent to an address no account holds (a project or stage
+-- invitation; a buyer's seat link) goes out on the owner's ruling only because every message says why
+-- it came and carries two signed links: Stop these emails, and Not meant for you. Either one puts the
+-- address on comms.invite_mail_opt_outs (by hash), and from then on no invitation mail reaches it,
+-- from anybody. The owning queue's service-role door resolves its own row to the address and calls
+-- the writer below; the web service verifies each link's signature before any door is called, so a
+-- forged link reaches no row at all.
+
+-- The address as the list keeps it: sha256 of the trimmed, lowercased address, in hex. The same digest
+-- scheduling.fn_guest_hash takes of a guest's (already lowercased) address, so the two lists agree.
+CREATE OR REPLACE FUNCTION comms.fn_invite_mail_hash(p_email text)
+RETURNS text
+LANGUAGE sql
+IMMUTABLE
+SET search_path = ''
+AS $$
+    SELECT pg_catalog.encode(
+        pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.lower(pg_catalog.btrim(p_email)), 'UTF8')),
+        'hex'
+    );
+$$;
+
+COMMENT ON FUNCTION comms.fn_invite_mail_hash(text) IS
+    'sha256 (hex) of the trimmed, lowercased address: how comms.invite_mail_opt_outs keeps an address without keeping it (PJ-17, Decision #753). Equal to scheduling.fn_guest_hash of a lowercased guest address.';
+
+-- Whether invitation mail may not go to this address: a suppression that blocks transactional mail (a
+-- hard bounce; an unsubscribe is Marketing only and never does), an invitation-mail opt-out, or a
+-- calendar guest's "no more invitations, from anybody" (scheduling.guest_mail_opt_outs, #391). Asked
+-- when an invitation mail is queued and again when it is claimed for sending. A definer, so a queue's
+-- door needs nothing of either list but this boolean.
+CREATE OR REPLACE FUNCTION comms.fn_invite_mail_blocked(p_email text)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT comms.fn_is_suppressed('email'::comms.notification_channel, p_email, 'work'::comms.notification_category)
+        OR EXISTS (SELECT 1 FROM comms.invite_mail_opt_outs o WHERE o.email_hash = comms.fn_invite_mail_hash(p_email))
+        OR EXISTS (SELECT 1 FROM scheduling.guest_mail_opt_outs g WHERE g.email_hash = comms.fn_invite_mail_hash(p_email));
+$$;
+
+COMMENT ON FUNCTION comms.fn_invite_mail_blocked(text) IS
+    'TRUE when invitation mail (an email a person caused to be sent to an address no account holds) may not go to this address: suppressed for transactional email (comms.fn_is_suppressed), opted out of invitation mail (comms.invite_mail_opt_outs) or of calendar guest mail (scheduling.guest_mail_opt_outs). Read at queue and at claim (PJ-17, Decision #753). Definer doors only.';
+
+-- Records one press of a mailed link: the address (hashed here, never stored) against the queue row
+-- that carried the link. Idempotent per (kind, mail, reason); answers whether this press was the first.
+CREATE OR REPLACE FUNCTION comms.fn_record_invite_mail_opt_out(
+    p_email   text,
+    p_reason  text,
+    p_kind    text,
+    p_mail_id uuid
+)
+RETURNS boolean
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_id uuid;
+BEGIN
+    IF COALESCE(pg_catalog.btrim(p_email), '') = '' OR p_mail_id IS NULL THEN
+        RAISE EXCEPTION 'An opt-out needs the address and the mail it came from.' USING ERRCODE = '22023';
+    END IF;
+    INSERT INTO comms.invite_mail_opt_outs (email_hash, reason, mail_kind, mail_id)
+    VALUES (comms.fn_invite_mail_hash(p_email), p_reason, p_kind, p_mail_id)
+    ON CONFLICT (mail_kind, mail_id, reason) DO NOTHING
+    RETURNING id INTO v_id;
+    RETURN v_id IS NOT NULL;
+END;
+$$;
+
+COMMENT ON FUNCTION comms.fn_record_invite_mail_opt_out(text, text, text, uuid) IS
+    'Puts an address on the invitation-mail opt-out list (by hash) for one press of a mailed link: reason stop or wrong_recipient, from the queue row (mail_kind, mail_id) that carried it. Idempotent; TRUE only for the first press of that link. Called by a queue''s own service-role door after the web service verified the link (PJ-17, Decision #753). Definer doors only.';
+-- #endregion

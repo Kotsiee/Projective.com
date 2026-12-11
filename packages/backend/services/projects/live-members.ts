@@ -119,7 +119,7 @@ const PARTICIPANT_COLUMNS = "id, profile_type, profile_id, role, created_at, can
  * docblock, point 2). A column not selected is a column that cannot be serialised by accident.
  */
 const INVITATION_COLUMNS =
-	"id, project_stage_id, target_email, target_user_id, role, inviter_user_id, status, created_at, expires_at, accepted_at, declined_at, dismissed_at, placeholder";
+	"id, project_stage_id, target_email, target_user_id, role, inviter_user_id, status, created_at, expires_at, accepted_at, declined_at, dismissed_at, wrong_recipient_at, placeholder";
 
 /** The `projects.project_applications` columns one request needs, with its target rows embedded. */
 const APPLICATION_COLUMNS =
@@ -283,6 +283,8 @@ interface InvitationRow {
 	declined_at: string | null;
 	/** The client's acknowledgement of a declined/expired record — such a row leaves the list. */
 	dismissed_at: string | null;
+	/** The reader of the invitation email said it reached the wrong person (#753). */
+	wrong_recipient_at: string | null;
 }
 
 /** One `projects.project_applications` row, as selected by {@link APPLICATION_COLUMNS}. */
@@ -662,7 +664,8 @@ async function resolveChannel(
  * nothing below this function withholds another participant's invitee list.
  *
  * Two status shapes are reconciled. {@link toInviteStatus} drops `revoked` — the client's own
- * withdrawal, which has no business on the client's own list — and keeps `accepted`, which the list
+ * withdrawal, which has no business on the client's own list — unless the invitation email's reader
+ * reported it reached the wrong person (`wrong_recipient`, #753), and keeps `accepted`, which the list
  * renders badged with a link to the member it brought in ({@link MemberInvite.memberId}), because the
  * client's action on it is now to remove that person. Separately, a row may still say `pending` while
  * its `expires_at` has passed — the column comment is explicit that expiry is a timestamp precisely so
@@ -695,7 +698,7 @@ export async function fetchInvitations(
 	if (error) return [];
 
 	const rows = (data ?? []) as unknown as InvitationRow[];
-	const open = rows.filter((row) => toInviteStatus(row.status) !== null);
+	const open = rows.filter((row) => toInviteStatus(row.status, row.wrong_recipient_at) !== null);
 	if (open.length === 0) return [];
 
 	// One lookup covers both the inviters and the identity-addressed invitees: an invitation from a
@@ -707,11 +710,12 @@ export async function fetchInvitations(
 	]);
 
 	return open.map((row) => {
-		const declared = toInviteStatus(row.status) ?? "pending";
-		// An answer — a decline or an acceptance — is not an outstanding offer: expiry never re-labels it.
-		const lapsed = declared !== "declined" && declared !== "accepted" && row.expires_at
-			? Date.parse(row.expires_at) <= nowMs
-			: false;
+		const declared = toInviteStatus(row.status, row.wrong_recipient_at) ?? "pending";
+		// An answer — a decline, an acceptance or a report — is not an outstanding offer: expiry never
+		// re-labels it.
+		const answered = declared === "declined" || declared === "accepted" ||
+			declared === "wrong_recipient";
+		const lapsed = !answered && row.expires_at ? Date.parse(row.expires_at) <= nowMs : false;
 		const invitedAt = toIso(row.created_at);
 		const stageId = row.project_stage_id;
 		const invitee = row.target_user_id ? parties.get(row.target_user_id) : undefined;
@@ -732,7 +736,9 @@ export async function fetchInvitations(
 			invitedBy: clamp(partyName(parties.get(row.inviter_user_id)), 120),
 			invitedAt,
 			invitedLabel: clamp(agoLabel(invitedAt, nowMs), 28),
-			status: declared === "declined"
+			status: declared === "wrong_recipient"
+				? "wrong_recipient"
+				: declared === "declined"
 				? "declined"
 				: declared === "accepted"
 				? "accepted"

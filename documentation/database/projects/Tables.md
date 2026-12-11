@@ -578,13 +578,15 @@ Project-scoped invitations, deliberately **not** `org.org_invitations` (which is
 | `declined_at`      | timestamptz | Set iff `status = 'declined'` (`ck_project_invitations_declined_at`). The invitee's refusal; the instant the **48-day re-invitation cooldown** counts from. |
 | `dismissed_at`     | timestamptz | The CLIENT took the record off their Invitations list (`ck_project_invitations_dismissed`: never on a `pending` row). Set by the client's "Dismiss" on a declined/expired record, and by `remove_project_member` retiring an accepted record whose member was removed. The answer underneath is kept — a dismissed decline still starts the cooldown (the cooldown read consults `declined_at`, never this column). An attribute, never a status. |
 | `revoked_at`       | timestamptz | When the inviter withdrew the offer: set iff `status = 'revoked'` (`ck_project_invitations_revoked_at`), stamped by `projects.tg_stamp_request_decision` (`trg_project_invitations_revoked`), never by a client. A withdrawn invitation's cooling-off counts from it (T&S P2b); a declined one counts from `declined_at`, an expired one from `expires_at`. Zod: `InvitationRevokedRowSchema`. |
+| `wrong_recipient_at` | timestamptz | The reader of the invitation email reported that it reached the wrong person (PJ-17, Decision #753). Only on a `revoked` or `expired` row still addressed by email (`ck_project_invitations_wrong_recipient`). Set only by `projects.act_on_invitation_mail`, which withdraws the open offer in the same statement; a client can neither set nor clear it (`tg_stamp_request_decision`). The Invitations list reads such a row as **Wrong address** (`InviteStatus` `wrong_recipient`) until it is dismissed. An attribute, never a status. Zod: `InvitationWrongRecipientRowSchema`. |
 
 **Constraints:** `ck_project_invitations_addressee` · `ck_project_invitations_offer_price` ·
 `ck_project_invitations_answers_shape` · `project_invitations_role_check` ·
 `project_invitations_status_check` · `ck_project_invitations_accepted_at` ·
 `ck_project_invitations_declined_at` · `ck_project_invitations_dismissed` ·
-`ck_project_invitations_revoked_at`. **Triggers:** `trg_project_invitations_revoked` stamps
-`revoked_at` when the inviter withdraws an offer (T&S P2b, Decision #636). **Indexes:**
+`ck_project_invitations_revoked_at` · `ck_project_invitations_wrong_recipient`. **Triggers:**
+`trg_project_invitations_revoked` stamps `revoked_at` when the inviter withdraws an offer (T&S P2b,
+Decision #636), and keeps `wrong_recipient_at` out of a client's hands (#753). **Indexes:**
 `idx_project_invitations_target_user` (`target_user_id, status` WHERE `target_user_id IS NOT NULL`)
 · `uq_project_invitations_open_seat` · `uq_project_invitations_open_email` (both below).
 
@@ -617,7 +619,7 @@ act and starts no cooldown. Outbound invitations are additionally rate-limited p
 
 **The client's three acts on a record** (2026-09-21) are decided by its status alone
 (`inviteActionFor`, `packages/types/projects/members.ts`): a `pending` offer is **cancelled**
-(`status → revoked`) and a `declined`/`expired` record is **dismissed** (`dismissed_at`, the answer
+(`status → revoked`) and a `declined`/`expired`/Wrong address record is **dismissed** (`dismissed_at`, the answer
 kept), both through `projects.act_on_invitation` so an admin or manager can perform them without a
 direct-write grant (Decision #145); an `accepted` record's action is to **remove the
 freelancer it brought in** (`projects.remove_project_member`, see [Functions.md](Functions.md)),
@@ -640,8 +642,10 @@ all read one identity.
 
 The one email an email invitation owes an address no verified account holds (PROJECTS NO1, Decision
 #566). Written by `projects.invite_by_email` in the invitation's own transaction, only while
-`security.platform_params.project_invite_mail_enabled` is on (seeded off ⚖️), never for a suppressed
-address, and at most once per (project, address) in 14 days. Sent by the service role:
+`security.platform_params.project_invite_mail_enabled` is on (seeded on, Decision #753), never for an
+address that stopped invitation email or is suppressed (`comms.fn_invite_mail_blocked`), and at most
+once per (project, address) in 14 days. Its `id` is what the mail's stop and wrong-recipient links
+sign: they name this row, never the address. Sent by the service role:
 `projects.claim_invitation_mail` leases rows and drops, unsent, any whose invitation is no longer an
 open offer to an address; `projects.finish_invitation_mail` records the outcome. It names the
 invitation and copies neither its address nor its token. RLS is on with no policy, and `00002520`

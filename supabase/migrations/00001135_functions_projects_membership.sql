@@ -238,10 +238,12 @@ COMMENT ON FUNCTION projects.set_ticket_manager(uuid, uuid, boolean) IS
 --
 -- An address no verified account holds is MAILED instead (PROJECTS NO1): one row in
 -- `projects.invitation_mail`, in this transaction, sent by the service role's claim. Only while the ⚖️
--- switch `project_invite_mail_enabled` is on (seeded off until counsel confirms the lawful basis),
--- never to a suppressed address, and once per (project, address) within an invitation's 14-day life,
--- so cancelling and inviting again does not mail the same inbox twice. The send itself is inside the
--- invite caps already: each invitation spends one of the inviter's hire allowance before it exists.
+-- switch `project_invite_mail_enabled` is on (seeded on by the owner's ruling, PJ-17, Decision #753:
+-- the mail says why it came and carries a stop and a wrong-recipient link), never to an address
+-- `comms.fn_invite_mail_blocked` refuses (a hard bounce, an invitation-mail or calendar-guest
+-- opt-out), and once per (project, address) within an invitation's 14-day life, so cancelling and
+-- inviting again does not mail the same inbox twice. The send itself is inside the invite caps
+-- already: each invitation spends one of the inviter's hire allowance before it exists.
 --
 -- Staffing authority (`can_manage_project_members`), like `invite_to_project`: an admin or a manager
 -- may invite, and only review authority may offer the admin or manager role. One open offer per
@@ -371,8 +373,7 @@ BEGIN
         );
     ELSIF COALESCE((SELECT (pp.value #>> '{}')::boolean FROM security.platform_params pp
                      WHERE pp.key = 'project_invite_mail_enabled'), false)
-          AND NOT comms.fn_is_suppressed('email'::comms.notification_channel, v_email,
-                                         'work'::comms.notification_category)
+          AND NOT comms.fn_invite_mail_blocked(v_email)
           AND NOT EXISTS (
               SELECT 1 FROM projects.invitation_mail m
                 JOIN projects.project_invitations i ON i.id = m.invitation_id
@@ -387,7 +388,7 @@ END;
 $$;
 
 COMMENT ON FUNCTION projects.invite_by_email(uuid, uuid, text, text) IS
-'Issues one email-addressed project (or stage) invitation as the project''s staffing authority (can_manage_project_members; only review authority may offer admin or manager). The row stays addressed by email (never resolved to an identity the inviter could read back). The holder of a matching VERIFIED address is notified with `stage.invite`, linked to /invite/<token>; any other address is queued one mail in projects.invitation_mail while project_invite_mail_enabled is on and the address is not suppressed (PROJECTS NO1). Records project_activity and security.audit_logs.';
+'Issues one email-addressed project (or stage) invitation as the project''s staffing authority (can_manage_project_members; only review authority may offer admin or manager). The row stays addressed by email (never resolved to an identity the inviter could read back). The holder of a matching VERIFIED address is notified with `stage.invite`, linked to /invite/<token>; any other address is queued one mail in projects.invitation_mail while project_invite_mail_enabled is on and comms.fn_invite_mail_blocked does not refuse the address (PROJECTS NO1; PJ-17, Decision #753). Records project_activity and security.audit_logs.';
 -- #endregion
 
 -- #region 2b. Email invitations answered by their link (PROJECTS NO1)
@@ -535,7 +536,9 @@ COMMENT ON FUNCTION projects.answer_email_invitation(text, boolean) IS
 -- Leases up to `p_limit` queued mails (five minutes, so a sender that died is retried) and answers what
 -- each one says. Nothing while the ⚖️ switch is off; what waits stays queued. A mail whose invitation
 -- is no longer an open offer to an address (cancelled, answered, lapsed, taken by an account) or whose
--- address has been suppressed since is dropped unsent. Every text an inviter wrote goes through
+-- address comms.fn_invite_mail_blocked has refused since is dropped unsent. Each row's `mail_id` is
+-- what the sender signs into the message's stop and wrong-recipient links (PJ-17, Decision #753), so
+-- those links name this row and never the address. Every text an inviter wrote goes through
 -- scheduling.fn_guest_safe_text, because this leaves under Projective's name for an inbox that never
 -- asked for it.
 CREATE OR REPLACE FUNCTION projects.claim_invitation_mail(p_limit integer DEFAULT 25)
@@ -573,8 +576,7 @@ BEGIN
         SELECT * INTO i FROM projects.project_invitations x WHERE x.id = m.invitation_id;
         IF i.status <> 'pending' OR i.target_email IS NULL
            OR (i.expires_at IS NOT NULL AND i.expires_at <= pg_catalog.now())
-           OR comms.fn_is_suppressed('email'::comms.notification_channel, i.target_email,
-                                     'work'::comms.notification_category) THEN
+           OR comms.fn_invite_mail_blocked(i.target_email) THEN
             DELETE FROM projects.invitation_mail x WHERE x.id = m.id;
             CONTINUE;
         END IF;
@@ -603,7 +605,7 @@ END;
 $$;
 
 COMMENT ON FUNCTION projects.claim_invitation_mail(integer) IS
-'Service role: leases queued invitation mail (five minutes) and answers address, token, project, stage, inviter, role and expiry for each; nothing while project_invite_mail_enabled is off. Drops, unsent, a mail whose invitation is no longer an open offer to an address or whose address is now suppressed (PROJECTS NO1).';
+'Service role: leases queued invitation mail (five minutes) and answers address, token, project, stage, inviter, role and expiry for each; nothing while project_invite_mail_enabled is off. Drops, unsent, a mail whose invitation is no longer an open offer to an address or whose address comms.fn_invite_mail_blocked now refuses (PROJECTS NO1; PJ-17, Decision #753).';
 
 -- projects.finish_invitation_mail(mail, sent) — how a claimed message went. Five refusals in a row
 -- and it stops.
@@ -622,6 +624,102 @@ $$;
 
 COMMENT ON FUNCTION projects.finish_invitation_mail(uuid, boolean) IS
 'Service role: records a claimed invitation mail as sent, or as failed after its fifth refused attempt (PROJECTS NO1).';
+
+-- projects.act_on_invitation_mail(mail, action) -> 'done' | 'taken' | 'gone' (service role)
+-- The two links every invitation mail carries (PJ-17, Decision #753), pressed by whoever reads the
+-- inbox, signed out. The web service has verified the link's signature, which names this queue row and
+-- never the address; this door resolves the row to its address and acts:
+--   stop            → the address goes on comms.invite_mail_opt_outs, and whatever invitation mail had
+--                     not yet left for it, from any project, is dropped. The invitation itself stands:
+--                     stopping the mail is not declining, and the link in hand still opens it.
+--   wrong_recipient → the same, and this project's offers to the address end: the reported invitation
+--                     and any other open one to the address are withdrawn (`revoked`, an open one) and
+--                     marked `wrong_recipient_at`, and the inviter is told once (invitation.wrong_recipient),
+--                     so the Invitations list shows the row as "Wrong address".
+-- 'gone' for a row that does not exist or never left (nothing about which). An invitation an account
+-- has since taken (no address left on it) answers 'taken' and changes nothing: the right person
+-- answered, and invitation mail never goes to an address an account holds verified. Idempotent: a
+-- second press of either link changes nothing and tells nobody again. The answer is the same for
+-- every state the page could otherwise tell apart, so it reveals no project and no address.
+CREATE OR REPLACE FUNCTION projects.act_on_invitation_mail(p_mail uuid, p_action text)
+RETURNS text
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_inv     projects.project_invitations%ROWTYPE;
+    v_email   text;
+    v_project projects.projects%ROWTYPE;
+    v_stage   text;
+    v_marked  integer := 0;
+BEGIN
+    IF p_action IS NULL OR p_action NOT IN ('stop', 'wrong_recipient') THEN
+        RAISE EXCEPTION 'An invitation mail link either stops the mail or reports the wrong recipient.'
+            USING ERRCODE = '22023';
+    END IF;
+
+    SELECT i.* INTO v_inv
+      FROM projects.invitation_mail m
+      JOIN projects.project_invitations i ON i.id = m.invitation_id
+     WHERE m.id = p_mail AND m.sent_at IS NOT NULL
+       FOR UPDATE OF i;
+    IF NOT FOUND THEN
+        RETURN 'gone';
+    END IF;
+    v_email := pg_catalog.lower(pg_catalog.btrim(v_inv.target_email));
+    IF v_email IS NULL OR v_email = '' THEN
+        RETURN 'taken';
+    END IF;
+
+    PERFORM comms.fn_record_invite_mail_opt_out(v_email, p_action, 'project_invitation', p_mail);
+
+    DELETE FROM projects.invitation_mail x
+     USING projects.project_invitations y
+     WHERE y.id = x.invitation_id AND pg_catalog.lower(y.target_email) = v_email AND x.sent_at IS NULL;
+
+    IF p_action = 'wrong_recipient' THEN
+        UPDATE projects.project_invitations i
+           SET status = CASE WHEN i.status = 'pending' THEN 'revoked' ELSE i.status END,
+               wrong_recipient_at = pg_catalog.now()
+         WHERE i.project_id = v_inv.project_id
+           AND pg_catalog.lower(i.target_email) = v_email
+           AND i.wrong_recipient_at IS NULL
+           AND (i.status = 'pending' OR (i.id = v_inv.id AND i.status IN ('revoked', 'expired')));
+        GET DIAGNOSTICS v_marked = ROW_COUNT;
+
+        IF v_marked > 0 THEN
+            SELECT * INTO v_project FROM projects.projects p WHERE p.id = v_inv.project_id;
+            IF v_inv.project_stage_id IS NOT NULL THEN
+                SELECT s.name INTO v_stage FROM projects.project_stages s WHERE s.id = v_inv.project_stage_id;
+            END IF;
+            PERFORM comms.fn_notify(
+                v_inv.inviter_user_id,
+                'invitation.wrong_recipient',
+                pg_catalog.format('Your invitation to %s went to the wrong person', COALESCE(v_stage, v_project.title)),
+                v_project.title || CASE WHEN v_stage IS NOT NULL THEN ' · ' || v_stage ELSE '' END
+                    || ': whoever reads that inbox says it wasn''t meant for them, so it was withdrawn. Check the address, then invite again.',
+                'projects.project_invitations',
+                v_inv.id,
+                pg_catalog.jsonb_build_object('project_slug', v_project.slug, 'project_title', v_project.title,
+                                              'stage_id', v_inv.project_stage_id, 'stage_name', v_stage,
+                                              'withdrawn', v_marked),
+                NULL,
+                'project',
+                v_inv.project_id,
+                NULL,
+                '/projects/' || v_project.slug || '/members'
+            );
+        END IF;
+    END IF;
+
+    RETURN 'done';
+END;
+$$;
+
+COMMENT ON FUNCTION projects.act_on_invitation_mail(uuid, text) IS
+'Service role: one press of an invitation mail''s signed link (PJ-17, Decision #753), naming the queue row. stop puts the address on comms.invite_mail_opt_outs and drops every unsent invitation mail to it; wrong_recipient does the same, withdraws this project''s open offers to the address, marks them and the reported one wrong_recipient_at, and notifies the inviter once (invitation.wrong_recipient). Answers done; taken, changing nothing, once an account has taken the invitation; gone for an unknown or unsent row. Idempotent.';
 -- #endregion
 
 -- #region 3. act_on_invitation

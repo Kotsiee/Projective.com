@@ -159,12 +159,21 @@ Deno.test("toInviteStatus returns null only for `revoked`, the client's own with
 	assertEquals(toInviteStatus("accepted"), "accepted");
 });
 
+Deno.test("toInviteStatus reads a reported withdrawal or lapse as wrong_recipient, and nothing else (#753)", () => {
+	const at = "2026-12-11T10:00:00Z";
+	assertEquals(toInviteStatus("revoked", at), "wrong_recipient");
+	assertEquals(toInviteStatus("expired", at), "wrong_recipient");
+	assertEquals(toInviteStatus("revoked", null), null);
+	// The CHECK keeps the mark off any other status; were one to slip through, it reads as its status.
+	assertEquals(toInviteStatus("pending", at), "pending");
+});
+
 Deno.test("toInviteStatus handles every value the DB CHECK allows without throwing", () => {
 	for (const member of DB_INVITE_STATUS) {
 		const out = toInviteStatus(member);
 		assert(
 			out === null || out === "pending" || out === "accepted" || out === "declined" ||
-				out === "expired",
+				out === "expired" || out === "wrong_recipient",
 		);
 	}
 });

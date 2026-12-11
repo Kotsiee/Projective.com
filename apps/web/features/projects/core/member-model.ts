@@ -121,6 +121,12 @@ export const INVITE_STATUS_META: Record<
 		blurb: "They said no. A new invitation to them waits out the re-invitation cooldown.",
 	},
 	expired: { label: "Expired", severity: "warning", blurb: "Lapsed before they answered." },
+	wrong_recipient: {
+		label: "Wrong address",
+		severity: "danger",
+		blurb:
+			"Whoever reads that inbox says it wasn't meant for them, so it was withdrawn. Check the address.",
+	},
 };
 
 /** A session attendee's standing — label, tint and its tooltip explanation. */
@@ -287,6 +293,7 @@ const STATUS_ORDER: Record<InviteStatus, number> = {
 	accepted: 1,
 	declined: 2,
 	expired: 3,
+	wrong_recipient: 4,
 };
 
 function byQueue<T>(

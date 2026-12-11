@@ -325,6 +325,28 @@ deleted. `lifted_reason` is `reverified` (the owner confirmed a hard-bounced add
 Notifications, which lifts an unsubscribe on their primary verified address,
 `comms.tg_lift_marketing_unsubscribe`; Decision #627). A complaint is never lifted.
 
+### `comms.invite_mail_opt_outs`
+
+Addresses that stopped invitation email (PJ-17, Decision #753): a reader pressed an invitation
+email's **Stop these emails** (`stop`) or **Not meant for me** (`wrong_recipient`). Narrower than a
+suppression on purpose: it stops invitation email to the address (a project invitation, a seat
+link) and nothing else, so an account's security mail and a newsletter consent never read it. One
+row per press of one mail's link (`uq_invite_mail_opt_outs_mail`), so a second press writes nothing.
+Written only by `comms.fn_record_invite_mail_opt_out`, inside `projects.act_on_invitation_mail`;
+read only by `comms.fn_invite_mail_blocked`. RLS is on with no policy, and `00002520` revokes the
+schema's default grant from `anon` and `authenticated`. Operators count reports with
+`SELECT reason, mail_kind, count(*) FROM comms.invite_mail_opt_outs GROUP BY 1, 2`. Zod:
+`InviteMailOptOutSchema`.
+
+| Column       | Type        | Notes |
+| :----------- | :---------- | :---- |
+| `id`         | uuid PK     | `gen_random_uuid()`. |
+| `email_hash` | text        | NOT NULL. sha256 hex of the trimmed, lower-cased address (`comms.fn_invite_mail_hash`; `ck_invite_mail_opt_outs_hash`). The address itself is never stored. Indexed (`idx_invite_mail_opt_outs_hash`). |
+| `reason`     | text        | NOT NULL. `stop` · `wrong_recipient` (`ck_invite_mail_opt_outs_reason`). |
+| `mail_kind`  | text        | NOT NULL. The queue the mail left from: `project_invitation` (`projects.invitation_mail`) · `seat_share` (MK-61) (`ck_invite_mail_opt_outs_kind`). |
+| `mail_id`    | uuid        | NOT NULL. The queue row whose signed link was pressed. No FK: the list outlives the queue. |
+| `created_at` | timestamptz | NOT NULL, default `now()`. |
+
 ---
 
 ## 💬 Direct Messaging (DMs)

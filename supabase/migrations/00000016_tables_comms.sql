@@ -841,6 +841,36 @@ CREATE TABLE comms.channel_suppressions (
         FOREIGN KEY (source_event_id) REFERENCES comms.delivery_events (id) ON DELETE SET NULL,
     CONSTRAINT channel_suppressions_channel_check CHECK (channel IN ('email', 'sms', 'push'))
 );
+
+-- Invitation mail opt-outs (PJ-17, Decision #753). An address that answered an INVITATION EMAIL from
+-- its own link: mail a person on Projective caused to be sent to an address no account holds (a
+-- project or stage invitation, PROJECTS NO1; a buyer's seat link, MK-61). Not a channel suppression:
+-- that list's rows silence every category (a bounce) or Marketing alone (an unsubscribe), and either
+-- would be wrong here, since this person may later sign up, ask for the newsletter or need their
+-- account's security mail. This list stops invitation mail only, from anybody, to the address.
+--
+-- A hash (sha256 of the lowercased address, comms.fn_invite_mail_hash), so the list never keeps the
+-- address it refuses: the rule scheduling.guest_mail_opt_outs follows. One row per (mail, reason), so
+-- pressing either link again changes nothing and a wrong-recipient report is counted once; operators
+-- count reports here (reason, mail_kind, created_at).
+--   reason    stop (Stop these emails) · wrong_recipient (Not meant for you: also withdraws the offer)
+--   mail_kind which queue the mail left from: project_invitation (projects.invitation_mail) ·
+--             seat_share (MK-61's seat-link mail)
+--   mail_id   that queue's row; no FK, because it names rows in more than one table
+-- Read through comms.fn_invite_mail_blocked, written by comms.fn_record_invite_mail_opt_out from the
+-- owning queue's service-role door. RLS on with no policy (00002001); nothing is ever deleted.
+CREATE TABLE comms.invite_mail_opt_outs (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid (),
+    email_hash text NOT NULL,
+    reason text NOT NULL,
+    mail_kind text NOT NULL,
+    mail_id uuid NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT ck_invite_mail_opt_outs_hash CHECK (email_hash ~ '^[0-9a-f]{64}$'),
+    CONSTRAINT ck_invite_mail_opt_outs_reason CHECK (reason IN ('stop', 'wrong_recipient')),
+    CONSTRAINT ck_invite_mail_opt_outs_kind CHECK (mail_kind IN ('project_invitation', 'seat_share')),
+    CONSTRAINT uq_invite_mail_opt_outs_mail UNIQUE (mail_kind, mail_id, reason)
+);
 -- #endregion
 
 -- #region Messaging automation — auto-responses

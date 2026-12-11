@@ -97,7 +97,7 @@ PJ-74 are ⏸ (§0.4).
 | Row   | Now · Crit · Gate | Work order                        | The row flips (or its note clears) when                                       |
 | :---- | :---------------- | :-------------------------------- | :---------------------------------------------------------------------------- |
 | PJ-15 | ✅ · Crit · MVP   | PJZ (stale note); NO1 ✅ (#566) | The note says what is true: push is built locally, the hosted send is CD2's   |
-| PJ-17 | 🟡 · Crit · MVP   | NO1 ✅ (#566) + counsel (⚖️) + CD2 | Counsel's answer lets `project_invite_mail_enabled` go on; a hosted send is recorded |
+| PJ-17 | 🟡 · Crit · MVP   | NO1 ✅ (#566) + #753 ✅ + CD2 | The owner's ruling put `project_invite_mail_enabled` on (#753); a hosted send is recorded |
 | PJ-21 | ✅ · Crit · UAT   | PM-WP4b ✅ (#605; WP4a ✅, #602)        | A removal refunds or splits the held escrow by the state of the work          |
 
 **Tickets & delivery** (77%)
@@ -327,8 +327,8 @@ below are kept from 2026-11-19, so the missing ones moved to PM §0.5 or were ru
 
 **For counsel** (build behind a switch that stays off; never switch it on):
 
-- NO1's lawful basis for mailing someone who has no account (built behind
-  `project_invite_mail_enabled`, seeded off, #566).
+- NO1's lawful basis for mailing someone who has no account: ruled by the owner in place of
+  counsel on 2026-12-11 (#753), so `project_invite_mail_enabled` is seeded on.
 - CH1 (built with no purge, #562): keeping a message's original after its author deletes it for
   everyone. This is evidence retention against erasure.
 - EX3 (built with no purge, #558): the Evidence Vault's retention period, and the weight of the dispute summary PDF.

@@ -469,4 +469,31 @@ export const ChannelSuppressionSchema = z.object({
 	createdAt: timestamp,
 });
 export type ChannelSuppression = z.infer<typeof ChannelSuppressionSchema>;
+
+/** Which queue an invitation email left from (`comms.invite_mail_opt_outs.mail_kind`). */
+export const InviteMailKind = z.enum(["project_invitation", "seat_share"]);
+export type InviteMailKind = z.infer<typeof InviteMailKind>;
+
+/** What the reader pressed (`comms.invite_mail_opt_outs.reason`). */
+export const InviteMailOptOutReason = z.enum(["stop", "wrong_recipient"]);
+export type InviteMailOptOutReason = z.infer<typeof InviteMailOptOutReason>;
+
+/**
+ * A row of `comms.invite_mail_opt_outs` (PJ-17, Decision #753): an address that pressed an invitation
+ * email's stop link or reported it reached the wrong person. Narrower than a suppression: it stops
+ * invitation email (project invitations, seat links) to the address and nothing else. The address is
+ * kept only as a hash, and the row names the mail whose link was pressed, so a second press of the
+ * same link writes nothing. Service role only; a report is counted from here.
+ */
+export const InviteMailOptOutSchema = z.object({
+	id: uuid,
+	/** sha256 hex of the trimmed, lower-cased address (`comms.fn_invite_mail_hash`). */
+	emailHash: z.string().regex(/^[0-9a-f]{64}$/),
+	reason: InviteMailOptOutReason,
+	mailKind: InviteMailKind,
+	/** The queue row whose signed link was pressed (`projects.invitation_mail.id` for a project). */
+	mailId: uuid,
+	createdAt: timestamp,
+});
+export type InviteMailOptOut = z.infer<typeof InviteMailOptOutSchema>;
 // #endregion

@@ -93,8 +93,20 @@ export type MemberScope = z.infer<typeof MemberScope>;
  *
  * The task vocabulary "rejected" is this enum's `declined`: the column, its `declined_at` twin and the
  * cooldown all speak `declined`, and a second spelling of one state is a second chance to disagree.
+ *
+ * `wrong_recipient` is the one state the column does not hold: an emailed invitation whose reader
+ * said it reached the wrong person (`wrong_recipient_at`, Decision #753). The report withdrew it, so
+ * the column says `revoked` (or `expired`, when it had lapsed first), but unlike the inviter's own
+ * withdrawal it renders, badged "Wrong address", because the inviter needs to see that the address was
+ * wrong. Dismissing it takes it off the list.
  */
-export const InviteStatus = z.enum(["pending", "accepted", "declined", "expired"]);
+export const InviteStatus = z.enum([
+	"pending",
+	"accepted",
+	"declined",
+	"expired",
+	"wrong_recipient",
+]);
 export type InviteStatus = z.infer<typeof InviteStatus>;
 
 /**
@@ -123,6 +135,32 @@ export const InvitationRevokedRowSchema = z.object({
 });
 export type InvitationRevokedRow = z.infer<typeof InvitationRevokedRowSchema>;
 
+/**
+ * The {@link InviteStatus} members the column never holds: derived on read from an attribute
+ * (`wrong_recipient` from `wrong_recipient_at`).
+ */
+export const DERIVED_INVITE_STATUSES: ReadonlySet<InviteStatus> = new Set<InviteStatus>([
+	"wrong_recipient",
+]);
+
+/**
+ * `projects.project_invitations.wrong_recipient_at` (PJ-17, Decision #753): when the reader of an
+ * invitation email reported that it reached the wrong person. Only an emailed invitation carries one,
+ * and only once it is withdrawn or lapsed (`ck_project_invitations_wrong_recipient`). Written only by
+ * `projects.act_on_invitation_mail`, never a client. An attribute, never a status.
+ */
+export const InvitationWrongRecipientRowSchema = z.object({
+	status: InvitationRowStatus,
+	target_email: z.string().nullable(),
+	wrong_recipient_at: timestamp.nullable(),
+}).refine(
+	(row) =>
+		row.wrong_recipient_at === null ||
+		((row.status === "revoked" || row.status === "expired") && row.target_email !== null),
+	{ message: "Only a withdrawn or lapsed emailed invitation can have reached the wrong person." },
+);
+export type InvitationWrongRecipientRow = z.infer<typeof InvitationWrongRecipientRowSchema>;
+
 /** What a managing viewer may do to an invitation, decided by its status alone. */
 export const InviteAction = z.enum(["cancel", "dismiss", "remove"]);
 export type InviteAction = z.infer<typeof InviteAction>;
@@ -139,8 +177,8 @@ export type SessionAttendance = z.infer<typeof SessionAttendance>;
  * The one client action an invitation in a given state admits, or `null`.
  *
  * `pending` → **cancel** (withdraw the offer; the row becomes `revoked` and leaves the list).
- * `declined` / `expired` → **dismiss** (acknowledge the answer and take the record off the list; the
- * decline itself is KEPT, because the cooldown counts from it). `accepted` → **remove** the
+ * `declined` / `expired` / `wrong_recipient` → **dismiss** (acknowledge the answer and take the record
+ * off the list; the decline itself is KEPT, because the cooldown counts from it). `accepted` → **remove** the
  * freelancer the invitation brought in, which is a roster act rather than an invitation act and
  * carries the consequences {@link removalNotices} spells out. One rule, read by the list that renders
  * the control and the service that honours it, so a control can never be offered for a state the
@@ -152,6 +190,7 @@ export function inviteActionFor(status: InviteStatus): InviteAction | null {
 			return "cancel";
 		case "declined":
 		case "expired":
+		case "wrong_recipient":
 			return "dismiss";
 		case "accepted":
 			return "remove";

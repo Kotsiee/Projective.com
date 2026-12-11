@@ -35,6 +35,7 @@ const STATUS_LABEL: Record<MemberInvite["status"], string> = {
 	accepted: "Accepted",
 	declined: "Declined",
 	expired: "Expired",
+	wrong_recipient: "Wrong address",
 };
 
 export function DevInvitesPanel(): JSX.Element {

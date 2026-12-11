@@ -559,8 +559,8 @@ ON CONFLICT (key) DO NOTHING;
 -- projects.claim_invitation_mail hands nothing out. Never switched on by a build; the owner turns it
 -- on per environment once counsel has answered.
 INSERT INTO security.platform_params (key, value, description) VALUES
-    ('project_invite_mail_enabled', 'false'::jsonb,
-        'When true, an email invitation to an address no verified account holds is mailed once, with its /invite/<token> link (projects.invite_by_email queues it, projects.claim_invitation_mail sends it; PROJECTS NO1). Off until counsel confirms the lawful basis; the owner switches it on per environment.')
+    ('project_invite_mail_enabled', 'true'::jsonb,
+        'When true, an email invitation to an address no verified account holds is mailed once, with its /invite/<token> link (projects.invite_by_email queues it, projects.claim_invitation_mail sends it; PROJECTS NO1). On by the owner''s ruling in place of counsel''s (PJ-17, Decision #753): every such mail says why it came and carries a signed Stop these emails link and a Not meant for you report (projects.act_on_invitation_mail, comms.invite_mail_opt_outs). Off stops the mail without a deploy; what waits stays queued.')
 ON CONFLICT (key) DO NOTHING;
 -- #endregion
 

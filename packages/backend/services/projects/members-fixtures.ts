@@ -492,6 +492,25 @@ function buildInvites(detail: ProjectDetail, stages: MemberStageRef[]): MemberIn
 		acceptedAt: new Date(acceptedAt).toISOString(),
 		memberId: `${detail.slug}-mem-theo`,
 	});
+
+	/*
+	 * One emailed invitation whose reader reported it reached the wrong person (PJ-17, Decision #753):
+	 * withdrawn by the report, it stays on the list badged "Wrong address" until the client dismisses
+	 * it. Its own id, like the accepted one, so the indexed seeds above keep their ids.
+	 */
+	const reportedAt = NOW - 3 * DAY;
+	invites.push({
+		id: `${detail.slug}-inv-wrong`,
+		email: "sam.lee@oldmail.net",
+		handle: null,
+		role: "member",
+		stageId: null,
+		stageName: null,
+		invitedBy: inviter,
+		invitedAt: new Date(reportedAt - DAY).toISOString(),
+		invitedLabel: agoLabel(reportedAt - DAY),
+		status: "wrong_recipient",
+	});
 	return invites;
 }
 

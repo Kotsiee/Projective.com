@@ -291,9 +291,11 @@ Deno.test("sent invitations are grouped by project and carry every state", async
 		const page = res.data!.page;
 		const group = page.projects.find((p) => p.id === PROJECT);
 		assert(group, "the fixture project is one of the groups");
-		assertEquals(group.invites.length, 5);
+		assertEquals(group.invites.length, 6);
 		const states = new Set(group.invites.map((i) => i.status));
-		for (const state of ["pending", "accepted", "declined", "expired"] as const) {
+		for (
+			const state of ["pending", "accepted", "declined", "expired", "wrong_recipient"] as const
+		) {
 			assert(states.has(state), `${state} is reachable from the corpus`);
 		}
 		assertEquals(page.total, page.projects.reduce((n, p) => n + p.invites.length, 0));

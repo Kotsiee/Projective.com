@@ -14,6 +14,11 @@ import {
 	type InvitationMailRow,
 	invitationMessage,
 } from "../mail/invitation-mailer.ts";
+import {
+	inviteMailLinks,
+	inviteMailLinksAvailable,
+	signInviteMailToken,
+} from "../mail/invite-mail-notice.ts";
 import { deliverMail, inviteTransport } from "../mail/transport.ts";
 import { handshakeRefusal } from "./live-applications.ts";
 import { clampOr, projectsDb } from "./live-support.ts";
@@ -29,7 +34,8 @@ import { clampOr, projectsDb } from "./live-support.ts";
  *
  * The sender, {@link EmailInvitationService.sendDue}, runs as the service role: straight after an
  * invitation is issued, and every minute from the `projects-invitation-mail` job for whatever could
- * not go at once.
+ * not go at once. Each message carries a Stop these emails and a Not meant for you link, signed over
+ * its queue row (PJ-17, Decision #753); where no link can be signed, nothing is claimed or sent.
  *
  * The stub path has no email invitations to answer, so it reads every token `invalid`.
  */
@@ -45,6 +51,10 @@ export interface InvitationMailDeps {
 	door: Door;
 	deliver: typeof deliverMail;
 	appUrl: string;
+	/** Whether link tokens can be signed here at all (`invite-mail-notice.ts`). */
+	linksAvailable: () => Promise<boolean>;
+	/** Signs a queue row's link token; null where none can be signed. */
+	sign: (mailId: string) => Promise<string | null>;
 }
 
 const serviceDoor: Door = (name, args) => {
@@ -156,6 +166,9 @@ export class EmailInvitationService {
 	 * `projects-invitation-mail` job (`POST /api/projects/cron/invitation-mail`). Never throws, because
 	 * an invitation that was issued stands whether or not its email has gone yet: what could not go is
 	 * left to the next sweep, and stops after its fifth refusal.
+	 *
+	 * The owner allowed this mail only with its stop and wrong-recipient links (Decision #753), so a
+	 * server that cannot sign them (`COMMS_DISPATCH_SECRET` unset) claims nothing: the queue waits.
 	 */
 	static async sendDue(
 		limit = SENT_WHILE_WAITING,
@@ -165,8 +178,16 @@ export class EmailInvitationService {
 			deliver: (message, what, devLine) =>
 				deliverMail(message, what, devLine, { transport: inviteTransport() }),
 			appUrl: serverEnv().appUrl,
+			linksAvailable: () => inviteMailLinksAvailable(),
+			sign: (mailId) => signInviteMailToken("project_invitation", mailId),
 		},
 	): Promise<ServiceResult<{ sent: number; failed: number }>> {
+		if (!(await deps.linksAvailable())) {
+			console.error(
+				"[invitations:send] no link can be signed (COMMS_DISPATCH_SECRET); nothing was claimed.",
+			);
+			return fail(503, { message: "Invitation mail cannot carry its links here." });
+		}
 		const { data, error } = await deps.door("claim_invitation_mail", { p_limit: limit });
 		if (error) {
 			console.error("[invitations:send]", error.message);
@@ -175,7 +196,14 @@ export class EmailInvitationService {
 		let sent = 0;
 		let failed = 0;
 		for (const row of (data ?? []) as InvitationMailRow[]) {
-			const message = invitationMessage(row, deps.appUrl);
+			const token = await deps.sign(row.mail_id);
+			if (!token) {
+				// Only a malformed row id gets here once signing is available: never send a mail bare.
+				await deps.door("finish_invitation_mail", { p_mail: row.mail_id, p_sent: false });
+				failed++;
+				continue;
+			}
+			const message = invitationMessage(row, deps.appUrl, inviteMailLinks(deps.appUrl, token));
 			const outcome = await deps.deliver(
 				message,
 				"project invitation email",

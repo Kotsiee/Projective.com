@@ -2106,6 +2106,13 @@ REVOKE ALL ON FUNCTION projects.claim_invitation_mail (integer) FROM PUBLIC, ano
 GRANT EXECUTE ON FUNCTION projects.claim_invitation_mail (integer) TO service_role;
 REVOKE ALL ON FUNCTION projects.finish_invitation_mail (uuid, boolean) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION projects.finish_invitation_mail (uuid, boolean) TO service_role;
+-- The mail's two signed links, pressed signed out (PJ-17, Decision #753): the web service verifies the
+-- signature, then calls the door as the service role. The comms list's gate and writer are reached only
+-- through the queues' definer doors, as their owner.
+REVOKE ALL ON FUNCTION projects.act_on_invitation_mail (uuid, text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION projects.act_on_invitation_mail (uuid, text) TO service_role;
+REVOKE ALL ON FUNCTION comms.fn_invite_mail_blocked (text) FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION comms.fn_record_invite_mail_opt_out (text, text, text, uuid) FROM PUBLIC, anon, authenticated, service_role;
 
 -- Internal: called by the two doors above as their owner, never an RPC of its own.
 REVOKE ALL ON FUNCTION projects.fn_invite_link_state (projects.stage_invite_links, uuid)

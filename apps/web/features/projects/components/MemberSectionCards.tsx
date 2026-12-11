@@ -129,7 +129,9 @@ export function InviteAction(props: InviteActionProps): JSX.Element | null {
 						severity="secondary"
 						size="sm"
 						label="Dismiss"
-						aria-label={`Dismiss the ${invite.status} invitation to ${who}`}
+						aria-label={`Dismiss the ${
+							invite.status === "wrong_recipient" ? "misaddressed" : invite.status
+						} invitation to ${who}`}
 						loading={busy}
 						disabled={busy}
 						onClick={() => props.onDismiss(invite)}

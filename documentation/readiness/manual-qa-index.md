@@ -101,7 +101,6 @@ a live walk is still owed.
 | :------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------- |
 | `EMBEDDINGS_ENABLED` (env)                               | The semantic re-rank and the Similar rail                                                                   |
 | `proposal_allowance_enforced`, `footprint_caps_enforced` | The proposal allowance, the buffer, team pools and storage quota. They are metered today and refuse nothing |
-| `project_invite_mail_enabled`                            | Email invitations to a project                                                                              |
 | `sale_grants_enabled`                                    | Request to Sell and the client's royalty                                                                    |
 | `tax_collection_enabled`                                 | Tax at checkout and on orders                                                                               |
 | `aml_safety_hold_enabled`                                | The 72-hour Safety Hold on withdrawals                                                                      |

@@ -124,7 +124,13 @@ Deno.test("one-click unsubscribe (RFC 8058): a mail provider's form post with no
 		headers: { "content-type": "application/x-www-form-urlencoded" },
 		body: "List-Unsubscribe=One-Click",
 	});
-	for (const path of ["/api/newsletter/unsubscribe", "/api/comms/unsubscribe"]) {
+	for (
+		const path of [
+			"/api/newsletter/unsubscribe",
+			"/api/comms/unsubscribe",
+			"/api/comms/invite-mail",
+		]
+	) {
 		assertEquals(refuseCrossSiteWrite(req(`${path}?token=t`, oneClick())), null, path);
 		assertEquals(
 			refuseCrossSiteWrite(req(`${path}?token=t`, { headers: { origin: EVIL } })),

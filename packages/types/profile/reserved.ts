@@ -41,7 +41,6 @@ export const PLANNED_SEGMENTS: readonly string[] = [
 	"support", // the sign-up form's own list (#257 flag (d)); speculative: a help or support desk
 	"projective", // the sign-up form's own list (#257 flag (d)); the platform's own name
 	"www", // the sign-up form's own list (#257 flag (d)); a host name
-	"mail", // the sign-up form's own list (#257 flag (d)); a host name
 	"security", // speculative: platform voice (ROUTING: the reason `share` and `exit` are held)
 	"trust", // speculative: platform voice (trust and safety)
 	"safety", // speculative: platform voice (trust and safety)
@@ -146,6 +145,9 @@ export const RESERVED_HANDLES: ReadonlySet<string> = new Set([
 	"features",
 	// The newsletter link pages (`/newsletter/confirm`, `/newsletter/unsubscribe`; PRD-E11, #480).
 	"newsletter",
+	// An invitation email's link pages (`/mail/stop`, `/mail/wrong-recipient`; PJ-17, #753). Held since
+	// the sign-up form's own list (#257 flag (d)), and still a host name.
+	"mail",
 	// Dashboard / app surfaces
 	"dashboard",
 	"projects",

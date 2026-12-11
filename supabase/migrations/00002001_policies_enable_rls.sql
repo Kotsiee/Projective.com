@@ -521,6 +521,9 @@ ALTER TABLE comms.notification_digests ENABLE ROW LEVEL SECURITY;
 
 ALTER TABLE comms.channel_suppressions ENABLE ROW LEVEL SECURITY;
 
+-- Invitation-mail opt-outs (PJ-17, Decision #753): no policy; the definer doors alone.
+ALTER TABLE comms.invite_mail_opt_outs ENABLE ROW LEVEL SECURITY;
+
 -- Raw provider callbacks: no `authenticated` policy at all. Service role only.
 ALTER TABLE comms.delivery_events ENABLE ROW LEVEL SECURITY;
 

@@ -1549,6 +1549,13 @@ dismissed_at timestamp with time zone,
 -- declined one counts from `declined_at`, an expired one from `expires_at`.
 revoked_at timestamp with time zone,
 
+-- The person at the mailed address said the invitation was not meant for them (PJ-17, Decision #753),
+-- from the email's own link (projects.act_on_invitation_mail). An ATTRIBUTE, never a status: the
+-- report withdraws a pending offer (`revoked`, so `revoked_at` is stamped too) and is noted on one
+-- that had already lapsed or been withdrawn, and the client's Invitations list shows the row as
+-- "Wrong address" until they dismiss it. Never set by a client.
+wrong_recipient_at timestamp with time zone,
+
   CONSTRAINT project_invitations_pkey PRIMARY KEY (id),
   CONSTRAINT project_invitations_project_id_fkey FOREIGN KEY (project_id) REFERENCES projects.projects(id) ON DELETE CASCADE,
   CONSTRAINT project_invitations_project_stage_id_fkey FOREIGN KEY (project_stage_id) REFERENCES projects.project_stages(id) ON DELETE CASCADE,
@@ -1571,7 +1578,12 @@ revoked_at timestamp with time zone,
   -- would hide a live invitation from the one person who can withdraw it.
   CONSTRAINT ck_project_invitations_dismissed CHECK (dismissed_at IS NULL OR status <> 'pending'),
   -- A withdrawn invitation carries the instant it was withdrawn, and no other does.
-  CONSTRAINT ck_project_invitations_revoked_at CHECK ((status = 'revoked') = (revoked_at IS NOT NULL))
+  CONSTRAINT ck_project_invitations_revoked_at CHECK ((status = 'revoked') = (revoked_at IS NOT NULL)),
+  -- A wrong-recipient report ends the offer: it sits only on a withdrawn or lapsed record, and only on
+  -- one still addressed by email (an account that took the invitation was the right person).
+  CONSTRAINT ck_project_invitations_wrong_recipient CHECK (
+    wrong_recipient_at IS NULL OR (status IN ('revoked', 'expired') AND target_email IS NOT NULL)
+  )
 );
 
 -- What still has to reach an invited address that no verified account holds (PROJECTS NO1). Written by

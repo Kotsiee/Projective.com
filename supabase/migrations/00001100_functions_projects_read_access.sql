@@ -2411,8 +2411,8 @@ $$;
 -- invitation's `revoked_at` when its inviter withdraws it (`revoked`). A row inserted already decided
 -- keeps a supplied instant, else its `updated_at` (an application) or `created_at` (an invitation).
 -- A status change always restamps; an edit that leaves the status alone cannot move the instant from
--- a client role, while the platform's own writers may set it. Not a definer, so `current_user` is the
--- writer's.
+-- a client role, while the platform's own writers may set it. An invitation's `wrong_recipient_at` is
+-- the platform's alone. Not a definer, so `current_user` is the writer's.
 CREATE OR REPLACE FUNCTION projects.tg_stamp_request_decision()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -2440,6 +2440,11 @@ BEGIN
             NEW.revoked_at := pg_catalog.now();
         ELSIF v_client OR NEW.revoked_at IS NULL THEN
             NEW.revoked_at := OLD.revoked_at;
+        END IF;
+        -- A wrong-recipient report is the addressee's, written only by projects.act_on_invitation_mail
+        -- (PJ-17, Decision #753): a client role can neither file nor clear one.
+        IF v_client THEN
+            NEW.wrong_recipient_at := CASE WHEN TG_OP = 'INSERT' THEN NULL ELSE OLD.wrong_recipient_at END;
         END IF;
     END IF;
     RETURN NEW;

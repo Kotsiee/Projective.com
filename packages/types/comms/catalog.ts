@@ -105,6 +105,7 @@ export const KNOWN_NOTIFICATION_TYPES = [
 	"application.withdrawn",
 	"invitation.accepted",
 	"invitation.declined",
+	"invitation.wrong_recipient",
 	"file.shared",
 	// messages
 	"message.new",

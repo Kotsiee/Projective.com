@@ -420,6 +420,13 @@ GRANT SELECT ON TABLE comms.channel_suppressions TO authenticated;
 
 GRANT ALL ON TABLE comms.channel_suppressions TO service_role;
 
+-- The invitation-mail opt-out list (PJ-17, Decision #753) holds hashed addresses of people with no
+-- account; only the definer doors read or write it, and operators count reports as the service role.
+-- No client role reads it, so the schema's default grant is taken back.
+REVOKE ALL ON TABLE comms.invite_mail_opt_outs FROM anon, authenticated;
+
+GRANT ALL ON TABLE comms.invite_mail_opt_outs TO service_role;
+
 GRANT ALL ON TABLE comms.delivery_events TO service_role;
 
 -- "No access at all to raw gateway events", made true: 00002500's `GRANT ALL ON ALL TABLES IN SCHEMA
