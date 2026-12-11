@@ -37,7 +37,7 @@ these with their `O·` prefix (Decision #412).
 | WP3b      | `invalidateCatalog()` bumps `["cache","v","catalogue"]`; other isolates refresh through SWR; a 5 min TTL                            | `0c1e474f` (merge `7e476d6e`) | `f2e25929` |
 | WP17      | SA §Caching Strategy: four tiers and their rules, Q11's placement table, version keys; `cachedGlobal` replaces `withCache`          | `568d2d22`                    | `568d2d22^` |
 | WP10b     | FX memory → KV → DB under `["fx"]`; guest profile and similar-rail caches; a 1 h reference memo; the lane's seats in one entry      | `f17bad74`                    | `f17bad74^` |
-| Q9        | Hook stamps `layoutDirection` and `timezone`; `me` and `setup` read identity, preferences and a personal handle from the token      | `Q9SHA`                       | `Q9SHA^`   |
+| Q9        | Hook stamps `layoutDirection` and `timezone`; `me` and `setup` read identity, preferences and a personal handle from the token      | `cdda7adb`                    | `cdda7adb^`   |
 | RED WP3   | D-09 keyset paging past `max_rows`, articles without `body`, SWR on expiry, parallel `byIds`, QW-8, QW-9                            | `92c7941f` (merge `b91de658`) | — (Wave 0) |
 | RED WP15  | QW-10's registry glyphs and one brand-marks module; QW-11's dead CSS (its search half went to RED WP14)                             | `e30b4111` (merge `8c825070`) | — (Wave 0) |
 | QW-1–QW-3 | `formatTicketMoney` takes a currency and its exponent; no sheet uses the four undefined tokens; `QuoteRequestModal` on `MoneyInput` | `660c9658`                    | — (Wave 0) |
@@ -424,7 +424,7 @@ the trigger.
 
 ### WP13 — One cached chrome read per navigation
 
-> **Status 2026-12-11:** open and runnable. Q9 landed (`Q9SHA`): `me` and `setup` already read
+> **Status 2026-12-11:** open and runnable. Q9 landed (`cdda7adb`): `me` and `setup` already read
 > the identity, the preferences and a personal context's handle from the verified token, and a
 > preferences save re-issues the session, so step 2's projection starts from those. Step 4 is
 > ruled (Decision #726): the badge's long-poll is COMMS NT6's, because MS3's long-poll serves chats
@@ -442,7 +442,7 @@ token after Q9 (Decision #341, ruling E1 Q9), cached per tenant and invalidated 
 keys (Decision #339, ruling N2). The 30 s summary poll is not this prompt's: MS3's long-poll serves
 chats only, and the badge's long-poll is COMMS NT6 (Decision #726).
 
-WAITS: Q9 merged (met, `Q9SHA`).
+WAITS: Q9 merged (met, `cdda7adb`).
 
 FILES:
   - apps/web/routes/api/user/me.ts (carries the setup projection too); apps/web/routes/api/user/
