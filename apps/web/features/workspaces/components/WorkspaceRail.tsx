@@ -11,6 +11,7 @@ import {
 	type WorkspaceSummary,
 } from "@projective/types/workspace";
 import {
+	type ConsoleIdentityLink,
 	hubSignal,
 	type LaneHubRow,
 	laneRailEntities,
@@ -118,7 +119,13 @@ export function WorkspaceRail(props: WorkspaceRailProps): JSX.Element {
 			data-kind={props.kind}
 			aria-label={props.entity ? `${props.entity.name} navigation` : `${copy.Plural} navigation`}
 		>
-			{props.entity && <RailIdentity kind={props.kind} entity={props.entity} />}
+			{props.entity && (
+				<RailIdentity
+					kind={props.kind}
+					entity={props.entity}
+					link={props.zones.header.mode === "console" ? props.zones.header.identity : null}
+				/>
+			)}
 
 			<div class="wsp-rail__items">
 				{props.entity ? <RailModules {...props} /> : <RailEntities {...props} />}
@@ -148,9 +155,16 @@ export function WorkspaceRail(props: WorkspaceRailProps): JSX.Element {
 // #endregion
 
 // #region Zone 1 — identity
-/** The entity's mark, ringed by its verification state, and the acting switch beneath it. */
+/**
+ * The entity's mark, ringed by its verification state, and the acting switch beneath it. The mark leads
+ * where the expanded head's mark and name do (`link`, the profile), else to the Overview.
+ */
 function RailIdentity(
-	{ kind, entity }: { kind: WorkspaceKind; entity: NonNullable<WorkspaceRailProps["entity"]> },
+	{ kind, entity, link }: {
+		kind: WorkspaceKind;
+		entity: NonNullable<WorkspaceRailProps["entity"]>;
+		link: ConsoleIdentityLink | null;
+	},
 ): JSX.Element {
 	const verify = verificationWords(kind, entity.verification);
 	return (
@@ -158,10 +172,13 @@ function RailIdentity(
 			<Tooltip content={`${entity.name} · ${verify}`} placement="right">
 				<a
 					class="wsp-rail__switch"
-					href={workspaceHref(kind, entity.handle)}
+					href={link?.href ?? workspaceHref(kind, entity.handle)}
 					data-verify={entity.verification}
 					data-acting={entity.isActing ? "true" : undefined}
-					aria-label={`${entity.name} overview, ${verify}`}
+					aria-current={link?.current ? "page" : undefined}
+					aria-label={link
+						? `${entity.name}, ${verify}. ${link.hint}`
+						: `${entity.name} overview, ${verify}`}
 				>
 					<EntityMark
 						name={entity.name}

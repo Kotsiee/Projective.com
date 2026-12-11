@@ -1,7 +1,13 @@
 import { assertEquals, assertRejects } from "@std/assert";
 import type { CalendarEvent, CalendarPage } from "@projective/types/scheduling";
 import { CalendarPageSchema } from "@projective/types/scheduling";
-import { entityProjectIds, mapPooled, mergeEntityCalendar } from "./entity-calendar.ts";
+import {
+	entityProjectIds,
+	mapPooled,
+	mergeEntityCalendar,
+	seatEntityEvent,
+	seatEntityEvents,
+} from "./entity-calendar.ts";
 
 /**
  * The entity calendar's pure half (Decision #308): which projects a team's or business's console
@@ -132,5 +138,60 @@ Deno.test("mergeEntityCalendar: an over-long project title is clamped into the m
 	const merged = mergeEntityCalendar([long], META);
 	assertEquals(merged.events[0].meta!.length, 160);
 	assertEquals(CalendarPageSchema.safeParse(merged).success, true);
+});
+// #endregion
+
+// #region The entity's own entries (Decision #725)
+Deno.test("mergeEntityCalendar: the entity's own entries stay its own, beside its projects'", () => {
+	const own = seatEntityEvent(ev("retro", NOW + 3_600_000, { meta: "Fortnightly" }), true);
+	const merged = mergeEntityCalendar([page("prj-a", [ev("m", NOW)])], META, [own]);
+	assertEquals(merged.events.map((e) => e.id), ["m", "retro"]);
+	const retro = merged.events[1];
+	assertEquals([retro.projectId, retro.href, retro.meta], [undefined, undefined, "Fortnightly"]);
+	assertEquals([retro.viewerIsMember, retro.viewerIsHost], [true, true]);
+	assertEquals(CalendarPageSchema.safeParse(merged).success, true);
+});
+
+Deno.test("mergeEntityCalendar: an id the entity's own list carries is never doubled by a project's", () => {
+	const merged = mergeEntityCalendar([page("prj-a", [ev("x", NOW)])], META, [ev("x", NOW)]);
+	assertEquals(merged.events.length, 1);
+	assertEquals(merged.events[0].projectId, undefined);
+});
+
+Deno.test("mergeEntityCalendar: canCreate is the reader's to say, and a page with no owner says no", () => {
+	assertEquals(mergeEntityCalendar([], { ...META, canCreate: true }).canCreate, true);
+	assertEquals(mergeEntityCalendar([], { ...META, canCreate: false }).canCreate, false);
+	assertEquals(mergeEntityCalendar([page("prj-a", [])], META).canCreate, false);
+});
+
+Deno.test("seatEntityEvent: every member is a party; only a manager hosts, whoever made it", () => {
+	const made = ev("retro", NOW, { viewerIsHost: true, canEmailGuests: true });
+	const member = seatEntityEvent(made, false);
+	assertEquals([member.viewerIsMember, member.viewerIsHost, member.canEmailGuests], [
+		true,
+		false,
+		undefined,
+	]);
+	const manager = seatEntityEvent(ev("retro", NOW, { viewerIsHost: false }), true);
+	assertEquals([manager.viewerIsMember, manager.viewerIsHost], [true, true]);
+});
+
+Deno.test("seatEntityEvents: only a row with no engagement on a seated schedule is seated", () => {
+	const rows = new Map([
+		["own", { schedule_id: "team-s", project_id: null }],
+		["mine", { schedule_id: "my-s", project_id: null }],
+		["work", { schedule_id: "team-s", project_id: "p1" }],
+	]);
+	const out = seatEntityEvents(
+		[ev("own", NOW), ev("mine", NOW, { viewerIsHost: true }), ev("work", NOW)],
+		rows,
+		new Map([["team-s", false]]),
+	);
+	assertEquals(out.map((e) => [e.id, e.viewerIsMember ?? null, e.viewerIsHost ?? null]), [
+		["own", true, false],
+		["mine", null, true],
+		["work", null, null],
+	]);
+	assertEquals(seatEntityEvents([ev("own", NOW)], rows, new Map()), [ev("own", NOW)]);
 });
 // #endregion

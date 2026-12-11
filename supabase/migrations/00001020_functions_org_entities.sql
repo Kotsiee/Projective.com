@@ -518,8 +518,8 @@ AS $$
         FROM unnest(org.fn_kind_capabilities(p_kind)) WITH ORDINALITY AS e(c, n)
         WHERE e.c = ANY (CASE p_preset
             WHEN 'owner' THEN enum_range(NULL::org.workspace_capability)
-            WHEN 'admin' THEN ARRAY['invite_members', 'remove_members', 'manage_roles', 'edit_profile', 'manage_settings', 'bind_seat', 'manage_projects', 'publish_listings', 'purchase', 'hire', 'contribute_funds', 'spend_funds', 'manage_finances', 'approve_spend', 'view_analytics', 'view_audit']::org.workspace_capability[]
-            WHEN 'lead' THEN ARRAY['invite_members', 'bind_seat', 'manage_projects', 'publish_listings', 'purchase', 'contribute_funds', 'spend_funds', 'view_analytics']::org.workspace_capability[]
+            WHEN 'admin' THEN ARRAY['invite_members', 'remove_members', 'manage_roles', 'edit_profile', 'manage_settings', 'manage_calendar', 'bind_seat', 'manage_projects', 'publish_listings', 'purchase', 'hire', 'contribute_funds', 'spend_funds', 'manage_finances', 'approve_spend', 'view_analytics', 'view_audit']::org.workspace_capability[]
+            WHEN 'lead' THEN ARRAY['invite_members', 'manage_calendar', 'bind_seat', 'manage_projects', 'publish_listings', 'purchase', 'contribute_funds', 'spend_funds', 'view_analytics']::org.workspace_capability[]
             WHEN 'member' THEN ARRAY['contribute_funds', 'view_analytics']::org.workspace_capability[]
             ELSE '{}'::org.workspace_capability[]
         END)
@@ -4620,6 +4620,256 @@ BEGIN
                                     AND d.scope = 'account' AND d.status = 'completed')
           ) x
     ), '[]'::jsonb));
+END;
+$$;
+-- #endregion
+
+-- #region 17a. A console's Projects — what the entity delivers or has commissioned (Decision #724)
+-- The Projects module's ONE read (EntityProjectsScreen and its peek). Which projects:
+--   team:     every project it holds a stage seat on (projects.stage_assignments.team_id, any seat but
+--             a declined or cancelled one — the set get_workspace_detail's `projects` names);
+--   business: every project billed to it (projects.client_business_id); its drafts only for a
+--             `manage_projects` holder, the capability projects.create_project asks of a business
+--             draft. Archived projects are shelved and absent for both kinds.
+-- Per project: its lifecycle, last activity and format; its stages in board order with their display
+-- status (projects.fn_stage_display_status over the same children get_stage_display_statuses reads,
+-- so the console says what the board and the feed say; delivered = 'completed'); the next open due
+-- date among the stages in scope (a team's own seats, a business's every stage); and the live
+-- workload — Σ W_i of claimed / in-progress / in-review tickets and ones suspended by a workload report,
+-- as projects.check_ticket_capacity sums it: on a team's own stages by its own active members, on a
+-- business's every stage by anybody. Assignees carry their W_i on the project; a team's also carry
+-- their global W_i and cap, the very figures get_workspace_detail answers for its members.
+-- Money — the escrow held (`held` + `reserved`, the figure every other read sums) and the contract
+-- value (Σ stage unit_price_cents), both in the project's currency, a team's over its own stages only —
+-- is answered only to a viewer who may open the entity's Finance (a team's `manage_finances`; a
+-- business's contributors, spenders and runners — canOpenFinance). Anyone else reads null, never a zero
+-- (Decision #233); `sees_money` says which, so the screen leaves the column out rather than blank.
+-- Counterparties: a team's client (the business by its face, else the client as a person); a
+-- business's providers (teams by face, then freelancers). Slugs, names and public avatar objects only:
+-- no row id leaves. A non-member is 'forbidden', a reference no entity of the kind holds 'not_found'.
+CREATE OR REPLACE FUNCTION org.get_workspace_projects(p_kind text, p_handle text)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_uid uuid := auth.uid();
+    v_id uuid;
+    v_member uuid;
+    v_caps org.workspace_capability[];
+    v_sees_money boolean;
+    v_sees_drafts boolean;
+    v_cap_default numeric;
+BEGIN
+    IF v_uid IS NULL THEN
+        RAISE EXCEPTION USING ERRCODE = '42501', MESSAGE = 'auth: sign in first';
+    END IF;
+    IF p_kind = 'team' THEN
+        SELECT t.id INTO v_id FROM org.teams t
+         WHERE lower(t.slug) = lower(btrim(COALESCE(p_handle, '')))
+            OR t.id = CASE WHEN p_handle ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN p_handle::uuid END;
+    ELSIF p_kind = 'business' THEN
+        SELECT b.id INTO v_id FROM org.business_profiles b
+         WHERE lower(b.slug) = lower(btrim(COALESCE(p_handle, '')))
+            OR b.id = CASE WHEN p_handle ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN p_handle::uuid END;
+    ELSE
+        RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'kind: choose a team or a business';
+    END IF;
+    IF v_id IS NULL THEN
+        RETURN jsonb_build_object('status', 'not_found');
+    END IF;
+    SELECT s.member_id INTO v_member FROM org.fn_member_seat(p_kind, v_id, v_uid) s;
+    IF v_member IS NULL THEN
+        RETURN jsonb_build_object('status', 'forbidden');
+    END IF;
+    v_caps := org.fn_member_capabilities(p_kind, v_id, v_uid);
+    v_sees_money := CASE WHEN p_kind = 'team' THEN 'manage_finances' = ANY (v_caps)
+        ELSE v_caps && ARRAY['contribute_funds', 'spend_funds', 'manage_finances']::org.workspace_capability[] END;
+    v_sees_drafts := p_kind = 'business' AND 'manage_projects' = ANY (v_caps);
+    SELECT (p.value #>> '{}')::numeric INTO v_cap_default
+      FROM security.platform_params p WHERE p.key = 'global_workload_cap_default';
+    v_cap_default := COALESCE(v_cap_default, 10.00);
+
+    RETURN jsonb_build_object(
+        'status', 'ok',
+        'sees_money', v_sees_money,
+        'sees_drafts', v_sees_drafts,
+        'projects', COALESCE((
+            SELECT jsonb_agg(jsonb_build_object(
+                       'slug', pr.slug,
+                       'title', pr.title,
+                       'status', pr.status,
+                       'format', pr.format,
+                       'personal', COALESCE(pr.is_personal, false),
+                       'currency', upper(COALESCE(pr.currency, '')),
+                       'last_activity_at', COALESCE(pr.last_activity_at, pr.updated_at),
+                       'due', st.due,
+                       'stages_total', st.total,
+                       'stages_done', st.done,
+                       'wi', COALESCE(st.wi, 0),
+                       'held_minor', CASE WHEN v_sees_money THEN COALESCE(st.held, 0) END,
+                       'value_minor', CASE WHEN v_sees_money THEN COALESCE(st.value, 0) END,
+                       'stages', COALESCE(st.stages, '[]'::jsonb),
+                       'assignees', COALESCE(asg.people, '[]'::jsonb),
+                       'counterparties', COALESCE(cp.faces, '[]'::jsonb)
+                   ) ORDER BY (pr.status IN ('active', 'on_hold')) DESC,
+                              COALESCE(pr.last_activity_at, pr.updated_at) DESC, pr.slug)
+              FROM projects.projects pr
+              LEFT JOIN LATERAL (
+                  SELECT count(*)::int AS total,
+                         (count(*) FILTER (WHERE s.display = 'completed'))::int AS done,
+                         min(s.due) FILTER (WHERE s.ours AND s.display NOT IN ('completed', 'cancelled')) AS due,
+                         sum(s.wi) FILTER (WHERE s.ours) AS wi,
+                         sum(s.held) FILTER (WHERE s.ours) AS held,
+                         sum(COALESCE(s.price, 0)) FILTER (WHERE s.ours) AS value,
+                         jsonb_agg(jsonb_build_object(
+                             'slug', s.slug,
+                             'name', s.name,
+                             'display_status', s.display,
+                             'blocked', s.blocked,
+                             'ours', s.ours,
+                             'due', s.due,
+                             'wi', CASE WHEN s.ours THEN s.wi END,
+                             'cap', s.cap,
+                             'held_minor', CASE WHEN v_sees_money AND s.ours THEN s.held END
+                         ) ORDER BY s.sort_order, s.slug) AS stages
+                    FROM (
+                        SELECT ps.slug, ps.name, ps.sort_order, ps.max_concurrent_intensity AS cap,
+                               ps.unit_price_cents AS price,
+                               COALESCE(ps.file_due_date, ps.session_end_date) AS due,
+                               (p_kind = 'business' OR EXISTS (
+                                   SELECT 1 FROM projects.stage_assignments sa
+                                    WHERE sa.project_stage_id = ps.id AND sa.team_id = v_id
+                                      AND sa.status NOT IN ('declined', 'cancelled'))) AS ours,
+                               d.display_status AS display, d.blocked,
+                               (SELECT COALESCE(sum(t.workload_intensity), 0) FROM projects.tickets t
+                                 WHERE t.current_stage_id = ps.id AND t.archived_at IS NULL
+                                   AND t.status::text IN ('claimed', 'in_progress', 'in_review', 'reported_hidden')
+                                   AND (p_kind = 'business' OR EXISTS (
+                                       SELECT 1 FROM org.team_members tm
+                                        WHERE tm.team_id = v_id AND tm.user_id = t.current_assignee_id
+                                          AND tm.status = 'active'))) AS wi,
+                               (SELECT COALESCE(sum(e.amount_cents), 0) FROM finance.escrows e
+                                 WHERE e.project_stage_id = ps.id AND e.status IN ('held', 'reserved')
+                                   AND e.currency = upper(COALESCE(pr.currency, ''))) AS held
+                          FROM projects.project_stages ps
+                          CROSS JOIN LATERAL (
+                              SELECT COALESCE(array_agg(c.status ORDER BY c.ticket_id), '{}') AS statuses,
+                                     COALESCE(array_agg(c.unfunded ORDER BY c.ticket_id), '{}') AS unfunded
+                                FROM (
+                                    SELECT t.id AS ticket_id, t.status,
+                                           t.payment_status = 'needs_funding'::public.payment_status AS unfunded
+                                      FROM projects.tickets t
+                                     WHERE t.current_stage_id = ps.id AND t.archived_at IS NULL
+                                    UNION
+                                    SELECT t.id, 'completed'::public.ticket_status, false
+                                      FROM finance.escrows e
+                                      JOIN projects.tickets t ON t.id = e.ticket_id
+                                     WHERE e.project_stage_id = ps.id AND e.status = 'released'
+                                       AND t.current_stage_id IS DISTINCT FROM ps.id
+                                ) c
+                          ) ch
+                          CROSS JOIN LATERAL projects.fn_stage_display_status(
+                              ps.status, ch.statuses, ch.unfunded,
+                              EXISTS (SELECT 1 FROM finance.escrows e
+                                        JOIN finance.disputes x ON x.escrow_id = e.id
+                                       WHERE e.project_stage_id = ps.id
+                                         AND x.status IN ('open'::public.dispute_status,
+                                                          'awaiting_response'::public.dispute_status,
+                                                          'under_review'::public.dispute_status))
+                          ) d
+                         WHERE ps.project_id = pr.id AND ps.archived_at IS NULL
+                    ) s
+              ) st ON true
+              LEFT JOIN LATERAL (
+                  SELECT jsonb_agg(jsonb_build_object(
+                             'handle', u.username,
+                             'name', btrim(COALESCE(u.first_name, '') || ' ' || COALESCE(u.last_name, '')),
+                             'avatar_bucket', fa.bucket_id,
+                             'avatar_path', fa.storage_path,
+                             'wi', a.wi,
+                             'global_wi', CASE WHEN p_kind = 'team' THEN (
+                                 SELECT COALESCE(sum(t2.workload_intensity), 0) FROM projects.tickets t2
+                                  WHERE t2.current_assignee_id = a.user_id
+                                    AND t2.status::text IN ('claimed', 'in_progress', 'in_review', 'reported_hidden')) END,
+                             'wi_cap', CASE WHEN p_kind = 'team'
+                                 THEN COALESCE(fp.max_workload_intensity, v_cap_default) END
+                         ) ORDER BY a.wi DESC, u.username) AS people
+                    FROM (
+                        SELECT t.current_assignee_id AS user_id, sum(t.workload_intensity) AS wi
+                          FROM projects.tickets t
+                          JOIN projects.project_stages ps ON ps.id = t.current_stage_id
+                         WHERE ps.project_id = pr.id AND ps.archived_at IS NULL AND t.archived_at IS NULL
+                           AND t.current_assignee_id IS NOT NULL
+                           AND t.status::text IN ('claimed', 'in_progress', 'in_review', 'reported_hidden')
+                           AND (p_kind = 'business' OR (
+                               EXISTS (SELECT 1 FROM projects.stage_assignments sa
+                                        WHERE sa.project_stage_id = ps.id AND sa.team_id = v_id
+                                          AND sa.status NOT IN ('declined', 'cancelled'))
+                               AND EXISTS (SELECT 1 FROM org.team_members tm
+                                            WHERE tm.team_id = v_id AND tm.user_id = t.current_assignee_id
+                                              AND tm.status = 'active')))
+                         GROUP BY t.current_assignee_id
+                    ) a
+                    JOIN org.users_public u ON u.user_id = a.user_id
+                    LEFT JOIN org.freelancer_profiles fp ON fp.user_id = a.user_id
+                    LEFT JOIN files.items fa ON fa.id = u.avatar_file_id
+                                            AND fa.visibility = 'public' AND fa.deleted_at IS NULL
+              ) asg ON true
+              LEFT JOIN LATERAL (
+                  SELECT jsonb_agg(f.face ORDER BY f.ord, f.face->>'name') AS faces
+                    FROM (
+                        -- A team's client: the business by its face, else the client as a person.
+                        SELECT 0 AS ord, jsonb_build_object('kind', 'business', 'name', pi.name,
+                                   'avatar_bucket', pi.avatar_bucket, 'avatar_path', pi.avatar_path) AS face
+                          FROM org.profiles_index pi
+                         WHERE p_kind = 'team' AND pi.entity_id = pr.client_business_id
+                        UNION ALL
+                        SELECT 0, jsonb_build_object('kind', 'person',
+                                   'name', btrim(COALESCE(u.first_name, '') || ' ' || COALESCE(u.last_name, '')),
+                                   'avatar_bucket', fa.bucket_id, 'avatar_path', fa.storage_path)
+                          FROM org.users_public u
+                          LEFT JOIN files.items fa ON fa.id = u.avatar_file_id
+                                                  AND fa.visibility = 'public' AND fa.deleted_at IS NULL
+                         WHERE p_kind = 'team' AND pr.client_business_id IS NULL
+                           AND u.user_id = COALESCE(pr.client_user_id, pr.owner_user_id)
+                        UNION ALL
+                        -- A business's providers: the teams by face, then the freelancers as people.
+                        SELECT 1, jsonb_build_object('kind', 'team', 'name', pi.name,
+                                   'avatar_bucket', pi.avatar_bucket, 'avatar_path', pi.avatar_path)
+                          FROM org.profiles_index pi
+                         WHERE p_kind = 'business' AND pi.entity_id IN (
+                             SELECT sa.team_id FROM projects.stage_assignments sa
+                               JOIN projects.project_stages s2 ON s2.id = sa.project_stage_id
+                              WHERE s2.project_id = pr.id AND sa.team_id IS NOT NULL
+                                AND sa.status NOT IN ('declined', 'cancelled', 'released'))
+                        UNION ALL
+                        SELECT 2, jsonb_build_object('kind', 'person',
+                                   'name', btrim(COALESCE(u.first_name, '') || ' ' || COALESCE(u.last_name, '')),
+                                   'avatar_bucket', fa.bucket_id, 'avatar_path', fa.storage_path)
+                          FROM org.users_public u
+                          LEFT JOIN files.items fa ON fa.id = u.avatar_file_id
+                                                  AND fa.visibility = 'public' AND fa.deleted_at IS NULL
+                         WHERE p_kind = 'business' AND u.user_id IN (
+                             SELECT sa.freelancer_profile_id FROM projects.stage_assignments sa
+                               JOIN projects.project_stages s2 ON s2.id = sa.project_stage_id
+                              WHERE s2.project_id = pr.id AND sa.team_id IS NULL
+                                AND sa.freelancer_profile_id IS NOT NULL
+                                AND sa.status NOT IN ('declined', 'cancelled', 'released'))
+                    ) f
+                   WHERE COALESCE(f.face->>'name', '') <> ''
+              ) cp ON true
+             WHERE pr.status <> 'archived'
+               AND CASE WHEN p_kind = 'team' THEN EXISTS (
+                        SELECT 1 FROM projects.stage_assignments sa
+                          JOIN projects.project_stages ps ON ps.id = sa.project_stage_id
+                         WHERE ps.project_id = pr.id AND sa.team_id = v_id
+                           AND sa.status NOT IN ('declined', 'cancelled'))
+                    ELSE pr.client_business_id = v_id AND (pr.status <> 'draft' OR v_sees_drafts) END
+        ), '[]'::jsonb)
+    );
 END;
 $$;
 -- #endregion

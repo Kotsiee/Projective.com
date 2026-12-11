@@ -2,8 +2,7 @@ import type { JSX } from "preact";
 import { useSignal, useSignalEffect } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
 import "../styles/files-hub.css";
-import { Drawer, Tooltip } from "@projective/ui/feedback";
-import { Icon } from "@projective/ui/icons";
+import { Drawer, useToast } from "@projective/ui/feedback";
 import { useMediaQuery } from "@projective/ui/navigation";
 import {
 	CONTEXT_PANEL_INFLOW_QUERY,
@@ -11,7 +10,30 @@ import {
 	selectionPanelOpen,
 } from "@web/features/shell/core/context-panel-state.ts";
 import { InspectPanel } from "../components/InspectPanel.tsx";
-import { download, openInNewTab, removeRows, setVisibility } from "../core/files-actions.ts";
+import { FolderInspector } from "../components/FolderInspector.tsx";
+import { BatchInspector } from "../components/BatchInspector.tsx";
+import {
+	download,
+	downloadMany,
+	moveRows,
+	openInNewTab,
+	removeRows,
+	renameAsset,
+	setVisibility,
+} from "../core/files-actions.ts";
+import { nodeAt, rootChildren, segmentOf } from "../core/asset-model.ts";
+import {
+	accessNoteOf,
+	canAddFolderAt,
+	countLabel,
+	moveTargetsOf,
+	type PlaceFacts,
+	placeKindOf,
+	placeStats,
+	summariseSelection,
+} from "../core/folder-inspector.ts";
+import { recentPress } from "../core/press-point.ts";
+import type { AssetFolder, AssetNodeKind } from "../types/file-types.ts";
 import {
 	closeDetailsPanel,
 	detailsDocked,
@@ -20,12 +42,27 @@ import {
 	setDetailsDocked,
 } from "../core/details-panel.ts";
 import {
+	askNewFolder,
 	busy,
+	crumbs,
+	currentPath,
+	currentScope,
+	folderId,
 	folders,
+	goTo,
+	hasMore,
+	hrefOfPath,
 	inspected,
+	items,
+	narrowed,
+	pendingRemoval,
 	previewId,
+	readOnly,
+	removalOpen,
 	selection,
 	subjectId,
+	total,
+	tree,
 	viewerId,
 } from "../core/files-state.ts";
 import {
@@ -50,7 +87,12 @@ import { useAttachmentSources } from "@web/features/projects/components/preview/
  * selects and nothing slides in. Closing it any way, the panel's Close, the drawer's dismissal or
  * dragging the docked panel shut, closes the panel and leaves the selection alone.
  *
- * Open with nothing to describe, it says so: nothing picked, a folder, or several items.
+ * **Folder · one · many (Decision #723).** Nothing picked describes the folder the person stands in
+ * ({@link FolderInspector}: its mark, count · size, who may do what there, New folder and Copy folder
+ * link); one folder picked describes that folder the same way; one file is the {@link InspectPanel};
+ * several items are a {@link BatchInspector} (count, combined size, Download · Move · Delete, each
+ * gated on what the viewer may do). A console drive's mounts read only: no rename, no New folder,
+ * no Move or Delete.
  */
 export default function FilesInspector(): JSX.Element {
 	const inflow = useMediaQuery(CONTEXT_PANEL_INFLOW_QUERY);
@@ -96,8 +138,128 @@ export default function FilesInspector(): JSX.Element {
 		}
 		: null;
 
+	const toast = useToast();
+	const scope = currentScope.value;
+	const owner = crumbs.value[0]?.label ?? "";
+	const here: PlaceFacts = {
+		scope,
+		path: currentPath.value,
+		owner,
+		name: crumbs.value.at(-1)?.label ?? owner,
+		readOnly: readOnly.value,
+	};
+	// Rename, New folder and Move belong to a writable library; a mount or an archived drive reads only.
+	const writable = canAddFolderAt(here);
+
+	/** Copy a place's address, absolute, so it pastes anywhere. Absent before the body can route one. */
+	function copyLinkOf(path: readonly string[]): (() => void) | undefined {
+		const href = hrefOfPath(path);
+		if (!href) return undefined;
+		return () => {
+			const url = new URL(href, globalThis.location.origin).href;
+			void navigator.clipboard.writeText(url).then(
+				() => toast.show({ severity: "success", summary: "Folder link copied" }),
+				() => toast.show({ severity: "danger", summary: "The link could not be copied" }),
+			);
+		};
+	}
+
+	/** The place the person stands in: the folder's own facts, from the rows it lists. */
+	function placeBody(): JSX.Element {
+		const kind = placeKindOf(scope, here.path);
+		const node = here.path.length > 0 ? nodeAt(rootChildren(tree.value), here.path) : null;
+		const complete = !hasMore.value && !narrowed.value;
+		const stats = placeStats(items.value, folders.value, { complete });
+		const count = hasMore.value && !narrowed.value
+			? total.value + folders.value.length
+			: stats.count;
+		return (
+			<FolderInspector
+				name={here.name}
+				mark={kind === "projects" || kind === "project" || kind === "shared"
+					? { kind: "mount", nodeKind: kind as AssetNodeKind }
+					: { kind: "folder", color: node?.color ?? null, folderId: folderId.value }}
+				meta={[
+					{
+						text: narrowed.value
+							? `${countLabel(stats.count, "item", "items")} matching`
+							: countLabel(count, "item", "items"),
+						tabular: true,
+					},
+					stats.sizeLabel ? { text: stats.sizeLabel, tabular: true } : null,
+				]}
+				access={accessNoteOf(here)}
+				onNewFolder={writable ? () => askNewFolder(undefined, recentPress()) : undefined}
+				onCopyLink={copyLinkOf(here.path)}
+				onClose={closeDetailsPanel}
+			/>
+		);
+	}
+
+	/** One picked folder: what it holds, who may do what in it, and the way in. */
+	function folderBody(folder: AssetFolder): JSX.Element {
+		const path = [...here.path, segmentOf(folder)];
+		const place: PlaceFacts = { ...here, path, name: folder.name };
+		const kind = placeKindOf(scope, path);
+		const mounted = kind === "project" || kind === "projects" || kind === "shared";
+		return (
+			<FolderInspector
+				name={folder.name}
+				mark={mounted
+					? { kind: "mount", nodeKind: kind as AssetNodeKind }
+					: { kind: "folder", color: folder.color, folderId: folder.id }}
+				meta={[
+					{ text: countLabel(folder.itemCount, "file", "files"), tabular: true },
+					{ text: folder.sizeLabel, tabular: true },
+				]}
+				access={accessNoteOf(place)}
+				onOpen={() => goTo(path)}
+				onNewFolder={canAddFolderAt(place)
+					? () => askNewFolder(folder.id, recentPress())
+					: undefined}
+				onCopyLink={copyLinkOf(path)}
+				onClose={closeDetailsPanel}
+			/>
+		);
+	}
+
 	function body(): JSX.Element {
-		if (!asset) return <DetailsEmpty onClose={closeDetailsPanel} />;
+		const summary = summariseSelection(selection.value, items.value, folders.value);
+		if (summary.count > 1) {
+			const { manageable } = summary;
+			return (
+				<BatchInspector
+					count={summary.count}
+					sizeLabel={summary.sizeLabel}
+					downloadCount={summary.downloadable.length}
+					manageableCount={summary.manageableCount}
+					busy={busy.value}
+					onDownload={() => void downloadMany(summary.downloadable)}
+					moveTargets={writable
+						? moveTargetsOf(tree.value, {
+							rootLabel: owner,
+							currentFolderId: folderId.value,
+							movingFolderIds: manageable.folderIds,
+						})
+						: undefined}
+					onMove={writable ? (target) => void moveRows(manageable, target) : undefined}
+					onDelete={writable
+						? () => {
+							pendingRemoval.value = {
+								...manageable,
+								name: countLabel(summary.manageableCount, "item", "items"),
+							};
+							removalOpen.value = true;
+						}
+						: undefined}
+					readOnlyNote={writable ? null : accessNoteOf(here)}
+					onClose={closeDetailsPanel}
+				/>
+			);
+		}
+		if (!asset) {
+			return summary.folders.length === 1 ? folderBody(summary.folders[0]) : placeBody();
+		}
 		return (
 			<InspectPanel
 				asset={asset}
@@ -113,6 +275,7 @@ export default function FilesInspector(): JSX.Element {
 				onReport={canReportFile(asset, viewerId.value)
 					? () => (reportOpen.value = true)
 					: undefined}
+				onRename={writable ? (target, name) => void renameAsset(target.id, name) : undefined}
 			/>
 		);
 	}
@@ -134,45 +297,5 @@ export default function FilesInspector(): JSX.Element {
 				</Drawer>
 			)}
 		</>
-	);
-}
-
-/**
- * DetailsEmpty — the open panel with no file to describe. Names what IS picked, so the panel never
- * reads as broken: a folder by its name and count, several items by how many.
- */
-function DetailsEmpty({ onClose }: { onClose: () => void }): JSX.Element {
-	const ids = selection.value;
-	const folder = ids.length === 1 ? folders.value.find((f) => f.id === ids[0]) : undefined;
-	const title = folder
-		? folder.name
-		: ids.length > 1
-		? `${ids.length} items selected`
-		: "No file selected";
-	const note = folder
-		? `Folder · ${folder.itemCount} ${
-			folder.itemCount === 1 ? "file" : "files"
-		}. Open it to see what's inside.`
-		: ids.length > 1
-		? "Select one file to see its preview and details."
-		: "Select a file to see its preview and details here.";
-
-	return (
-		<aside class="fh-inspect fh-inspect--empty" aria-label="Details">
-			<header class="fh-inspect__head">
-				<h2 class="fh-inspect__title">{title}</h2>
-				<Tooltip content="Close details">
-					<button
-						type="button"
-						class="fh-inspect__close"
-						onClick={onClose}
-						aria-label="Close details"
-					>
-						<Icon name="close" size="sm" />
-					</button>
-				</Tooltip>
-			</header>
-			<p class="fh-inspect__emptynote">{note}</p>
-		</aside>
 	);
 }

@@ -314,6 +314,9 @@ const NEVER_INVITABLE: readonly CalendarEventKind[] = [
  */
 export function canInvite(event: CalendarEvent, nowMs: number): boolean {
 	const round = event.reschedule?.status ?? "none";
+	// A team's or business's own entry is its members' already, and the invitation doors seat a
+	// person's guests on a person's entry, so it takes none (Decision #725).
+	if (event.viewerIsMember === true) return false;
 	return entryEditable(event) && !event.connected && !NEVER_INVITABLE.includes(event.kind) &&
 		event.end > event.start && event.end > nowMs && event.status !== "cancelled" &&
 		!event.recurrenceRule && !event.recurrenceParentId &&

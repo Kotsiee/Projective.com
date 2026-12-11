@@ -152,6 +152,20 @@ Deno.test("toAssetItem: a mounted connector row is read-only even to its owner; 
 	assertEquals([link.canManage, stored.canManage], [true, true]);
 });
 
+Deno.test("toAssetItem: a console drive names a row's uploader; a personal library names nobody", () => {
+	const maris = { id: CTX.viewerId, name: "Maris Delacroix", avatar: null, handle: "maris" };
+	const named = AssetItemSchema.parse(
+		toAssetItem(row(), { ...CTX, uploaders: new Map([[CTX.viewerId, maris]]) }),
+	);
+	assertEquals(named.sender, maris);
+	assertEquals(toAssetItem(row(), CTX).sender, null);
+	const stranger = toAssetItem(row({ owner_user_id: "someone-else" }), {
+		...CTX,
+		uploaders: new Map([[CTX.viewerId, maris]]),
+	});
+	assertEquals(stranger.sender, null);
+});
+
 Deno.test("toAssetFolder: a mounted folder is read-only even to its owner", () => {
 	const folder = (source: string, color: string | null = null) =>
 		toAssetFolder(

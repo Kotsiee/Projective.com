@@ -70,6 +70,8 @@ counters (`fn_recompute_usage`, `fn_record_download`).
 | `set_item_access(uuid, file_visibility, boolean, jsonb)` | `VOLATILE` | ✅  | `authenticated` · svc           | The Access tab's one save: tier, member switch, grants.     |
 | `list_access_targets(text, integer) → jsonb`         | `STABLE`   | ✅      | `authenticated` · svc           | The caller's teams, businesses and projects to grant to.    |
 | `list_shared_with_me(integer) → TABLE`               | `STABLE`   | ✅      | `authenticated` · svc           | Shared with me: the files granted to the caller or their groups (Decision #570). |
+| `list_shared_with_entity(grantee_kind, uuid, integer) → TABLE` | `STABLE` | ✅ | `authenticated` · svc | A console drive's Shared with {entity}: files granted to the team or business itself (Decision #723). |
+| `list_entity_projects(text, uuid) → TABLE`          | `STABLE`   | ✅      | `authenticated` · svc           | A console drive's Project files: the projects a team delivers or a business commissions (Decision #723). |
 | `fn_storage_object_withheld(text, text) → boolean`   | `STABLE`   | ✅      | `anon` · `authenticated` · svc  | Is this object a file turned away from the caller? (the `workspace` storage policy calls it) |
 
 Grants are in [`00002510`](../../../supabase/migrations/00002510_permissions_function_grants.sql);
@@ -407,6 +409,26 @@ row per file, through the grant that names the caller if there is one, else the 
 first; capped at 200. The caller's own files, deleted or unsettled ones, and any `fn_can_read` refuses
 (a grant counts only while the file is not `private`) are left out. A definer because `item_grants`
 shows a grant only to the file's owner and the person it names. `/files?source=shared` reads it.
+
+`files.list_shared_with_entity(p_kind grantee_kind, p_entity_id uuid, p_limit integer DEFAULT 100) →
+TABLE(item_id, role, shared_by, shared_by_name, shared_at)` · `STABLE` · `SECURITY DEFINER` · `authenticated`
+only (Decision #723). The console drive's **Shared with {entity}** mount: every file a live grant opens
+to the team or business itself — not to one of its members by name, not to a project it is on — for an
+active member of that entity; anyone else, and a `p_kind` that is neither `team` nor `business`, gets
+no rows. One row per file (its newest live grant to the entity), newest first, capped at 200. A file
+the entity owns, deleted or unsettled ones, and any `fn_can_read` refuses the caller are left out. Ids
+and the grant's facts only: the service reads each row under the caller's own session. A folder
+cannot be granted, so the mount lists files. A definer for `list_shared_with_me`'s reason.
+
+`files.list_entity_projects(p_kind text, p_entity_id uuid) → TABLE(project_id, slug, title, status,
+created_at, updated_at)` ·
+`STABLE` · `SECURITY DEFINER` · `authenticated` only (Decision #723). The console drive's **Project
+files** mount: the projects a team delivers (a stage assignment the team holds, not declined or
+cancelled) or a business commissions (`client_business_id`, past draft and not archived), the same two
+rules as `org.get_workspace_detail`'s `projects`, for an active member only; at most 100, live before
+completed, most recently updated first. The files under each are read by the service under the
+caller's session, so a member who cannot open a project's files sees its folder empty. A definer
+because `projects.stage_assignments` shows a seat to the project's people, not to the team's members.
 
 `files.fn_revoke_links_on_tier_drop()` · trigger · `SECURITY DEFINER`. Stamps `revoked_at` on every
 live `share_links` row of the file whose `visibility` just went to `private` or `restricted`; the row

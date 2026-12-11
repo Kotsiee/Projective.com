@@ -1,0 +1,161 @@
+/*
+ * workspace-finance.css — the console's Finance module (`.wsp-finance`, Decision #722): the entity's
+ * wallet on the console canvas, under the header band. Token-only, strict BEM, logical properties only.
+ *
+ * It never draws `.wlt-hero`: the hero is `/wallet`'s alone (a page with no header band, Decision
+ * #681). Here the balance is the ui `StatTileRow`, unboxed on the canvas; the action row holds the
+ * money movements; the cash flow is the shared `CashFlowChart` (its own `ui-cashflow` sheet); and the
+ * latest ledger lines are a `DataTable`. Regions separate by spacing and one hairline (§B.4), never by
+ * a box — no rule below paints a background or a four-sided border.
+ */
+
+/* #region The summary band — balance strip, then the action row */
+.wsp-finance__summary {
+	container: wsp-finance / inline-size;
+}
+
+.wsp-finance__summary .wsp-band__inner {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-6);
+	min-inline-size: 0;
+}
+
+/*
+ * The strip lays its tiles on ONE row while the band is wide enough for every figure to stand whole,
+ * then two to a row, then one (the ui sheet's own stack below `--bp-sm`). It follows the band's width,
+ * not the viewport's: beside an expanded lane the canvas is a tablet's width on a desktop screen.
+ */
+.wsp-finance__tiles.ui-stats {
+	grid-template-columns: none;
+	grid-auto-flow: column;
+	grid-auto-columns: minmax(0, 1fr);
+}
+
+@container wsp-finance (max-width: 44rem) {
+	.wsp-finance__tiles.ui-stats {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		grid-auto-flow: row;
+		row-gap: var(--space-4);
+	}
+
+	.wsp-finance__tiles .ui-stat {
+		--ui-stat-value-size: var(--text-2xl);
+	}
+
+	/* Two to a row: the boundary hairline stands only between a row's two tiles. */
+	.wsp-finance__tiles.ui-stats > .ui-stat:nth-child(odd) {
+		padding-inline-start: 0;
+		border-inline-start: none;
+	}
+}
+
+@container wsp-finance (max-width: 26rem) {
+	.wsp-finance__tiles.ui-stats {
+		grid-template-columns: minmax(0, 1fr);
+	}
+
+	.wsp-finance__tiles.ui-stats > .ui-stat + .ui-stat {
+		padding-inline-start: 0;
+		padding-block-start: var(--space-4);
+		border-inline-start: none;
+		border-block-start: var(--hairline);
+	}
+}
+
+/*
+ * The fund-state mark leads its figure in the wallet's own glyph and hue (`wallet-tokens.css`), as on
+ * the hero and the allocation meter: escrow is `--wlt-fund-escrow`, and the violet
+ * `--wlt-fund-reserved` marks Reserved alone (Decision #337), never escrow.
+ */
+.wsp-finance__mark {
+	display: inline-flex;
+	align-items: center;
+	line-height: 0;
+}
+
+.wsp-finance__mark[data-state="available"] {
+	color: var(--wlt-fund-available);
+}
+
+.wsp-finance__mark[data-state="pending"] {
+	color: var(--wlt-fund-clearing);
+}
+
+.wsp-finance__mark[data-state="locked"] {
+	color: var(--wlt-fund-escrow);
+}
+
+.wsp-finance__mark[data-state="on_hold"] {
+	color: var(--wlt-fund-reserved);
+}
+
+/* Available wears the hero's pip rather than a glyph. */
+.wsp-finance__dot {
+	flex: none;
+	inline-size: var(--pip-dot);
+	block-size: var(--pip-dot);
+	border-radius: var(--radius-full);
+	background: currentColor;
+}
+
+/* The currency picker on the Available figure's line: bare, in the meta register. */
+.wsp-finance__currency {
+	inline-size: auto;
+	min-inline-size: 0;
+}
+
+/* The money movements: the one tier-1 fill first, tier-4 movements, then the hand-off to the wallet. */
+.wsp-finance__actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-3);
+	min-inline-size: 0;
+}
+
+.wsp-finance__open {
+	text-decoration: none;
+}
+
+.wsp-finance__note {
+	margin: 0;
+	max-inline-size: var(--wsp-prose);
+	font-size: var(--wsp-fs-body);
+	color: var(--text-secondary);
+}
+/* #endregion */
+
+/* #region The cash flow and the recent ledger */
+.wsp-finance__flow {
+	border-block-start: var(--hairline);
+}
+
+.wsp-finance__flow .ui-cashflow {
+	inline-size: 100%;
+}
+
+.wsp-finance__recent .wsp-band__head {
+	margin-block-end: var(--space-3);
+}
+
+.wsp-finance__all {
+	text-decoration: none;
+}
+
+.wsp-finance__num {
+	font-variant-numeric: tabular-nums;
+	direction: ltr;
+	unicode-bidi: isolate;
+}
+
+.wsp-finance__subject {
+	color: inherit;
+}
+
+.wsp-finance__empty {
+	margin: 0;
+	font-size: var(--wsp-fs-body);
+	color: var(--text-secondary);
+}
+/* #endregion */

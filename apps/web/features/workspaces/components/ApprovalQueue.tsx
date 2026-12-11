@@ -24,7 +24,8 @@ import { UserAvatar } from "@web/components/UserAvatar.tsx";
  * queue exists at all — without it, "you cannot spend that much" is a dead end and the work stops.
  *
  * One list serves both roles. An approver sees Approve and Decline; the requester sees that it waits,
- * and can take it back (Withdraw). Each row says what the money is FOR — the stage, ticket, basket or
+ * and can take it back (Withdraw). Approve and Decline decide nothing themselves: each opens its review
+ * (`aria-haspopup="dialog"`) — the island's `CommitReview` or `ConfirmDialog`, Decision #722. Each row says what the money is FOR — the stage, ticket, basket or
  * invoice it was filed against — linked where the viewer can open it.
  *
  * ### One filled control per region
@@ -53,6 +54,7 @@ export interface ApprovalQueueProps {
 	busy?: QueueBusy | null;
 	/** Another write of the module (a policy save) is in flight: every control waits for it. */
 	locked?: boolean;
+	/** Approve or Decline was pressed — the island opens that decision's review. */
 	onDecide?: (requestId: string, approve: boolean) => void;
 	onWithdraw?: (requestId: string) => void;
 	/** Whether a row was made up by the Dev Context Switcher — it then offers no control. */
@@ -158,6 +160,7 @@ export function ApprovalQueue(props: ApprovalQueueProps): JSX.Element {
 													loading={working("approve")}
 													disabled={held}
 													aria-label={`Approve ${mask(request.amount.display)} for ${request.name}`}
+													aria-haspopup="dialog"
 													onClick={() => props.onDecide?.(request.id, true)}
 												/>
 											)
@@ -170,6 +173,7 @@ export function ApprovalQueue(props: ApprovalQueueProps): JSX.Element {
 													loading={working("approve")}
 													disabled={held}
 													aria-label={`Approve ${mask(request.amount.display)} for ${request.name}`}
+													aria-haspopup="dialog"
 													onClick={() => props.onDecide?.(request.id, true)}
 												/>
 											)}
@@ -181,6 +185,7 @@ export function ApprovalQueue(props: ApprovalQueueProps): JSX.Element {
 											loading={working("decline")}
 											disabled={held}
 											aria-label={`Decline ${mask(request.amount.display)} for ${request.name}`}
+											aria-haspopup="dialog"
 											onClick={() => props.onDecide?.(request.id, false)}
 										/>
 									</>

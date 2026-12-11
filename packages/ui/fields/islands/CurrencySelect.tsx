@@ -17,6 +17,12 @@ export interface CurrencySelectProps extends BaseFieldProps {
 	placeholder?: string;
 	/** In-panel search over code, currency name and country. Defaults to on past eight currencies. */
 	filter?: boolean;
+	/**
+	 * Show the Select's clear (×) control while a currency is chosen. Clearing hands `""` to
+	 * `onValueChange`, which the consumer reads as "no currency" — the Finance tab's "All currencies"
+	 * placeholder (Decision #722).
+	 */
+	showClear?: boolean;
 	/** Panel width — see `SelectProps.panelWidth`. Defaults to `auto`, so a country name never clips. */
 	panelWidth?: "trigger" | "auto" | (string & Record<never, never>);
 	panelClass?: string;

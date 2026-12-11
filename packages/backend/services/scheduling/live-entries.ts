@@ -5,6 +5,7 @@ import type {
 	CreateEntriesInput,
 	EntryEditScope,
 	EntryFields,
+	EntryOwner,
 	EntryReminder,
 	EntryRoom,
 	IsoDate,
@@ -61,6 +62,12 @@ import type { LiveStreamVerdict } from "./live-stream-check.ts";
  * role — `trg_guard_rostered_event` refuses it `55000`, answered as a `409` — except that removing
  * a host's own entry first withdraws its invitations (`scheduling.withdraw_invitation`).
  *
+ * **A team's or business's own entries** (Decision #725) are written the same way, as the caller, on
+ * the entity's schedule: a create naming an `owner` opens it through `scheduling.open_entity_schedule`
+ * (a member holding `manage_calendar`, nobody else), and an edit or removal of a row on it is the
+ * caller's when `scheduling.fn_can_manage_schedule` says so. Its active members read those rows, and
+ * nobody else does. A routine is a person's own, so an owner's create joins none.
+ *
  * **A room is opt-in, and a pasted link is vetted before anything is written** (Decision #700): it must
  * be a meeting room on an allowed platform (`checkMeetingLink`), or a YouTube or Twitch stream that is
  * live or scheduled ({@link EntryDeps.verifyStream}). A room on a provider is minted as the save ends
@@ -103,6 +110,14 @@ export interface EntryRow {
 	archived_at: string | null;
 }
 
+/**
+ * The caller's seat on the team's or business's schedule a row is on (Decision #725): they are one of
+ * its active members, and `manages` says whether they hold `manage_calendar` on it.
+ */
+export interface EntitySeat {
+	manages: boolean;
+}
+
 const GONE = "That entry is no longer on your calendar.";
 const NOT_HOST = "Only the entry’s host can change it.";
 const CONNECTED = "This came from your connected calendar, so change it there.";
@@ -114,6 +129,8 @@ const NO_STREAM_CHECK = "We couldn't check that stream just now. Try again in a 
 const NO_ROOM = "This entry has no generated link to replace.";
 const ROOM_ENDED = "This entry has ended, so its link can’t be replaced.";
 const HAS_GUESTS = "People are invited to this entry, so it can’t repeat yet.";
+const NOT_MANAGER = "Only someone who manages this calendar can change it.";
+const OWNER_ROUTINE = "Routines are on your own calendar, so this entry can’t join one.";
 
 /** The providers a room is minted on. Any other room is a link its host pasted. */
 const MINTED = new Set(["google", "zoom", "microsoft_teams"]);
@@ -270,6 +287,44 @@ export async function openSchedule(db: SupabaseClient, userId: string): Promise<
 	if (raced) return raced;
 	throw new Error(`scheduling.schedules insert failed: ${error.message}`);
 }
+
+/**
+ * A team's or business's schedule, by the handle its calendar's URL names (Decision #725), opened on
+ * its first entry by `scheduling.open_entity_schedule`: unpublished, in the business's zone or the
+ * caller's. The door answers only a member holding `manage_calendar`, and refuses a handle that names
+ * nothing in the same words, so neither is told apart here.
+ */
+export async function openEntitySchedule(
+	db: SupabaseClient,
+	owner: EntryOwner,
+): Promise<{ id: string } | { refused: ServiceResult<never> }> {
+	const { data, error } = await sched(db).rpc("open_entity_schedule", {
+		p_kind: owner.kind,
+		p_handle: owner.handle,
+	});
+	if (error?.code === "42501") return { refused: fail(403, { message: NOT_MANAGER }) };
+	if (error) throw new Error(`scheduling.open_entity_schedule failed: ${error.message}`);
+	if (typeof data !== "string") throw new Error("scheduling.open_entity_schedule opened nothing");
+	return { id: data };
+}
+
+/**
+ * The reader's seat on a team's or business's schedule a row is on, as {@link hostRefusal} judges it,
+ * or `null` when the schedule is anybody else's. Only its active members read the schedule row, so an
+ * outsider gets `null` and the plain `403` they would get anyway.
+ */
+async function entitySeat(db: SupabaseClient, scheduleId: string): Promise<EntitySeat | null> {
+	const [schedule, manages] = await Promise.all([
+		sched(db).from("schedules").select("owner_type").eq("id", scheduleId).maybeSingle(),
+		sched(db).rpc("fn_can_manage_schedule", { p_schedule: scheduleId }),
+	]);
+	if (schedule.error) throw new Error(`scheduling.schedules read failed: ${schedule.error.message}`);
+	if (manages.error) {
+		throw new Error(`scheduling.fn_can_manage_schedule failed: ${manages.error.message}`);
+	}
+	const kind = (schedule.data as { owner_type: string } | null)?.owner_type;
+	return kind === "team" || kind === "business" ? { manages: manages.data === true } : null;
+}
 // #endregion
 
 // #region Organising
@@ -307,17 +362,22 @@ export function fieldsRefusal(fields: EntryFields): ServiceResult<never> | null 
 }
 
 /**
- * Whether the caller hosts this entry: it is on THEIR schedule and belongs to no engagement (a
- * project's events move only through their negotiation). An archived or unreadable row is a `404`;
- * a readable one that is not theirs — a seat on someone's entry, a team schedule — is a `403`.
+ * Whether the caller hosts this entry: it is on THEIR schedule, or on a team's or business's they
+ * manage (`entity`, Decision #725), and belongs to no engagement (a project's events move only through
+ * their negotiation). An archived or unreadable row is a `404`; a readable one that is not theirs — a
+ * seat on someone's entry — is a `403`, and so is a team's entry to a member who does not manage its
+ * calendar, in words that say so.
  */
 export function hostRefusal(
 	row: EntryRow | null,
 	ownScheduleId: string | null,
+	entity: EntitySeat | null = null,
 ): ServiceResult<never> | null {
 	if (!row || row.archived_at) return fail(404, { message: GONE });
-	if (row.project_id || !ownScheduleId || row.schedule_id !== ownScheduleId) {
-		return fail(403, { message: NOT_HOST });
+	if (row.project_id) return fail(403, { message: NOT_HOST });
+	if (!ownScheduleId || row.schedule_id !== ownScheduleId) {
+		if (!entity) return fail(403, { message: NOT_HOST });
+		if (!entity.manages) return fail(403, { message: NOT_MANAGER });
 	}
 	// A write here would be overwritten by the next sync, and it would copy what the owner alone reads
 	// into `title`, which is not theirs alone.
@@ -546,12 +606,25 @@ async function judge(
 		ownSchedule(db, actor.userId),
 	]);
 	if (row.error) throw new Error(`scheduling.events read failed: ${row.error.message}`);
-	return hostRefusal(row.data as EntryRow | null, own);
+	const entry = row.data as EntryRow | null;
+	// Only a live row off the caller's own schedule, with no engagement behind it, can be an entity's.
+	const elsewhere = !!entry?.schedule_id && !entry.archived_at && !entry.project_id &&
+		entry.schedule_id !== own;
+	const entity = elsewhere ? await entitySeat(db, entry.schedule_id as string) : null;
+	return hostRefusal(entry, own, entity);
+}
+
+/** Why this create cannot be written for its `owner`, or `null` (Decision #725). */
+export function ownerRefusal(input: CreateEntriesInput): ServiceResult<never> | null {
+	return input.owner && input.entries.some((f) => f.routineId)
+		? fail(422, { message: OWNER_ROUTINE, errors: { routineId: OWNER_ROUTINE } })
+		: null;
 }
 
 /**
- * Create entries on the caller's own schedule — one, or every day of a daily series in ONE insert,
- * so a series is written whole or not at all — and answer with them as the agenda draws them.
+ * Create entries on the caller's own schedule, or with an `owner` on that team's or business's
+ * (Decision #725) — one, or every day of a daily series in ONE insert, so a series is written whole or
+ * not at all — and answer with them as the agenda draws them.
  */
 export async function createEntries(
 	input: CreateEntriesInput,
@@ -562,9 +635,18 @@ export async function createEntries(
 		const refused = fieldsRefusal(fields);
 		if (refused) return refused;
 	}
+	const misplaced = ownerRefusal(input);
+	if (misplaced) return misplaced;
 	const vetted = await vetRoom(input.room, deps);
 	if ("refused" in vetted) return vetted.refused;
-	const scheduleId = await openSchedule(deps.db, actor.userId);
+	let scheduleId: string;
+	if (input.owner) {
+		const opened = await openEntitySchedule(deps.db, input.owner);
+		if ("refused" in opened) return opened.refused;
+		scheduleId = opened.id;
+	} else {
+		scheduleId = await openSchedule(deps.db, actor.userId);
+	}
 	const rule = input.entries[0].recurrenceRule ?? null;
 	const masterId = crypto.randomUUID();
 	// Every row carries every key: PostgREST writes NULL for one that only some rows name.

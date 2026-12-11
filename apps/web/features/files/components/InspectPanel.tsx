@@ -1,14 +1,17 @@
 import type { JSX } from "preact";
 import { useSignal } from "@preact/signals";
 import { pageAllowsEngines } from "@features/inspector/core/page-engines.ts";
-import { Button, SelectButton } from "@projective/ui/fields";
+import { Button, InlineEdit, SelectButton } from "@projective/ui/fields";
 import { Tooltip } from "@projective/ui/feedback";
 import { Icon } from "@projective/ui/icons";
+import { MetaLine } from "@projective/ui/display";
+import { Obscure } from "@projective/ui/utils";
 import "../styles/files-hub.css";
 import {
 	type AssetItem,
 	type AssetVisibility,
 	CATEGORY_META,
+	inspectable,
 	sanitisedNoteOf,
 	sourceLabel,
 	visibilityChoices,
@@ -20,8 +23,7 @@ import { assetMediaSrc } from "../core/asset-media.ts";
 import { thumbPlan } from "../core/thumbs/thumb-plan.ts";
 import { usePictureFallback } from "../hooks/use-picture-fallback.ts";
 import { AssetThumb } from "./AssetThumb.tsx";
-import { ScanMark, SourceMark, StatusMark, VisibilityMark } from "./file-hub-glyphs.tsx";
-import { UserAvatar } from "@web/components/UserAvatar.tsx";
+import { ScanMark, StatusMark, VisibilityMark } from "./file-hub-glyphs.tsx";
 import { fileDateLabel } from "@web/features/projects/core/file-model.ts";
 
 /**
@@ -36,10 +38,13 @@ import { fileDateLabel } from "@web/features/projects/core/file-model.ts";
  *
  * ## Facts, then actions — in that order and never merged
  *
- * The panel lists what the asset IS (type · size · when · who · where · privacy · digest) before what
- * can be done to it. The two everyday actions are icon-only ghost controls in the corners — Open in
- * new tab beside Close, Download on the preview's top-left — and only the manage block below speaks
- * in labelled buttons, because a destructive action must never be a bare icon. Every figure but the
+ * The panel lists what the asset IS before what can be done to it: one Meta line under the title
+ * (type · size · uploader · date, Decision #723), then the facts that need a label (where · privacy ·
+ * status · digest). The two everyday actions are icon-only ghost controls in the corners — Open in
+ * inspector (`/inspect/[slug]`; a link or drive file opens at its own address) beside Close, Download
+ * on the preview's top-left — and only the manage block below speaks in labelled buttons, because a
+ * destructive action must never be a bare icon. The title renames in place (`InlineEdit`) for a stored
+ * file the viewer manages, where the host allows it; elsewhere it is text. Every figure but the
  * date is the SERVER's — `sizeLabel` and the digest are pre-formatted on the row — so nothing here
  * divides bytes or re-derives a state the server already resolved. The date alone is written here,
  * because only the browser knows the viewer's clock.
@@ -80,6 +85,12 @@ export interface InspectPanelProps {
 	onDelete: (asset: AssetItem) => void;
 	/** Report the file (T&S R2): passed only when the viewer may (`canReportFile`). */
 	onReport?: (asset: AssetItem) => void;
+	/**
+	 * Rename the file in place. The host withholds it where the place is read-only (a mount, an
+	 * archived drive); the title stays text for a file the viewer does not manage or the platform does
+	 * not store.
+	 */
+	onRename?: (asset: AssetItem, name: string) => void;
 	/** A mutation is in flight — the controls stay visible and report it rather than vanishing. */
 	busy?: boolean;
 	/**
@@ -191,12 +202,24 @@ export function InspectPanel(props: InspectPanelProps): JSX.Element | null {
 	const typeLabel = isLink ? "Web link" : fileType;
 	const where = asset.folderPath.length > 0 ? asset.folderPath.join(" / ") : "Library root";
 	const sanitised = sanitisedNoteOf(asset.metadata);
+	// A stored file opens on its own inspector page (`/inspect/[slug]`); anything else at its address.
+	const openLabel = inspectable(asset) && asset.slug ? "Open in inspector" : "Open in new tab";
+	const renamable = Boolean(props.onRename) && asset.canManage && stored;
 
 	return (
 		<aside class="fh-inspect" aria-label={`Details for ${asset.name}`}>
 			<header class="fh-inspect__head">
-				<h2 class="fh-inspect__title">{asset.name}</h2>
-				<Tooltip content="Open in new tab">
+				<InlineEdit
+					key={asset.id}
+					value={asset.name}
+					editable={renamable}
+					displayAs="h2"
+					maxLength={200}
+					label="Rename file"
+					class="fh-inspect__title"
+					onCommit={(name) => props.onRename?.(asset, name)}
+				/>
+				<Tooltip content={openLabel}>
 					<Button
 						iconOnly
 						rounded
@@ -205,7 +228,7 @@ export function InspectPanel(props: InspectPanelProps): JSX.Element | null {
 						severity="secondary"
 						class="fh-inspect__iconbtn ui-hit"
 						icon={<Icon name="external-link" size="sm" />}
-						aria-label="Open in new tab"
+						aria-label={openLabel}
 						onClick={() => onOpenRaw(asset)}
 					/>
 				</Tooltip>
@@ -235,6 +258,27 @@ export function InspectPanel(props: InspectPanelProps): JSX.Element | null {
 					</button>
 				</Tooltip>
 			</header>
+
+			<MetaLine
+				class="fh-inspect__meta"
+				items={[
+					typeLabel,
+					{ text: isLink ? "Link" : asset.sizeLabel, tabular: true },
+					asset.sender
+						? {
+							text: asset.sender.name,
+							node: asset.sender.handle
+								? (
+									<a class="fh-inspect__personlink" href={profileHref(asset.sender.handle)}>
+										{asset.sender.name}
+									</a>
+								)
+								: undefined,
+						}
+						: sourceLabel(asset.source),
+					{ text: fileDateLabel(asset), tabular: true },
+				]}
+			/>
 
 			<div class="fh-inspect__preview" data-kind={asset.kind}>
 				<Tooltip content="Download">
@@ -268,41 +312,13 @@ export function InspectPanel(props: InspectPanelProps): JSX.Element | null {
 						</Tooltip>
 					)
 					: null}
-				<PanelPreview asset={asset} />
+				{/* Tier C (§B.14): the picture blurs while screen sharing; the frame clips its bleed. */}
+				<Obscure tier="blur">
+					<PanelPreview asset={asset} />
+				</Obscure>
 			</div>
 
 			<dl class="fh-inspect__facts">
-				<Fact label="Type">{typeLabel}</Fact>
-				<Fact label="Size">
-					{isLink ? "A link — no stored bytes" : asset.sizeLabel}
-				</Fact>
-				<Fact label="Added">{fileDateLabel(asset)}</Fact>
-
-				<Fact
-					label="Added by"
-					mark={asset.sender ? null : <SourceMark source={asset.source} size={14} />}
-				>
-					{asset.sender
-						? (
-							<span class="fh-inspect__person">
-								<UserAvatar
-									image={asset.sender.avatar ?? undefined}
-									label={asset.sender.name}
-									size={20}
-									alt=""
-								/>
-								{asset.sender.handle
-									? (
-										<a class="fh-inspect__personlink" href={profileHref(asset.sender.handle)}>
-											{asset.sender.name}
-										</a>
-									)
-									: <span>{asset.sender.name}</span>}
-							</span>
-						)
-						: sourceLabel(asset.source)}
-				</Fact>
-
 				<Fact label="Where">{where}</Fact>
 
 				{provenance

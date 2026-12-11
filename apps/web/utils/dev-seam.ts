@@ -256,6 +256,14 @@ export type DevWaitlistPlace = "auto" | "waiting" | "invited" | "expired";
 export type DevCalendarInspect = "auto" | "panel" | "popover";
 
 /**
+ * Whether the viewer may author a team's or business's own calendar entries (Decision #725): `manager`
+ * draws the authoring controls as a `manage_calendar` holder sees them, `member` as a member without it.
+ * `auto` follows the viewer's real capabilities. Client-side only: RLS still refuses a write the viewer
+ * cannot make (`scheduling.fn_owner_manages`).
+ */
+export type DevCalendarAuthoring = "auto" | "manager" | "member";
+
+/**
  * The simulated state of a discovery call (Decision #343, ruling C3): what its modal offers each side
  * at each stage, and for a paid one (ruling C1, SCH-WP6) where its money stands — `paid_held` paid for
  * and waiting on the host, `paid_refunded` declined and refunded. `auto` shows the server's answer.
@@ -984,6 +992,8 @@ export interface DevSeamState {
 	discoveryCall?: DevDiscoveryCall;
 	/** How a picked calendar entry opens. Optional like `walletAurora`; absent reads as `auto`. */
 	calendarInspect?: DevCalendarInspect;
+	/** The entity calendar's authoring gate. Optional like `walletAurora`; absent reads as `auto`. */
+	calendarAuthoring?: DevCalendarAuthoring;
 	/** The simulated room account. Optional like `walletAurora`; absent reads as `auto`. */
 	conferencingConnection?: DevConferencingConnection;
 	/** The simulated connected calendar. Optional like `walletAurora`; absent reads as `auto`. */
@@ -1248,6 +1258,7 @@ const AUTO_APPROVES: readonly DevAutoApprove[] = ["auto", "due_in_7_days", "due_
 const CONFERENCING_CONNECTIONS: readonly DevConferencingConnection[] = ["auto", "connected", "missing"];
 const CALENDAR_CONNECTIONS: readonly DevCalendarConnection[] = ["auto", "busy_only", "publishing", "expired"];
 const CALENDAR_INSPECTS: readonly DevCalendarInspect[] = ["auto", "panel", "popover"];
+const CALENDAR_AUTHORINGS: readonly DevCalendarAuthoring[] = ["auto", "manager", "member"];
 const DISCOVERY_CALLS: readonly DevDiscoveryCall[] = [
 	"auto",
 	"proposed_host",
@@ -1529,6 +1540,7 @@ export function readDevSeam(): DevSeamState | null {
 		waitlistPlace: coerce(ds.devWaitlistPlace, WAITLIST_PLACES, "auto"),
 		discoveryCall: coerce(ds.devDiscoveryCall, DISCOVERY_CALLS, "auto"),
 		calendarInspect: coerce(ds.devCalendarInspect, CALENDAR_INSPECTS, "auto"),
+		calendarAuthoring: coerce(ds.devCalendarAuthoring, CALENDAR_AUTHORINGS, "auto"),
 		conferencingConnection: coerce(ds.devConferencingConnection, CONFERENCING_CONNECTIONS, "auto"),
 		calendarConnection: coerce(ds.devCalendarConnection, CALENDAR_CONNECTIONS, "auto"),
 		disputeState: coerce(ds.devDisputeState, DISPUTE_STATES, "auto"),

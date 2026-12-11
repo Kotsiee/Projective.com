@@ -9,6 +9,7 @@ import { TabStrip, useMediaQuery } from "@projective/ui/navigation";
 import type { PresetListResult, SchedulePage } from "@projective/types/scheduling";
 import { useSearchTarget } from "@features/shortcuts/hooks/useSearchTarget.ts";
 import { CalendarFilterFacets } from "../components/CalendarFilterFacets.tsx";
+import type { EntityCalendarScope } from "../core/entity-agenda.ts";
 import { fallbackZone, pageValueOf } from "../components/AvailabilityPageParts.tsx";
 import { type CalendarMode, calendarModeHref } from "../core/availability-view.ts";
 import {
@@ -73,7 +74,9 @@ import { useCalendarAddress } from "../hooks/useCalendarAddress.ts";
  *
  * **A team's or business's calendar** (`surface="entity"`) wears the agenda's band without the page
  * tabs: it has no availability page for a tab to lead to, and a control that renders must do
- * something. Its panel toggle names the Events tab the console's lane has no room for.
+ * something. Its panel toggle names the Events tab the console's lane has no room for, and its filter
+ * shows at every width, with the entity's Type and Project facets (Decision #725), because the console
+ * has no calendar lane for the filter to live above.
  */
 export interface CalendarHeaderBandProps {
 	/** Which of `/calendar`'s two pages this is. */
@@ -92,6 +95,8 @@ export interface CalendarHeaderBandProps {
 	locale?: string;
 	/** What the agenda's URL asks to be shown (Decision #413), so the period paints in the first byte. */
 	address?: CalendarAddress;
+	/** A team's or business's calendar: the entity its filter's Type and Project facets read (#725). */
+	scope?: EntityCalendarScope;
 }
 
 const MODE_TABS = [
@@ -124,6 +129,7 @@ export default function CalendarHeaderBand(props: CalendarHeaderBandProps): JSX.
 				surface={props.surface ?? "personal"}
 				title={props.title}
 				address={props.address}
+				scope={props.scope}
 			/>
 		);
 }
@@ -232,6 +238,7 @@ function AgendaBand(
 		surface: CalendarSurface;
 		title?: string;
 		address?: CalendarAddress;
+		scope?: EntityCalendarScope;
 	},
 ): JSX.Element {
 	useCalendarAddress(props.address, props.initial?.timezone ?? null);
@@ -280,7 +287,8 @@ function AgendaBand(
 				<button
 					type="button"
 					ref={filterRef}
-					class="cal-band__iconbtn cal-band__iconbtn--mobile"
+					// The console's lane is its rail, so an entity's filter lives here at every width (#725).
+					class={entity ? "cal-band__iconbtn" : "cal-band__iconbtn cal-band__iconbtn--mobile"}
 					data-on={filtersEngaged(props.address) ? "true" : undefined}
 					aria-label="Filter what is shown"
 					aria-haspopup="dialog"
@@ -306,7 +314,12 @@ function AgendaBand(
 							)
 							: null}
 					</header>
-					<CalendarFilterFacets events={events} tz={tz} invitationsAt={page?.now ?? Date.now()} />
+					<CalendarFilterFacets
+						events={events}
+						tz={tz}
+						invitationsAt={page?.now ?? Date.now()}
+						scope={entity ? props.scope : undefined}
+					/>
 				</div>
 			</Popover>
 			<Tooltip content="Timeline view" density="compact">

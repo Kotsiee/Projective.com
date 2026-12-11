@@ -2,6 +2,7 @@ import { page } from "fresh";
 import { define } from "@web/utils/state.ts";
 import { readActor } from "@web/utils/api-session.ts";
 import {
+	consoleFinance,
 	consoleHome,
 	consoleOutcome,
 	consoleProfile,
@@ -11,6 +12,7 @@ import {
 	resolveBench,
 	resolveEntityCalendar,
 	resolveEntityDrive,
+	resolveEntityProjects,
 } from "@features/workspaces/core/workspace-ssr.ts";
 import { ModuleScreen } from "@features/workspaces/components/ModuleScreen.tsx";
 
@@ -43,14 +45,20 @@ export const handler = define.handlers({
 		const drive = outcome.data.module === "files"
 			? await resolveEntityDrive(outcome.data.workspace, actor, ctx.url)
 			: null;
+		// Projects reads what the business has commissioned, in one definer read (Decision #724).
+		const projects = outcome.data.module === "projects"
+			? await resolveEntityProjects(outcome.data.workspace, actor, ctx.url)
+			: null;
 
 		// Overview, Analytics and Activity are `/home`'s tabs over the business (Decision #713).
 		const home = await consoleHome(ctx, outcome.data);
 		// Profile hosts the public page's own block editors (Decision #713, R1).
 		const profile = await consoleProfile(ctx, outcome.data);
+		// Finance is the entity's wallet, read as `/wallet` reads it (Decision #722).
+		const finance = await consoleFinance(ctx, outcome.data, ctx.url);
 
 		ctx.state.title = `${outcome.data.workspace.name} · Business`;
-		return page({ ...outcome.data, bench, calendar, drive, home, profile });
+		return page({ ...outcome.data, bench, calendar, drive, projects, home, profile, finance });
 	},
 });
 
@@ -65,8 +73,10 @@ export default define.page<typeof handler>(function BusinessModulePage({ data })
 			benchError={data.bench?.error ?? null}
 			calendar={data.calendar}
 			drive={data.drive}
+			projects={data.projects}
 			home={data.home}
 			profile={data.profile}
+			finance={data.finance}
 		/>
 	);
 });

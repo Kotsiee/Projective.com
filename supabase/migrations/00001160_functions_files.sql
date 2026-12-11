@@ -2089,6 +2089,113 @@ AS $$
 $$;
 -- #endregion
 
+-- #region 16b. files.list_shared_with_entity — the files shared with one team or business
+-- Decision #723: the console drive's "Shared with {entity}" mount. Every file a live grant opens to the
+-- team or business ITSELF (not to one of its members by name, not to a project it is on), for an
+-- active member of that entity; anyone else gets no rows, exactly as for an entity they are not in.
+-- One row per file (its newest live grant to the entity), newest first. A file the entity owns, a
+-- deleted or unsettled one, and one files.fn_can_read refuses the caller (a grant counts only while
+-- the file is not `private`) are left out. A folder cannot be granted (item_grants names files only),
+-- so the mount lists files. Ids beside the grant's facts only: the service reads the rows themselves
+-- under the caller's own session, so RLS still decides what a member sees of each file.
+--
+-- SECURITY DEFINER for list_shared_with_me's reason: files.item_grants shows a grant only to the
+-- file's owner and the person it names, so the entity's members could not see the grant that
+-- reaches them.
+CREATE OR REPLACE FUNCTION files.list_shared_with_entity (
+    p_kind files.grantee_kind,
+    p_entity_id uuid,
+    p_limit integer DEFAULT 100
+)
+RETURNS TABLE (
+    item_id uuid,
+    role files.grant_role,
+    shared_by uuid,
+    shared_by_name text,
+    shared_at timestamptz
+)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    WITH reach AS (
+        SELECT DISTINCT ON (g.item_id) g.item_id, g.role, g.granted_by, g.created_at
+        FROM files.item_grants g
+        WHERE g.revoked_at IS NULL
+          AND g.grantee_kind = p_kind
+          AND g.grantee_id = p_entity_id
+          AND CASE p_kind
+                  WHEN 'team'::files.grantee_kind THEN org.is_active_team_member (p_entity_id)
+                  WHEN 'business'::files.grantee_kind THEN org.is_active_business_member (p_entity_id)
+                  ELSE false
+              END
+        ORDER BY g.item_id, g.created_at DESC
+    )
+    SELECT
+        r.item_id,
+        r.role,
+        r.granted_by,
+        NULLIF (pg_catalog.btrim (COALESCE (u.first_name, '') || ' ' || COALESCE (u.last_name, '')), ''),
+        r.created_at
+    FROM reach r
+    JOIN files.items i ON i.id = r.item_id
+    LEFT JOIN org.users_public u ON u.user_id = r.granted_by
+    WHERE i.deleted_at IS NULL
+      AND i.status = 'uploaded'::files.file_status
+      AND i.owner_entity_id IS DISTINCT FROM p_entity_id
+      AND files.fn_can_read (i.id)
+    ORDER BY r.created_at DESC, r.item_id
+    LIMIT LEAST (GREATEST (COALESCE (p_limit, 100), 1), 200);
+$$;
+-- #endregion
+
+-- #region 16c. files.list_entity_projects — the engagements a console drive mounts
+-- Decision #723: the console drive's "Project files" mount. The projects a team DELIVERS (a stage
+-- assignment held by the team, not declined or cancelled) or a business COMMISSIONS (its
+-- client_business_id, past draft and not archived): the same two rules as the console's own project
+-- list (org.get_workspace_detail's `projects`, 00001020), so the drive mounts exactly the engagements
+-- the console lists. For an active member of the entity only; anyone else gets no rows. Ids, slugs and
+-- titles only: the files under each project are read by the service under the caller's own session,
+-- so a member who cannot open a project's files sees its folder empty, never its contents.
+--
+-- SECURITY DEFINER: projects.stage_assignments shows a seat to the project's people, not to the
+-- members of the team that holds it.
+CREATE OR REPLACE FUNCTION files.list_entity_projects (p_kind text, p_entity_id uuid)
+RETURNS TABLE (
+    project_id uuid,
+    slug text,
+    title text,
+    status text,
+    created_at timestamptz,
+    updated_at timestamptz
+)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT pr.id, pr.slug, pr.title, pr.status::text, pr.created_at, pr.updated_at
+    FROM projects.projects pr
+    WHERE (p_kind = 'team'
+            AND org.is_active_team_member (p_entity_id)
+            AND EXISTS (
+                SELECT 1
+                FROM projects.stage_assignments sa
+                JOIN projects.project_stages ps ON ps.id = sa.project_stage_id
+                WHERE ps.project_id = pr.id
+                  AND sa.team_id = p_entity_id
+                  AND sa.status NOT IN ('declined', 'cancelled')
+            ))
+       OR (p_kind = 'business'
+            AND org.is_active_business_member (p_entity_id)
+            AND pr.client_business_id = p_entity_id
+            AND pr.status NOT IN ('draft', 'archived'))
+    ORDER BY pr.status = 'completed', pr.updated_at DESC, pr.id
+    LIMIT 100;
+$$;
+-- #endregion
+
 -- #region 18. files.fn_reads_public_copy — does this caller get the Public copy, not the original? (T3 (a))
 -- A library picture made Public is served to the world as a screened, re-encoded, metadata-stripped copy
 -- (purpose `public_copy`, T&S SN3, Decision #340 ruling T3 (a)); its original stays private. The public

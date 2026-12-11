@@ -155,6 +155,28 @@
 	flex: none;
 }
 
+/*
+ * The identity's link (`consoleIdentityLink`): the name keeps its register and ink at rest, and its
+ * underline shows on hover only, as `/home`'s name does — nothing moves (§B.12.3). The mark is its
+ * pointer-only twin, sized by the mark it wraps.
+ */
+.wsp-lane__name-link {
+	color: inherit;
+	text-decoration: none;
+}
+
+.wsp-lane__name-link:hover {
+	text-decoration: underline;
+	text-underline-offset: 0.15em;
+}
+
+.wsp-lane__mark {
+	display: inline-flex;
+	flex: none;
+	border-radius: var(--radius-base);
+	text-decoration: none;
+}
+
 /* The search opens the context zone, icon-first in a `LaneBar`, as `/projects` draws its own. */
 .wsp-lane__search {
 	display: flex;

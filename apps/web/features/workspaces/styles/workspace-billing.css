@@ -15,6 +15,25 @@
 	min-inline-size: 0;
 }
 
+/* #region Section rhythm — Invoices · Statements · How billing works (Decision #722) */
+/*
+ * The three sections read as one rhythm (§B.4): one hairline between two sections, `--space-7` from it
+ * to the section header, `--space-3` from the header to its body. Only the block-start is set, so the
+ * closing band keeps `.wsp-band--tail`'s trailing space (and the phone's bottom-nav clearance).
+ */
+.wsp-band.wsp-billing__section {
+	padding-block-start: var(--space-7);
+}
+
+.wsp-billing__section + .wsp-billing__section {
+	border-block-start: var(--hairline);
+}
+
+.wsp-billing__section > .wsp-band__inner > .wsp-band__head {
+	margin-block-end: var(--space-3);
+}
+/* #endregion */
+
 /* #region Rows — a notice (or a fact) and at most one control */
 /* Why Pay is not offered, or the wallet is under its floor: the statement, then its way forward. */
 .wsp-billing__gate {
@@ -91,11 +110,22 @@
 }
 /* #endregion */
 
+/*
+ * The terms and controls, one field per track. A track is exactly one field wide (`--wsp-field` =
+ * `--field-max`) and never stretches, so the Balance floor and the billing day stay as wide as a field
+ * reads well, however wide the console; below one field's width the track is the column.
+ */
 .wsp-billing__settings {
 	display: grid;
-	grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--wsp-field)), 1fr));
+	grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--wsp-field)), var(--wsp-field)));
 	gap: var(--space-5);
 	min-inline-size: 0;
+}
+
+/* The Business Pro lock's way forward, under its notice: an anchor wearing a tier-4 Button. */
+.wsp-billing__plans {
+	align-self: flex-start;
+	text-decoration: none;
 }
 
 /*

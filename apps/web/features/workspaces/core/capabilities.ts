@@ -78,7 +78,14 @@ const DOMAINS: readonly DomainDef[] = [
 				description: "The projects the business commissions, and who it hires and buys from.",
 			},
 		},
-		capabilities: ["bind_seat", "manage_projects", "publish_listings", "purchase", "hire"],
+		capabilities: [
+			"bind_seat",
+			"manage_projects",
+			"publish_listings",
+			"purchase",
+			"hire",
+			"manage_calendar",
+		],
 	},
 	{
 		key: "money",

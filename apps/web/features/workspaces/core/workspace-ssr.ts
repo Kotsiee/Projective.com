@@ -1,5 +1,6 @@
 import type {
 	BusinessBench,
+	EntityProjectsRead,
 	WorkspaceDetail,
 	WorkspaceKind,
 	WorkspaceRoster,
@@ -158,7 +159,9 @@ export interface EntityCalendarRead {
 /**
  * Read an entity's calendar (Decision #308) — the union of its projects' calendars, as the viewer —
  * from the console's own detail, so the project list is the detail read's and never a request's. Only
- * the Calendar module asks. Memoized per request.
+ * the Calendar module asks. Memoized per request. The entity's own entries come with it (Decision
+ * #725), by the detail's row id, and the page's `canCreate` says whether the viewer may add one: they
+ * hold `manage_calendar` on it.
  */
 export function resolveEntityCalendar(
 	workspace: WorkspaceDetail,
@@ -168,7 +171,12 @@ export function resolveEntityCalendar(
 	const projectIds = entityCalendarProjectIds(workspace);
 	return once(url, actor, `calendar:${workspace.kind}:${workspace.id}`, async () => {
 		const res = await ScheduleBackendService.entityCalendar(
-			{ projectIds, ref: workspace.handle, title: workspace.name },
+			{
+				projectIds,
+				ref: workspace.handle,
+				title: workspace.name,
+				owner: { kind: workspace.kind, id: workspace.id },
+			},
 			actor,
 		);
 		if (res.ok && res.data) {
@@ -228,6 +236,39 @@ export function resolveEntityDrive(
 				: res.message ?? `${workspace.name}'s files couldn't be loaded just now.`,
 			path,
 			tree,
+		};
+	});
+}
+// #endregion
+
+// #region The Projects module's portfolio
+/**
+ * The Projects module's first paint (Decision #724): what the entity delivers or has commissioned, or
+ * why it could not be read. A failed read is never drawn as an empty portfolio — "no projects yet" said
+ * to a team mid-delivery is false.
+ */
+export interface EntityProjectsServerRead {
+	read: EntityProjectsRead | null;
+	error: string | null;
+}
+
+/**
+ * Read the entity's projects as the viewer — the server confirms the viewer's active seat, and leaves
+ * escrow out unless the seat holds Finance (Decision #233). Only the Projects module asks. Memoized per
+ * request.
+ */
+export function resolveEntityProjects(
+	workspace: Pick<WorkspaceDetail, "kind" | "handle">,
+	actor: ReadActor,
+	url: URL,
+): Promise<EntityProjectsServerRead> {
+	const key = `projects:${workspace.kind}:${workspace.handle.toLowerCase()}`;
+	return once(url, actor, key, async (): Promise<EntityProjectsServerRead> => {
+		const res = await WorkspaceBackendService.projects(workspace.kind, workspace.handle, actor);
+		if (res.ok && res.data) return { read: res.data, error: null };
+		return {
+			read: null,
+			error: res.message ?? "Projects couldn't be read just now. Try again in a moment.",
 		};
 	});
 }

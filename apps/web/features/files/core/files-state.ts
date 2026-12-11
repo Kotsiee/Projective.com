@@ -635,8 +635,18 @@ export function commitFiles(): void {
 
 /** The body's in-place navigation, registered on mount; {@link goTo} is how any region moves. */
 export const filesNavigate = signal<
-	{ toPath: (path: string[]) => void; toHref: (href: string) => void } | null
+	{
+		toPath: (path: string[]) => void;
+		toHref: (href: string) => void;
+		/** The address a location routes to, the way the body routes it (path or `?path=`). */
+		hrefOf?: (path: readonly string[]) => string;
+	} | null
 >(null);
+
+/** The address of a location, for Copy folder link; `null` before the body hydrates. */
+export function hrefOfPath(path: readonly string[]): string | null {
+	return filesNavigate.value?.hrefOf?.(path) ?? null;
+}
 
 /** Move to a location, in place. A no-op before the body hydrates. */
 export function goTo(path: string[]): void {

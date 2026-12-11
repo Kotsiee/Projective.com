@@ -92,6 +92,7 @@ export function LinkCard({ asset, link, onOpen }: LinkCardProps): JSX.Element {
 								imgClass="fx-card__img"
 								src={link.imageUrl}
 								fit="contain"
+								obscure="ground"
 								alt=""
 								loading="lazy"
 								draggable={false}

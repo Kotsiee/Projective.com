@@ -7,6 +7,7 @@ import type {
 	CreateRoutineInput,
 	EntryEditScope,
 	EntryFields,
+	EntryOwner,
 	EntryReminder,
 	EntryRoom,
 	EventClashVerdict,
@@ -141,15 +142,19 @@ export const ScheduleService = {
 		return postScheduling<{ event: CalendarEvent }>("/api/scheduling/reschedule", input);
 	},
 
-	/** Create entries on the caller's own calendar; resolves with them as the agenda draws them. */
+	/**
+	 * Create entries on the caller's own calendar, or with `owner` on a team's or business's own
+	 * (Decision #725); resolves with them as the calendar draws them.
+	 */
 	create(
 		entries: EntryFields[],
 		room?: EntryRoom | null,
 		reminders?: EntryReminder[] | null,
+		owner?: EntryOwner | null,
 	): Promise<CalendarResult<{ events: CalendarEvent[] }>> {
 		return postScheduling<{ events: CalendarEvent[] }>(
 			"/api/scheduling/events",
-			{ entries, room, reminders },
+			{ entries, room, reminders, ...(owner ? { owner } : {}) },
 		);
 	},
 

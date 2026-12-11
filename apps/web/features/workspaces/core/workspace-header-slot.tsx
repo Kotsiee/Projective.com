@@ -10,7 +10,7 @@ import { folderSegmentsOfQuery } from "@projective/types/files";
 import { channelDetailsInfo } from "../components/ChannelDetails.tsx";
 import { channelHref, channelTabOfPath } from "./channel-model.ts";
 import { resolveEntityCalendar, resolveWorkspaceConsole } from "./workspace-ssr.ts";
-import { entityAgendaPage } from "./calendar-module-model.ts";
+import { entityAgendaPage, entityCalendarScope } from "./calendar-module-model.ts";
 import {
 	activeModuleOf,
 	channelSlugOfPath,
@@ -104,6 +104,7 @@ export async function workspaceHeaderFor(url: URL, actor: ReadActor): Promise<Co
 				surface="entity"
 				initial={read.page ? entityAgendaPage(read.page) : null}
 				title={`${ws.name} · Calendar`}
+				scope={entityCalendarScope(ws, url.pathname)}
 			/>
 		);
 	}

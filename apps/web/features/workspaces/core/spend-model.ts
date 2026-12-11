@@ -1,4 +1,5 @@
-import type { MoneyView } from "@projective/types/finance";
+import { type MoneyView, pricingHref } from "@projective/types/finance";
+import type { CommitReviewRow } from "@ui/feedback/core/commit-review.ts";
 import {
 	type BusinessSpendPolicy,
 	canOpenVerification,
@@ -12,7 +13,7 @@ import {
 	type WorkspaceKind,
 	type WorkspaceMember,
 } from "@projective/types/workspace";
-import { approverList, BUSINESS_REFUSAL_COPY, PLANS_UNAVAILABLE } from "./refusal-copy.ts";
+import { approverList, BUSINESS_REFUSAL_COPY, possessive } from "./refusal-copy.ts";
 
 /**
  * spend-model — the pure half of a business's Spend module (BU2, Decision #246): the editor's draft
@@ -636,6 +637,78 @@ export function settledNote(
 			return SETTLED_AS[act];
 	}
 }
+
+/** Which review a queue control opens: Approve's CommitReview or Decline's ConfirmDialog. */
+export type QueueReviewKind = "approve" | "decline";
+
+/** What an approver confirms before approving — `CommitReview`'s props (Decision #722). */
+export interface ApproveReview {
+	title: string;
+	total: string;
+	rows: CommitReviewRow[];
+	consequence: string;
+	commitLabel: string;
+	commitFigure: string;
+}
+
+/**
+ * The review before an approval: the amount, who asked, what it is for and when, then what approving
+ * does. Approving is the moment this money is allowed to leave the wallet (the approval funds that one
+ * purchase, once — PRODUCT_SPEC §Auto-funding), so it is reviewed like any other money commit
+ * (DESIGN_SYSTEM §B.8). `figure` is the amount as the surface may show it (masked while the screen is
+ * shared).
+ */
+export function approveReview(
+	request: SpendRequest,
+	business: string,
+	figure: string = request.amount.display,
+): ApproveReview {
+	const rows: CommitReviewRow[] = [{ label: "Requested by", value: request.name }];
+	if (request.ref) {
+		rows.push({
+			label: "For",
+			value: request.ref.detail
+				? `${request.ref.label} · ${request.ref.detail}`
+				: request.ref.label,
+		});
+	}
+	rows.push({ label: "Reason", value: request.reason });
+	rows.push({ label: "Raised", value: request.raisedAt, tabular: true });
+	const name = business.trim();
+	const wallet = name ? `${possessive(name)} wallet` : "the business wallet";
+	return {
+		title: "Approve this request",
+		total: figure,
+		rows,
+		consequence:
+			`Approving lets ${request.name} spend ${figure} from ${wallet} on this, once. A decision can't be changed.`,
+		commitLabel: "Approve",
+		commitFigure: figure,
+	};
+}
+
+/** What an approver confirms before declining — `ConfirmDialog`'s props (Decision #722). */
+export interface DeclinePrompt {
+	header: string;
+	message: string;
+	acceptLabel: string;
+	rejectLabel: string;
+}
+
+/** The confirmation before a decline: whose request ends, for how much, and that it is final. */
+export function declinePrompt(
+	request: SpendRequest,
+	figure: string = request.amount.display,
+): DeclinePrompt {
+	return {
+		header: "Decline this request?",
+		message: `Declining ends ${
+			possessive(request.name)
+		} request for ${figure}, and the spend doesn't go ahead. A decision can't be changed.`,
+		acceptLabel: "Decline",
+		rejectLabel: "Cancel",
+	};
+}
 // #endregion
 
 // #region A refused save
@@ -769,8 +842,9 @@ export function gapNotice(input: {
 /**
  * The Business Pro notice: setting a threshold or a ceiling is `pooled_wallet_full`, which this
  * business's plan does not include (the server's `limitsPlanGated`, or a save refused 402). Worded by
- * the refusal map's `entitlement`. "See plans" is withheld — no surface lists Business Pro yet
- * (Decision #246) — so the owner reads that changing plans is not available, anyone else whom to ask.
+ * the refusal map's `entitlement`. The owner, who changes the plan, gets its way forward: "See plans"
+ * onto `/pricing` with Business Pro emphasised (`pricingHref`, SBP S5 — the plans page that #246 FLAG 1
+ * and #247 (d) waited for; Decision #722). Anyone else reads whom to ask.
  * Only the policy's editors read it: to a reader who may not set a threshold or a ceiling at all, a
  * plan refusal answers a question they never had (as {@link gapNotice}).
  */
@@ -784,8 +858,10 @@ export function planNotice(input: {
 	const copy = BUSINESS_REFUSAL_COPY.entitlement;
 	return {
 		sentence: copy.sentence({ business: input.business }),
-		meta: input.viewerIsOwner ? PLANS_UNAVAILABLE : copy.ask({}),
-		link: null,
+		meta: input.viewerIsOwner ? null : copy.ask({}),
+		link: input.viewerIsOwner && copy.action
+			? { label: copy.action({}), href: pricingHref("business_pro") }
+			: null,
 		ask: null,
 	};
 }

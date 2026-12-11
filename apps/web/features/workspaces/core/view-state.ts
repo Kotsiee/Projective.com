@@ -66,9 +66,27 @@ export const peopleZoom = createZoomStore({
 	listRow: { min: 44, max: 76 },
 });
 
-/** The zoom store a console module's footer rig drives — People's own on Members, else the roster's. */
+/**
+ * The Projects module's density (Decision #724) — a store of its own: Projects opens on the comparison
+ * TABLE (stage burn, Σ Wᵢ and escrow read across rows), and its cards carry a stage meter and a
+ * counterparty line, so its ramp sits between the roster's and People's.
+ */
+export const projectsZoom = createZoomStore({
+	storageKey: LocalKeys.WORKSPACE_PROJECTS_ZOOM,
+	/** The default density: a comfortable table, as People opens. */
+	initial: 0.38,
+	gridColumn: { min: 240, max: 380 },
+	listRow: { min: 48, max: 80 },
+});
+
+/**
+ * The zoom store a console module's footer rig drives — People's own on Members, Projects' own on
+ * Projects, else the roster's.
+ */
 export function zoomStoreFor(module: string | null): typeof store {
-	return module === "members" ? peopleZoom : store;
+	if (module === "members") return peopleZoom;
+	if (module === "projects") return projectsZoom;
+	return store;
 }
 // #endregion
 

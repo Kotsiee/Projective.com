@@ -54,8 +54,11 @@ export type AssetCardKind = z.infer<typeof AssetCardKind>;
  * - `project` — a mounted project, grouping its channels.
  * - `drive`   — a connected third-party account's root (a Google Drive, a Dropbox, an S3 bucket).
  * - `mount`   — a folder INSIDE a connected drive.
+ * - `projects` — a console drive's Project files: one `project` beneath it per engagement the team
+ *   delivers or the business commissions (Decision #723).
+ * - `shared`  — a console drive's Shared with {entity}: the files granted to the entity itself.
  *
- * The three mounted kinds are read-only by construction: the hub shows them so a person can find and
+ * The mounted kinds are read-only by construction: the hub shows them so a person can find and
  * attach what they already have, not so it can become a second write path into someone else's system
  * of record.
  */
@@ -66,6 +69,8 @@ export const AssetNodeKind = z.enum([
 	"project",
 	"drive",
 	"mount",
+	"projects",
+	"shared",
 ]);
 export type AssetNodeKind = z.infer<typeof AssetNodeKind>;
 
@@ -97,6 +102,58 @@ export function driveAddressOf(
 /** Whether a hub path sits in a mounted engagement. */
 export function isMountPath(path: readonly string[] | null | undefined): boolean {
 	return path?.[0]?.startsWith(MOUNT_PREFIX) ?? false;
+}
+
+/**
+ * A console drive's Project files root (Decision #723): `?path=mnt-projects` lists one folder per
+ * engagement, `?path=mnt-projects/mnt-{projectSlug}/{node…}` one of them. A project slug is `prj-…`,
+ * so no engagement's own segment can read as this one.
+ */
+export const ENTITY_PROJECTS_SEGMENT = "mnt-projects";
+
+/** A console drive's Shared with {entity} root (Decision #723): `?path=mnt-shared`. */
+export const ENTITY_SHARED_SEGMENT = "mnt-shared";
+
+/** The Project files root's name, in the tree, the trail and the inspector. */
+export const ENTITY_PROJECTS_LABEL = "Project files";
+
+/** The Shared root's name for one entity ("Shared with Atelier Nova"). */
+export function entitySharedLabel(entityName: string): string {
+	return `Shared with ${entityName}`;
+}
+
+/** Where a console drive path lands when it is one of the drive's read-only mounts. */
+export type EntityMount =
+	| { kind: "projects" }
+	| { kind: "project"; projectSlug: string; nodePath: string[] }
+	| { kind: "shared" }
+	/** A mount address that names nothing: the same 404 as a folder that does not exist. */
+	| { kind: "unknown" };
+
+/**
+ * The mount a console drive path addresses, or `null` for a library location. Only the two exact
+ * root segments are claimed, so a library folder named `mnt-anything-else` keeps its address; one
+ * named exactly `mnt-projects` or `mnt-shared` is shadowed by the mount.
+ */
+export function entityMountOf(path: readonly string[] | null | undefined): EntityMount | null {
+	const segments = path ?? [];
+	const head = segments[0];
+	if (head === ENTITY_SHARED_SEGMENT) {
+		return segments.length === 1
+			? { kind: "shared" }
+			: { kind: "unknown" };
+	}
+	if (head !== ENTITY_PROJECTS_SEGMENT) return null;
+	if (segments.length === 1) return { kind: "projects" };
+	const mount = segments[1];
+	if (!mount.startsWith(MOUNT_PREFIX) || mount.length === MOUNT_PREFIX.length) {
+		return { kind: "unknown" };
+	}
+	return {
+		kind: "project",
+		projectSlug: mount.slice(MOUNT_PREFIX.length),
+		nodePath: segments.slice(2),
+	};
 }
 
 // #endregion

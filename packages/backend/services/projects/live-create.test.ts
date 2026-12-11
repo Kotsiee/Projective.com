@@ -266,6 +266,24 @@ Deno.test("the invitee never reaches the create RPC — it is a follow-up, not p
 	const sent = createProjectPayload(payloadOf({ inviteeHandle: "@juno" }));
 	assertEquals(JSON.stringify(sent).includes("juno"), false);
 });
+
+Deno.test("a business scope bills the draft to that business; nothing else carries one (#724)", () => {
+	const business = "3f1c2b4a-5d6e-4f70-8a91-b2c3d4e5f607";
+	const billed = createProjectPayload(payloadOf({ scopeType: "business", scopeId: business }));
+	assertEquals(billed.client_business_id, business);
+	// The quick-create default (personal scope), a personal project, and a malformed id carry none.
+	assertEquals("client_business_id" in createProjectPayload(payloadOf()), false);
+	assertEquals(
+		"client_business_id" in
+			createProjectPayload(payloadOf({ scopeType: "business", scopeId: business, personal: true })),
+		false,
+	);
+	assertEquals(
+		"client_business_id" in
+			createProjectPayload(payloadOf({ scopeType: "business", scopeId: "atlaslabs" })),
+		false,
+	);
+});
 // #endregion
 
 // #region Contract with the SQL

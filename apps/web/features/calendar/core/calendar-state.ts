@@ -41,6 +41,7 @@ import { type EventFocus, eventStack, type EventTab } from "./event-view.ts";
 import { gridEvents } from "./grid-marks.ts";
 import { type EntryOrganisation, type EntrySeed, routineSeed } from "./routine-view.ts";
 import type { CalendarImportPreview } from "./calendar-import.ts";
+import { type EntityKindGroup, entityKindOf, projectKeyOf } from "./entity-agenda.ts";
 
 /**
  * calendar-state — the cross-island bridge for the `/calendar` hub, and for a team's or business's
@@ -381,9 +382,32 @@ export const hiddenSources = signal<readonly string[]>([]);
  */
 export const hiddenClasses = signal<readonly EntryClass[]>([]);
 
+/**
+ * On a team's or business's calendar (Decision #725): the kinds the reader has narrowed to —
+ * Milestones & deadlines, Sessions & meetings ({@link entityKindOf}) — as an ALLOW list, empty for
+ * both, the way the `/projects` facets read. Empty on `/calendar`, where nothing writes it.
+ */
+export const shownKindGroups = signal<readonly EntityKindGroup[]>([]);
+
+/**
+ * On a team's or business's calendar: the projects the reader has narrowed to, by `prj-` slug, with
+ * {@link OWN_GROUP} for the entity's own entries — an ALLOW list, empty for all of them.
+ */
+export const shownProjects = signal<readonly string[]>([]);
+
 /** Toggle one member of a deny list, returning the new list. */
 function toggle<T>(list: readonly T[], key: T): readonly T[] {
 	return list.includes(key) ? list.filter((k) => k !== key) : [...list, key];
+}
+
+/** Narrow to, or release, one kind on an entity calendar. */
+export function toggleKindGroup(group: EntityKindGroup): void {
+	shownKindGroups.value = toggle(shownKindGroups.value, group);
+}
+
+/** Narrow to, or release, one project on an entity calendar. */
+export function toggleProject(key: string): void {
+	shownProjects.value = toggle(shownProjects.value, key);
 }
 
 /** Show/hide one calendar's layer. */
@@ -506,7 +530,8 @@ export const PRESET_OPTIONS: readonly { value: CalendarPreset; label: string }[]
 /** How many filter facets are narrowing — the Filter trigger's count, `?kind=` included (#413). */
 export function activeFilterCount(address?: CalendarAddress): number {
 	return Number(hiddenSources.value.length > 0) + Number(hiddenClassesAt(address).length > 0) +
-		Number(shownOwners.value.length > 0) + Number(dateRange.value !== null);
+		Number(shownOwners.value.length > 0) + Number(dateRange.value !== null) +
+		Number(shownKindGroups.value.length > 0) + Number(shownProjects.value.length > 0);
 }
 
 /** Whether any narrowing is engaged — drives the filter control's engaged state. */
@@ -520,6 +545,8 @@ export function resetFilters(): void {
 	hiddenClasses.value = [];
 	shownOwners.value = [];
 	dateRange.value = null;
+	shownKindGroups.value = [];
+	shownProjects.value = [];
 }
 
 /**
@@ -551,9 +578,13 @@ export function visibleEvents(
 	const owners = shownOwners.value;
 	const range = dateRange.value;
 	const preset = calendarPreset.value;
+	const kinds = shownKindGroups.value;
+	const projects = shownProjects.value;
 	return events.filter((e) => {
 		if (asked ? !asked.has(e.id) : isDeclinedInvitation(e)) return false;
 		if (classes.includes(entryClassOf(e))) return false;
+		if (kinds.length > 0 && !kinds.includes(entityKindOf(e))) return false;
+		if (projects.length > 0 && !projects.includes(projectKeyOf(e))) return false;
 		if (preset === "availability" && e.kind !== "availability") return false;
 		if (preset === "events" && e.kind === "availability") return false;
 		if (preset === "holidays" && e.kind !== "holiday") return false;

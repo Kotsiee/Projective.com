@@ -18,8 +18,18 @@ import {
 	sourcesOnPage,
 	toggleOwner,
 	toggleShownClass,
+	toggleKindGroup,
+	toggleProject,
 	toggleSource,
+	shownKindGroups,
+	shownProjects,
 } from "../core/calendar-state.ts";
+import {
+	ENTITY_KIND_LABEL,
+	type EntityCalendarScope,
+	kindGroupsOnPage,
+	projectsOnPage,
+} from "../core/entity-agenda.ts";
 
 /** Props for {@link CalendarFilterFacets}. */
 export interface CalendarFilterFacetsProps {
@@ -29,6 +39,12 @@ export interface CalendarFilterFacetsProps {
 	tz: string;
 	/** The page's clock, with Invitations here: below 767px, where the lane that holds it is gone. */
 	invitationsAt?: number;
+	/**
+	 * A team's or business's calendar (Decision #725): Type reads its two kinds (Milestones & deadlines
+	 * · Sessions & meetings) in place of a person's Event type, and Project narrows to one engagement or
+	 * the entity's own entries.
+	 */
+	scope?: EntityCalendarScope;
 }
 
 /** A picked calendar day, read as midnight in the agenda's zone. */
@@ -37,7 +53,8 @@ function zonedDay(d: Date, tz: string): number {
 }
 
 /**
- * CalendarFilterFacets — the `/calendar` filter facets: Event type · Owner · Calendars · Dates.
+ * CalendarFilterFacets — the `/calendar` filter facets: Event type · Owner · Calendars · Dates; on a
+ * team's or business's calendar, Type · Project · Owner · Calendars · Dates (Decision #725).
  *
  * Rendered inside the lane's shared `LaneFilterPopover` (the `/projects` anatomy, which owns the
  * heading and Reset) and, below 767px where the shell removes the lane, inside the header band's
@@ -49,7 +66,9 @@ function zonedDay(d: Date, tz: string): number {
  * (`hiddenSources`).
  */
 export function CalendarFilterFacets(props: CalendarFilterFacetsProps): JSX.Element {
-	const { events, tz, invitationsAt } = props;
+	const { events, tz, invitationsAt, scope } = props;
+	const kinds = scope ? kindGroupsOnPage(events) : [];
+	const projects = scope ? projectsOnPage(events, scope) : [];
 	const invites = invitationsAt === undefined
 		? 0
 		: pendingInvitations(events, invitationsAt).length;
@@ -75,7 +94,32 @@ export function CalendarFilterFacets(props: CalendarFilterFacetsProps): JSX.Elem
 				)
 				: null}
 
-			{classes.length > 1
+			{scope
+				? (
+					<>
+						{kinds.length > 1
+							? (
+								<LaneFilterChoices
+									label="Type"
+									options={kinds.map((k) => ({ value: k, label: ENTITY_KIND_LABEL[k] }))}
+									active={shownKindGroups.value}
+									onToggle={(k) => toggleKindGroup(k as typeof kinds[number])}
+								/>
+							)
+							: null}
+						{projects.length > 1
+							? (
+								<LaneFilterChoices
+									label="Project"
+									options={projects}
+									active={shownProjects.value}
+									onToggle={toggleProject}
+								/>
+							)
+							: null}
+					</>
+				)
+				: classes.length > 1
 				? (
 					<LaneFilterChoices
 						label="Event type"

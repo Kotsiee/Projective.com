@@ -5,16 +5,21 @@ import type {
 	SchedulingTarget,
 } from "@projective/types/scheduling";
 import { kindCopy, type WorkspaceDetail, type WorkspaceKind } from "@projective/types/workspace";
+import type {
+	EntityCalendarProject,
+	EntityCalendarScope,
+} from "@features/calendar/core/entity-agenda.ts";
 
 /**
- * calendar-module-model — the pure decisions behind a console's Calendar module (Decision #308): which
- * projects the entity calendar is the union of, the sentences each state reads, and where a write on
- * one of its events is addressed.
+ * calendar-module-model — the pure decisions behind a console's Calendar module (Decisions #308, #725):
+ * which projects the entity calendar is the union of, the scope every region of it is handed, the
+ * sentences each state reads, and where a write on one of its events is addressed.
  *
  * The calendar is the union of the entity's projects' own calendars, read as the viewer
- * (`ScheduleBackendService.entityCalendar`). It is read-only as a whole — an entry is created on its
- * project's calendar — but an existing event is answered and rescheduled from here exactly as on its
- * project's, because every write is addressed to that project.
+ * (`ScheduleBackendService.entityCalendar`), plus the entity's own private entries. A project's entry
+ * is created on its project's calendar, and answered and rescheduled from here exactly as there,
+ * because every write is addressed to that project. The entity's own entries are authored here by a
+ * holder of `manage_calendar`.
  */
 
 // #region Projects
@@ -32,6 +37,35 @@ export function entityCalendarProjectIds(
 	];
 	return [...new Set(ids.filter((id) => id.length > 0))];
 }
+
+/**
+ * The scope every region of the entity's calendar is handed (Decision #725): the entity, the console
+ * page it lives on, the projects its union reads with the titles their groups are headed by (a team's
+ * engagements fill in what its delivered list lacks), and whether the viewer holds `manage_calendar`.
+ */
+export function entityCalendarScope(
+	ws: Pick<
+		WorkspaceDetail,
+		"kind" | "handle" | "name" | "projects" | "engagements" | "viewerCapabilities"
+	>,
+	path: string,
+): EntityCalendarScope {
+	const projects = new Map<string, EntityCalendarProject>();
+	for (const p of ws.projects) if (p.id) projects.set(p.id, { id: p.id, title: p.title });
+	for (const e of ws.engagements ?? []) {
+		if (!projects.has(e.projectSlug)) {
+			projects.set(e.projectSlug, { id: e.projectSlug, title: e.title });
+		}
+	}
+	return {
+		kind: ws.kind,
+		handle: ws.handle,
+		name: ws.name,
+		path,
+		projects: [...projects.values()],
+		canAuthor: ws.viewerCapabilities.includes("manage_calendar"),
+	};
+}
 // #endregion
 
 // #region View
@@ -43,6 +77,8 @@ export interface EntityCalendarView {
 	emptyNote: string;
 	/** The sentence for a calendar that could not be read. */
 	failedNote: string;
+	/** What a holder of `manage_calendar` is told beside the empty note: how to add the entity's own. */
+	authorNote: string;
 }
 
 /** The facts the view is derived from — the console detail's own. */
@@ -62,11 +98,12 @@ export function entityCalendarView(facts: EntityCalendarFacts): EntityCalendarVi
 			? `Meetings, stage due dates and ticket deadlines from every project ${facts.name} ${work} gather here.`
 			: `Meetings, stage due dates and ticket deadlines across the ${facts.projectCount} ${
 				facts.projectCount === 1 ? "project" : "projects"
-			} ${facts.name} ${work}. New entries are added on each project's own calendar.`,
+			} ${facts.name} ${work}, with ${facts.name}'s own events and reminders.`,
 		emptyNote: facts.projectCount === 0
 			? `This ${noun} has no projects yet, so nothing is scheduled.`
 			: "Nothing you can see is scheduled on these projects.",
 		failedNote: `${facts.name}'s calendar couldn't be read just now. Try again in a moment.`,
+		authorNote: `Double-click a time to add an event or reminder only ${facts.name}'s members see.`,
 	};
 }
 // #endregion

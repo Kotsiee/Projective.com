@@ -27,6 +27,7 @@ import {
 } from "../../core/console-overview-model.ts";
 import { EntityMark } from "../EntityMark.tsx";
 import { mayViewModule } from "../../core/module-registry.tsx";
+import { consoleIdentityLink } from "../../core/lane-model.ts";
 import ConsoleHeroActions from "../../islands/ConsoleHeroActions.island.tsx";
 import ReadinessScoreStrip from "../../islands/ReadinessScoreStrip.island.tsx";
 import PublishWorkspace from "../../islands/PublishWorkspace.island.tsx";
@@ -89,6 +90,17 @@ export function ConsoleHero({ ws, home }: { ws: WorkspaceDetail; home: AnyTab })
 		status: ws.status,
 		capabilities: ws.viewerCapabilities,
 	});
+	// The mark and the name open the entity's profile, as `/home`'s open the viewer's (`HomeBand`).
+	const link = consoleIdentityLink({
+		kind: ws.kind,
+		handle: ws.handle,
+		status: ws.status,
+		capabilities: ws.viewerCapabilities,
+		module: home.tab,
+	});
+	const mark = (
+		<EntityMark kind={ws.kind} name={ws.name} handle={ws.handle} image={ws.avatar} size="lg" />
+	);
 	return (
 		<header class="home-band wsp-home__hero">
 			<div class="home-acts">
@@ -113,17 +125,23 @@ export function ConsoleHero({ ws, home }: { ws: WorkspaceDetail; home: AnyTab })
 				/>
 			</div>
 			<div class="home-band__identity">
-				<span class="home-band__avatar" aria-hidden="true">
-					<EntityMark
-						kind={ws.kind}
-						name={ws.name}
-						handle={ws.handle}
-						image={ws.avatar}
-						size="lg"
-					/>
-				</span>
+				{/* The mark repeats the heading's link for the pointer; the keyboard reaches it once. */}
+				{link
+					? (
+						<a class="home-band__avatar" href={link.href} tabIndex={-1} aria-hidden="true">
+							{mark}
+						</a>
+					)
+					: <span class="home-band__avatar" aria-hidden="true">{mark}</span>}
 				<h1 class="home-band__name">
-					{ws.name}
+					{link
+						? (
+							<a class="home-band__name-link" href={link.href}>
+								{ws.name}
+								<span class="ui-visually-hidden">. {link.hint}</span>
+							</a>
+						)
+						: ws.name}
 					<VerificationStampBadge stamp={STAMP_OF[identity.verificationBadge]} size="sm" />
 				</h1>
 				<div class="home-band__facts">

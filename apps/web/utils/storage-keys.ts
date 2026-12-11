@@ -321,6 +321,12 @@ export const LocalKeys = {
 	 */
 	WORKSPACE_PEOPLE_READING: "pj.local.workspace.peopleReading",
 	/**
+	 * The workspace Projects module's density (a `0`–`1` float, Decision #724) — its own key, because
+	 * Projects opens on the comparison TABLE like People while the roster opens on cards. One key across
+	 * `/teams` and `/businesses`, like the People density.
+	 */
+	WORKSPACE_PROJECTS_ZOOM: "pj.local.workspace.projectsZoom",
+	/**
 	 * The project Members tab's zoom-driven view density (a `0`–`1` float) — the same list⇄grid model
 	 * as the File Explorer, shared cross-island (the footer rig ↔ the roster body). One key across the
 	 * project, stage and conversation rosters: they are one surface over three scopes.

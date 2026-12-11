@@ -28,6 +28,7 @@ import {
 	billingRefusalSentence,
 	invoicesMeta,
 	payRefusalIsFinal,
+	planWayForward,
 	refusalGate,
 	reviewFor,
 	STATEMENTS_META,
@@ -433,6 +434,7 @@ export default function BillingScreen(props: BillingScreenProps): JSX.Element {
 	const columns = useMemo(() => invoiceColumns(commits.rowPay, openReview), [rowPayKey]);
 	const dayOptions = useMemo(billingDayOptions, []);
 	const self = ws.members.find((m) => m.id === ws.viewerMemberId);
+	const planWay = planWayForward(self?.rolePreset === "owner");
 	const gate = billingGate({
 		status: ws.status,
 		kyb: ws.kyb,
@@ -503,7 +505,7 @@ export default function BillingScreen(props: BillingScreenProps): JSX.Element {
 					</section>
 				)}
 
-				<section class="wsp-band wsp-band--money" data-i={2}>
+				<section class="wsp-band wsp-billing__section" data-i={2}>
 					<div class="wsp-band__inner">
 						<div class="wsp-band__head">
 							<h2 class="wsp-band__title" ref={invoicesHead} tabIndex={-1}>Invoices</h2>
@@ -585,7 +587,7 @@ export default function BillingScreen(props: BillingScreenProps): JSX.Element {
 					</div>
 				</section>
 
-				<section class="wsp-band wsp-band--ledger" data-i={3}>
+				<section class="wsp-band wsp-billing__section" data-i={3}>
 					<div class="wsp-band__inner">
 						<div class="wsp-band__head">
 							<h2 class="wsp-band__title">Statements</h2>
@@ -612,7 +614,7 @@ export default function BillingScreen(props: BillingScreenProps): JSX.Element {
 					</div>
 				</section>
 
-				<section class="wsp-band wsp-band--money wsp-band--tail" data-i={4}>
+				<section class="wsp-band wsp-band--tail wsp-billing__section" data-i={4}>
 					<div class="wsp-band__inner">
 						<div class="wsp-band__head">
 							<h2 class="wsp-band__title">How billing works</h2>
@@ -635,13 +637,24 @@ export default function BillingScreen(props: BillingScreenProps): JSX.Element {
 												aria-describedby={describedBy}
 											/>
 											{terms.notice === "entitlement" && (
-												// "See plans" is withheld: no surface lists Business Pro yet (Decision #247 (d)).
-												<InlineNotice
-													class="wsp-billing__notice"
-													align="start"
-													icon={<Icon name="lock" />}
-													text={BUSINESS_REFUSAL_COPY.entitlement.sentence({ business: ws.name })}
-												/>
+												<>
+													<InlineNotice
+														class="wsp-billing__notice"
+														align="start"
+														icon={<Icon name="lock" />}
+														text={BUSINESS_REFUSAL_COPY.entitlement.sentence({ business: ws.name })}
+													/>
+													{planWay.link
+														? (
+															<a
+																class="ui-button ui-button--neutral ui-button--outlined ui-button--size-md wsp-billing__plans"
+																href={planWay.link.href}
+															>
+																<span class="ui-button__label">{planWay.link.label}</span>
+															</a>
+														)
+														: planWay.ask && <MetaLine items={[planWay.ask]} />}
+												</>
 											)}
 										</div>
 									)}

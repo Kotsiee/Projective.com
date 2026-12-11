@@ -12,6 +12,7 @@ import {
 	scopeLabel,
 	searchWithFacets,
 	segmentsOfHref,
+	splitMounts,
 } from "./asset-model.ts";
 
 // #region Fixture tree
@@ -39,6 +40,20 @@ const TREE: AssetTreeNode[] = [
 	node("drv-1", "drive", 0),
 ];
 // #endregion
+
+Deno.test("splitMounts keeps a console drive's mounts beside its library, never under it", () => {
+	const drive = [
+		node("root", "root", 4, [node("f-1", "folder", 4)]),
+		node("mnt-projects", "projects", 3),
+		node("mnt-shared", "shared", 1),
+	];
+	const { library, mounts } = splitMounts(drive);
+	assertEquals(library.map((n) => n.segment), ["root"]);
+	assertEquals(mounts.map((n) => n.segment), ["mnt-projects", "mnt-shared"]);
+	assertEquals(rootChildren(library).map((n) => n.segment), ["f-1"]);
+	// A tree with no root node is all library.
+	assertEquals(splitMounts([node("f-9", "folder", 0)]).mounts, []);
+});
 
 Deno.test("rootChildren lifts the library root's children into its place", () => {
 	assertEquals(rootChildren(TREE).map((n) => n.segment), ["f-1", "f-2", "mnt-prj-1", "drv-1"]);

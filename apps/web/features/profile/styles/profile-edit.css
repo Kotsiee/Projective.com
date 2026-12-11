@@ -80,7 +80,8 @@
 }
 
 /*
- * The two circles — 40px, `--surface-1` behind a `--hairline` contour, lifting to `--surface-2` and
+ * The circles (two on `/@handle`, three on a console Profile, which adds View public profile) — 40px,
+ * `--surface-1` behind a `--hairline` contour, lifting to `--surface-2` and
  * `--hairline-strong` under the pointer. Two selectors deep so they outrank the neutral outlined
  * Button's own border and hover wash. Under high contrast the faint hairline gives way to the
  * strong one.

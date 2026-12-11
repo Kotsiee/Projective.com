@@ -77,17 +77,24 @@ export const MEMBERS_CHART = "chart";
  */
 export const MEMBERS_REQUESTS = "requests";
 
-/** A team's Projects module: its live engagements (the default). */
+/** A team's Projects module: the projects it delivers (the default). */
 export const PROJECTS_ACTIVE = "active";
 /** A team's Projects module: the applications filed for it that await a client's answer. */
 export const PROJECTS_PROPOSALS = "proposals";
+/** A business's Projects module: the projects it has commissioned (the default, Decision #724). */
+export const PROJECTS_COMMISSIONED = "commissioned";
+/** A business's Projects module: its drafts — only a `manage_projects` holder reads them (Decision #724). */
+export const PROJECTS_DRAFTS = "drafts";
 
 const BOTH: readonly WorkspaceKind[] = ["team", "business"];
 const TEAM: readonly WorkspaceKind[] = ["team"];
+const BUSINESS: readonly WorkspaceKind[] = ["business"];
 
 /**
- * Every module's sub-views. Members is live on both kinds and a team's Projects (Active · Proposals,
- * Teams C5) is live; Payouts (Split · Ledger, Teams C4) is recorded for the prompt that builds its body.
+ * Every module's sub-views. Members is live on both kinds; Projects is live on both, with each kind's
+ * own pair (a team's Active · Proposals, Teams C5; a business's Commissioned · Drafts, Decision #724) —
+ * a module may carry one entry per kind. Payouts (Split · Ledger, Teams C4) is recorded for the prompt
+ * that builds its body.
  */
 export const SUB_VIEWS: readonly ModuleSubViews[] = [
 	{
@@ -122,7 +129,22 @@ export const SUB_VIEWS: readonly ModuleSubViews[] = [
 			{ value: PROJECTS_PROPOSALS, label: "Proposals" },
 		],
 	},
+	{
+		module: "projects",
+		kinds: BUSINESS,
+		live: true,
+		band: true,
+		views: [
+			{ value: PROJECTS_COMMISSIONED, label: "Commissioned" },
+			{ value: PROJECTS_DRAFTS, label: "Drafts", gate: "manage_projects" },
+		],
+	},
 ];
+
+/** A module's entry for a kind — a module may carry one per kind (Projects does). */
+function entryFor(module: string | null, kind: WorkspaceKind): ModuleSubViews | undefined {
+	return SUB_VIEWS.find((e) => e.module === module && e.kinds.includes(kind));
+}
 // #endregion
 
 // #region Resolution
@@ -135,8 +157,8 @@ export function subViewsFor(
 	kind: WorkspaceKind,
 	capabilities: readonly WorkspaceCapability[],
 ): SubView[] {
-	const entry = SUB_VIEWS.find((e) => e.module === module);
-	if (!entry || !entry.live || !entry.kinds.includes(kind)) return [];
+	const entry = entryFor(module, kind);
+	if (!entry || !entry.live) return [];
 	const views = entry.views.filter((v) =>
 		v.live !== false && (!v.gate || capabilities.includes(v.gate))
 	);
@@ -152,7 +174,7 @@ export function bandSubViewsFor(
 	kind: WorkspaceKind,
 	capabilities: readonly WorkspaceCapability[],
 ): SubView[] {
-	const entry = SUB_VIEWS.find((e) => e.module === module);
+	const entry = entryFor(module, kind);
 	return entry?.band === false ? [] : subViewsFor(module, kind, capabilities);
 }
 

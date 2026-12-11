@@ -62,6 +62,7 @@ import {
 	locationHref,
 	parentPath,
 	searchWithFacets,
+	segmentOf,
 	segmentsOfHref,
 	shapeFolderAsNode,
 } from "../core/asset-model.ts";
@@ -86,6 +87,7 @@ import {
 	download,
 	moveRows,
 	openInNewTab,
+	renameAsset,
 	renameFolder,
 	shareHrefOf,
 } from "../core/files-actions.ts";
@@ -273,11 +275,6 @@ const LIST_MARK = 22;
  * row height depend on layout that has not happened yet on the first paint.
  */
 const CARD_META = 62;
-
-/** The address segment of a folder in view: its name in the library, its own id in a drive. */
-function segmentOf(folder: AssetFolder): string {
-	return folder.externalFolderId ?? folder.name;
-}
 
 /** A folder's drag and drop marks: a mounted folder is browsable, and takes neither. */
 function folderMarks(folder: AssetFolder): Record<`data-${string}`, string> | null {
@@ -936,12 +933,7 @@ export default function FilesHub(props: FilesHubProps): JSX.Element {
 	 * submitting; a failure re-reads, so the server's name is what survives a disagreement.
 	 */
 	async function rename(assetId: string, name: string): Promise<void> {
-		items.value = items.value.map((a) => (a.id === assetId ? { ...a, name } : a));
-		const res = await FilesService.rename({ assetId, name });
-		if (!res.ok) {
-			applyError(res.message ?? "That file could not be renamed.");
-			await reload();
-		}
+		await renameAsset(assetId, name);
 	}
 
 	/** Star or unstar — the owner's mark, persisted through the saved system (Decision #180). */
@@ -1032,6 +1024,7 @@ export default function FilesHub(props: FilesHubProps): JSX.Element {
 		filesNavigate.value = {
 			toPath: navigate,
 			toHref: (href) => navigate(segmentsOfHref(href, base, routing)),
+			hrefOf: (segments) => locationHref(base, segments, routing),
 		};
 		pinFilesEntry();
 

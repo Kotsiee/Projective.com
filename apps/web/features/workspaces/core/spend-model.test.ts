@@ -7,10 +7,12 @@ import {
 	type WorkspaceMember,
 } from "@projective/types/workspace";
 import {
+	approveReview,
 	APPROVERS_PICKER_ID,
 	ceilingOf,
 	decidedLine,
 	decideNotice,
+	declinePrompt,
 	DRAFT_NOTE,
 	draftOf,
 	draftPatch,
@@ -45,7 +47,6 @@ import {
 	thresholdDefault,
 	thresholdLine,
 } from "./spend-model.ts";
-import { PLANS_UNAVAILABLE } from "./refusal-copy.ts";
 
 /**
  * The Spend module's pure half (BU2, Decision #246): the draft saves only what moved and only for the
@@ -647,12 +648,13 @@ Deno.test("queueControlId: one id per request and act, so a refusal can hand foc
 	assertNotEquals(queueControlId("r-1", "withdraw"), queueControlId("r-2", "withdraw"));
 });
 
-Deno.test("planNotice: Business Pro, worded by the refusal map, with no plans link to a dead end", () => {
+Deno.test("planNotice: Business Pro, worded by the refusal map, with the owner's way to the plans", () => {
 	const base = { gated: true, editPolicy: true, business: "Helia Finance" };
 	const notice = planNotice({ ...base, viewerIsOwner: true });
 	assertEquals(notice?.sentence, "That's part of Business Pro, which Helia Finance isn't on.");
-	assertEquals(notice?.meta, "Changing plans isn't available yet.");
-	assertStrictEquals(notice?.link, null);
+	assertStrictEquals(notice?.meta, null);
+	assertEquals(notice?.link, { label: "See plans", href: "/pricing?target=business_pro" });
+	assertStrictEquals(planNotice({ ...base, viewerIsOwner: false })?.link, null);
 	assertEquals(
 		planNotice({ ...base, viewerIsOwner: false })?.meta,
 		"Ask the owner about upgrading to Business Pro.",
@@ -702,13 +704,60 @@ Deno.test("envelopeSummary: the envelope's first fact — the ceiling and its wi
 	assertEquals(envelopeSummary(hannah), envelopeLine(hannah)[0]);
 });
 
-Deno.test("planNotice: the owner's meta is the refusal map's one PLANS_UNAVAILABLE line", () => {
+Deno.test("planNotice: the plan lock is never a dead end — the owner is sent to Business Pro", () => {
 	const notice = planNotice({
 		gated: true,
 		editPolicy: true,
 		business: "Helia Finance",
 		viewerIsOwner: true,
 	});
-	assertEquals(notice?.meta, PLANS_UNAVAILABLE);
+	assert(notice?.link?.href.startsWith("/pricing"));
+	assertStrictEquals(notice?.ask, null);
+});
+// #endregion
+
+// #region Reviewed decisions (Decision #722)
+Deno.test("approveReview: the amount, who asked, what for and when, then what approving does", () => {
+	const review = approveReview(
+		request("r-1", "hannah", {
+			name: "Hannah Cole",
+			reason: "Stage 2 of the rebrand",
+			ref: { table: "project_stages", label: "UX and flows", detail: "Aurora rebrand", href: null },
+		}),
+		"Helia Finance",
+	);
+	assertEquals(review.title, "Approve this request");
+	assertEquals(review.total, "US$12,000.00");
+	assertEquals(review.rows, [
+		{ label: "Requested by", value: "Hannah Cole" },
+		{ label: "For", value: "UX and flows · Aurora rebrand" },
+		{ label: "Reason", value: "Stage 2 of the rebrand" },
+		{ label: "Raised", value: "Today", tabular: true },
+	]);
+	assertEquals(
+		review.consequence,
+		"Approving lets Hannah Cole spend US$12,000.00 from Helia Finance's wallet on this, once. A decision can't be changed.",
+	);
+	assertEquals([review.commitLabel, review.commitFigure], ["Approve", "US$12,000.00"]);
+});
+
+Deno.test("approveReview: no For row without a ref; a masked figure is the one shown everywhere", () => {
+	const review = approveReview(request("r-2", "ravi"), "Atlas Labs", "••••");
+	assertEquals(review.rows.map((r) => r.label), ["Requested by", "Reason", "Raised"]);
+	assertEquals([review.total, review.commitFigure], ["••••", "••••"]);
+	assert(review.consequence.includes("spend •••• from Atlas Labs' wallet"));
+	assert(!review.consequence.includes("12,000"));
+	assert(approveReview(request("r-3", "ravi"), "  ").consequence.includes("the business wallet"));
+});
+
+Deno.test("declinePrompt: whose request ends, for how much, and that it is final", () => {
+	const prompt = declinePrompt(request("r-1", "hannah", { name: "Hannah Cole" }));
+	assertEquals(prompt.header, "Decline this request?");
+	assertEquals(
+		prompt.message,
+		"Declining ends Hannah Cole's request for US$12,000.00, and the spend doesn't go ahead. A decision can't be changed.",
+	);
+	assertEquals([prompt.acceptLabel, prompt.rejectLabel], ["Decline", "Cancel"]);
+	assert(declinePrompt(request("r-2", "ravi"), "••••").message.includes("request for ••••"));
 });
 // #endregion

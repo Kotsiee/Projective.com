@@ -22,7 +22,8 @@ import { UserAvatar } from "@web/components/UserAvatar.tsx";
  * Takes the widened {@link AssetItem}, so the same cell serves a channel attachment (which has a
  * sender) and a `/files` hub or drive-mounted asset (which does not). When `sender` is null the
  * byline falls back to the storage SOURCE — the row is never dropped, because `.fx-card__meta` is
- * exactly 62px and the shared grid's `rowHeight` formula is written against that constant.
+ * exactly 62px and the shared grid's `rowHeight` formula is written against that constant. A grid is a
+ * dense surface (§B.14 1): while the screen is shared its picture swaps to a ground and never loads.
  */
 export interface FileCardProps {
 	file: AssetItem;
@@ -61,6 +62,7 @@ export function FileCard({ file, onOpen, preview }: FileCardProps): JSX.Element 
 								placeholder={assetPlaceholder(file)}
 								loading="lazy"
 								draggable={false}
+								obscure="ground"
 								fallback={<FileTypeIcon file={file} />}
 							/>
 							<FileTypeIcon file={file} size={22} class="fx-card__family" />

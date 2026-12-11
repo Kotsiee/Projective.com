@@ -1005,6 +1005,17 @@
 			],
 			"port": 14710,
 			"autoPort": false
+		},
+		{
+			"name": "web-identity721",
+			"runtimeExecutable": "powershell",
+			"runtimeArgs": [
+				"-NoProfile",
+				"-Command",
+				"$env:PORT = '14721'; deno task dev --port 14721 --strictPort"
+			],
+			"port": 14721,
+			"autoPort": false
 		}
 	]
 }

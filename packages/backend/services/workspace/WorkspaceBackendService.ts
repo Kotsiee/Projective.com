@@ -4,6 +4,7 @@ import type {
 	BusinessBench,
 	CreateChannelInput,
 	CreateWorkspaceInput,
+	EntityProjectsRead,
 	HandleCheck,
 	InviteActionInput,
 	InviteMemberInput,
@@ -37,6 +38,7 @@ import { readRoster } from "./live-roster.ts";
 import { checkHandle } from "./live-handle.ts";
 import { readDetail } from "./live-detail.ts";
 import { readBench } from "./live-bench.ts";
+import { readProjects } from "./live-projects.ts";
 import { previewSpendEnvelope, previewTeamSplit } from "./live-money.ts";
 import * as writes from "./live-writes.ts";
 import * as channels from "./live-channels.ts";
@@ -99,6 +101,20 @@ export class WorkspaceBackendService {
 	 */
 	static bench(handleOrId: string, actor: ReadActor): Promise<ServiceResult<BusinessBench>> {
 		return guarded("bench", actor, (live) => readBench(handleOrId, live));
+	}
+
+	/**
+	 * A team's or business's Projects module (Decision #724) — what it delivers or has commissioned,
+	 * each project's stages, live W_i and, for a viewer who may open the entity's Finance, the escrow
+	 * held and the contract value. ONE RPC. `404` when no entity of the kind holds the reference, `403`
+	 * when the caller is not a member.
+	 */
+	static projects(
+		kind: WorkspaceKind,
+		handleOrId: string,
+		actor: ReadActor,
+	): Promise<ServiceResult<EntityProjectsRead>> {
+		return guarded("projects", actor, (live) => readProjects(kind, handleOrId, live));
 	}
 
 	/**

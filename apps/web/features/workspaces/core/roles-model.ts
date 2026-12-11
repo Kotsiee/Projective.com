@@ -399,6 +399,8 @@ export function capabilityLine(capability: WorkspaceCapability, kind: WorkspaceK
 			return `Edits the ${copy.noun}'s public profile — name, story, logo and banner.`;
 		case "manage_settings":
 			return `Changes the ${copy.noun}'s settings.`;
+		case "manage_calendar":
+			return `Adds, edits and removes the ${copy.noun}'s own events and reminders, and sets its hours.`;
 		case "manage_projects":
 			return kind === "team"
 				? "Creates the team's projects and runs their stages."

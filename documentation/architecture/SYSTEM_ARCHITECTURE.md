@@ -1996,6 +1996,16 @@ provider and `mountAsset` (`services/files/live-library-writes.ts`) writes the r
 after the caller's session has proved the library and the folder, one row per object per connection
 (`items_external_unique`).
 
+A team's or business's drive mounts two read-only places beside its library (Decision #723):
+Project files and Shared with {entity}, addressed `?path=mnt-projects[/mnt-<prj-slug>]` and
+`?path=mnt-shared` (`entityMountOf`). `listWorkspace` hands them to `listEntityMount`
+(`services/files/live-library.ts`; pure shaping in `services/files/entity-mounts.ts`). Only the two
+LISTS are definers, because RLS hides exactly what they need: `files.list_entity_projects` (a team's
+stage seats are invisible to its members) and `files.list_shared_with_entity` (a grant row is visible
+only to its owner and its named grantee), each gated on an active seat. Every file is then read under
+the caller's own session, so a mount never shows a file its viewer could not open, never copies one,
+and never charges the entity's allowance.
+
 #### Link ingest is the most dangerous path, and it is gated shut
 
 Attaching a link means **the server fetches a URL a stranger chose** — an SSRF primitive by
@@ -2338,9 +2348,13 @@ Every write returns the RE-READ console so an island adopts the server's state. 
   (`/wallet?w=business:<id>&do=top_up&back=/businesses/<handle>`). A business's Publish is not
   gated by its earlier steps: since Decision #713 it is, as a team's, the header band's commit on
   its Settings while draft (the Overview's setup step links there), and it publishes through the
-  existing door (`POST /api/workspace/update` → `org.set_workspace_status`, `manage_settings`). The Finance module of a business is
-  `BusinessFinanceHead` (a server component): the page head, a balance MetaLine from the same tiles
-  (`walletBalanceFacts`) and a tier-4 "Open the business wallet".
+  existing door (`POST /api/workspace/update` → `org.set_workspace_status`, `manage_settings`). The Finance module of either kind
+  (Decision #722, replacing the business's `BusinessFinanceHead`) is the entity's wallet read
+  server-side as the viewer: `consoleFinance` (`workspace-route.tsx`) asks `resolveWalletHome`
+  (`wallet-ssr.ts`) for `w=<kind>:<id>` with the console's `?flow=` and `?currency=`, following at
+  most one redirect and only to that same wallet, and the `FinanceScreen` island renders it, every
+  later read and write through the wallet's own `/api/finance/*` doors (`WalletService`,
+  `WalletDialogs`).
 - **The acting context is written only by the switch RPCs.** (Its enterprise targets are listed by
   `GET /api/context/enterprises` → `ContextBackendService.enterprises`: owned or ACTIVE-member
   enterprises, archived excluded, filtered explicitly because the `org.enterprises` SELECT

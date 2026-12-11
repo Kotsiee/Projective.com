@@ -2,12 +2,17 @@ import { page } from "fresh";
 import { define } from "@web/utils/state.ts";
 import { readActor } from "@web/utils/api-session.ts";
 import {
+	consoleFinance,
 	consoleHome,
 	consoleOutcome,
 	consoleProfile,
 } from "@features/workspaces/core/workspace-route.tsx";
 import { consoleResponse } from "@features/workspaces/core/console-route.ts";
-import { resolveEntityCalendar, resolveEntityDrive } from "@features/workspaces/core/workspace-ssr.ts";
+import {
+	resolveEntityCalendar,
+	resolveEntityDrive,
+	resolveEntityProjects,
+} from "@features/workspaces/core/workspace-ssr.ts";
 import { ModuleScreen } from "@features/workspaces/components/ModuleScreen.tsx";
 
 /**
@@ -44,14 +49,20 @@ export const handler = define.handlers({
 			: null;
 		// Files reads its first drive location the same way (Decision #315).
 		const drive = module === "files" ? await resolveEntityDrive(workspace, actor, ctx.url) : null;
+		// Projects reads the team's deliveries, stages and Wᵢ in one definer read (Decision #724).
+		const projects = module === "projects"
+			? await resolveEntityProjects(workspace, actor, ctx.url)
+			: null;
 
 		// Overview, Analytics and Activity are `/home`'s tabs over the team (Decision #713).
 		const home = await consoleHome(ctx, outcome.data);
 		// Profile hosts the public page's own block editors (Decision #713, R1).
 		const profile = await consoleProfile(ctx, outcome.data);
+		// Finance is the entity's wallet, read as `/wallet` reads it (Decision #722).
+		const finance = await consoleFinance(ctx, outcome.data, ctx.url);
 
 		ctx.state.title = `${workspace.name} · Team`;
-		return page({ ...outcome.data, calendar, drive, home, profile });
+		return page({ ...outcome.data, calendar, drive, projects, home, profile, finance });
 	},
 });
 
@@ -63,8 +74,10 @@ export default define.page<typeof handler>(function TeamModulePage({ data }) {
 			view={data.view}
 			calendar={data.calendar}
 			drive={data.drive}
+			projects={data.projects}
 			home={data.home}
 			profile={data.profile}
+			finance={data.finance}
 		/>
 	);
 });

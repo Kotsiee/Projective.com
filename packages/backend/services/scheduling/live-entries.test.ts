@@ -5,6 +5,9 @@ import { ScheduleBackendService } from "./ScheduleBackendService.ts";
 import {
 	createEntries,
 	type EntryDeps,
+	type EntryRow,
+	hostRefusal,
+	ownerRefusal,
 	removeEntry,
 	setEntryReminders,
 	updateEntry,
@@ -620,6 +623,108 @@ Deno.test("edit: a derived entry's id (a due date) is a 403, never a database er
 	const res = await updateEntry({ eventId: "due-stg-abc", ...fields(NOW + HOUR) }, HOST, deps);
 	assertEquals(res.status, 403);
 	assertEquals(updates.length, 0);
+});
+// #endregion
+
+// #region A team's or business's own calendar (Decision #725)
+const TEAM_ID = "7e7e7e7e-0000-4000-8000-000000000007";
+const TEAM_SCHEDULE = "5c4d7a10-0000-4000-8000-000000000007";
+const TEAM = { kind: "team", handle: "northwind" } as const;
+const MANAGES = "Only someone who manages this calendar can change it.";
+
+/** The store with the team's schedule beside the host's own, and the entry moved onto it. */
+function teamStore(): StubStore {
+	const s = store();
+	s.schedules.push({ id: TEAM_SCHEDULE, owner_type: "team", owner_id: TEAM_ID, timezone: "UTC" });
+	s.events[0].schedule_id = TEAM_SCHEDULE;
+	return s;
+}
+
+/** A stack whose doors answer as a member who does, or does not, hold `manage_calendar`. */
+function teamStack(s: StubStore, manages: boolean) {
+	return stack(s, manages ? TEAM_ID : "nobody", {
+		open_entity_schedule: (args) =>
+			manages && args.p_kind === "team" && args.p_handle === TEAM.handle
+				? { data: TEAM_SCHEDULE }
+				: { error: { code: "42501", message: "calendar: not yours to manage" } },
+		fn_can_manage_schedule: (args) => ({ data: manages && args.p_schedule === TEAM_SCHEDULE }),
+	});
+}
+
+Deno.test("owner: a manager's entry lands on the team's schedule, named by its handle", async () => {
+	const s = teamStore();
+	const { deps, calls } = teamStack(s, true);
+	const res = await createEntries({ entries: [fields(NOW + HOUR)], owner: TEAM }, HOST, deps);
+	assert(res.ok, res.message);
+	assertEquals(s.events.at(-1)?.schedule_id, TEAM_SCHEDULE);
+	assertEquals(s.events.at(-1)?.created_by, HOST.userId);
+	assertEquals(calls.find((c) => c.name === "open_entity_schedule")?.args, {
+		p_kind: "team",
+		p_handle: "northwind",
+	});
+	// The caller's own schedule is never opened for it.
+	assertEquals(calls.some((c) => c.name === "get_own_private_profile"), false);
+});
+
+Deno.test("owner: a member without manage_calendar is told who can, and nothing is written", async () => {
+	const s = teamStore();
+	const { deps } = teamStack(s, false);
+	const res = await createEntries({ entries: [fields(NOW + HOUR)], owner: TEAM }, HOST, deps);
+	assertEquals([res.status, res.message], [403, MANAGES]);
+	assertEquals(s.events.length, 1);
+});
+
+Deno.test("owner: an entity's entry joins no routine, and nothing is asked of the database", async () => {
+	const s = teamStore();
+	const { deps, calls } = teamStack(s, true);
+	const routineId = "abababab-0000-4000-8000-00000000000a";
+	const res = await createEntries(
+		{ entries: [fields(NOW + HOUR, { routineId })], owner: TEAM },
+		HOST,
+		deps,
+	);
+	assertEquals(res.status, 422);
+	assert(res.errors?.routineId);
+	assertEquals(calls.length, 0);
+	assertEquals(ownerRefusal({ entries: [fields(NOW + HOUR, { routineId })] }), null);
+});
+
+Deno.test("entity: a manager edits and removes the team's entry, whoever made it", async () => {
+	const s = teamStore();
+	s.events[0].created_by = OTHER;
+	const { deps } = teamStack(s, true);
+	const edit = await updateEntry({ eventId: ENTRY, ...fields(NOW + HOUR, { title: "Retro" }) }, HOST, deps);
+	assert(edit.ok, edit.message);
+	assertEquals(s.events[0].title, "Retro");
+	assert((await removeEntry({ eventId: ENTRY }, HOST, deps)).ok);
+	assertEquals(s.events[0].archived_at, new Date(NOW).toISOString());
+});
+
+Deno.test("entity: a member who does not manage the calendar is told who can, and nothing is written", async () => {
+	const s = teamStore();
+	const { deps, updates } = teamStack(s, false);
+	const edit = await updateEntry({ eventId: ENTRY, ...fields(NOW + HOUR) }, HOST, deps);
+	const del = await removeEntry({ eventId: ENTRY }, HOST, deps);
+	assertEquals([edit.status, del.status], [403, 403]);
+	assertEquals([edit.message, del.message], [MANAGES, MANAGES]);
+	assertEquals(updates.length, 0);
+});
+
+Deno.test("hostRefusal: an entity's row is judged on the seat; an engagement's never is", () => {
+	const row: EntryRow = {
+		id: ENTRY,
+		schedule_id: TEAM_SCHEDULE,
+		project_id: null,
+		source_connection_id: null,
+		archived_at: null,
+	};
+	assertEquals(hostRefusal(row, MINE, { manages: true }), null);
+	assertEquals(hostRefusal(row, null, { manages: true }), null);
+	assertEquals(hostRefusal(row, MINE, { manages: false })?.message, MANAGES);
+	assertEquals(hostRefusal(row, MINE)?.message, "Only the entry’s host can change it.");
+	const engagement = { ...row, project_id: "9f9f9f9f-0000-4000-8000-000000000009" };
+	assertEquals(hostRefusal(engagement, MINE, { manages: true })?.status, 403);
+	assertEquals(hostRefusal({ ...row, archived_at: "2026-10-01T00:00:00Z" }, MINE, { manages: true })?.status, 404);
 });
 // #endregion
 

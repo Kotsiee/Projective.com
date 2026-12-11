@@ -4,13 +4,22 @@ import type { CalendarEvent, CalendarPage } from "@projective/types/scheduling";
  * entity-calendar — the PURE half of a team's or business's console Calendar (Decision #308): which
  * projects it reads, and how their pages fold into one.
  *
- * An entity calendar is not a calendar of its own. It is the union of the calendars of the entity's
- * projects, each read by `readProjectCalendar` AS the viewer, so RLS decides which projects, meetings
- * and deadlines exist for them exactly as it does on `/projects/[id]/calendar`. Nothing here reads;
- * `live-calendar.ts` does the reads and hands the pages here.
+ * An entity calendar is mostly the union of the calendars of the entity's projects, each read by
+ * `readProjectCalendar` AS the viewer, so RLS decides which projects, meetings and deadlines exist for
+ * them exactly as it does on `/projects/[id]/calendar`. Beside them sit the entity's OWN entries
+ * (Decision #725): private events and reminders on its own schedule, tied to no project, which only
+ * its active members read and only a member holding `manage_calendar` adds, edits or removes. Nothing
+ * here reads; `live-calendar.ts` does the reads and hands the pages and entries here.
  */
 
 // #region Params
+/** The entity whose own schedule an entity calendar reads (Decision #725). */
+export interface EntityCalendarOwner {
+	kind: "team" | "business";
+	/** The entity's row uuid, from the console's own detail read, never from a request. */
+	id: string;
+}
+
 /** What an entity calendar is read for. */
 export interface EntityCalendarParams {
 	/**
@@ -22,6 +31,11 @@ export interface EntityCalendarParams {
 	ref: string;
 	/** The page title, e.g. the entity's name. */
 	title: string;
+	/**
+	 * The entity itself, when its own entries belong on the page and the page says whether the reader
+	 * may add one. Left out, the page is its projects' union alone, and nobody may add to it.
+	 */
+	owner?: EntityCalendarOwner;
 }
 
 /**
@@ -86,6 +100,37 @@ export interface EntityCalendarMeta {
 	/** The reader's zone — the zone every project page was drawn in. */
 	timezone: string;
 	now: number;
+	/** Whether the reader may add the entity's own entries: they manage its calendar. */
+	canCreate?: boolean;
+}
+
+/**
+ * One of the entity's own entries, seated for a reader who is one of its members (Decision #725): a
+ * party to it, as every member is, and its host only when they manage the calendar, whoever made it.
+ * A member who does not manage it is not offered its guests' addresses either.
+ */
+export function seatEntityEvent(event: CalendarEvent, manages: boolean): CalendarEvent {
+	const { canEmailGuests: _withheld, ...rest } = event;
+	return manages
+		? { ...event, viewerIsMember: true, viewerIsHost: true }
+		: { ...rest, viewerIsMember: true, viewerIsHost: false };
+}
+
+/**
+ * Seat every row among `events` that is an entity's own entry: one with no engagement, on a schedule
+ * in `seats` (schedule id → whether the reader manages it). Every other event passes through as it is.
+ */
+export function seatEntityEvents(
+	events: readonly CalendarEvent[],
+	rows: ReadonlyMap<string, { schedule_id: string | null; project_id: string | null }>,
+	seats: ReadonlyMap<string, boolean>,
+): CalendarEvent[] {
+	if (seats.size === 0) return [...events];
+	return events.map((event) => {
+		const row = rows.get(event.id);
+		const manages = row && !row.project_id && row.schedule_id ? seats.get(row.schedule_id) : undefined;
+		return manages === undefined ? event : seatEntityEvent(event, manages);
+	});
 }
 
 function clampText(text: string, max: number): string {
@@ -104,23 +149,32 @@ function entityEvent(event: CalendarEvent, page: CalendarPage): CalendarEvent {
 }
 
 /**
- * Fold the visible projects' pages into the entity's one page. Pure.
+ * Fold the entity's own entries and the visible projects' pages into the entity's one page. Pure.
  *
- * - An event is kept once, by id: the first page to carry it owns it (a project read twice under two
- *   spellings of its slug cannot double an entry).
- * - Every event is stamped with its `projectId`, links to its project when it had no link of its own,
- *   and its meta line leads with the project's title — on a grid of several engagements, "Stage
- *   deadline" alone does not say whose.
+ * - An event is kept once, by id: the first to carry it owns it, the entity's own entries before any
+ *   page (a project read twice under two spellings of its slug cannot double an entry).
+ * - The entity's own entries are its own: they carry no `projectId`, no project link and no project
+ *   in their meta line, and keep the seating they came with ({@link seatEntityEvent}).
+ * - Every project event is stamped with its `projectId`, links to its project when it had no link of
+ *   its own, and its meta line leads with the project's title — on a grid of several engagements,
+ *   "Stage deadline" alone does not say whose.
  * - The viewer is the client only when they are the client of every project on it (a business's
- *   console); an empty page says `false`.
- * - `canCreate` is `false`: an entry belongs to one project, and the union has none to give it.
+ *   console); a page with no project says `false`.
+ * - `canCreate` is the reader's to say (`meta.canCreate`): a new entry is the entity's own, never a
+ *   project's, and only a member who manages its calendar may add one.
  */
 export function mergeEntityCalendar(
 	pages: readonly CalendarPage[],
 	meta: EntityCalendarMeta,
+	own: readonly CalendarEvent[] = [],
 ): CalendarPage {
 	const seen = new Set<string>();
 	const events: CalendarEvent[] = [];
+	for (const event of own) {
+		if (seen.has(event.id)) continue;
+		seen.add(event.id);
+		events.push(event);
+	}
 	for (const page of pages) {
 		for (const event of page.events) {
 			if (seen.has(event.id)) continue;
@@ -136,7 +190,7 @@ export function mergeEntityCalendar(
 		title: clampText(meta.title, 160),
 		timezone: meta.timezone,
 		viewerIsClient: pages.length > 0 && pages.every((p) => p.viewerIsClient),
-		canCreate: false,
+		canCreate: meta.canCreate === true,
 		events,
 		now: meta.now,
 	};

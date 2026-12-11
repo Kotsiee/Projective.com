@@ -59,6 +59,12 @@ export interface AssetTreeProps {
 	rootLabel: string;
 	/** Total assets under the whole tree — the root row's muted count. */
 	rootCount: number;
+	/**
+	 * Read-only roots drawn as sibling rows after the scope's root row (a console drive's Project files
+	 * and Shared with {entity}, Decision #723), addressed from the top like the root's own children.
+	 * Pass the library alone as `tree` when there are any.
+	 */
+	mounts?: AssetTreeNode[];
 	/** The path currently in view; `[]` selects the root. */
 	currentPath: string[];
 	/** Controlled expanded-key set (`pathKey`s, plus {@link ROOT_KEY}) — owned by the host. */
@@ -175,6 +181,8 @@ export function AssetTree(props: AssetTreeProps): JSX.Element {
 		children: rootChildren(tree).map((node) => toNavNode(node, [])),
 	};
 
+	const mountNodes = (props.mounts ?? []).map((node) => toNavNode(node, []));
+
 	const selectedKey = currentPath.length === 0 ? ROOT_KEY : pathKey(currentPath);
 
 	function handleSelect(node: TreeNavNode): void {
@@ -188,7 +196,7 @@ export function AssetTree(props: AssetTreeProps): JSX.Element {
 	return (
 		<div class={`fh-tree${props.class ? ` ${props.class}` : ""}`}>
 			<TreeNav
-				nodes={[rootNode]}
+				nodes={[rootNode, ...mountNodes]}
 				selectedKey={selectedKey}
 				expanded={expanded}
 				onSelect={handleSelect}

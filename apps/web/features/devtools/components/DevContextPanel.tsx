@@ -88,6 +88,7 @@ import {
 	DEV_SESSION_BOOKINGS,
 	DEV_CALENDAR_CONNECTIONS,
 	DEV_CONFERENCING_CONNECTIONS,
+	DEV_CALENDAR_AUTHORINGS,
 	DEV_CALENDAR_INSPECTS,
 	DEV_DISCOVERY_CALLS,
 	DEV_SESSION_STATES,
@@ -973,6 +974,16 @@ export function DevContextPanel(props: DevContextPanelProps): JSX.Element {
 						value={o.calendarInspect}
 						disabled={!o.enabled}
 						onChange={(calendarInspect) => patchDevContext({ calendarInspect })}
+					/>
+				</Field>
+
+				<Field label="Team calendar" hint="manage_calendar · create, edit, delete own entries">
+					<Segment
+						name="Team calendar"
+						options={DEV_CALENDAR_AUTHORINGS}
+						value={o.calendarAuthoring}
+						disabled={!o.enabled}
+						onChange={(calendarAuthoring) => patchDevContext({ calendarAuthoring })}
 					/>
 				</Field>
 

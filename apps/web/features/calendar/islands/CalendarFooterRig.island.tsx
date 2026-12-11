@@ -1,5 +1,6 @@
 import type { JSX } from "preact";
 import { useSignal } from "@preact/signals";
+import { useEffect } from "preact/hooks";
 import "../styles/calendar-chrome.css";
 import { CalendarZoom, timelinePxPerDayAt, timelineZoomFor } from "@projective/ui/calendar";
 import { Popover, Tooltip } from "@projective/ui/feedback";
@@ -26,6 +27,8 @@ import {
 	viewAt,
 } from "../core/calendar-state.ts";
 import { useCalendarAddress } from "../hooks/useCalendarAddress.ts";
+import { readDevSeam, subscribeDevSeam } from "../core/event-access.ts";
+import { effectiveAuthoring } from "../core/entity-agenda.ts";
 
 /**
  * CalendarFooterRig — the middle-nav FOOTER band on every `/calendar` route, in three parts: the
@@ -54,10 +57,11 @@ import { useCalendarAddress } from "../hooks/useCalendarAddress.ts";
  * queries. No tier removes a control: New event's word moves to its Tooltip, the stop name (already
  * the slider's spoken value) is dropped from view, and the narrowest rig wraps onto two rows.
  *
- * **A team's or business's calendar** (`surface="entity"`) is read-only — an entry is added on its own
- * project's calendar — and a connection is a person's, never an entity's, so its rig keeps the zoom
- * ruler, the display menu's snap preference and Export. The display presets are absent too: the union
- * carries no availability layer or leave for them to narrow to.
+ * **A team's or business's calendar** (`surface="entity"`) keeps the zoom ruler, the display menu's
+ * snap preference and Export, and offers New event at every width to a holder of `manage_calendar`
+ * (Decision #725) — the console has no calendar lane to carry it. A connection is a person's, never an
+ * entity's, so it has no Import or Connect. The display presets are absent too: the union carries no
+ * availability layer or leave for them to narrow to.
  */
 export interface CalendarFooterRigProps {
 	/** The SSR page — the export popover writes what the surface holds, so it needs the same data. */
@@ -66,6 +70,8 @@ export interface CalendarFooterRigProps {
 	surface?: CalendarSurface;
 	/** What the agenda's URL asks to be shown (Decision #413), so the ruler paints in the first byte. */
 	address?: CalendarAddress;
+	/** An entity's: the viewer holds `manage_calendar` (Decision #725). The Dev Context Switcher may override it. */
+	canAuthor?: boolean;
 }
 
 /**
@@ -101,6 +107,14 @@ export default function CalendarFooterRig(props: CalendarFooterRigProps): JSX.El
 	const tz = page?.timezone ?? "UTC";
 	const personal = (props.surface ?? "personal") === "personal";
 	const presetOpen = useSignal(false);
+	const authoring = useSignal<"auto" | "manager" | "member" | undefined>(undefined);
+	useEffect(() => {
+		if (personal) return;
+		const apply = () => (authoring.value = readDevSeam()?.calendarAuthoring);
+		apply();
+		return subscribeDevSeam(apply);
+	}, []);
+	const entityCreates = !personal && effectiveAuthoring(props.canAuthor ?? false, authoring.value);
 	const preset = calendarPreset.value;
 	const presetLabel = PRESET_OPTIONS.find((o) => o.value === preset)?.label ?? "Everything";
 	const displayLabel = personal ? `Show on the calendar: ${presetLabel}` : "Display options";
@@ -211,6 +225,19 @@ export default function CalendarFooterRig(props: CalendarFooterRigProps): JSX.El
 								/>
 							</Tooltip>
 						</>
+					)
+					: entityCreates
+					? (
+						<Tooltip content="New event or reminder for the members">
+							<Button
+								size="sm"
+								label="New event"
+								icon={<Icon name="plus" size="sm" />}
+								class="cal-rig__create cal-rig__create--always"
+								aria-label="New event"
+								onClick={requestCreate}
+							/>
+						</Tooltip>
 					)
 					: null}
 			</div>

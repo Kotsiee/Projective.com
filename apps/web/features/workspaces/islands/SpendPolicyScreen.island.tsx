@@ -1,15 +1,18 @@
 import type { JSX } from "preact";
 import { batch, useComputed, useSignal } from "@preact/signals";
-import { useEffect, useRef } from "preact/hooks";
+import { useEffect, useMemo, useRef } from "preact/hooks";
 import "@web/features/projects/styles/fx-toolbar.css";
 import "../styles/workspace.css";
 import { FormControl, MoneyInput, Select } from "@projective/ui/fields";
-import { InlineNotice } from "@projective/ui/feedback";
+import { CommitReview, ConfirmDialog, InlineNotice } from "@projective/ui/feedback";
+import { createModalStack } from "@projective/ui/overlay";
+import { useMaskFigures } from "@projective/ui/utils/screen-share";
 import { MetaLine } from "@projective/ui/display";
 import { Icon, type IconName } from "@projective/ui/icons";
 import {
 	type BusinessSpendPolicy,
 	canOpenVerification,
+	type SpendRequest,
 	walletHrefFor,
 	type WorkspaceDetail,
 	workspaceHref,
@@ -19,8 +22,10 @@ import { WorkspaceService } from "../core/WorkspaceService.ts";
 import { publishDetail, saveState } from "../core/workspace-state.ts";
 import { usePolicyBridge } from "../hooks/usePolicyBridge.ts";
 import {
+	approveReview,
 	APPROVERS_PICKER_ID,
 	decideNotice,
+	declinePrompt,
 	draftOf,
 	draftPatch,
 	fixedHint,
@@ -41,6 +46,7 @@ import {
 	type QueueAct,
 	type QueueBusy,
 	queueControlId,
+	type QueueReviewKind,
 	rebaseDraft,
 	REQUEST_TABS,
 	requestRows,
@@ -80,7 +86,11 @@ import { VerificationLock } from "../components/VerificationLock.tsx";
  *  3. **Member limits** — each envelope in one line with a meter; edited inline, priced by the server's
  *     preview while the draft differs, never by patching a stored figure (BD2).
  *  4. **Requests** — Pending and Decided, always both. One filled Approve; the requester's own row offers
- *     Withdraw. An approver of a business still in KYB is sent to Verification instead.
+ *     Withdraw. An approver of a business still in KYB is sent to Verification instead. A decision is
+ *     never one press (Decision #722): Approve opens a `CommitReview` — approving is when this money may
+ *     leave the wallet — and Decline a `ConfirmDialog`, both frames of ONE `createModalStack`, so one
+ *     review is on screen at a time and the request it shows is the one pressed, even once a re-read has
+ *     moved it to Decided.
  *
  * **Render from the server.** What the viewer may do is `viewerCan` and the spend block's flags (BB9 +
  * #246); this island holds a draft, compares it with what was saved, and words it — no policy maths.
@@ -107,6 +117,8 @@ const REQUEST_VIEW_OPTIONS = [
 const THRESHOLD_DEFAULT_ID = "wsp-spend-threshold-default";
 /** How long a limits draft rests before it is priced. */
 const PREVIEW_DELAY_MS = 300;
+/** A review's commit pressed while another write of the module flies. */
+const QUEUE_HELD = "Another change is still saving. Try again in a moment.";
 
 /** A notice as the surface draws it: InlineNotice, its fact, then a tier-4 link or the ask. */
 function Notice(
@@ -172,6 +184,14 @@ export default function SpendPolicyScreen(props: SpendPolicyScreenProps): JSX.El
 	const requestView = useSignal<string>("pending");
 	const panelRef = useRef<HTMLDivElement>(null);
 	const sim = useSignal<SpendRequestsSimulation | undefined>(undefined);
+	/**
+	 * The queue's reviews: one chain, one frame on screen. A frame carries the request as it was when its
+	 * control was pressed, so the review keeps its facts while a decision re-reads the queue under it.
+	 */
+	const reviews = useMemo(() => createModalStack<QueueReviewKind, SpendRequest>(), []);
+	/** The review's visibility — `CommitReview` closes itself, so it must be a Signal. */
+	const reviewOpen = useSignal(false);
+	const mask = useMaskFigures();
 
 	const picks = (pick: string | string[]): string[] => Array.isArray(pick) ? pick : [pick];
 	/** The draft as the save would read it. */
@@ -396,50 +416,87 @@ export default function SpendPolicyScreen(props: SpendPolicyScreenProps): JSX.El
 		if (detail.spend) adopt(detail.spend, draftOf(saved.peek()));
 		announce.value = settledNote(detail.spend, requestId, act);
 		// Focus after the re-render that removed the control which had it (#243 (t)).
-		setTimeout(() => panelRef.current?.focus(), 0);
+		focusAfterReview(() => panelRef.current);
+	}
+
+	/**
+	 * Hand focus to `target` once no review is on screen: after the re-render, and only once the review
+	 * has left the DOM — its focus trap holds focus until then, and its restore would otherwise land on
+	 * the control the decision just removed.
+	 */
+	function focusAfterReview(target: () => HTMLElement | null): void {
+		let tries = 0;
+		const claim = () => {
+			if (document.querySelector(".ui-commit-review, .ui-confirm__actions")) return false;
+			target()?.focus();
+			return true;
+		};
+		setTimeout(() => {
+			if (claim()) return;
+			const id = setInterval(() => {
+				if (claim() || ++tries > 30) clearInterval(id);
+			}, 50);
+		}, 0);
 	}
 
 	/**
 	 * One queue write at a time, and never beside a save (see {@link save}): while a decision or a
 	 * withdrawal is in flight every row's controls are disabled (ApprovalQueue) and only the pressed one
 	 * shows that it is working. A refusal hands focus back to the pressed control — disabling it while it
-	 * flew dropped focus to the page.
+	 * flew dropped focus to the page. Resolves the refusal's sentence, or `null` once the write landed:
+	 * a write made from a review (`inReview`) says its refusal there, with the commit offered again,
+	 * rather than under the queue.
 	 */
 	async function queueWrite(
 		requestId: string,
 		act: QueueAct,
 		write: () => Promise<WorkspaceResult<WorkspaceDetail>>,
 		failed: string,
-	): Promise<void> {
-		if (busy.peek() !== null || saving.peek()) return;
+		inReview = false,
+	): Promise<string | null> {
+		if (busy.peek() !== null || saving.peek()) return QUEUE_HELD;
 		busy.value = { id: requestId, act };
 		queueError.value = null;
 		const res = await write();
 		busy.value = null;
+		let refusal: string | null = null;
 		if (res.ok && res.data) {
 			settle(res.data, requestId, act);
 		} else {
-			queueError.value = res.message ?? failed;
-			setTimeout(() => {
-				(document.getElementById(queueControlId(requestId, act)) ?? panelRef.current)?.focus();
-			}, 0);
+			refusal = res.message ?? failed;
+			if (!inReview) {
+				queueError.value = refusal;
+				focusAfterReview(() =>
+					document.getElementById(queueControlId(requestId, act)) ?? panelRef.current
+				);
+			}
 		}
 		if (saveAfterQueue.current) {
 			saveAfterQueue.current = false;
 			void save();
 		}
+		return refusal;
 	}
 
-	function decide(requestId: string, approve: boolean): Promise<void> {
+	function decide(requestId: string, approve: boolean, inReview = false): Promise<string | null> {
 		return queueWrite(
 			requestId,
 			approve ? "approve" : "decline",
 			() => WorkspaceService.decideSpend({ workspaceId: ws.id, requestId, approve }),
 			"Couldn't record that decision.",
+			inReview,
 		);
 	}
 
-	function withdraw(requestId: string): Promise<void> {
+	/** Approve or Decline was pressed: open its review over the queue, in place of any other. */
+	function review(kind: QueueReviewKind, requestId: string): void {
+		const request = queue.peek().approvals.pending.find((r) => r.id === requestId);
+		if (!request) return;
+		reviews.open(kind, requestId, request);
+		reviewOpen.value = true;
+	}
+
+	function withdraw(requestId: string): Promise<string | null> {
 		return queueWrite(
 			requestId,
 			"withdraw",
@@ -519,6 +576,14 @@ export default function SpendPolicyScreen(props: SpendPolicyScreenProps): JSX.El
 	const fieldRefusal = (field: NonNullable<SaveRefusal["field"]>) =>
 		refusal?.field === field ? refusal.text : undefined;
 	const thresholdError = fieldRefusal("threshold");
+	/** The review on screen, with the request it was opened for. */
+	const frame = reviews.top.value;
+	const reviewing = frame ? { kind: frame.kind, uid: frame.uid, request: frame.input } : null;
+	const figure = reviewing ? mask(reviewing.request.amount.display) : "";
+	const approving = reviewing?.kind === "approve"
+		? approveReview(reviewing.request, ws.name, figure)
+		: null;
+	const declining = reviewing?.kind === "decline" ? declinePrompt(reviewing.request, figure) : null;
 	// #endregion
 
 	return (
@@ -701,7 +766,7 @@ export default function SpendPolicyScreen(props: SpendPolicyScreenProps): JSX.El
 										decided={approvals.decided}
 										busy={busy.value}
 										locked={saving.value}
-										onDecide={(id, approve) => void decide(id, approve)}
+										onDecide={(id, approve) => review(approve ? "approve" : "decline", id)}
 										onWithdraw={(id) => void withdraw(id)}
 										isSimulated={isSimulatedRequest}
 									/>
@@ -737,6 +802,32 @@ export default function SpendPolicyScreen(props: SpendPolicyScreenProps): JSX.El
 					</div>
 				</section>
 			</div>
+
+			{reviewing && approving && (
+				<CommitReview
+					key={reviewing.uid}
+					visible={reviewOpen}
+					title={approving.title}
+					total={approving.total}
+					rows={approving.rows}
+					consequence={approving.consequence}
+					commitLabel={approving.commitLabel}
+					commitFigure={approving.commitFigure}
+					onCommit={() => decide(reviewing.request.id, true, true)}
+				/>
+			)}
+			{reviewing && declining && (
+				<ConfirmDialog
+					key={reviewing.uid}
+					visible={reviewOpen}
+					header={declining.header}
+					message={declining.message}
+					acceptLabel={declining.acceptLabel}
+					rejectLabel={declining.rejectLabel}
+					acceptSeverity="danger"
+					onAccept={() => void decide(reviewing.request.id, false)}
+				/>
+			)}
 		</div>
 	);
 }

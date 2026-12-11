@@ -21,7 +21,13 @@ import {
 	resolveConsoleProfile,
 	resolveConsoleProfilePage,
 } from "@features/profile/core/console-profile-ssr.ts";
-import { readActor, type SessionContext } from "@web/utils/api-session.ts";
+import { readActor, readUserSession, type SessionContext } from "@web/utils/api-session.ts";
+import {
+	resolveWalletHome,
+	type WalletHomeData,
+	type WalletRead,
+} from "@features/wallet/core/wallet-ssr.ts";
+import { financeWalletParam, financeWalletUrl } from "./finance-model.ts";
 import WorkspaceRoster from "../islands/WorkspaceRoster.island.tsx";
 
 /**
@@ -152,6 +158,45 @@ export function consoleHome(
 ): Promise<HomeViewModel | null> {
 	const tab = CONSOLE_HOME_TABS[data.module];
 	return tab ? loadEntityHomeData(ctx, data.workspace, tab) : Promise.resolve(null);
+}
+
+/** Why the Finance tab could not show the entity's wallet, when the wallet read answered another one. */
+const FINANCE_ELSEWHERE =
+	"This wallet can't be opened from here just now. Open it in the wallet instead.";
+
+/**
+ * The Finance module's read (Decision #722): the entity's wallet exactly as `/wallet?w=<kind>:<id>`
+ * reads it — overview, first ledger page, cash-flow window, methods, payouts and approvals — through
+ * the wallet's own `resolveWalletHome`, as the viewer, over the window and currency wallet the console
+ * address names (`?flow=`, `?currency=`). Only the Finance module pays for it; `null` elsewhere.
+ *
+ * The wallet page answers a query it must correct with a redirect. Here a correction of the SAME
+ * wallet (a currency the entity does not hold, a retired window name) is read once more at the
+ * corrected address; an answer about ANY other wallet is never drawn under this console — the viewer
+ * is told to open the wallet instead, so the tab can never show another account's figures.
+ */
+export async function consoleFinance(
+	ctx: SessionContext,
+	data: Pick<ConsoleData, "workspace" | "module">,
+	url: URL,
+): Promise<WalletRead<WalletHomeData> | null> {
+	if (data.module !== "finance") return null;
+	const { kind, id } = data.workspace;
+	const wallet = financeWalletParam(kind, id);
+	const { context } = readUserSession(ctx);
+	const actor = readActor(ctx);
+	let target = financeWalletUrl(url, kind, id);
+	for (let attempt = 0; attempt < 2; attempt++) {
+		const read = await resolveWalletHome(context, target, actor);
+		if (!("redirect" in read)) {
+			if (read.ok && read.data.wallet !== wallet) return { ok: false, message: FINANCE_ELSEWHERE };
+			return read;
+		}
+		const next = new URL(read.redirect, url.origin);
+		if (next.searchParams.get("w") !== wallet) break;
+		target = next;
+	}
+	return { ok: false, message: FINANCE_ELSEWHERE };
 }
 
 /** The console Profile's reads: the owner context and the rest of `/@handle`'s owner page. */

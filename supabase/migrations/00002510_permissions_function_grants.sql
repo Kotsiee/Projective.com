@@ -2303,6 +2303,16 @@ REVOKE ALL ON FUNCTION files.list_shared_with_me (integer) FROM public, anon;
 
 GRANT EXECUTE ON FUNCTION files.list_shared_with_me (integer) TO authenticated, service_role;
 
+-- The console drive's mounts (Decision #723): a member's own reads of their entity, so `authenticated`
+-- only; each answers no rows for anyone without an active seat in the entity.
+REVOKE ALL ON FUNCTION files.list_shared_with_entity (files.grantee_kind, uuid, integer) FROM public, anon;
+
+GRANT EXECUTE ON FUNCTION files.list_shared_with_entity (files.grantee_kind, uuid, integer) TO authenticated, service_role;
+
+REVOKE ALL ON FUNCTION files.list_entity_projects (text, uuid) FROM public, anon;
+
+GRANT EXECUTE ON FUNCTION files.list_entity_projects (text, uuid) TO authenticated, service_role;
+
 -- Files a buyer's answer carries to a seller (MARKETPLACE SC13, #639, #648; 00001160 region 20). The
 -- share, revoke and use readers run only inside the answer triggers; the delete guard runs as the
 -- client role, so its one check is the client's, and answers for the caller's own files only.
@@ -2854,6 +2864,8 @@ GRANT EXECUTE ON FUNCTION org.get_workspace_roster (text) TO authenticated;
 GRANT EXECUTE ON FUNCTION org.get_workspace_detail (text, text) TO authenticated;
 -- The Talent module's bench (00001020 §17, BU5): answers `forbidden` to anybody without `hire`.
 GRANT EXECUTE ON FUNCTION org.get_business_bench (text) TO authenticated;
+-- A console's Projects (00001020 §17a, Decision #724): members only; money only to Finance holders.
+GRANT EXECUTE ON FUNCTION org.get_workspace_projects (text, text) TO authenticated;
 
 -- Money governance (00001210 §13). The finance schema is deny-by-default (above), so each is granted.
 GRANT EXECUTE ON FUNCTION finance.save_team_split (uuid, jsonb) TO authenticated;
@@ -2952,6 +2964,10 @@ GRANT EXECUTE ON FUNCTION scheduling.organise_event (uuid, jsonb) TO authenticat
 -- An edit to a series, written whole (00001510 §5a, Decision #712). SECURITY INVOKER, so RLS is its gate.
 REVOKE ALL ON FUNCTION scheduling.write_series (uuid, jsonb) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION scheduling.write_series (uuid, jsonb) TO authenticated, service_role;
+-- A team's or business's own calendar, opened by handle for a manage_calendar holder (00001510 §5b2,
+-- Decision #725). A definer that asks fn_owner_manages itself and takes no person's uuid.
+REVOKE ALL ON FUNCTION scheduling.open_entity_schedule (text, text) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION scheduling.open_entity_schedule (text, text) TO authenticated, service_role;
 -- #endregion
 
 -- #region Invitations and clashes (00001510 §5c, 00001520)

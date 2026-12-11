@@ -933,9 +933,12 @@
     margin-inline-start: var(--space-1);
 }
 
-/* New event is the lane footer's from 768px; the rig carries it only where the shell removes the lane. */
+/*
+ * New event is the lane footer's from 768px; the rig carries it only where the shell removes the lane.
+ * An entity's calendar has no calendar lane, so its New event stays at every width (Decision #725).
+ */
 @media (min-width: 768px) {
-    .ui-tooltip__anchor:has(> .cal-rig__create) {
+    .ui-tooltip__anchor:has(> .cal-rig__create:not(.cal-rig__create--always)) {
         display: none;
     }
 }

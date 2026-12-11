@@ -569,6 +569,8 @@ CREATE TYPE org.workspace_capability AS ENUM (
     'invite_members', 'remove_members', 'manage_roles',
     -- Presence & identity
     'edit_profile', 'manage_settings',
+    -- Calendar (the entity schedule and its own private entries, Decision #725)
+    'manage_calendar',
     -- Delivery (team)
     'bind_seat', 'manage_projects', 'publish_listings',
     -- Commerce (business)

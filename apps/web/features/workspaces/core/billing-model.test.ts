@@ -11,6 +11,7 @@ import {
 	oldestPayable,
 	ONE_WAY,
 	payRefusalIsFinal,
+	planWayForward,
 	refusalGate,
 	reviewFor,
 	STATEMENTS_META,
@@ -458,6 +459,17 @@ Deno.test("a verified business on Business Pro: everything open", () => {
 		false,
 		null,
 	]);
+});
+
+Deno.test("the Business Pro lock is never a dead end: the owner sees plans, anyone else whom to ask", () => {
+	assertEquals(planWayForward(true), {
+		link: { label: "See plans", href: "/pricing?target=business_pro" },
+		ask: null,
+	});
+	assertEquals(planWayForward(false), {
+		link: null,
+		ask: "Ask the owner about upgrading to Business Pro.",
+	});
 });
 // #endregion
 

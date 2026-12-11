@@ -17,7 +17,9 @@ import { isOwnerPreview, ownerPreview } from "../core/profile-state.ts";
 /**
  * OwnerBar — the inline-end of the owner's one-row utility bar above their own `/[handle]` (Decision
  * #689, refining #687 and #439): two 40px circles on `--surface-1` with one hairline each — the
- * **Preview** toggle and **Settings**. The bar's inline-start is the way back and its centre the
+ * **Preview** toggle and **Settings**. On a team's or business's console Profile (Decision #715) a
+ * third sits between them, **View public profile** (`globe`, the console's own glyph for that
+ * address), a link to `/@handle`. The bar's inline-start is the way back and its centre the
  * Discovery Score's compact strip, both rendered by the layout.
  *
  * # Edit mode and Visitor preview
@@ -51,6 +53,11 @@ export interface OwnerBarProps {
 	note?: string | null;
 	/** A team's or business's console Settings; absent, the person's own Settings → Profile. */
 	consoleSettingsHref?: string | null;
+	/**
+	 * The public page (`/@handle`), on a console Profile only — the page the owner edits there lives at
+	 * another address. Absent on `/@handle` itself, which is that page.
+	 */
+	publicHref?: string | null;
 	/** Whether this page is the person's own (Settings → Profile applies). */
 	personal: boolean;
 	/** The owner's edit rights; `null` when they could not be read (no modes, no toggle). */
@@ -76,7 +83,7 @@ function writePreviewParam(preview: boolean): void {
 }
 
 export default function OwnerBar(
-	{ note, consoleSettingsHref, personal, edit = null }: OwnerBarProps,
+	{ note, consoleSettingsHref, publicHref, personal, edit = null }: OwnerBarProps,
 ): JSX.Element | null {
 	const preview = isOwnerPreview(edit);
 
@@ -135,6 +142,25 @@ export default function OwnerBar(
 		)
 		: null;
 
+	// A real link to the visitor's address (§C.1: never a button that assigns `location`), so it opens
+	// in place and a middle-click or the context menu opens it in a new tab.
+	const publicPage = publicHref
+		? (
+			<Tooltip content="View public profile" placement="bottom">
+				<Button
+					href={publicHref}
+					severity="neutral"
+					variant="outlined"
+					rounded
+					iconOnly
+					icon={<Icon name="globe" />}
+					class="pf-ownerbar__circle pf-ownerbar__public"
+					aria-label="View public profile"
+				/>
+			</Tooltip>
+		)
+		: null;
+
 	const settings = personal
 		? (
 			<Tooltip content="Profile settings" placement="bottom">
@@ -167,11 +193,12 @@ export default function OwnerBar(
 			</Tooltip>
 		)
 		: null;
-	if (!settings && !toggle && !note) return <span class="pf-ownerbar__end" hidden />;
+	if (!settings && !toggle && !publicPage && !note) return <span class="pf-ownerbar__end" hidden />;
 	return (
 		<div class="pf-ownerbar__end">
 			{note ? <p class="pf-ownerbar__note" role="status">{note}</p> : null}
 			{toggle}
+			{publicPage}
 			{settings}
 		</div>
 	);

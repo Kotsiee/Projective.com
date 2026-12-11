@@ -1,5 +1,12 @@
 import { assertEquals } from "@std/assert";
-import { AssetFolderSchema, driveAddressOf, FolderColor, isMountPath } from "./folders.ts";
+import {
+	AssetFolderSchema,
+	driveAddressOf,
+	entityMountOf,
+	entitySharedLabel,
+	FolderColor,
+	isMountPath,
+} from "./folders.ts";
 import { CreateFolderSchema, SetFolderColorSchema } from "./upload.ts";
 
 const CONNECTION = "c0a8012e-0000-4000-8000-000000000001";
@@ -44,4 +51,31 @@ Deno.test("isMountPath recognises a mounted engagement only by its leading segme
 	assertEquals(isMountPath(["mnt-prj-abc", "stage"]), true);
 	assertEquals(isMountPath(["folder", "mnt-prj-abc"]), false);
 	assertEquals(isMountPath([]), false);
+});
+
+Deno.test("entityMountOf reads a console drive's two mounts and leaves the library alone", () => {
+	assertEquals(entityMountOf(["mnt-projects"]), { kind: "projects" });
+	assertEquals(entityMountOf(["mnt-projects", "mnt-prj-abc"]), {
+		kind: "project",
+		projectSlug: "prj-abc",
+		nodePath: [],
+	});
+	assertEquals(entityMountOf(["mnt-projects", "mnt-prj-abc", "stg-1", "u"]), {
+		kind: "project",
+		projectSlug: "prj-abc",
+		nodePath: ["stg-1", "u"],
+	});
+	assertEquals(entityMountOf(["mnt-shared"]), { kind: "shared" });
+	assertEquals(entityMountOf([]), null);
+	assertEquals(entityMountOf(undefined), null);
+	assertEquals(entityMountOf(["Brand", "mnt-shared"]), null);
+	// A library folder named like an engagement mount keeps its own address on a console drive.
+	assertEquals(entityMountOf(["mnt-prj-abc"]), null);
+});
+
+Deno.test("entityMountOf answers unknown for a mount address that names nothing", () => {
+	assertEquals(entityMountOf(["mnt-shared", "x"]), { kind: "unknown" });
+	assertEquals(entityMountOf(["mnt-projects", "Brand"]), { kind: "unknown" });
+	assertEquals(entityMountOf(["mnt-projects", "mnt-"]), { kind: "unknown" });
+	assertEquals(entitySharedLabel("Atelier Nova"), "Shared with Atelier Nova");
 });

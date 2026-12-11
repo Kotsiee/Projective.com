@@ -5,6 +5,7 @@ import {
 	type BillingInvoiceRow,
 	type BusinessBillingView,
 	type InvoicingMode,
+	pricingHref,
 } from "@projective/types/finance";
 import {
 	type BusinessKyb,
@@ -508,5 +509,24 @@ export function termsAvailability(input: TermsInput): TermsAvailability {
 		notice: null,
 		hint: MONTHLY_HINT,
 	};
+}
+
+/** The Business Pro lock's way forward: a link, or whom to ask. */
+export interface PlanWayForward {
+	link: { label: string; href: string } | null;
+	ask: string | null;
+}
+
+/**
+ * What follows the Business Pro notice under the invoicing switch (Decision #722): the owner, who
+ * changes the plan, gets "See plans" onto `/pricing` with Business Pro emphasised (`pricingHref`, SBP
+ * S5 — the plans page #247 (d) waited for); anyone else reads whom to ask. A lock is never a closed
+ * control with nothing beside it.
+ */
+export function planWayForward(isOwner: boolean): PlanWayForward {
+	const copy = BUSINESS_REFUSAL_COPY.entitlement;
+	return isOwner && copy.action
+		? { link: { label: copy.action({}), href: pricingHref("business_pro") }, ask: null }
+		: { link: null, ask: copy.ask({}) };
 }
 // #endregion

@@ -69,6 +69,8 @@ export const ANONYMOUS_VIEWER: SchedulingViewer = { authenticated: false, handle
 export function isEventParty(event: CalendarEvent, viewer: SchedulingViewer): boolean {
 	if (!viewer.authenticated) return false;
 	if (event.viewerIsHost === true || event.connected === true) return true;
+	// A team's or business's own entry is its members' alike (Decision #725); RLS reads it to no one else.
+	if (event.viewerIsMember === true) return true;
 	return (event.roster ?? []).some((a) => a.isViewer);
 }
 

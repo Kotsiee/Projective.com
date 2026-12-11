@@ -1,4 +1,5 @@
 import {
+	type AssetActor,
 	type AssetFolder,
 	assetIdOf,
 	type AssetItem,
@@ -421,11 +422,17 @@ export interface AssetContext {
 	shareSlugs: ReadonlyMap<string, string>;
 	/** One instant for the whole page. */
 	now: number;
+	/**
+	 * Who uploaded each row, by `owner_user_id`, where the listing names them: a console drive, whose
+	 * members' files sit together (Decision #723). Absent in a personal library, where every row is the
+	 * viewer's own and the byline falls back to where it lives.
+	 */
+	uploaders?: ReadonlyMap<string, AssetActor>;
 }
 
 /**
  * One registry row as a library asset — an upload or a link, not a message attachment, so it carries
- * no channel, message or sender provenance.
+ * no channel or message provenance; its sender is its uploader where the context names one.
  *
  * `canManage` is `owner_user_id === viewerId`, exactly the predicate the UPDATE and DELETE policies
  * enforce, so the affordance and the write agree by construction — and never for a mounted connector
@@ -466,7 +473,7 @@ export function toAssetItem(row: ItemRow, ctx: AssetContext): AssetItem {
 		messageId: null,
 		messageText: null,
 		messageAudioUrl: null,
-		sender: null,
+		sender: (row.owner_user_id && ctx.uploaders?.get(row.owner_user_id)) || null,
 
 		createdAt: new Date(created).toISOString(),
 		timeLabel: clamp(fmtTime(created), 20),

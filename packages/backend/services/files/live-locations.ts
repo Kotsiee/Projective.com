@@ -29,7 +29,9 @@ import { driveLabel } from "./live-library.ts";
  * The same reads feed the navigation tree's lazy children ({@link childNodesOf}): a drive's folders
  * cannot arrive with the tree, because nobody can bound a provider's hierarchy in one payload.
  *
- * `/files` is the only base these addresses exist under; a team's or business's drive mounts neither.
+ * `/files` is the only base these addresses exist under. A team's or business's drive mounts its own
+ * engagements and the files shared with it under `?path=mnt-projects` and `?path=mnt-shared` instead
+ * (`live-library.ts` `listEntityMount`, Decision #723), and no connected drive.
  */
 
 type Actor = ReadActor & { accessToken: string };

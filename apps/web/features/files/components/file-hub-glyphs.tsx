@@ -226,8 +226,10 @@ export function StatusMark(
 export function NodeMark(
 	{ nodeKind, class: c }: { nodeKind: AssetNodeKind; class?: string },
 ): JSX.Element {
-	const name = nodeKind === "project"
+	const name = nodeKind === "project" || nodeKind === "projects"
 		? "projects"
+		: nodeKind === "shared"
+		? "share"
 		: nodeKind === "channel"
 		? "channel"
 		: nodeKind === "drive"

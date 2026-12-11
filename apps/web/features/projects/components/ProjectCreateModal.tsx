@@ -104,6 +104,12 @@ export interface ProjectCreateModalProps {
 	/** Present only when opened from a `/[handle]` profile — renders the invited-freelancer row. */
 	seller?: CreateModalSeller;
 	/**
+	 * The business the draft is billed to — a business console's Create project (Decision #724). The
+	 * draft is created under it (`scopeType: "business"`), and since a billed project is never a
+	 * personal one, the Personal toggle is not offered and one line says whose it is.
+	 */
+	billedTo?: { id: string; name: string };
+	/**
 	 * The creator is a restricted (13–17) account (Decision #192): the project will be personal, so
 	 * the pricing fields are left out and one line says what the project will be.
 	 */
@@ -156,6 +162,7 @@ export function ProjectCreateModal(props: ProjectCreateModalProps): JSX.Element 
 		defaultCurrency,
 		scopeId,
 		seller,
+		billedTo,
 		flow = "single",
 		onClose,
 		onCreated,
@@ -471,8 +478,8 @@ export function ProjectCreateModal(props: ProjectCreateModalProps): JSX.Element 
 			currency: currency.value,
 			baselineAmountCents: personal ? null : toMinorUnits(amount.value, currency.value),
 			inviteeHandle: seller?.handle,
-			scopeType: "personal",
-			scopeId,
+			scopeType: billedTo ? "business" : "personal",
+			scopeId: billedTo?.id ?? scopeId,
 			personal,
 		};
 	};
@@ -633,7 +640,10 @@ export function ProjectCreateModal(props: ProjectCreateModalProps): JSX.Element 
 								{format && props.restricted && (
 									<InlineNotice align="start" text={PERSONAL_PROJECT_NOTE} />
 								)}
-								{format && !props.restricted && !seller && (
+								{format && billedTo && (
+									<InlineNotice align="start" text={`Billed to ${billedTo.name}.`} />
+								)}
+								{format && !props.restricted && !seller && !billedTo && (
 									<div class="pjc__check">
 										<Checkbox
 											value={personalChoice}

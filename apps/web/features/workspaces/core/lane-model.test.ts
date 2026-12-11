@@ -65,6 +65,12 @@ interface LaneListings {
 	total: number;
 }
 
+interface IdentityLink {
+	href: string;
+	current: boolean;
+	hint: string;
+}
+
 interface Zones {
 	header:
 		| { mode: "roster"; title: string; meta: Meta[] }
@@ -73,6 +79,8 @@ interface Zones {
 			back: { href: string; label: string };
 			status: { label: string; severity: string };
 			menuLabel: string;
+			publish: { label: string } | null;
+			identity: IdentityLink | null;
 		};
 	views:
 		| { mode: "roster" }
@@ -138,6 +146,9 @@ type ConsoleInput = {
 
 interface LaneModelApi {
 	laneZones(input: RosterInput | ConsoleInput): Zones;
+	consoleIdentityLink(
+		input: Pick<ConsoleInput, "kind" | "handle" | "status" | "capabilities" | "module">,
+	): IdentityLink | null;
 	laneZoneOrder(zones: Zones): string[];
 	lanePartition(tab: string): string;
 	laneRosterList(
@@ -685,6 +696,43 @@ Deno.test("lane (#719): a draft's header offers Publish to a manage_settings hol
 	);
 	assert(member.header.mode === "console");
 	assertEquals(member.header.publish, null);
+});
+
+Deno.test("lane: the console identity opens the Profile for an editor, else the live public page", () => {
+	// An `edit_profile` holder: the console's own Profile, current while it is the page rendered.
+	const editor = lane.laneZones(inConsole());
+	assert(editor.header.mode === "console");
+	assertEquals(editor.header.identity, {
+		href: "/teams/north-loop/profile",
+		current: false,
+		hint: "Open its profile",
+	});
+	const onProfile = lane.laneZones(inConsole({ kind: "business", module: "profile" }));
+	assert(onProfile.header.mode === "console");
+	assertEquals(onProfile.header.identity, {
+		href: "/businesses/north-loop/profile",
+		current: true,
+		hint: "Open its profile",
+	});
+	// A draft still opens the Profile for its editor: that is where the draft is finished (#720).
+	assertEquals(
+		lane.consoleIdentityLink(inConsole({ status: "draft" }))?.href,
+		"/teams/north-loop/profile",
+	);
+
+	// Anyone else: the visitor's page while it is live, and plain text while only members may read it.
+	assertEquals(lane.consoleIdentityLink(inConsole({ capabilities: MEMBER })), {
+		href: "/@north-loop",
+		current: false,
+		hint: "Open its public profile",
+	});
+	for (const status of ["draft", "archived"] as const) {
+		assertEquals(lane.consoleIdentityLink(inConsole({ capabilities: MEMBER, status })), null);
+	}
+	// The lane's head reads the same rule.
+	const member = lane.laneZones(inConsole({ capabilities: MEMBER, status: "draft" }));
+	assert(member.header.mode === "console");
+	assertEquals(member.header.identity, null);
 });
 
 Deno.test("lane (#306): the console footer is the acting pill, Invite member and Settings", () => {

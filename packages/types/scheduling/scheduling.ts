@@ -210,6 +210,13 @@ export const CalendarEventSchema = z.object({
 	 * comparison the client could get wrong on a team-owned engagement.
 	 */
 	viewerIsHost: z.boolean().optional(),
+	/**
+	 * The entry is on the calendar of a team or business the acting viewer is an active member of — the
+	 * entity's own, private entry (Decision #725), not one of its projects'. Server-derived, like
+	 * {@link viewerIsHost}: every member is a party to it (`isEventParty`), while only a `manage_calendar`
+	 * holder is seated as its host and may change it. Absent everywhere else.
+	 */
+	viewerIsMember: z.literal(true).optional(),
 	/** Where it happens online, and how to get in. Never present on a masked block. */
 	meeting: EventMeetingSchema.optional(),
 	/** What the occurrence is worth — paid group sessions, recurring classes, paid calls. */
@@ -572,9 +579,29 @@ export const EntryRoomSchema = z.object({
 });
 export type EntryRoom = z.infer<typeof EntryRoomSchema>;
 
-/** Create entries on the caller's own calendar — a daily series is written together or not at all. */
+/** The kinds of entity whose calendar holds entries of its own (Decision #725). */
+export const EntryOwnerKind = z.enum(["team", "business"]);
+export type EntryOwnerKind = z.infer<typeof EntryOwnerKind>;
+
+/**
+ * A team or business whose OWN calendar a create writes to (Decision #725), by its `@handle`, never its
+ * id. The server resolves it as the caller and RLS admits the write only for a `manage_calendar` holder
+ * (`scheduling.fn_owner_manages`).
+ */
+export const EntryOwnerSchema = z.object({
+	kind: EntryOwnerKind,
+	handle: z.string().trim().min(1).max(40),
+});
+export type EntryOwner = z.infer<typeof EntryOwnerSchema>;
+
+/**
+ * Create entries on the caller's own calendar — a daily series is written together or not at all — or,
+ * with {@link EntryOwnerSchema `owner`}, on a team's or business's own calendar.
+ */
 export const CreateEntriesInputSchema = z.object({
 	entries: z.array(EntryFieldsSchema).min(1).max(ENTRY_BATCH_MAX),
+	/** The team or business whose calendar the batch goes on; absent, the caller's own. */
+	owner: EntryOwnerSchema.optional(),
 	/** One room setting: a batch is one entry, or one series. */
 	room: EntryRoomSchema.nullable().optional(),
 	/** The creator's own alerts for the batch. Left out, they follow their default. */

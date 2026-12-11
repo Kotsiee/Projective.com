@@ -1,6 +1,7 @@
 import type { JSX } from "preact";
 import { useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
+import { useScreenShareActive } from "@projective/ui/utils";
 import { FileTypeIcon } from "@web/features/projects/components/FileTypeIcon.tsx";
 import "@web/features/projects/styles/file-card.css";
 import { peekThumb, type ThumbResult } from "../core/thumbs/thumb-cache.ts";
@@ -46,10 +47,14 @@ export interface AssetThumbProps {
  * load leaves the card exactly as if it had none, and stays that way for the page.
  *
  * Decorative: the file's name and type are the card's own label, so nothing here is announced.
+ *
+ * Screen sharing (§B.14 tier C on a dense surface): no picture and no code lines are loaded or drawn
+ * while the mode is on; the card keeps the file's tile, so it looks the same and fetches nothing.
  */
 export function AssetThumb({ asset, plan }: AssetThumbProps): JSX.Element {
 	const host = useRef<HTMLSpanElement>(null);
-	const job = plan.kind === "render" ? plan : null;
+	const sharing = useScreenShareActive();
+	const job = plan.kind === "render" && !sharing ? plan : null;
 	const result = useSignal<ThumbResult | null>(job ? peekThumb(job.key) : null);
 
 	useEffect(() => {
@@ -76,9 +81,15 @@ export function AssetThumb({ asset, plan }: AssetThumbProps): JSX.Element {
 		};
 	}, [job?.key]);
 
-	const shown = result.value;
+	const shown = sharing ? null : result.value;
 	const picture = usePictureFallback(
-		plan.kind === "picture" ? plan.src : shown?.type === "image" ? shown.url : null,
+		sharing
+			? null
+			: plan.kind === "picture"
+			? plan.src
+			: shown?.type === "image"
+			? shown.url
+			: null,
 	);
 	const lines = shown?.type === "lines" ? shown.lines : null;
 

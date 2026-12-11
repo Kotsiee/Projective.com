@@ -12,6 +12,8 @@ import {
 	membersSectionView,
 	pickSubView,
 	PROJECTS_ACTIVE,
+	PROJECTS_COMMISSIONED,
+	PROJECTS_DRAFTS,
 	PROJECTS_PROPOSALS,
 	resolveSubView,
 	SUB_VIEWS,
@@ -101,7 +103,7 @@ Deno.test("sub-views (#319): the Members sections are the project roster's, one 
 // #endregion
 
 // #region Projects
-Deno.test("sub-views: a team's Projects offers Active · Proposals to every member; a business's none", () => {
+Deno.test("sub-views: a team's Projects offers Active · Proposals to every member", () => {
 	for (const caps of [INVITER, MEMBER]) {
 		const views = subViewsFor("projects", "team", caps);
 		assertEquals(values(views), [PROJECTS_ACTIVE, PROJECTS_PROPOSALS]);
@@ -110,13 +112,36 @@ Deno.test("sub-views: a team's Projects offers Active · Proposals to every memb
 	assertEquals(resolveSubView("projects", "team", MEMBER, null), PROJECTS_ACTIVE);
 	assertEquals(resolveSubView("projects", "team", MEMBER, PROJECTS_PROPOSALS), PROJECTS_PROPOSALS);
 	assertEquals(resolveSubView("projects", "team", MEMBER, "ledger"), PROJECTS_ACTIVE);
-	// A business's Projects still hands off to /projects: no partition, so no tab and no ?view=.
-	assertEquals(subViewsFor("projects", "business", INVITER), []);
-	assertEquals(resolveSubView("projects", "business", INVITER, PROJECTS_PROPOSALS), null);
+	// A team never resolves a business's view, nor a business a team's.
+	assertEquals(resolveSubView("projects", "team", MEMBER, PROJECTS_DRAFTS), PROJECTS_ACTIVE);
 	// The landing view keeps the bare URL.
 	const views = subViewsFor("projects", "team", MEMBER);
 	assertEquals(subViewSearch("?view=proposals", views, PROJECTS_ACTIVE), "");
 	assertEquals(subViewSearch("", views, PROJECTS_PROPOSALS), "?view=proposals");
+});
+
+Deno.test("sub-views (#724): a business's Projects offers Commissioned · Drafts to a manage_projects holder", () => {
+	const MANAGER: readonly WorkspaceCapability[] = ["manage_projects"];
+	const views = subViewsFor("projects", "business", MANAGER);
+	assertEquals(values(views), [PROJECTS_COMMISSIONED, PROJECTS_DRAFTS]);
+	assertEquals(views.map((v) => v.label), ["Commissioned", "Drafts"]);
+	assertEquals(values(bandSubViewsFor("projects", "business", MANAGER)), values(views));
+	assertEquals(resolveSubView("projects", "business", MANAGER, PROJECTS_DRAFTS), PROJECTS_DRAFTS);
+	assertEquals(resolveSubView("projects", "business", MANAGER, PROJECTS_PROPOSALS), PROJECTS_COMMISSIONED);
+	// The read leaves drafts out for anybody else, so their tab is not offered — and one view is no choice.
+	assertEquals(subViewsFor("projects", "business", INVITER), []);
+	assertEquals(resolveSubView("projects", "business", INVITER, PROJECTS_DRAFTS), null);
+});
+
+Deno.test("sub-views (#724): a module carries at most one entry per kind", () => {
+	const seen = new Set<string>();
+	for (const entry of SUB_VIEWS) {
+		for (const kind of entry.kinds) {
+			const key = `${entry.module}:${kind}`;
+			assert(!seen.has(key), `${key} has two entries`);
+			seen.add(key);
+		}
+	}
 });
 // #endregion
 

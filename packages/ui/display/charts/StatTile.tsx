@@ -44,6 +44,12 @@ export interface StatTileProps {
 	icon?: VNode;
 	/** Spoken form of the figure when the printed one reads badly aloud (`12.9K`). */
 	srValue?: string;
+	/**
+	 * A control on the figure's line, after it — a picker that narrows what the figure counts (the
+	 * Finance tab's currency wallet, Decision #722). Never a second figure and never a commit: a
+	 * movement belongs in the surface's action row.
+	 */
+	control?: ComponentChildren;
 	class?: string;
 }
 
@@ -53,7 +59,7 @@ export interface StatTileProps {
  * alone), and an optional decorative sparkline. The tile never computes what it displays.
  */
 export function StatTile(props: StatTileProps): JSX.Element {
-	const { label, value, delta, caption, trend, icon, srValue } = props;
+	const { label, value, delta, caption, trend, icon, srValue, control } = props;
 	const dir = deltaDirection(delta);
 	return (
 		<div class={cx("ui-stat", props.class)}>
@@ -72,6 +78,7 @@ export function StatTile(props: StatTileProps): JSX.Element {
 						{delta}
 					</span>
 				)}
+				{control && <span class="ui-stat__control">{control}</span>}
 			</div>
 			{trend && trend.length > 1
 				? <Sparkline values={trend} decorative class="ui-stat__spark" />

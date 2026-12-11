@@ -41,6 +41,15 @@ export {
 	folderSegmentsOfQuery,
 	pathKey,
 } from "../types/file-types.ts";
+
+/**
+ * The address segment of a folder in view: its name in the library, its own id where the folder is
+ * mounted (a drive folder, a console drive's project, Decision #723). The body, the lane and the
+ * inspector all address a folder through this one rule.
+ */
+export function segmentOf(folder: Pick<AssetFolder, "externalFolderId" | "name">): string {
+	return folder.externalFolderId ?? folder.name;
+}
 // #endregion
 
 // #region Routing
@@ -247,6 +256,23 @@ export function nodeAt(
  */
 export function rootChildren(tree: readonly AssetTreeNode[]): AssetTreeNode[] {
 	return tree.flatMap((node) => node.nodeKind === "root" ? node.children : [node]);
+}
+
+/**
+ * A console drive's tree split into its library (the `root` node) and the read-only roots mounted
+ * beside it, Project files and Shared with {entity} (Decision #723). A tree with no root node is all
+ * library. The folder panel draws the mounts as sibling rows below the library's own root row, so
+ * {@link rootChildren} must never lift them under it.
+ */
+export function splitMounts(tree: readonly AssetTreeNode[]): {
+	library: AssetTreeNode[];
+	mounts: AssetTreeNode[];
+} {
+	if (!tree.some((node) => node.nodeKind === "root")) return { library: [...tree], mounts: [] };
+	return {
+		library: tree.filter((node) => node.nodeKind === "root"),
+		mounts: tree.filter((node) => node.nodeKind !== "root"),
+	};
 }
 
 /** The library root's own file count, when the tree carries one: the host root row's muted count. */

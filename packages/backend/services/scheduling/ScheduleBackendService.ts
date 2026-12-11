@@ -279,6 +279,10 @@ export class ScheduleBackendService {
 	 * entity with no visible engagement has an empty calendar. `401` without a session; `503` when any
 	 * project's calendar could not be read.
 	 *
+	 * With `params.owner` (Decision #725) the page also carries the entity's own entries, unattributed
+	 * and seated for the reader (`viewerIsMember`; `viewerIsHost` only for a `manage_calendar` holder),
+	 * and its `canCreate` says whether the reader may add one.
+	 *
 	 * The ids are the console's own detail read's, never a request's — and RLS would refuse a project
 	 * the reader is not on even if they were.
 	 */
@@ -492,7 +496,8 @@ export class ScheduleBackendService {
 	/**
 	 * Create entries on the caller's own calendar (a daily series in one write) and answer with them
 	 * as the agenda draws them. A new entry may start in the past (Decision #403); one that ends before
-	 * it starts is a `422`.
+	 * it starts is a `422`. With `input.owner` they go on that team's or business's calendar instead
+	 * (Decision #725): `403` unless the caller holds `manage_calendar` on it, `422` for a routine.
 	 */
 	static createEntries(
 		input: CreateEntriesInput,

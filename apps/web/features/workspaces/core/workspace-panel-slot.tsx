@@ -9,7 +9,7 @@ import MemberInspector from "../islands/MemberInspector.island.tsx";
 import { MEMBER_PARAM } from "./member-inspector-model.ts";
 import { channelTabOfPath } from "./channel-model.ts";
 import { resolveEntityCalendar, resolveWorkspaceConsole } from "./workspace-ssr.ts";
-import { entityAgendaPage } from "./calendar-module-model.ts";
+import { entityAgendaPage, entityCalendarScope } from "./calendar-module-model.ts";
 import {
 	activeModuleOf,
 	channelSlugOfPath,
@@ -112,6 +112,7 @@ export async function workspaceCalendarPanelFor(
 			linkedEventId={url.searchParams.get(EVENT_PARAM)}
 			invitations={invitationsFiltered(url.search)}
 			path={url.pathname}
+			scope={entityCalendarScope(bootstrap.workspace, url.pathname)}
 		/>
 	);
 }

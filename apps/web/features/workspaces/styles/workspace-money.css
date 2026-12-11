@@ -97,34 +97,6 @@
 }
 
 /*
- * A business's Finance module (BU6): the page head, the hand-off note, the balance line and ONE tier-4
- * "Open the business wallet". The wallet is the finance UI; this is its door, so it holds no figure the
- * balance line does not already say.
- */
-.wsp-financehead__balance {
-	margin-block: var(--space-3) 0;
-}
-
-/*
- * A balance figure on that line: tabular, and isolated left-to-right so its symbol and digits keep
- * their order in either direction (DESIGN_SYSTEM §A Figures — the server's `display`, hand-placed).
- */
-.wsp-financehead__num {
-	font-variant-numeric: tabular-nums;
-	direction: ltr;
-	unicode-bidi: isolate;
-}
-
-.wsp-financehead__act {
-	margin-block: var(--space-4) 0;
-}
-
-/* The anchor wears the Button tier; a Button draws no link underline. */
-.wsp-financehead__open {
-	text-decoration: none;
-}
-
-/*
  * A draft business's not-active notice on its Overview (BU6): the sentence, then — for a viewer who
  * may publish — the tier-3 Publish beside it, the band's one fill while the hero is hidden. The
  * notice keeps the band's inset (no inline padding of its own) and the Button wraps under the

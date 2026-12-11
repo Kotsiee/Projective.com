@@ -719,13 +719,97 @@
 	overflow-y: visible;
 }
 
-/* The open panel with no file to describe: a title and one meta sentence, never boxed. */
-.fh-inspect__emptynote {
+/*
+ * Folder · one · many (Decision #723). A place (nothing picked, or one folder) is its mark, one Meta
+ * line, one access sentence and a row of quick actions; a batch is its count, its weight and its
+ * actions. Spacing alone separates them: nothing here is boxed.
+ */
+.fh-inspect__place {
+	display: flex;
+	align-items: center;
+	gap: var(--space-3);
+	min-inline-size: 0;
+}
+.fh-inspect__placemark {
+	flex: none;
+}
+.fh-inspect__placeglyph {
+	flex: none;
+	inline-size: var(--space-8);
+	block-size: var(--space-8);
+	color: var(--text-secondary);
+}
+.fh-inspect__access {
 	margin: 0;
 	max-inline-size: var(--measure);
 	color: var(--text-secondary);
 	font-size: var(--text-sm);
 	line-height: var(--leading-relaxed);
+}
+.fh-inspect__actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-2);
+}
+/* The title line's facts sit under it, closer than the panel's own rhythm. */
+.fh-inspect__head + .fh-inspect__meta {
+	margin-block-start: calc(var(--space-2) - var(--space-4));
+}
+
+/* A renamable title keeps the title's register and the primitive's own inset (no glyph moves). */
+.fh-inspect__head .ui-inline-edit.fh-inspect__title {
+	margin-block: 0;
+	margin-inline-start: calc(var(--ui-ie-inset) * -1);
+	overflow: visible;
+	font-size: var(--text-md);
+	font-weight: var(--fw-medium);
+	line-height: 1.35;
+}
+.fh-inspect__title .ui-inline-edit__value {
+	overflow-wrap: anywhere;
+}
+
+/* Move: the library's folders, indented by depth, in the menu surface the Popover wears. */
+.fh-inspect__moves {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+	min-inline-size: 14rem;
+	max-block-size: 60vh;
+	overflow-y: auto;
+	padding: var(--space-1);
+}
+.fh-inspect__move {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	inline-size: 100%;
+	padding-block: var(--space-2);
+	padding-inline: calc(var(--space-2) + var(--fh-move-depth, 0) * var(--space-4)) var(--space-2);
+	border: none;
+	border-radius: var(--radius-base);
+	background: none;
+	color: var(--on-surface);
+	font: inherit;
+	font-size: var(--text-sm);
+	text-align: start;
+	cursor: pointer;
+}
+.fh-inspect__move:hover {
+	background: var(--surface-3);
+}
+.fh-inspect__move:focus-visible {
+	outline: none;
+}
+.fh-inspect__moveglyph {
+	flex: none;
+	color: var(--text-secondary);
+}
+.fh-inspect__movename {
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
 .fh-inspect__head {
@@ -822,12 +906,6 @@
 .fh-inspect__facttext {
 	min-inline-size: 0;
 	overflow-wrap: anywhere;
-}
-.fh-inspect__person {
-	display: inline-flex;
-	align-items: center;
-	gap: var(--space-2);
-	min-inline-size: 0;
 }
 .fh-inspect__personlink {
 	color: inherit;

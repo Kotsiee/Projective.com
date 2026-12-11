@@ -5,6 +5,7 @@ import {
 	type AssetVisibility,
 	fileInspectHref,
 	inspectable,
+	mediaProxyHref,
 	shareHref,
 } from "../types/file-types.ts";
 import { FilesService } from "./FilesService.ts";
@@ -23,6 +24,7 @@ import {
 	goTo,
 	goToHref,
 	inspectId,
+	items,
 	type PendingRemoval,
 	pendingTierDrop,
 	tierDropOpen,
@@ -66,6 +68,27 @@ export async function download(asset: AssetItem): Promise<void> {
 	if (!(await confirmFileDownload(asset))) return;
 	if (asset.external === null) await FilesService.recordDownload({ assetId: asset.id, via: "hub" });
 	globalThis.open(target, "_blank", "noopener,noreferrer");
+}
+
+/**
+ * Download several stored files at once (the inspector's batch). Each passes the same risk gate and
+ * ledger write as one, then saves as an attachment from the media proxy (`?download=1`), same-origin,
+ * so no tab opens per file and the browser's pop-up guard has nothing to block. A link or a drive
+ * file has no stored bytes to hand over and is skipped.
+ */
+export async function downloadMany(assets: readonly AssetItem[]): Promise<void> {
+	for (const asset of assets) {
+		if (asset.source !== "supabase" || asset.status !== "uploaded") continue;
+		if (!(await confirmFileDownload(asset))) continue;
+		await FilesService.recordDownload({ assetId: asset.id, via: "hub" });
+		const anchor = document.createElement("a");
+		anchor.href = mediaProxyHref(asset.id, { download: true });
+		anchor.download = asset.name;
+		anchor.rel = "noopener";
+		document.body.append(anchor);
+		anchor.click();
+		anchor.remove();
+	}
 }
 
 /** Run one write over listed rows, then re-read. The structure may have changed, so the tree re-reads too. */
@@ -115,6 +138,19 @@ export async function pasteRows(targetFolderId: string | null): Promise<void> {
 		"Those could not be copied.",
 	);
 	if (copied) commitFiles();
+}
+
+/**
+ * Rename a file, optimistically, then persist: the row and the inspector change at once, and a
+ * refusal re-reads so the server's name is what survives a disagreement.
+ */
+export async function renameAsset(assetId: string, name: string): Promise<void> {
+	items.value = items.value.map((a) => (a.id === assetId ? { ...a, name } : a));
+	const res = await FilesService.rename({ assetId, name });
+	if (!res.ok) {
+		applyError(res.message ?? "That file could not be renamed.");
+		commitFiles();
+	}
 }
 
 /** Rename a folder. The card changes at once; a refusal re-reads, so the server's name stays. */

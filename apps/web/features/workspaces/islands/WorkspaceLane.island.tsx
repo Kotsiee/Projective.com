@@ -44,6 +44,7 @@ import {
 } from "../core/workspace-model.ts";
 import {
 	type ConsoleFooterZone,
+	type ConsoleIdentityLink,
 	type ConsoleLaneZones,
 	consoleSearch,
 	type LaneContextZone,
@@ -628,6 +629,7 @@ function ConsoleLane(props: ConsoleLaneProps): JSX.Element {
 		archiveBlocked: detail.archiveBlockers.length > 0 || archiveRefusal.value?.id === detail.id,
 	});
 	const stamp = stampForVerifiedOwner(detail.verification === "verified", props.kind);
+	const identity = zones.header.identity;
 
 	const section = (
 		id: SectionId,
@@ -669,16 +671,30 @@ function ConsoleLane(props: ConsoleLaneProps): JSX.Element {
 								/>
 							</div>
 							<div class="wsp-lane__ident" data-acting={detail.isActing ? "true" : undefined}>
-								<EntityMark
-									name={detail.name}
-									handle={detail.handle}
-									kind={props.kind}
-									image={detail.avatar}
-									size="md"
-								/>
+								{/* The mark repeats the name's link for the pointer; the keyboard reaches it once. */}
+								<LaneIdentityMark link={identity}>
+									<EntityMark
+										name={detail.name}
+										handle={detail.handle}
+										kind={props.kind}
+										image={detail.avatar}
+										size="md"
+									/>
+								</LaneIdentityMark>
 								<div class="wsp-lane__identbody">
 									<p class="wsp-lane__name">
-										<span class="wsp-lane__name-text">{detail.name}</span>
+										{identity
+											? (
+												<a
+													class="wsp-lane__name-text wsp-lane__name-link"
+													href={identity.href}
+													aria-current={identity.current ? "page" : undefined}
+												>
+													{detail.name}
+													<span class="ui-visually-hidden">. {identity.hint}</span>
+												</a>
+											)
+											: <span class="wsp-lane__name-text">{detail.name}</span>}
 										<VerificationStampBadge stamp={stamp} size="sm" placement="bottom" />
 									</p>
 									<div class="wsp-lane__identmeta">
@@ -852,6 +868,22 @@ function VerificationLine(
 // #endregion
 
 // #region Shared zones
+/**
+ * The head's mark, as a pointer-only twin of the name's link: out of the tab order and hidden from
+ * assistive tech, so the keyboard and a screen reader meet the destination once (the name's link).
+ * Without a destination the mark is drawn bare.
+ */
+function LaneIdentityMark(
+	props: { link: ConsoleIdentityLink | null; children: ComponentChildren },
+): JSX.Element {
+	if (!props.link) return <>{props.children}</>;
+	return (
+		<a class="wsp-lane__mark" href={props.link.href} tabIndex={-1} aria-hidden="true">
+			{props.children}
+		</a>
+	);
+}
+
 /**
  * Zone 2 — the search, then the controls over the current view, closed by one hairline above the views.
  * The group is named for what it holds; the segmented control inside it carries the zone's own label.

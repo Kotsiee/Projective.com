@@ -139,6 +139,21 @@ export interface ConsoleHeaderZone {
 	 * one filled control of the zone; `null` otherwise.
 	 */
 	publish: PublishAction | null;
+	/** Where the identity block's mark and name lead ({@link consoleIdentityLink}); `null` leaves them text. */
+	identity: ConsoleIdentityLink | null;
+}
+
+/**
+ * The console identity's one destination — the entity's mark and its name, wherever the console draws
+ * them (the lane head, the collapsed rail, the Overview hero), as `/home`'s avatar and name open the
+ * viewer's own profile.
+ */
+export interface ConsoleIdentityLink {
+	href: string;
+	/** Whether the page being rendered is that destination (`aria-current="page"`). */
+	current: boolean;
+	/** Words for the link's accessible name after the entity's name — "Open its profile". */
+	hint: string;
 }
 
 /** Z3 on the roster index — its rows come from {@link laneRosterList}. */
@@ -428,6 +443,7 @@ export function laneZones(input: RosterLaneInput | ConsoleLaneInput): LaneZones 
 			status: statusTag(input.status),
 			menuLabel: `${copy.Noun} actions`,
 			publish: publishAction(input),
+			identity: consoleIdentityLink(input),
 		},
 		views: {
 			mode: "console",
@@ -457,6 +473,27 @@ export function laneZones(input: RosterLaneInput | ConsoleLaneInput): LaneZones 
 			settings: rows.settings,
 		},
 	};
+}
+
+/**
+ * Where the console's identity — the entity's mark and its name — leads. For a viewer who edits the
+ * profile (`edit_profile`), the console's own Profile, which hosts the public page's editors (Decision
+ * #715); for anyone else, the public page while it is live (`/@handle`, the visitor's address). A
+ * draft or archived entity's page answers only its members, under a notice, so a viewer who cannot
+ * edit it gets plain text rather than a link to that notice.
+ */
+export function consoleIdentityLink(
+	input: Pick<ConsoleLaneInput, "kind" | "handle" | "status" | "capabilities" | "module">,
+): ConsoleIdentityLink | null {
+	if (mayViewModule("profile", input.kind, input.capabilities)) {
+		return {
+			href: workspaceHref(input.kind, input.handle, "profile"),
+			current: input.module === "profile",
+			hint: "Open its profile",
+		};
+	}
+	if (input.status !== "active") return null;
+	return { href: `/@${input.handle}`, current: false, hint: "Open its public profile" };
 }
 
 /** The viewer's hubs as lane rows, split by zone; Catalogue and Settings are one hub each. */

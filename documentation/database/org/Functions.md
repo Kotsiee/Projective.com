@@ -1892,6 +1892,46 @@ opens the week) and return RAW facts (ids, file refs, codes, instants); the fat
     ([projects Tables.md](../projects/Tables.md)). Probe:
     [`supabase/probes/business_bench.sql`](../../../supabase/probes/business_bench.sql).
 
+### §17a — A console's Projects (Decision #724)
+
+- **`get_workspace_projects(kind, handle_or_id) → jsonb`** — `authenticated`, `STABLE`. The Projects
+  module's ONE read (`EntityProjectsScreen` and its peek). Resolves the team or business by slug
+  (any case) or row id, then answers `{status: 'not_found'}` for a reference no entity of the kind
+  holds, `{status: 'forbidden'}` for anybody without an active seat (`fn_member_seat`), else
+  `{status: 'ok', sees_money, sees_drafts, projects}`. A signed-out caller is refused `42501`, an
+  unknown kind `22023`.
+  - **Which projects.** A team: every project it holds a `projects.stage_assignments` seat on that is
+    not `declined` / `cancelled` (the set `get_workspace_detail`'s `projects` names). A business: every
+    project whose `client_business_id` it is; a `draft` only when the caller holds `manage_projects`
+    (`sees_drafts` — the capability `projects.create_project` asks of a business draft). `archived`
+    projects are absent for both kinds. Live work (`active`, `on_hold`) first, then by last activity.
+  - **Each project:** `slug`, `title`, `status`, `format`, `personal`, `currency`, `last_activity_at`
+    (`last_activity_at`, else `updated_at`), `due` (the earliest `file_due_date` / `session_end_date`
+    among the stages in scope that are not completed or cancelled), `stages_total` / `stages_done`
+    (unarchived stages; done = display status `completed`), `wi` (Σ `workload_intensity` of tickets
+    `claimed` / `in_progress` / `in_review` / `reported_hidden` on the stages in scope — a team's by its
+    own active members only), `held_minor` and `value_minor` (see Money), `stages`, `assignees` and
+    `counterparties`. "In scope" is a team's own seats and a business's every stage.
+  - **Each stage**, in `sort_order`: `slug`, `name`, `display_status` and `blocked`
+    (`projects.fn_stage_display_status` over the same children `get_stage_display_statuses` reads —
+    the tickets on the stage plus those whose escrow for it was released), `ours` (the team holds a
+    seat on it; always `true` for a business), `due`, `wi` (`null` off a team's seats), `cap`
+    (`max_concurrent_intensity`) and `held_minor`.
+  - **Each assignee** (a person holding live tickets in scope, heaviest first): `handle`, `name`,
+    `avatar_bucket` / `avatar_path`, `wi` on the project, and for a team also `global_wi` and `wi_cap`
+    — the very figures `get_workspace_detail` answers for its members (`freelancer_profiles.
+    max_workload_intensity`, else `global_workload_cap_default`).
+  - **Counterparties:** a team's client (the business's `org.profiles_index` face, else the client or
+    owner as a person); a business's providers (teams by face, then freelancers; a `released` seat is
+    no provider). Faces only: `kind`, `name`, `avatar_bucket` / `avatar_path`.
+  - **Money.** `held_minor` sums `finance.escrows` `held` + `reserved` (the figure every other read
+    sums) and `value_minor` sums `project_stages.unit_price_cents`, both in the project's currency and,
+    for a team, over its own stages only. Answered only when `sees_money`: a team's `manage_finances`;
+    a business's `contribute_funds` · `spend_funds` · `manage_finances` (`canOpenFinance`). Everyone
+    else reads `null`, never a zero (Decision #233).
+  - No row id is a field of the answer. Backs the `/teams/[teamHandle]/projects` and
+    `/businesses/[businessHandle]/projects` first paint (`WorkspaceBackendService.projects`).
+
 ## Public copy refused at the floor (`00001895`, T&S P2a, Decision #634)
 
 `security.tg_refuse_public_pii` holds the public profile's `headline` and `bio` on

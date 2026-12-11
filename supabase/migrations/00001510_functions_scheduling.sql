@@ -28,10 +28,11 @@ AS $$
 $$;
 
 -- May the caller MUTATE this owner's schedule? Deliberately narrower than visibility: an individual
--- owns their own schedule outright, while a shared entity's schedule is edited by a team lead /
--- business member / enterprise member. Tightening the shared-entity write gate to a specific
--- permission (`org.team_permission` / `org.business_permission`) is FLAGGED for human sign-off
--- rather than guessed at here (root CLAUDE.md §8).
+-- owns their own schedule outright, while a team's or business's schedule — its hours and its own
+-- private entries, which only its active members read (fn_owner_visible) — is managed by whoever
+-- holds the `manage_calendar` capability on it (owner ruling, Decision #725; the admin and lead
+-- presets carry it, a custom role or an override may grant it). An enterprise member still manages
+-- an enterprise's.
 CREATE OR REPLACE FUNCTION scheduling.fn_owner_manages(
     p_owner_type scheduling.owner_type, p_owner_id uuid
 )
@@ -44,8 +45,8 @@ AS $$
     SELECT
         security.is_admin ()
         OR (p_owner_type IN ('user', 'freelancer') AND p_owner_id = auth.uid ())
-        OR (p_owner_type = 'team' AND org.is_team_lead (p_owner_id))
-        OR (p_owner_type = 'business' AND org.is_active_business_member (p_owner_id))
+        OR (p_owner_type = 'team' AND org.fn_member_can ('team', p_owner_id, 'manage_calendar'))
+        OR (p_owner_type = 'business' AND org.fn_member_can ('business', p_owner_id, 'manage_calendar'))
         OR (p_owner_type = 'enterprise' AND org.is_enterprise_member (p_owner_id));
 $$;
 
@@ -1973,6 +1974,74 @@ BEGIN
     )
     SELECT COALESCE(pg_catalog.array_agg(moved.id), '{}') INTO v_ids FROM moved;
     RETURN v_ids;
+END;
+$$;
+-- #endregion
+
+-- #region 5b2. A team's or business's own calendar (Decision #725)
+-- The schedule a team's or business's own entries go on, addressed by the handle its calendar's URL
+-- names, and opened on its first entry as an individual's is (live-entries `openSchedule`):
+-- unpublished, in the business's own zone, or the caller's for a team, which keeps none. Only a member
+-- holding `manage_calendar` gets an answer (fn_owner_manages, the predicate the schedule's own write
+-- policy asks). Anyone else is refused alike: a plain member, an outsider, a handle that names
+-- nothing. So the door never says whether a handle exists. A definer for one reason: a client reads
+-- no business row (Decision #150), so neither the handle nor the zone resolves under RLS. The entries
+-- themselves are then written as the caller, under `Add scheduling events`.
+CREATE OR REPLACE FUNCTION scheduling.open_entity_schedule(p_kind text, p_handle text)
+RETURNS uuid
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_handle text := pg_catalog.lower(pg_catalog.btrim(COALESCE(p_handle, '')));
+    v_entity uuid;
+    v_tz text;
+    v_schedule uuid;
+BEGIN
+    IF auth.uid() IS NULL THEN
+        RAISE EXCEPTION 'Sign in first' USING ERRCODE = '42501';
+    END IF;
+    IF p_kind = 'team' THEN
+        SELECT t.id INTO v_entity FROM org.teams t WHERE pg_catalog.lower(t.slug) = v_handle;
+    ELSIF p_kind = 'business' THEN
+        SELECT b.id, NULLIF(pg_catalog.btrim(b.timezone), '') INTO v_entity, v_tz
+          FROM org.business_profiles b WHERE pg_catalog.lower(b.slug) = v_handle;
+    ELSE
+        RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'calendar: only a team or a business keeps one';
+    END IF;
+    IF v_entity IS NULL OR NOT scheduling.fn_owner_manages (p_kind::scheduling.owner_type, v_entity) THEN
+        RAISE EXCEPTION USING ERRCODE = '42501', MESSAGE = 'calendar: not yours to manage';
+    END IF;
+
+    SELECT s.id INTO v_schedule FROM scheduling.schedules s
+     WHERE s.owner_type = p_kind::scheduling.owner_type AND s.owner_id = v_entity;
+    IF v_schedule IS NOT NULL THEN
+        RETURN v_schedule;
+    END IF;
+    IF v_tz IS NULL THEN
+        SELECT NULLIF(pg_catalog.btrim(u.timezone), '') INTO v_tz
+          FROM org.users_public u WHERE u.user_id = auth.uid();
+    END IF;
+    -- No zone anywhere leaves the column's default, as an individual's first entry does.
+    IF v_tz IS NULL THEN
+        INSERT INTO scheduling.schedules (owner_type, owner_id)
+        VALUES (p_kind::scheduling.owner_type, v_entity)
+        ON CONFLICT ON CONSTRAINT uq_schedule_owner DO NOTHING
+        RETURNING id INTO v_schedule;
+    ELSE
+        INSERT INTO scheduling.schedules (owner_type, owner_id, timezone)
+        VALUES (p_kind::scheduling.owner_type, v_entity, v_tz)
+        ON CONFLICT ON CONSTRAINT uq_schedule_owner DO NOTHING
+        RETURNING id INTO v_schedule;
+    END IF;
+    -- Two first entries at once: the other one opened it.
+    IF v_schedule IS NULL THEN
+        SELECT s.id INTO v_schedule FROM scheduling.schedules s
+         WHERE s.owner_type = p_kind::scheduling.owner_type AND s.owner_id = v_entity;
+    END IF;
+    RETURN v_schedule;
 END;
 $$;
 -- #endregion

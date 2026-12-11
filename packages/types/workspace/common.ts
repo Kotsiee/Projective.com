@@ -85,6 +85,8 @@ export const WorkspaceCapability = z.enum([
 	// Presence & identity
 	"edit_profile",
 	"manage_settings",
+	// Calendar
+	"manage_calendar",
 	// Delivery (team)
 	"bind_seat",
 	"manage_projects",
@@ -137,6 +139,7 @@ export const CAPABILITY_LABEL: Record<WorkspaceCapability, string> = {
 	manage_roles: "Change roles",
 	edit_profile: "Edit profile",
 	manage_settings: "Change settings",
+	manage_calendar: "Manage calendar",
 	bind_seat: "Bind to a seat",
 	manage_projects: "Manage projects",
 	publish_listings: "Publish listings",
@@ -258,6 +261,7 @@ const PRESET_GRANTS: Record<WorkspaceRole, readonly WorkspaceCapability[]> = {
 		"manage_roles",
 		"edit_profile",
 		"manage_settings",
+		"manage_calendar",
 		"bind_seat",
 		"manage_projects",
 		"publish_listings",
@@ -272,6 +276,7 @@ const PRESET_GRANTS: Record<WorkspaceRole, readonly WorkspaceCapability[]> = {
 	],
 	lead: [
 		"invite_members",
+		"manage_calendar",
 		"bind_seat",
 		"manage_projects",
 		"publish_listings",

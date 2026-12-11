@@ -1,7 +1,8 @@
 import type { JSX } from "preact";
 import { useSignal, useSignalEffect } from "@preact/signals";
 import { useRef } from "preact/hooks";
-import { ancestorKeys, rootChildren, rootFileCount } from "../core/asset-model.ts";
+import { entityMountOf } from "@projective/types/files";
+import { ancestorKeys, rootChildren, rootFileCount, splitMounts } from "../core/asset-model.ts";
 import { resolveTreePath, treeIsStale } from "../core/folder-tree.ts";
 import { FilesService } from "../core/FilesService.ts";
 import {
@@ -27,10 +28,15 @@ import { AssetTree, ROOT_KEY } from "./AssetTree.tsx";
  * body's own `popstate`. Until the body has seeded, it paints the server's tree and path from its
  * props, because `files-state` is never written on the server.
  *
+ * A console drive's tree also carries its read-only mounts, Project files and Shared with {entity}
+ * (Decision #723): they are drawn as sibling rows below the drive's own root row, as `/files` draws
+ * Projects beside its Library, and a mount address is selected exactly as written.
+ *
  * A location's address may spell a folder by id or by name; {@link resolveTreePath} matches either.
  * When an unnarrowed listing shows child folders the tree does not have (a folder created, renamed,
  * moved or deleted through the listing or the footer rig), the panel re-reads its tree once for that
- * listing — {@link treeIsStale} decides, so it never polls.
+ * listing — {@link treeIsStale} decides, so it never polls. Only the library is compared: a mount's
+ * listing is not a library folder's, and its counts refresh with the next tree read.
  *
  * Dumb: its only read is the thin `FilesService.tree`, through `/api/files/tree`.
  */
@@ -46,6 +52,23 @@ export interface FolderTreePanelProps {
 	readOnly?: boolean;
 }
 
+/**
+ * The tree path a location selects: a mount address exactly as written (its segments are the nodes'
+ * own), a library address resolved by id or name to the deepest folder the tree has.
+ */
+function selectedPath(library: readonly AssetTreeNode[], path: readonly string[]): string[] {
+	if (entityMountOf(path)) return [...path];
+	return resolveTreePath(rootChildren(library), path).path;
+}
+
+/** The empty library's note; under a console drive's mounts it names the library it is about. */
+function emptyNote(rootLabel: string, readOnly: boolean, hasMounts: boolean): string {
+	if (readOnly) return hasMounts ? `${rootLabel} has no folders.` : "No folders here.";
+	return hasMounts
+		? `${rootLabel} has no folders yet. New folder in the action bar adds one.`
+		: "No folders yet. New folder in the action bar adds one.";
+}
+
 export function FolderTreePanel(props: FolderTreePanelProps): JSX.Element {
 	const expanded = useSignal<Set<string>>(new Set([ROOT_KEY]));
 	const treeError = useSignal<string | null>(null);
@@ -54,21 +77,22 @@ export function FolderTreePanel(props: FolderTreePanelProps): JSX.Element {
 
 	const nodes = seeded.value ? tree.value : props.initialTree;
 	const path = seeded.value ? currentPath.value : props.initialPath;
-	const roots = rootChildren(nodes);
-	const match = resolveTreePath(roots, path);
+	const { library, mounts } = splitMounts(nodes);
+	const roots = rootChildren(library);
+	const selected = selectedPath(library, path);
 
 	// #region Expansion
 	// The folder in view is always reachable: its ancestors open whenever the location changes. Only
 	// ever a widening, so a person's own collapse of an unrelated branch survives.
 	useSignalEffect(() => {
 		const live = seeded.value ? tree.value : props.initialTree;
-		const at = resolveTreePath(
-			rootChildren(live),
+		const at = selectedPath(
+			splitMounts(live).library,
 			seeded.value ? currentPath.value : props.initialPath,
 		);
 		const open = new Set(expanded.peek());
 		open.add(ROOT_KEY);
-		for (const key of ancestorKeys(at.path)) open.add(key || ROOT_KEY);
+		for (const key of ancestorKeys(at)) open.add(key || ROOT_KEY);
 		if (open.size !== expanded.peek().size) expanded.value = open;
 	});
 	// #endregion
@@ -94,10 +118,13 @@ export function FolderTreePanel(props: FolderTreePanelProps): JSX.Element {
 	// A place painted with placeholders has no listing to compare: its rows came off unread.
 	useSignalEffect(() => {
 		if (!seeded.value || loading.value || narrowed.value || readPaint.value !== null) return;
+		if (entityMountOf(currentPath.value)) return;
 		const signature = `${currentPath.value.join("/")}|${
 			folders.value.map((f) => `${f.id}:${f.name}`).join(",")
 		}`;
-		if (!treeIsStale(rootChildren(tree.value), currentPath.value, folders.value)) return;
+		if (
+			!treeIsStale(rootChildren(splitMounts(tree.value).library), currentPath.value, folders.value)
+		) return;
 		if (lastListing.current === signature) return;
 		lastListing.current = signature;
 		reread();
@@ -107,21 +134,22 @@ export function FolderTreePanel(props: FolderTreePanelProps): JSX.Element {
 	return (
 		<>
 			<AssetTree
-				tree={nodes}
+				tree={library}
+				mounts={mounts}
 				rootLabel={props.rootLabel}
-				rootCount={rootFileCount(nodes) ?? 0}
-				currentPath={match.path}
+				rootCount={rootFileCount(library) ?? 0}
+				currentPath={selected}
 				expanded={expanded}
 				onNavigate={goTo}
 				aria-label={`${props.rootLabel} folders`}
 			/>
 			{treeError.value
 				? <p class="ffr__note" role="status">{treeError.value}</p>
-				: roots.length === 0 && (
+				: roots.length === 0 && !entityMountOf(currentPath.value) && (
+					// Below the mounts the note names the library it is about, and it stays away from a
+					// mount, where New folder is not offered.
 					<p class="ffr__note">
-						{props.readOnly
-							? "No folders here."
-							: "No folders yet. New folder in the action bar adds one."}
+						{emptyNote(props.rootLabel, props.readOnly === true, mounts.length > 0)}
 					</p>
 				)}
 		</>

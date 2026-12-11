@@ -3,6 +3,7 @@ import type { TeamEngagement, WorkspaceProject } from "@projective/types/workspa
 import {
 	entityAgendaPage,
 	entityCalendarProjectIds,
+	entityCalendarScope,
 	entityCalendarView,
 	entityEventTarget,
 } from "./calendar-module-model.ts";
@@ -62,11 +63,44 @@ Deno.test("an entity with no projects reads none and says so", () => {
 Deno.test("the note counts the projects the union was read across, in the entity's own words", () => {
 	assertEquals(
 		entityCalendarView({ kind: "team", name: "Atelier Nova", projectCount: 1 }).note,
-		"Meetings, stage due dates and ticket deadlines across the 1 project Atelier Nova is delivering. New entries are added on each project's own calendar.",
+		"Meetings, stage due dates and ticket deadlines across the 1 project Atelier Nova is delivering, with Atelier Nova's own events and reminders.",
 	);
 	assertEquals(
 		entityCalendarView({ kind: "business", name: "Helia", projectCount: 3 }).note,
-		"Meetings, stage due dates and ticket deadlines across the 3 projects Helia has commissioned. New entries are added on each project's own calendar.",
+		"Meetings, stage due dates and ticket deadlines across the 3 projects Helia has commissioned, with Helia's own events and reminders.",
+	);
+});
+
+Deno.test("a calendar manager is told how to add the entity's own entries", () => {
+	assertEquals(
+		entityCalendarView({ kind: "team", name: "Atelier Nova", projectCount: 0 }).authorNote,
+		"Double-click a time to add an event or reminder only Atelier Nova's members see.",
+	);
+});
+
+Deno.test("the scope names the entity's projects once and reads manage_calendar", () => {
+	const scope = entityCalendarScope(
+		{
+			kind: "team",
+			handle: "atelier-nova",
+			name: "Atelier Nova",
+			projects: [project("prj-a")],
+			engagements: [
+				{ ...engagement("prj-a"), title: "Duplicate" },
+				{ ...engagement("prj-b"), title: "Brand refresh" },
+			],
+			viewerCapabilities: ["manage_calendar"],
+		},
+		"/teams/atelier-nova/calendar",
+	);
+	assertEquals(scope.projects.map((p) => p.id), ["prj-a", "prj-b"]);
+	assertEquals(scope.projects[1].title, "Brand refresh");
+	assertEquals(scope.canAuthor, true);
+	assertEquals(scope.path, "/teams/atelier-nova/calendar");
+	assertEquals(
+		entityCalendarScope({ ...scope, projects: [], engagements: [], viewerCapabilities: [] }, "/x")
+			.canAuthor,
+		false,
 	);
 });
 

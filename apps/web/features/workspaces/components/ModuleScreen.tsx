@@ -8,7 +8,6 @@ import {
 } from "@projective/types/workspace";
 import { mayViewModule, moduleFor, type ModuleKey } from "../core/module-registry.tsx";
 import { ModulePlaceholder } from "./ModulePlaceholder.tsx";
-import { BusinessFinanceHead } from "./BusinessFinanceHead.tsx";
 import TalentScreen from "../islands/TalentScreen.island.tsx";
 import TeamProjectsScreen from "../islands/TeamProjectsScreen.island.tsx";
 import MembersScreen from "../islands/MembersScreen.island.tsx";
@@ -16,10 +15,13 @@ import WorkspaceRolesMasterDetail from "../islands/WorkspaceRoles.island.tsx";
 import PayoutPolicyScreen from "../islands/PayoutPolicyScreen.island.tsx";
 import SpendPolicyScreen from "../islands/SpendPolicyScreen.island.tsx";
 import BillingScreen from "../islands/BillingScreen.island.tsx";
+import FinanceScreen from "../islands/FinanceScreen.island.tsx";
 import EntityFilesScreen, { type EntityDriveBoot } from "../islands/EntityFilesScreen.island.tsx";
 import EntityCalendarScreen from "../islands/EntityCalendarScreen.island.tsx";
 import type { BusinessBillingView } from "@projective/types/finance";
+import type { WalletHomeData, WalletRead } from "@features/wallet/core/wallet-ssr.ts";
 import type { EntityCalendarRead } from "../core/workspace-ssr.ts";
+import { entityCalendarScope } from "../core/calendar-module-model.ts";
 import type { HomeViewModel } from "@projective/types/home";
 import { ConsoleHomeTab } from "./overview/ConsoleHomeTab.tsx";
 import type { ConsoleProfileRead } from "../core/workspace-route.tsx";
@@ -38,8 +40,9 @@ import { resolveSettingsSection } from "../core/console-settings.ts";
  * real screen gets it — Calendar embeds the calendar engine over the entity's own read (Decision
  * #308); a team's Catalogue never reaches here, its static `/teams/[teamHandle]/catalogue` routes
  * being the catalogue console itself (Decision #312); a module that DELEGATES to an existing surface
- * (a business's `/projects`, `/wallet`) gets a placeholder that hands off rather than a second
- * implementation of that surface; a module that is genuinely next says so plainly.
+ * (a business's `/projects`) gets a placeholder that hands off rather than a second implementation
+ * of that surface; Finance draws the entity's wallet through the wallet's own reads, components and
+ * dialogs (Decision #722), never a second wallet; a module that is genuinely next says so plainly.
  *
  * The dispatcher is deliberately dumb about permissions: `resolveWorkspaceConsole` has already
  * corrected the module key to one the viewer may open, so by the time we are here the question is
@@ -71,6 +74,11 @@ export interface ModuleScreenProps {
 	 * edit it. Absent or `null`, the module hands off to the public page.
 	 */
 	profile?: ConsoleProfileRead | null;
+	/**
+	 * The Finance module's read (Decision #722): the entity's wallet as `/wallet?w=<kind>:<id>` reads it.
+	 * Absent or `null` off the Finance module.
+	 */
+	finance?: WalletRead<WalletHomeData> | null;
 }
 
 /**
@@ -108,6 +116,7 @@ function ConsoleProfile(
 			settingsHref={mayViewModule("settings", ws.kind, ws.viewerCapabilities)
 				? workspaceHref(ws.kind, ws.handle, "settings")
 				: null}
+			publicHref={`/@${ws.handle}`}
 			hostPath={workspaceHref(ws.kind, ws.handle, "profile")}
 		/>
 	);
@@ -209,10 +218,20 @@ export function ModuleScreen(props: ModuleScreenProps): JSX.Element {
 				/>
 			);
 
-		// --- Modules that DELEGATE to a surface that already exists -----------------------------------
 		case "finance":
-			// A business's Finance is a real head on its pooled wallet (BU6); a team's still hands off.
-			if (ws.kind === "business") return <BusinessFinanceHead workspace={ws} module={mod!} />;
+			// The entity's wallet on the console canvas, at `/wallet` parity and without its hero (Decision
+			// #722). Only an unreadable route read hands off to the wallet itself.
+			if (props.finance) {
+				return (
+					<FinanceScreen
+						kind={ws.kind}
+						id={ws.id}
+						handle={ws.handle}
+						name={ws.name}
+						finance={props.finance}
+					/>
+				);
+			}
 			return (
 				<ModulePlaceholder
 					kind={ws.kind}
@@ -222,6 +241,8 @@ export function ModuleScreen(props: ModuleScreenProps): JSX.Element {
 					note={`Balances, movements and statements for ${ws.name} live in the wallet, scoped to this ${copy.noun}.`}
 				/>
 			);
+
+		// --- Modules that DELEGATE to a surface that already exists -----------------------------------
 		case "projects":
 			// A team's engagements, Wᵢ and proposal allowance are its own screen (Teams C5); a business's
 			// commissions still live in the projects surface.
@@ -246,6 +267,7 @@ export function ModuleScreen(props: ModuleScreenProps): JSX.Element {
 					initial={props.calendar?.page ?? null}
 					initialError={props.calendar?.error ?? null}
 					projectCount={props.calendar?.projectCount ?? 0}
+					scope={entityCalendarScope(ws, `${copy.base}/${ws.handle}/calendar`)}
 				/>
 			);
 		case "profile":

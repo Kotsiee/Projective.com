@@ -147,6 +147,7 @@ import {
 	type DevSessionBookingStatus,
 	type DevCalendarConnection,
 	type DevConferencingConnection,
+	type DevCalendarAuthoring,
 	type DevCalendarInspect,
 	type DevDiscoveryCall,
 	type DevSessionState,
@@ -253,6 +254,7 @@ export type {
 	DevSessionBookingStatus,
 	DevCalendarConnection,
 	DevConferencingConnection,
+	DevCalendarAuthoring,
 	DevCalendarInspect,
 	DevDiscoveryCall,
 	DevSessionState,
@@ -547,6 +549,11 @@ export interface DevOverrides {
 	discoveryCall: DevDiscoveryCall;
 	/** How a picked `/calendar` entry opens, whatever the reader's setting says (Decision #388). */
 	calendarInspect: DevCalendarInspect;
+	/**
+	 * Whether a team's or business's calendar draws its authoring controls (Decision #725): as a
+	 * `manage_calendar` holder, as a member without it, or as the viewer really is.
+	 */
+	calendarAuthoring: DevCalendarAuthoring;
 	/** Whether the viewer has an account a meeting room can be made on (Decision #383, ruling R2). */
 	conferencingConnection: DevConferencingConnection;
 	/** The viewer's connected calendar and whether it publishes (Decision #383, ruling R3). */
@@ -924,6 +931,7 @@ export const DEV_DEFAULTS: DevOverrides = {
 	waitlistPlace: "auto",
 	discoveryCall: "auto",
 	calendarInspect: "auto",
+	calendarAuthoring: "auto",
 	conferencingConnection: "auto",
 	calendarConnection: "auto",
 	disputeState: "auto",
@@ -1487,6 +1495,13 @@ export const DEV_CALENDAR_INSPECTS: ReadonlyArray<DevOption<DevCalendarInspect>>
 	{ value: "popover", label: "Popover" },
 ];
 
+/** Entity calendar authoring options (Decision #725). */
+export const DEV_CALENDAR_AUTHORINGS: ReadonlyArray<DevOption<DevCalendarAuthoring>> = [
+	{ value: "auto", label: "Auto" },
+	{ value: "manager", label: "Manager" },
+	{ value: "member", label: "Member" },
+];
+
 /** Room account options (Decision #383, ruling R2). */
 export const DEV_CONFERENCING_CONNECTIONS: ReadonlyArray<DevOption<DevConferencingConnection>> = [
 	{ value: "auto", label: "Auto" },
@@ -1971,6 +1986,9 @@ function reflect(next: DevOverrides): void {
 		else delete root.dataset.devDiscoveryCall;
 		if (next.calendarInspect !== "auto") root.dataset.devCalendarInspect = next.calendarInspect;
 		else delete root.dataset.devCalendarInspect;
+		if (next.calendarAuthoring !== "auto") {
+			root.dataset.devCalendarAuthoring = next.calendarAuthoring;
+		} else delete root.dataset.devCalendarAuthoring;
 		if (next.conferencingConnection !== "auto") {
 			root.dataset.devConferencingConnection = next.conferencingConnection;
 		} else delete root.dataset.devConferencingConnection;
@@ -2165,6 +2183,7 @@ function reflect(next: DevOverrides): void {
 		delete root.dataset.devCheckoutPayment;
 		delete root.dataset.devFxCheckout;
 		delete root.dataset.devSpendRequests;
+		delete root.dataset.devCalendarAuthoring;
 		delete root.dataset.devSaved;
 		delete root.dataset.devPromoDismissal;
 		delete root.dataset.devDiscoveryViewer;

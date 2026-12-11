@@ -72,6 +72,15 @@
 	font-size: var(--ui-stat-meta-size);
 }
 
+/* A control on the figure's line (a currency picker): the meta register, never the figure's. */
+.ui-stat__control {
+	display: inline-flex;
+	align-items: center;
+	min-inline-size: 0;
+	font-size: var(--ui-stat-meta-size);
+	font-weight: var(--fw-normal);
+}
+
 .ui-stat__icon {
 	display: inline-flex;
 	flex: none;

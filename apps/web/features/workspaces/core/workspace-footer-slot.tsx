@@ -8,7 +8,7 @@ import {
 	resolveRoster,
 	resolveWorkspaceConsole,
 } from "./workspace-ssr.ts";
-import { entityAgendaPage } from "./calendar-module-model.ts";
+import { entityAgendaPage, entityCalendarScope } from "./calendar-module-model.ts";
 import {
 	activeModuleOf,
 	channelSlugOfPath,
@@ -118,14 +118,15 @@ export async function workspaceFooterFor(url: URL, actor: ReadActor): Promise<Co
 	}
 
 	// On Calendar the band is `/calendar`'s rig: the zoom ruler, the display options and Export
-	// (Decision #403). The union is read-only and a connection is a person's, so it offers no create,
-	// import or connect.
+	// (Decision #403), and New event for a holder of `manage_calendar` (Decision #725). A connection
+	// is a person's, so it offers no import or connect.
 	if (bootstrap.activeModule === "calendar") {
 		const read = await resolveEntityCalendar(bootstrap.workspace, actor, url);
 		return (
 			<CalendarFooterRig
 				surface="entity"
 				initial={read.page ? entityAgendaPage(read.page) : null}
+				canAuthor={entityCalendarScope(bootstrap.workspace, url.pathname).canAuthor}
 			/>
 		);
 	}

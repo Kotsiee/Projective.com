@@ -75,10 +75,13 @@ import { emptyReschedule } from "./coordination-plan.ts";
 import { calendarWindow } from "./calendar-window.ts";
 import {
 	ENTITY_CALENDAR_CONCURRENCY,
+	type EntityCalendarOwner,
 	type EntityCalendarParams,
 	entityProjectIds,
 	mapPooled,
 	mergeEntityCalendar,
+	seatEntityEvent,
+	seatEntityEvents,
 } from "./entity-calendar.ts";
 
 /**
@@ -1189,8 +1192,39 @@ async function readEventsByIds(
 }
 
 /**
+ * The team and business schedules among `scheduleIds` that the reader is a member of (Decision #725),
+ * each with whether they manage it. RLS reads a member their entity's schedule row and nobody else's,
+ * so a schedule missing here is one the reader is no member of.
+ */
+async function readEntitySeats(
+	actor: ReadActor & { accessToken: string },
+	scheduleIds: readonly string[],
+): Promise<Map<string, boolean>> {
+	const ids = [...new Set(scheduleIds)];
+	if (ids.length === 0) return new Map();
+	const { data, error } = await db(actor, "scheduling").from("schedules")
+		.select("id, owner_type").in("id", ids);
+	if (error) throw new Error(`scheduling.schedules read failed: ${error.message}`);
+	const entity = ((data ?? []) as { id: string; owner_type: string }[])
+		.filter((s) => s.owner_type === "team" || s.owner_type === "business");
+	const answers = await Promise.all(
+		entity.map((s) =>
+			db(actor, "scheduling").rpc("fn_can_manage_schedule", { p_schedule: s.id })
+		),
+	);
+	return new Map(entity.map((s, i) => {
+		const answer = answers[i];
+		if (answer.error) {
+			throw new Error(`scheduling.fn_can_manage_schedule failed: ${answer.error.message}`);
+		}
+		return [s.id, answer.data === true];
+	}));
+}
+
+/**
  * The caller's entries among `ids`, assembled exactly as their agenda draws them — what a write on
- * `/calendar` answers with, so the entry a host just saved is the entry a reload shows.
+ * `/calendar` answers with, so the entry a host just saved is the entry a reload shows. An entry on a
+ * team's or business's schedule is seated as the entity's calendar seats it (Decision #725).
  */
 export async function readEntries(
 	actor: ReadActor & { accessToken: string },
@@ -1199,12 +1233,21 @@ export async function readEntries(
 ): Promise<CalendarEvent[]> {
 	const rows = await readEventsByIds(actor, ids);
 	if (rows.length === 0) return [];
-	const tz = await readerZone(actor, await readOwnSchedule(actor));
+	const own = await readOwnSchedule(actor);
+	const elsewhere = rows
+		.filter((r) => !r.project_id && r.schedule_id && r.schedule_id !== own?.id)
+		.map((r) => r.schedule_id as string);
+	const [tz, seats] = await Promise.all([
+		readerZone(actor, own),
+		readEntitySeats(actor, elsewhere),
+	]);
+	const byId = new Map(rows.map((row) => [row.id, row]));
+	const seated = seatEntityEvents((await assemble(actor, rows, tz, now)).events, byId, seats);
 	return withOwnReminders(
 		actor,
 		// A connected entry can be organised, and without its details would come back as a bare Busy.
-		await withOwnDetails(actor, (await assemble(actor, rows, tz, now)).events),
-		new Map(rows.map((row) => [row.id, row])),
+		await withOwnDetails(actor, seated),
+		byId,
 	);
 }
 
@@ -1371,10 +1414,57 @@ export async function readProjectCalendar(
 
 // #region Entity calendar
 /**
+ * The entity's OWN entries (Decision #725): the live rows on its schedule over the project window,
+ * with no engagement behind them, assembled as every entry is and seated for the reader — one of its
+ * members, and the host only when they manage the calendar — with whether they may add one. RLS reads
+ * the schedule and its rows to the entity's active members alone, so anyone else reads none.
+ * `canCreate` is asked of `fn_owner_manages`, the predicate the schedule's write policy asks, so it
+ * holds before the entity's first entry has opened a schedule at all.
+ */
+async function readEntityEntries(
+	actor: ReadActor & { accessToken: string },
+	owner: EntityCalendarOwner,
+	tz: string,
+	now: number,
+): Promise<{ events: CalendarEvent[]; canCreate: boolean }> {
+	const sched = db(actor, "scheduling");
+	const [schedule, manages] = await Promise.all([
+		sched.from("schedules").select("id")
+			.eq("owner_type", owner.kind).eq("owner_id", owner.id).maybeSingle(),
+		sched.rpc("fn_owner_manages", { p_owner_type: owner.kind, p_owner_id: owner.id }),
+	]);
+	if (schedule.error) throw new Error(`scheduling.schedules read failed: ${schedule.error.message}`);
+	if (manages.error) throw new Error(`scheduling.fn_owner_manages failed: ${manages.error.message}`);
+	const canCreate = manages.data === true;
+	const scheduleId = (schedule.data as { id: string } | null)?.id;
+	if (!scheduleId) return { events: [], canCreate };
+	const window = calendarWindow("project", now);
+	const rows = await readPaged<EventRow>(
+		() =>
+			sched.from("events").select(EVENT_COLUMNS)
+				.eq("schedule_id", scheduleId)
+				.is("project_id", null)
+				.is("archived_at", null)
+				.gte("ends_at", new Date(window.from).toISOString())
+				.lt("starts_at", new Date(window.to).toISOString())
+				.order("starts_at", { ascending: true }).order("id"),
+		"scheduling.events",
+	);
+	if (rows.length === 0) return { events: [], canCreate };
+	const seated = (await assemble(actor, rows, tz, now)).events
+		.map((event) => seatEntityEvent(event, canCreate));
+	return {
+		events: await withOwnReminders(actor, seated, new Map(rows.map((row) => [row.id, row]))),
+		canCreate,
+	};
+}
+
+/**
  * A team's or business's console Calendar (Decision #308): every one of `params.projectIds` read as
  * the reader through {@link readProjectCalendar} — so RLS decides which projects, meetings and
- * deadlines exist for them — and folded into one page by {@link mergeEntityCalendar}. A project the
- * reader may not see is simply absent; a project whose read FAILS fails the whole page, because a
+ * deadlines exist for them — with, for `params.owner`, the entity's own entries beside them
+ * ({@link readEntityEntries}, Decision #725), folded into one page by {@link mergeEntityCalendar}. A
+ * project the reader may not see is simply absent; a read that FAILS fails the whole page, because a
  * union missing one engagement without saying so would be passed off as the entity's schedule.
  */
 export async function readEntityCalendar(
@@ -1382,14 +1472,25 @@ export async function readEntityCalendar(
 	params: EntityCalendarParams,
 	now: number,
 ): Promise<CalendarPage> {
-	const pages = await mapPooled(
-		entityProjectIds(params.projectIds),
-		ENTITY_CALENDAR_CONCURRENCY,
-		(projectId) => readProjectCalendar(actor, { projectId }, now),
-	);
+	const zone = () => readOwnSchedule(actor).then((own) => readerZone(actor, own));
+	const owner = params.owner;
+	const [pages, own] = await Promise.all([
+		mapPooled(
+			entityProjectIds(params.projectIds),
+			ENTITY_CALENDAR_CONCURRENCY,
+			(projectId) => readProjectCalendar(actor, { projectId }, now),
+		),
+		owner
+			? zone().then(async (tz) => ({ tz, ...await readEntityEntries(actor, owner, tz, now) }))
+			: Promise.resolve(null),
+	]);
 	const visible = pages.filter((p): p is CalendarPage => p !== null);
-	const timezone = visible[0]?.timezone ?? await readerZone(actor, await readOwnSchedule(actor));
-	return mergeEntityCalendar(visible, { ref: params.ref, title: params.title, timezone, now });
+	const timezone = own?.tz ?? visible[0]?.timezone ?? await zone();
+	return mergeEntityCalendar(
+		visible,
+		{ ref: params.ref, title: params.title, timezone, now, canCreate: own?.canCreate ?? false },
+		own?.events ?? [],
+	);
 }
 // #endregion
 

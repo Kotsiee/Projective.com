@@ -22,7 +22,8 @@ import type { ConsoleProfile, ConsoleProfilePage } from "../core/console-profile
  * - **The owner bar** — `← Back` to the console's Overview at the start; the score's split pill in the
  *   centre (a team's Discovery Score, a business's Readiness Score — `pill`, drawn by the caller from
  *   the same server data the Overview reads); and at the end {@link OwnerBar}'s View as a visitor
- *   (`eye`) and Settings, icon-only, each with a `Tooltip` and an `aria-label`.
+ *   (`eye`), View public profile (`globe`, a link to `/@handle`) and Settings, icon-only, each with a
+ *   `Tooltip` and an `aria-label`.
  * - **The page** — {@link ProfileHero}, {@link OwnerContextBar}, Services, Products, and the sections
  *   ({@link ProfileTabs} over {@link ProfilePanels}: Work's showcase, About, Members, Reviews…), every
  *   section rendered and switched in place at `?tab=` on the console's own address (`hostPath`).
@@ -40,6 +41,8 @@ export interface ConsoleProfileHostProps {
 	backHref: string;
 	/** The console's Settings. */
 	settingsHref: string | null;
+	/** The entity's public page (`/@handle`) — the owner bar's View public profile. */
+	publicHref: string;
 	/** The console Profile's own address — where the sections live (`?tab=`). */
 	hostPath: string;
 	/** The score's split pill, compact, or `null` for a viewer it is not read for. */
@@ -73,7 +76,12 @@ export function ConsoleProfileHost(props: ConsoleProfileHostProps): JSX.Element 
 					/>
 				</div>
 				{pill ? <div class="pf-ownerbar__centre">{pill}</div> : null}
-				<OwnerBar personal={false} consoleSettingsHref={props.settingsHref} edit={owner.edit} />
+				<OwnerBar
+					personal={false}
+					consoleSettingsHref={props.settingsHref}
+					publicHref={props.publicHref}
+					edit={owner.edit}
+				/>
 			</div>
 			<div class="pf">
 				<ProfileHero

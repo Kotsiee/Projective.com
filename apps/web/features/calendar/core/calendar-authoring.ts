@@ -28,8 +28,14 @@ import type { MenuItem } from "@ui/types/mod.ts";
  */
 
 // #region The bodies
-/** The calendar bodies: `/calendar`, an engagement's calendar, and `/[handle]/availability`. */
-export type CalendarHost = "personal" | "project" | "schedule";
+/**
+ * The calendar bodies: `/calendar`, an engagement's calendar, `/[handle]/availability`, and a team's or
+ * business's console calendar (`entity`). Since Decision #725 an entity's calendar holds entries of its
+ * own, written through the same door with an `owner`, so it authors them — and only them, and only for
+ * a `manage_calendar` holder, which the body checks before it asks this table. It imports nothing: a
+ * file's entries are a person's.
+ */
+export type CalendarHost = "personal" | "project" | "schedule" | "entity";
 
 /** Every authoring control a calendar body can render. */
 export type AuthoringAction =
@@ -54,6 +60,7 @@ const BY_HOST: Readonly<Record<CalendarHost, readonly AuthoringAction[]>> = {
 	personal: ["create", "keyboardCreate", "move", "edit", "delete", "import"],
 	project: [],
 	schedule: [],
+	entity: ["create", "keyboardCreate", "move", "edit", "delete"],
 };
 
 /** The authoring controls a body renders. Each one has a door ({@link AUTHORING_DOOR}). */

@@ -5,6 +5,7 @@ import {
 	type CalendarEvent,
 	type CalendarEventKind,
 	type EntryFields,
+	type EntryOwner,
 	type EntryReminder,
 	type EntryRoom,
 	pickedAccent,
@@ -85,6 +86,11 @@ export interface CalendarComposerOptions {
 	 * taken back with the server's reason. Absent, every write stays session-local.
 	 */
 	persist?: boolean;
+	/**
+	 * The team or business whose own calendar a create writes to (Decision #725). Absent, a create goes
+	 * on the caller's own. Edits, moves and deletes need none: the server finds the entry's calendar.
+	 */
+	owner?: EntryOwner | null;
 }
 
 /** One calendar body's entries, draft, composer round trip and modal handlers. */
@@ -206,7 +212,8 @@ export function useCalendarComposer(opts: CalendarComposerOptions): CalendarComp
 		events.value = [...events.value, ...made];
 		if (!optsRef.current.persist) return;
 		const pending = new Set(made.map((e) => e.id));
-		void ScheduleService.create(made.map(fieldsOf), room, reminders).then((res) => {
+		const owner = optsRef.current.owner ?? null;
+		void ScheduleService.create(made.map(fieldsOf), room, reminders, owner).then((res) => {
 			const rest = events.peek().filter((e) => !pending.has(e.id));
 			events.value = res.ok && res.data ? [...rest, ...res.data.events] : rest;
 			if (!res.ok) refuse(res.message);

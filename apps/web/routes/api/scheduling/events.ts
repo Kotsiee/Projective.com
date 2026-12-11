@@ -11,7 +11,9 @@ import { ScheduleBackendService } from "@server/services/scheduling/ScheduleBack
 /**
  * `/api/scheduling/events` — the caller's OWN `/calendar` entries (Decision #328 (a)):
  * `POST` creates (one, or a daily series in one write), `PATCH` edits one, `DELETE ?eventId=` takes
- * one off the calendar (archived, never deleted).
+ * one off the calendar (archived, never deleted). A `POST` naming an `owner` (`{ kind, handle }`)
+ * creates on that team's or business's own calendar instead, and `PATCH` / `DELETE` reach an entry on
+ * one for a member holding `manage_calendar` (Decision #725).
  *
  * Thin: guard that somebody is signed in, Zod-validate, delegate to the fat
  * {@link ScheduleBackendService}, map the result. The no-past-create rule, the host-only gate on

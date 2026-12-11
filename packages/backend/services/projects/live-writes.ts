@@ -2385,6 +2385,10 @@ const ROOT_STAGE_NAME: Record<ProjectCreateFormat, string> = {
  * The root stage is sent explicitly rather than left to the RPC's implicit one, which is always named
  * "Delivery" and copies the project's brief. A pipeline's baseline is a per-ticket rate, so it prices
  * the stage only; a one-off's is the whole escrow figure, so it is also the project budget.
+ *
+ * A `business` scope bills the draft to that business (`client_business_id` — a business console's
+ * Create project, Decision #724); the door checks the creator's active seat, `manage_projects` and a
+ * published business. A personal project is never billed to anyone, so it never carries one.
  */
 export function createProjectPayload(
 	input: CreateProject,
@@ -2392,7 +2396,12 @@ export function createProjectPayload(
 ): Record<string, unknown> {
 	const columns = createFormatToColumns(input.format, input.hasStages);
 	const descriptionHtml = plainTextToHtml(input.description);
+	const billedTo = input.scopeType === "business" && input.personal !== true &&
+			UUID_RE.test(input.scopeId)
+		? input.scopeId
+		: null;
 	return {
+		...(billedTo ? { client_business_id: billedTo } : {}),
 		// The pipeline (and ticket) it is born linked to (Decision #678); the door checks it again. With a
 		// ticket, the files the creator ticked from it (Decision #679), checked again by step 10b.
 		...(link

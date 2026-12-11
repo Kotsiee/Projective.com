@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "supabaseClient";
 import type {
+	AssetActor,
 	AssetCrumb,
 	AssetFolder,
 	AssetItem,
@@ -18,6 +19,8 @@ import type {
 	StorageQuota,
 } from "@projective/types/files";
 import {
+	type EntityMount,
+	entityMountOf,
 	folderHref,
 	folderQueryHref,
 	mediaProxyHref,
@@ -46,6 +49,15 @@ import { assetMatches, nameMatches, needleOf } from "./list-filter.ts";
 import { rescanStaleLinks } from "./link-rescan.ts";
 import { sealArchivedPage } from "./archived-drive.ts";
 import { libraryTree } from "./library-tree.ts";
+import {
+	entityMountNodes,
+	mountCrumbs,
+	type MountedProject,
+	type MountOwner,
+	projectMountFolder,
+	projectMountSegment,
+	rollupByProject,
+} from "./entity-mounts.ts";
 
 /**
  * live-library — the `/files` hub's reads, live against `files.*` under the caller's own session.
@@ -479,11 +491,15 @@ export async function listHub(actor: Actor, params: AssetListParams, base = "/fi
  * anybody else gets the same 404 as an unknown id, so the read cannot be used to learn that an entity
  * exists. The crumbs address the console route, where a folder path rides in the query. An archived
  * entity's drive answers read-only, nothing in it managed ({@link sealArchivedPage}, Decision #315).
+ * Its two read-only mounts, Project files and Shared with {entity}, answer through
+ * {@link listEntityMount} (Decision #723).
  */
 export async function listWorkspace(actor: Actor, entityId: string, params: AssetListParams): Promise<Result<AssetListPage>> {
 	const seat = await entitySeatOf(actor, entityId);
 	if (!seat) return { ok: false, status: 404, message: "There's no drive here for you." };
 	const base = workspaceHref(seat.owner.ownerType, seat.handle, "files");
+	const mount = entityMountOf(params.path);
+	if (mount) return await listEntityMount(actor, seat, mount, params, base);
 	const res = await listLibrary(actor, seat.owner, params, {
 		scope: "workspace",
 		rootLabel: seat.name,
@@ -520,10 +536,11 @@ async function listLibrary(
 	// A stored "could not check" verdict is asked again once it is old enough; never awaited.
 	void rescanStaleLinks(here);
 	const childRows = lib.folders.filter((f) => f.parent_folder_id === folderId);
-	const [downloaded, slugs, quota] = await Promise.all([
+	const [downloaded, slugs, quota, uploaders] = await Promise.all([
 		downloadedOf(actor, here.map((it) => it.id)),
 		shareSlugsOf(actor, here.map((it) => it.id), childRows.map((f) => f.id)),
 		readQuota(actor, owner),
+		view.scope === "workspace" ? uploadersOf(actor, here.map((it) => it.owner_user_id)) : undefined,
 	]);
 	const ctx: AssetContext = {
 		viewerId: actor.userId,
@@ -531,6 +548,7 @@ async function listLibrary(
 		downloaded,
 		shareSlugs: slugs.items,
 		now: Date.now(),
+		uploaders,
 	};
 	const page = pageOf(projectMatching(here, params, (row) => toAssetItem(row, ctx)), params);
 	const sizes = rollups(lib);
@@ -627,6 +645,255 @@ async function listMounted(
 
 // #endregion
 
+// #region Console drive mounts
+/**
+ * Who uploaded a console drive's rows, by user id (Decision #723): every member's files sit together
+ * there, so a card's and the inspector's uploader is a person rather than "My library". One read of
+ * the public profiles under the caller's session; a profile it cannot read leaves its rows unnamed,
+ * and a failed read names nobody rather than failing the page.
+ */
+async function uploadersOf(
+	actor: Actor,
+	ownerIds: readonly (string | null)[],
+): Promise<Map<string, AssetActor>> {
+	const ids = [
+		...new Set(ownerIds.filter((id): id is string => typeof id === "string" && id !== "")),
+	];
+	const out = new Map<string, AssetActor>();
+	if (ids.length === 0) return out;
+	const res = await getUserClient(actor.accessToken).schema("org").from("users_public")
+		.select("user_id, username, first_name, last_name")
+		.in("user_id", ids);
+	if (res.error) {
+		console.warn("[files:uploaders]", res.error.message);
+		return out;
+	}
+	type ProfileRow = {
+		user_id: string;
+		username: string | null;
+		first_name: string | null;
+		last_name: string | null;
+	};
+	for (const row of (res.data ?? []) as ProfileRow[]) {
+		const full = [row.first_name, row.last_name].filter(Boolean).join(" ").trim();
+		const name = clamp(full, 120) || (row.username ? clamp(`@${row.username}`, 120) : "");
+		if (!name) continue;
+		out.set(row.user_id, {
+			id: row.user_id,
+			name,
+			avatar: null,
+			handle: row.username ? clamp(row.username, 40) : null,
+		});
+	}
+	return out;
+}
+
+/** One engagement `files.list_entity_projects` answers. The id stays server-side; the slug routes. */
+interface EntityProjectRow {
+	project_id: string;
+	slug: string;
+	title: string;
+	status: string;
+	created_at: string;
+	updated_at: string;
+}
+
+/** The most files Shared with {entity} lists: its id list rides one PostgREST `in` filter. */
+const SHARED_MOUNT_WINDOW = 100;
+
+/** The mounts' owner, as the pure model names it. */
+function mountOwnerOf(seat: EntitySeat): MountOwner {
+	return { ownerType: seat.owner.ownerType, ownerId: seat.owner.ownerId, name: seat.name };
+}
+
+/**
+ * The engagements the entity delivers (a team) or commissions (a business), through the definer that
+ * answers an active member only (Decision #723). The entity is the seat's, never a payload's.
+ */
+async function entityProjectsOf(actor: Actor, seat: EntitySeat): Promise<EntityProjectRow[]> {
+	const { data, error } = await getUserClient(actor.accessToken).schema("files")
+		.rpc("list_entity_projects", { p_kind: seat.owner.ownerType, p_entity_id: seat.owner.ownerId });
+	if (error) throw new Error(`files.list_entity_projects failed: ${error.message}`);
+	return (data ?? []) as EntityProjectRow[];
+}
+
+/**
+ * The files granted to the entity itself, newest grant first, as ids (Decision #723): the newest
+ * {@link SHARED_MOUNT_WINDOW}, which also bounds the id list the rows are then read by.
+ */
+async function sharedItemIdsOf(actor: Actor, seat: EntitySeat): Promise<string[]> {
+	const { data, error } = await getUserClient(actor.accessToken).schema("files")
+		.rpc("list_shared_with_entity", {
+			p_kind: seat.owner.ownerType,
+			p_entity_id: seat.owner.ownerId,
+			p_limit: SHARED_MOUNT_WINDOW,
+		});
+	if (error) throw new Error(`files.list_shared_with_entity failed: ${error.message}`);
+	return ((data ?? []) as Array<{ item_id: string }>).map((row) => row.item_id);
+}
+
+/**
+ * Each engagement with what the viewer can read under it: the `project` bucket's settled files
+ * anchored on its id, read under the caller's own session, so a member who cannot open a project's
+ * files sees its folder empty.
+ */
+async function mountedProjectsOf(
+	actor: Actor,
+	projects: readonly EntityProjectRow[],
+): Promise<MountedProject[]> {
+	if (projects.length === 0) return [];
+	const rows = await getUserClient(actor.accessToken).schema("files").from("items")
+		.select("storage_path, size_bytes")
+		.eq("bucket_id", "project")
+		.eq("status", SETTLED)
+		.is("deleted_at", null)
+		.or(projects.map((p) => `storage_path.like.${p.project_id}/*`).join(","))
+		.limit(LIBRARY_WINDOW);
+	if (rows.error) throw new Error(`files.items read failed: ${rows.error.message}`);
+	const rolled = rollupByProject(
+		((rows.data ?? []) as Array<{ storage_path: string; size_bytes: number | string | null }>)
+			.map((row) => ({ storage_path: row.storage_path, size_bytes: bytesOf(row.size_bytes) })),
+	);
+	return projects.map((p) => ({
+		slug: p.slug,
+		title: clamp(p.title, 200) || "Project",
+		fileCount: rolled.get(p.project_id)?.fileCount ?? 0,
+		sizeBytes: rolled.get(p.project_id)?.sizeBytes ?? 0,
+		createdAt: p.created_at,
+		updatedAt: p.updated_at,
+	}));
+}
+
+/**
+ * The drive's two mount roots for its folder panel. A mount that cannot be read is left out, and the
+ * library still renders: the panel never loses the drive's own folders to a mount's failure.
+ */
+async function entityMountTree(actor: Actor, seat: EntitySeat): Promise<AssetTreeNode[]> {
+	try {
+		const [projects, shared] = await Promise.all([
+			entityProjectsOf(actor, seat).then((rows) => mountedProjectsOf(actor, rows)),
+			sharedItemIdsOf(actor, seat),
+		]);
+		return entityMountNodes(mountOwnerOf(seat), projects, shared.length);
+	} catch (error) {
+		console.error("[files:tree-mounts]", error instanceof Error ? error.message : error);
+		return [];
+	}
+}
+
+/**
+ * One mounted location of a console drive (Decision #723): Project files (a folder per engagement),
+ * one engagement (the flat view of every file stored under it, attachments and submissions alike) or
+ * Shared with {entity} (the files granted to the entity itself). Read-only, nothing managed, no share
+ * slug: each file is managed where it lives. An engagement's own submissions tree stays on the
+ * project's Files, so a deeper path, like any mount address that names nothing, is the folder 404.
+ * The entity's allowance rides along so the footer's ring holds still across the mounts.
+ */
+async function listEntityMount(
+	actor: Actor,
+	seat: EntitySeat,
+	mount: EntityMount,
+	params: AssetListParams,
+	base: string,
+): Promise<Result<AssetListPage>> {
+	const missing = { ok: false as const, status: 404, message: "No such folder." };
+	if (mount.kind === "unknown" || (mount.kind === "project" && mount.nodePath.length > 0)) {
+		return missing;
+	}
+	const owner = mountOwnerOf(seat);
+	const client = getUserClient(actor.accessToken);
+	const quotaRead = readQuota(actor, seat.owner);
+
+	let rows: ItemRow[] = [];
+	let folders: AssetFolder[] = [];
+	let crumbs: AssetCrumb[];
+	let folderId: string;
+	if (mount.kind === "shared") {
+		const ids = await sharedItemIdsOf(actor, seat);
+		if (ids.length > 0) {
+			const read = await filesDb(actor).from("items").select(ITEM_COLUMNS)
+				.in("id", ids)
+				.is("deleted_at", null);
+			if (read.error) throw new Error(`files.items read failed: ${read.error.message}`);
+			rows = (read.data ?? []) as unknown as ItemRow[];
+		}
+		crumbs = mountCrumbs(base, owner, { kind: "shared" });
+		folderId = crumbs[crumbs.length - 1].id ?? "";
+	} else {
+		const projects = await entityProjectsOf(actor, seat);
+		if (mount.kind === "projects") {
+			const needle = needleOf(params);
+			folders = (await mountedProjectsOf(actor, projects))
+				.filter((p) => nameMatches(needle, p.title))
+				.map((p) => projectMountFolder(p, owner));
+			crumbs = mountCrumbs(base, owner, { kind: "projects" });
+			folderId = crumbs[crumbs.length - 1].id ?? "";
+		} else {
+			const project = projects.find((p) => p.slug === mount.projectSlug);
+			if (!project) return missing;
+			const read = await client.schema("files").from("items").select(ITEM_COLUMNS)
+				.eq("bucket_id", "project")
+				.like("storage_path", `${project.project_id}/%`)
+				.eq("status", SETTLED)
+				.is("deleted_at", null)
+				.order("created_at", { ascending: false })
+				.limit(LIBRARY_WINDOW);
+			if (read.error) throw new Error(`files.items read failed: ${read.error.message}`);
+			rows = (read.data ?? []) as unknown as ItemRow[];
+			crumbs = mountCrumbs(base, owner, {
+				kind: "project",
+				slug: project.slug,
+				title: project.title,
+			});
+			folderId = projectMountSegment(project.slug);
+		}
+	}
+
+	// Where a mounted file sits, as the inspector's Where reads it: the mount's own trail, never the
+	// owner's library folders, which this viewer has no business seeing.
+	const trail = crumbs.slice(1).map((crumb) => clamp(crumb.label, 120));
+	const [downloaded, uploaders] = await Promise.all([
+		downloadedOf(actor, rows.map((row) => row.id)),
+		uploadersOf(actor, rows.map((row) => row.owner_user_id)),
+	]);
+	const ctx: AssetContext = {
+		viewerId: actor.userId,
+		folderPaths: new Map(),
+		downloaded,
+		shareSlugs: new Map(),
+		now: Date.now(),
+		uploaders,
+	};
+	const page = pageOf(
+		projectMatching(
+			rows,
+			params,
+			(row) => ({ ...toAssetItem(row, ctx), folderPath: trail, canManage: false, shareSlug: null }),
+		),
+		params,
+	);
+	const quota = await quotaRead;
+	return {
+		ok: true,
+		data: {
+			scope: "workspace",
+			subjectId: seat.owner.ownerId,
+			folderId,
+			items: page.items,
+			folders,
+			crumbs,
+			hasMore: page.hasMore,
+			nextCursor: page.nextCursor,
+			total: page.total,
+			viewerId: actor.userId,
+			readOnly: true,
+			quota: quota.ok ? quota.data : null,
+		},
+	};
+}
+
+// #endregion
+
 // #region Drive list
 
 /** The assets mounted from one connected drive — the caller's own connection, by RLS. */
@@ -674,9 +941,10 @@ export async function listDrive(actor: Actor, connectionId: string, params: Asse
 // #region Tree
 
 /**
- * A team's or business's drive as a tree: its root and every live folder, for the Files module's
- * folder panel. The seat check is {@link listWorkspace}'s, so a stranger, a departed member and an
- * unknown id all get the same 404; an archived entity's nodes are read-only.
+ * A team's or business's drive as a tree: its root and every live folder, then its two read-only
+ * mounts, Project files and Shared with {entity} (Decision #723), for the Files module's folder panel.
+ * The seat check is {@link listWorkspace}'s, so a stranger, a departed member and an unknown id all get
+ * the same 404; an archived entity's nodes are read-only.
  */
 export async function readWorkspaceTree(
 	actor: Actor,
@@ -684,8 +952,11 @@ export async function readWorkspaceTree(
 ): Promise<Result<AssetTreeNode[]>> {
 	const seat = await entitySeatOf(actor, entityId);
 	if (!seat) return { ok: false, status: 404, message: "There's no drive here for you." };
-	const lib = await loadLibrary(actor, seat.owner);
-	return { ok: true, data: [libraryTree(lib, seat.name, seat.archived)] };
+	const [lib, mounts] = await Promise.all([
+		loadLibrary(actor, seat.owner),
+		entityMountTree(actor, seat),
+	]);
+	return { ok: true, data: [libraryTree(lib, seat.name, seat.archived), ...mounts] };
 }
 
 /** The short name a drive goes by in the hub, where the catalogue's label says more than a row needs. */

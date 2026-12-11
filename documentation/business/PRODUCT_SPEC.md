@@ -5621,6 +5621,29 @@ who shared it, through what, at what level and when, newest first. A file set ba
 the list. A block between two people is not checked, because the platform has no blocking yet
 (#402 (e), deferred).
 
+**A team's or business's drive also shows what it works with (Decision #723).** Below the
+workspace's own library, its Files tree carries two read-only places. **Project files** holds one
+folder per project the team delivers (it holds a live seat on one of the project's stages) or the
+business commissions (it is the project's client, and the project is past its draft and not
+archived). Each opens that project's files where the project keeps them: nothing is copied, and none
+of it counts against the workspace's storage. **Shared with {workspace}** lists every file people
+shared with the workspace from their Access panel, whoever owns it, while the share stands; a file
+set back to Only you, or removed, leaves it. Only files can be shared, not folders, so only files
+appear there. Every active member sees which projects are listed, but inside one each person sees
+only the files they can already open in that project, so a member who is not on it finds it empty.
+Every active member can view and download what is shared with the workspace. Nobody renames, moves
+or deletes anything in either place, because each file stays managed where it lives. The workspace's own
+library is unchanged: every active member can view and upload, and only a file's uploader can rename,
+move or delete it.
+
+**The details panel describes what is picked (Decision #723).** On every file drive the panel opened
+from the header describes the folder being viewed when nothing is picked (what it holds, its size,
+who may do what there, with New folder and Copy folder link where they apply), one folder or one file
+when one is picked (a file's name can be changed there by whoever may manage it, and it opens in the
+full inspector), and several items as a batch: how many, their combined size, and Download, Move and
+Delete for those the person may act on. On a team's or business's drive each file names the member
+who uploaded it, since everyone's files sit together there.
+
 A share link is **read-only** and revocable. Its slug is opaque, server-minted and high-entropy: it
 is a credential, so it is never enumerable, never derived from the asset id or the owner, and the
 share route is excluded from indexing. Every dead state — unknown, expired, revoked, or past its
