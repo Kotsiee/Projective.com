@@ -50,6 +50,7 @@ import { isSlug } from "@projective/types/slugs";
 import type { ReadActor } from "../read-actor.ts";
 import { clampOr, projectsDb, toSubmissionStatus, UUID_RE } from "./live-support.ts";
 import { refusalFrom, type WriteOutcome, type WriteRefusal } from "./live-writes.ts";
+import { screenSurface, surfacePorts } from "../messaging/surface-screen.ts";
 
 /**
  * live-settlement — the RLS-scoped write path for the client decisions that move deliverables and
@@ -264,6 +265,14 @@ export async function reviewSubmissionRow(
 	if (!submission || submission.project_stage_id !== target.stageId) return null;
 
 	const notes = input.notes.trim();
+	// Tier 1 (T&S P2c): feedback the submitter will read (and a revision round's reason, which a revise
+	// verdict copies from it) is refused while the project is protected if it carries a contact or
+	// payment detail; Tier 2 masks the rest.
+	const leaked = await screenSurface(
+		[{ field: "notes", text: notes }],
+		surfacePorts(actor, "submission", "stage", target.stageId),
+	);
+	if (leaked) return { refusal: leaked };
 	const { data, error } = await db.rpc("review_submission", {
 		p_submission_id: input.submissionId,
 		p_decision: input.decision,
@@ -308,6 +317,11 @@ export async function requestPaidRevisionRow(
 		return null;
 	}
 
+	const leaked = await screenSurface(
+		[{ field: "notes", text: input.notes }],
+		surfacePorts(actor, "revision", "stage", target.stageId),
+	);
+	if (leaked) return { refusal: leaked };
 	const { data, error } = await db.rpc("request_paid_revision", {
 		p_submission_id: input.submissionId,
 		p_feedback: { global: input.notes.trim() },

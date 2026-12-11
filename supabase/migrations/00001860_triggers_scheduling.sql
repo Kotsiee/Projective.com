@@ -143,6 +143,16 @@ CREATE OR REPLACE TRIGGER trg_event_creator
     FOR EACH ROW EXECUTE FUNCTION scheduling.fn_stamp_event_creator ();
 
 -- A new time reaches a guest however it was made: a host's own move, or a round closing.
+-- An engagement's calendar entry (its project's, or its room's) is masked while the project is
+-- protected, title and agenda, and queued for Tier 3 (T&S P2c; Decision #742;
+-- comms.tg_mask_protected_surface, 00001300). Masked BEFORE the row is stored, so every mirror and
+-- every outbound calendar copy (trg_event_mirrors) carries the masked text. Named to fire after
+-- trg_event_creator.
+CREATE OR REPLACE TRIGGER trg_event_mask_protected
+    BEFORE INSERT OR UPDATE OF title, description, project_id, channel_id ON scheduling.events
+    FOR EACH ROW
+    EXECUTE FUNCTION comms.tg_mask_protected_surface();
+
 CREATE OR REPLACE TRIGGER trg_guest_moved
     AFTER UPDATE OF starts_at, ends_at ON scheduling.events
     FOR EACH ROW

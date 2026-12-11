@@ -33,9 +33,9 @@ signed-in person).
 
 | Tier             |   Score | Flows counted | ✅ |  🟡 | ❌ | Critical not ✅ |
 | :--------------- | ------: | ------------: | -: | --: | -: | --------------: |
-| **Investor MVP** | **92%** |            61 | 52 |   9 |  0 |               7 |
-| **UAT**          | **87%** |           194 | 145 |  47 |  2 |              12 |
-| **Production**   | **81%** |           257 | 166 |  75 | 16 |              20 |
+| **Investor MVP** | **93%** |            61 | 53 |   8 |  0 |               6 |
+| **UAT**          | **87%** |           194 | 146 |  46 |  2 |              11 |
+| **Production**   | **81%** |           257 | 167 |  74 | 16 |              19 |
 
 Seven ⏸ flows are excluded. The flow scores run higher than PRODUCTION_READINESS.md's because most
 flows complete end to end today; what they lack sits mostly in the platform layer that file tracks
@@ -45,12 +45,12 @@ flows complete end to end today; what they lack sits mostly in the platform laye
 | :----------------------------------------------- | ----: | -: | -: | -: | -: | ----: |
 | ID — Identity, account, profile & public site    |    56 | 35 | 18 |  1 |  2 |   81% |
 | MK — Discovery, marketplace, checkout & sessions |    66 | 40 | 21 |  4 |  1 |   81% |
-| PJ — Projects, collaboration, files & calendar   |    78 | 59 | 16 |  1 |  2 |   89% |
+| PJ — Projects, collaboration, files & calendar   |    78 | 60 | 15 |  1 |  2 |   90% |
 | MW — Money, workspaces, legal & operator         |    64 | 32 | 20 | 10 |  2 |   71% |
 
 **Critical flows not yet ✅, by the tier they gate:**
 
-- **MVP:** PJ-17, 49, 57 · MW-01, 15, 33, 38
+- **MVP:** PJ-17, 49 · MW-01, 15, 33, 38
 - **UAT:** ID-16, 20 · MK-29 · PJ-60 · MW-59
 - **PROD:** ID-11, 15, 24, 29 · MK-20, 41 · MW-19, 61 ❌
 
@@ -345,7 +345,7 @@ The operator's ruling is MW-59.
 | PJ-54 | Link previews and the `/exit` interstitial               | Any                         | `/api/links/preview`, `/exit`               | ✅     | High     | UAT  | A link is `safe` only after a clean Web Risk lookup; offline or with no key it reads "not checked" and opens through `/exit` (LK1, #624, `c0840d7f`) |
 | PJ-55 | Find in conversation                                     | Any                         | Ctrl/⌘+F                                    | ✅     | Normal   | UAT  | — (#418)                                                                                                           |
 | PJ-56 | Chat attachments; Go to message                          | Client, Freelancer          | `/api/messaging/files`                      | 🟡     | High     | MVP  | Scanned for malware before it is admitted (T&S SN1, #621); admitted through the one admission contract (T&S SN2, #637); a hosted environment still needs its node (PRD-D3, §8.3 H3). CH4 (#559): a send and its files are one write, so a refused file fails the send whole (M15 closed); a voice memo keeps its length and waveform on its link row and plays after a reload (M18 closed) |
-| PJ-57 | Contact-detail masking and Projective Unlock             | System                      | send path                                   | 🟡     | Critical | MVP  | Tiers 1 and 2 and the unlock work (Tier 1: T&S P1d, #628, a 422 in the composer); the marketplace window and the cooling-off built (T&S P2b, #636); Tier 3 built and gated off (T&S SN6, #653, `8984ff97`: Presidio scores protected-phase messages and split numbers after they are stored, a reviewer acts on its findings); counterparty masking open (PRD-D8, P2c) |
+| PJ-57 | Contact-detail masking and Projective Unlock             | System                      | send path                                   | ✅     | Critical | MVP  | Tiers 1 and 2 and the unlock work (Tier 1: T&S P1d, #628, a 422 in the composer); the marketplace window and the cooling-off built (T&S P2b, #636); Tier 3 built and gated off (T&S SN6, #653, `8984ff97`: Presidio scores protected-phase messages and split numbers after they are stored, a reviewer acts on its findings); counterparty masking built (T&S P2c, `P2CSHA`, #742: every text one side of a protected engagement writes for the other is masked while the phase holds, refused first at its write service and queued for Tier 3; a shared file's name is masked to the other side) |
 | PJ-58 | Report a message or file                                 | Any                         | `POST /api/reports`                         | ✅     | High     | PROD | Built (T&S R2, `2e67a877`, #635): Report message in every message menu, Report file in the files hub, the details panel and the inspector, Report on a submission; one dialog files the subject and a reason, and the report waits in `/admin/reports` with its frozen snapshot (walked live) |
 
 ### Notifications
@@ -676,3 +676,4 @@ editing (MK-48), session cancel and attendance (MK-52, MK-53) and the operator's
 | 2026-12-01 | MARKETPLACE SC9 phase 2 step 2 (#659, `d53b0c92`): MK-47 ❌ → 🟡 (ASSET phase 2 landed: a 1 GiB file to sell, uploaded from the product editor, resumed after going offline and after a reload, was checked in the background against the whitelist, the archive rules and the safety node's large-file scan, and attached) | 92% | 87% | 81% |
 | 2026-12-01 | Google One Tap (#665): ID-17 narrowed (One Tap on `/login` and `/join`, its ID token exchanged through GoTrue with a server-held nonce, landing as the PKCE callback does); no row flips, still 🟡 on PRD-C14's hosted nonce and a live Google run | 92% | 87% | 81% |
 | 2026-12-11 | ARC1 (`580a4a89`): MW-40 🟡 → ✅ (a team's archive now waits for money in, clearing into or leaving its wallets, and an archived team's vault is read-only until a restore) | 92% | 87% |  81% |
+| 2026-12-11 | T&S P2c (#742, `P2CSHA`): PJ-57 🟡 → ✅ (counterparty masking built: every text one side of a protected engagement writes for the other is masked while the phase holds, refused first at its write service and queued for Tier 3; Tiers 1–3, the marketplace window and the cooling-off were already built) | 93% | 87% | 81% |

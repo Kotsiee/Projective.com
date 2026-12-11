@@ -144,7 +144,7 @@ The operator's ruling is MW-59; it is not this file's row.
 | PJ-52 | ✅ · Normal · UAT | COMMS MS5 (#595)                                  | Flipped: mute and delete persist on the server                                                |
 | PJ-54 | ✅ · High · UAT   | T&S LK1 ✅ (#624)                                 | Flipped: a link nobody could check goes through `/exit`                                       |
 | PJ-56 | 🟡 · High · MVP   | CH4 ✅ (#559); T&S SN1 ✅ (#621) + SN2 ✅ (#637) → you   | Files are scanned (M15 and M18 closed by CH4)             |
-| PJ-57 | 🟡 · Crit · MVP   | ✅ T&S P1d (#628) → P2a → P2b → P2c; SN6          | Tiers 1–3, the marketplace window and the cooling-off run                                     |
+| PJ-57 | ✅ · Crit · MVP   | ✅ T&S P1d (#628) → ✅ P2a → ✅ P2b → ✅ P2c (#742); ✅ SN6 | Tiers 1–3, the marketplace window and the cooling-off run                                     |
 | PJ-58 | ✅ · High · PROD  | T&S R2 ✅ (#635; R1, R3, R4, R5 landed)          | A message or a file can be reported and triaged                                               |
 
 **Notifications** (75%)
@@ -266,7 +266,8 @@ marked (★00001150) never runs beside a Queue M prompt that holds `00001150`: W
 - COMMS NT5 (MS3 ✅, #591).
 - T&S SN1 ✅ (#621) → SN2 ✅ (#637) → SN3 ✅ (#645). The node repo `Projective-Safety` sits beside
   this one with N0–N4 built; a hosted environment still needs its own node (PRD-D3, PRD-D10).
-- T&S ✅ P1d (#628) → P2a → P2b → P2c, ✅ P2d (#630), SN6, and R2 (R1, R3, R4, R5 landed).
+- T&S ✅ P1d (#628) → ✅ P2a (#634) → ✅ P2b (#636) → ✅ P2c (#742), ✅ P2d (#630), ✅ SN6 (#653), and ✅ R2
+  (#635; R1, R3, R4, R5 landed).
 - OPS CFG2.
 
 **Hot files across this file:**

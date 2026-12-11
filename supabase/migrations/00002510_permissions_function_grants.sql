@@ -231,6 +231,21 @@ REVOKE ALL ON FUNCTION ops.fn_count_refusal (text, text[]) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION ops.fn_count_refusal (text, text[]) TO authenticated;
 -- #endregion
 
+-- #region [protected-surfaces] Tier 1's surface question and the names a reader sees (T&S P2c; Decision #742)
+-- The masks (comms.fn_mask_protected, fn_mask_markup, fn_mask_jsonb, fn_mask_file_name), the predicate
+-- (comms.fn_surface_is_protected) and the Tier 3 enqueue stay closed, as the masker does. Three doors:
+-- a surface's write service asks the phase under the writer's JWT (comms.fn_write_is_protected); the
+-- chat reads its files' names as the reader may see them (comms.attachment_names), and so does
+-- comms.message_file_details, a security_invoker view (comms.fn_attachment_display_name). Each answers
+-- for auth.uid() only.
+REVOKE ALL ON FUNCTION comms.fn_write_is_protected (text, uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION comms.fn_write_is_protected (text, uuid) TO authenticated;
+REVOKE ALL ON FUNCTION comms.attachment_names (uuid[]) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION comms.attachment_names (uuid[]) TO authenticated;
+REVOKE ALL ON FUNCTION comms.fn_attachment_display_name (uuid) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION comms.fn_attachment_display_name (uuid) TO authenticated;
+-- #endregion
+
 
 -- #region [editorial.help]
 -- #endregion

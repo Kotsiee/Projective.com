@@ -44,6 +44,7 @@ import type { RevealSessionFilesResult, SessionFiles } from "@projective/types/p
 import type { DeliveryRequest } from "../catalogue/delivery.ts";
 import type { StreamedAsset } from "../media/stream.ts";
 import { listSessionFiles, revealSittingFiles, streamSessionFile } from "./session-files.ts";
+import { screenSurface, surfacePorts } from "../messaging/surface-screen.ts";
 
 /**
  * SessionBackendService — the fat service behind session and group-session engagements (Decision
@@ -571,6 +572,13 @@ export class SessionBackendService {
 	): Promise<ServiceResult<SittingWrite>> {
 		if (!isProjectsBackendLive()) return fail(503, { message: "Adding a session needs the live database." });
 		if (!actor.accessToken) return signedOut();
+		// Tier 1 (T&S P2c): a title the seat-holders read is refused while the cohort's project is
+		// protected if it carries a contact or payment detail; Tier 2 masks the rest.
+		const leaked = await screenSurface(
+			[{ field: "title", text: input.title }],
+			surfacePorts({ ...actor, accessToken: actor.accessToken }, "event", "cohort", input.cohortId),
+		);
+		if (leaked) return fail(leaked.status, leaked);
 		const { data, error } = await getUserClient(actor.accessToken).schema("projects").rpc(
 			"schedule_sitting",
 			{
@@ -593,6 +601,16 @@ export class SessionBackendService {
 	): Promise<ServiceResult<SittingWrite>> {
 		if (!isProjectsBackendLive()) return fail(503, { message: "Renaming a session needs the live database." });
 		if (!actor.accessToken) return signedOut();
+		const leaked = await screenSurface(
+			[{ field: "title", text: input.title }],
+			surfacePorts(
+				{ ...actor, accessToken: actor.accessToken },
+				"event",
+				"sitting",
+				input.sittingId,
+			),
+		);
+		if (leaked) return fail(leaked.status, leaked);
 		const { data, error } = await getUserClient(actor.accessToken).schema("projects").rpc(
 			"retitle_sitting",
 			{ p_sitting_id: input.sittingId, p_title: input.title },

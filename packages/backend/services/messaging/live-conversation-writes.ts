@@ -13,6 +13,8 @@ import { commsClient, orgClient } from "./live-queries.ts";
 import { DM_SHIELDED, isAgeRestricted } from "../../core/age-gate.ts";
 import { openedThread } from "./live-writes.ts";
 import { type LiveThread, threadByRef, threadRefOf } from "./live-threads.ts";
+import { protectedCopyRefusal } from "./surface-screen.ts";
+import { countRefusal } from "./send-screen.ts";
 
 /**
  * live-conversation-writes — the RLS-scoped Postgres WRITE path for STARTING a conversation and for
@@ -180,7 +182,16 @@ export async function createLiveConversation(
 			p_title: input.groupName ?? null,
 			p_member_ids: members,
 		});
-		if (res.error) return { refusal: rpcRefusal(res.error.message, res.error.code) };
+		if (res.error) {
+			// Tier 1 for a group's name (T&S P2c): the door refuses a name the protected-phase mask
+			// changed, once it has seated the group's people; worded and counted here.
+			const named = await protectedCopyRefusal(
+				res.error,
+				"groupName",
+				(categories) => countRefusal(actor, "conversation", categories),
+			);
+			return { refusal: named ?? rpcRefusal(res.error.message, res.error.code) };
+		}
 		const id = res.data as unknown;
 		if (typeof id !== "string" || !UUID_RE.test(id)) {
 			return { refusal: refusalFrom("create_group_thread returned no id", "contactIds") };

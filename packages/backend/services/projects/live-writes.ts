@@ -90,6 +90,7 @@ import { clearPublicCopyWrite, type PublicCopyWriteDeps } from "../moderation/pu
 import { AutoFundMode, PrepaidStageRowSchema } from "@projective/types/finance";
 import { resolveChannelRef, UUID_RE } from "./live-support.ts";
 import { fetchMessageAttachments } from "./message-attachments.ts";
+import { screenSurface, surfacePorts } from "../messaging/surface-screen.ts";
 import { linkSourceRefusal, type ResolvedLink, resolveLinkSource } from "./live-links.ts";
 import { prepareLinkShares } from "../files/link-shares.ts";
 import { batchFieldOf, type BatchId, type BatchRef, WriteBatch } from "./write-batch.ts";
@@ -3047,6 +3048,18 @@ export async function commitTicketRow(
 		};
 	}
 
+	// Tier 1 (T&S P2c): inside the protected phase a contact or payment detail in what the other side
+	// reads is refused before anything is written. Tier 2 masks whatever reaches the row another way.
+	const leaked = await screenSurface(
+		[
+			{ field: "title", text: input.title },
+			{ field: "description", text: html, markup: true },
+			...input.tasks.map((task) => ({ field: "tasks", text: task.text })),
+		],
+		surfacePorts(actor, "ticket", "project", project.id),
+	);
+	if (leaked) return { refusal: leaked };
+
 	const owner = await resolveTicketOwner(actor, project.id, input.ownerId);
 	if ("status" in owner) return { refusal: owner };
 
@@ -3590,6 +3603,14 @@ export async function insertSubmission(
 	const html = clamp(input.description, RICH_TEXT_MAX);
 	const fileIds = [...new Set(input.fileIds)];
 	const title = clampOr(input.title, 200, "Submission");
+
+	// Tier 1 (T&S P2c): what the reviewer will read is refused while the project is protected if it
+	// carries a contact or payment detail, draft or delivery alike; Tier 2 masks the rest.
+	const leaked = await screenSurface(
+		[{ field: "title", text: title }, { field: "description", text: html, markup: true }],
+		surfacePorts(actor, "submission", "stage", input.stageId),
+	);
+	if (leaked) return { refusal: leaked };
 
 	let submissionId: string | null = null;
 	let status: string = input.submit ? "pending_review" : "draft";

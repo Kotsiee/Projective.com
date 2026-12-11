@@ -41,6 +41,15 @@ CREATE OR REPLACE TRIGGER trg_ticket_insert_work_gate
     FOR EACH ROW
     EXECUTE FUNCTION projects.fn_ticket_insert_work_gate();
 
+-- A ticket's title, description, checklist and due-date note are masked while its project is
+-- protected, and queued for Tier 3 (T&S P2c; Decision #742; comms.tg_mask_protected_surface,
+-- 00001300). Named to sort after trg_ticket_immutability_guard, so a locked ticket is refused first.
+CREATE OR REPLACE TRIGGER trg_ticket_mask_protected
+    BEFORE INSERT OR UPDATE OF title, description, text_description, tasks, due_date_proposed_note
+    ON projects.tickets
+    FOR EACH ROW
+    EXECUTE FUNCTION comms.tg_mask_protected_surface();
+
 CREATE OR REPLACE TRIGGER trg_ticket_claim_before
     BEFORE UPDATE OF current_assignee_id, status ON projects.tickets
     FOR EACH ROW
@@ -214,3 +223,10 @@ CREATE OR REPLACE TRIGGER trg_ticket_attachment_count
     AFTER INSERT OR DELETE ON projects.ticket_attachments
     FOR EACH ROW
     EXECUTE FUNCTION projects.fn_ticket_attachment_count();
+
+-- A file on a ticket of a protected project joins Tier 3's queue for its name (T&S P2c; Decision
+-- #742; comms.tg_enqueue_tier3_file, 00001300).
+CREATE OR REPLACE TRIGGER trg_ticket_attachments_enqueue_tier3
+    AFTER INSERT ON projects.ticket_attachments
+    FOR EACH ROW
+    EXECUTE FUNCTION comms.tg_enqueue_tier3_file();

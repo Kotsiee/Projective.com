@@ -1477,6 +1477,624 @@ COMMENT ON FUNCTION comms.tg_enqueue_tier3() IS
 'AFTER INSERT OR UPDATE OF body on comms.project_messages and comms.dm_messages: queues a protected-phase message with a body for Tier 3 (ops.moderation_queue), near_miss when Tier 2 masked it, unmasked otherwise; an edit re-queues it (T&S SN6, SEC T3-1, T3-4). Internal.';
 -- #endregion
 
+-- #region [protected-surfaces] Counterparty-visible text masked inside the phase (T&S P2c; SEC L7; Decision #340, ruling T2; Decision #742)
+-- Every text one side of a protected engagement writes for the other to read is masked as its messages
+-- are (PRODUCT_SPEC §Messaging 1.A: Tier 2 is the floor): a group conversation's name; a ticket's title,
+-- description, checklist and due-date note; a submission's title, notes, description and review
+-- feedback; a revision request's reason; an engagement's calendar entry's title and agenda, and the
+-- sitting it mirrors; and the name of a file shared into a protected conversation, ticket or
+-- submission, as anyone but its owner's side reads it. One BEFORE trigger per table (00001820, 00001840,
+-- 00001850, 00001860) runs comms.tg_mask_protected_surface, which asks the one predicate
+-- (comms.fn_surface_is_protected) and masks with comms.mask_pii; outside the phase the text is stored as
+-- written. A file's name is masked in its reader's projection instead (comms.attachment_names). Tier 1
+-- (each surface's write service) asks the same predicate through comms.fn_write_is_protected, and Tier 3
+-- queues every protected surface row.
+-- Not here: an entity channel (a team's own room is no engagement; a topic and an emoji exist only on
+-- one, ck_dm_threads_entity_channel), reactions (one emoji set, COMMS MS5, #595), public copy (refused,
+-- never masked: P2a, 00001001) and a personal project (one person, closed to anyone else, Decision #192).
+
+-- THE predicate for a surface (T&S P2c step 2): is text written about p_project, or into conversation
+-- p_thread by p_actor, read by a counterparty inside the protected phase? A conversation answers as its
+-- messages do (comms.fn_dm_is_protected, P2b's one predicate), never an entity channel; a project as its
+-- stage rooms do (projects.is_protected_phase: only the Unlock ends it), save a personal project, which
+-- nobody else can join. Naming neither, false. Internal.
+CREATE OR REPLACE FUNCTION comms.fn_surface_is_protected(p_project uuid, p_thread uuid, p_actor uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT CASE
+        WHEN p_thread IS NOT NULL THEN
+            COALESCE((SELECT t.kind <> 'entity_channel'::comms.conversation_kind
+                        FROM comms.dm_threads t WHERE t.id = p_thread), false)
+            AND comms.fn_dm_is_protected(p_thread, p_actor, p_project)
+        WHEN p_project IS NOT NULL THEN
+            projects.is_protected_phase(p_project)
+            AND NOT COALESCE((SELECT p.is_personal FROM projects.projects p WHERE p.id = p_project), false)
+        ELSE false
+    END;
+$$;
+
+-- p_text masked by comms.mask_pii when comms.fn_surface_is_protected holds for the project or the
+-- conversation, and otherwise exactly as written (T&S P2c step 2). Internal.
+CREATE OR REPLACE FUNCTION comms.fn_mask_protected(p_project uuid, p_thread uuid, p_actor uuid, p_text text)
+RETURNS text
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+    IF p_text IS NULL OR p_text = '' OR NOT comms.fn_surface_is_protected(p_project, p_thread, p_actor) THEN
+        RETURN p_text;
+    END IF;
+    RETURN (SELECT m.masked FROM comms.mask_pii(p_text) m);
+END;
+$$;
+
+-- The text a markup string shows: a block's end read as a line break (so two paragraphs never run into
+-- one word), then every tag removed and every character reference decoded, P2a's reading of markup "as
+-- shown" (security.fn_public_copy_text). Internal.
+CREATE OR REPLACE FUNCTION comms.fn_markup_shown_text(p_html text)
+RETURNS text
+LANGUAGE sql
+IMMUTABLE
+SET search_path = ''
+AS $$
+    SELECT security.fn_public_copy_text(
+        pg_catalog.regexp_replace(
+            p_html, '<(br|/p|/div|/li|/h[1-6]|/blockquote|/pre)([ \t\r\n][^>]*)?/?>', E'\n', 'gi'));
+$$;
+
+-- One markup string masked (a rich-text description or agenda). comms.mask_pii runs over the string as
+-- stored, which reaches a detail written whole, in the text or in a link's address. If what the string
+-- then shows, or an address it links to, still carries a category (a number split across formatting
+-- runs, an address spelled in character references), its formatting cannot be kept: it becomes its
+-- shown text masked and escaped, one paragraph a line. A lost bold is the cheap failure; a leaked number
+-- is not (comms.tg_mask_message_pii's reasoning). A string with no category comes back as written.
+-- Internal.
+CREATE OR REPLACE FUNCTION comms.fn_mask_markup(p_html text)
+RETURNS text
+LANGUAGE plpgsql
+STABLE
+SET search_path = ''
+AS $$
+DECLARE
+    v text;
+    v_shown text;
+    v_link text;
+    v_left boolean;
+BEGIN
+    IF p_html IS NULL OR p_html = '' THEN
+        RETURN p_html;
+    END IF;
+    SELECT m.masked INTO v FROM comms.mask_pii(p_html) m;
+    IF v !~ '[<&]' THEN
+        RETURN v;
+    END IF;
+    v_shown := comms.fn_markup_shown_text(v);
+    v_left := COALESCE(pg_catalog.cardinality(comms.fn_pii_categories(v_shown)), 0) > 0;
+    IF NOT v_left THEN
+        FOR v_link IN SELECT security.fn_public_copy_links(v) LOOP
+            IF COALESCE(pg_catalog.cardinality(comms.fn_pii_categories(v_link)), 0) > 0 THEN
+                v_left := true;
+                EXIT;
+            END IF;
+        END LOOP;
+    END IF;
+    IF NOT v_left THEN
+        RETURN v;
+    END IF;
+    SELECT m.masked INTO v_shown FROM comms.mask_pii(v_shown) m;
+    RETURN COALESCE((
+        SELECT pg_catalog.string_agg(
+                   '<p>' || pg_catalog.replace(pg_catalog.replace(pg_catalog.replace(pg_catalog.replace(
+                       t.line, '&', '&amp;'), '<', '&lt;'), '>', '&gt;'), '"', '&quot;') || '</p>',
+                   '' ORDER BY t.n)
+          FROM pg_catalog.regexp_split_to_table(v_shown, E'\n') WITH ORDINALITY AS t (line, n)
+         WHERE pg_catalog.btrim(t.line) <> ''
+    ), '');
+END;
+$$;
+
+-- Is a jsonb key one that holds references rather than copy? `id`, `…Id`, `…_id`, a list of them, and
+-- the people a list names (`…_by`, `…By`, such as a checklist item's `completed_by`). Its strings are
+-- looked up, never shown (a ticket's checklist resolves `completed_by` to faces), and masking one would
+-- break the reference: a random UUID reads as a phone number about one time in seven. Internal.
+CREATE OR REPLACE FUNCTION comms.fn_jsonb_is_identifier(p_key text)
+RETURNS boolean
+LANGUAGE sql
+IMMUTABLE
+SET search_path = ''
+AS $$
+    SELECT COALESCE(p_key ~ '(^ids?$|Ids?$|_ids?$|_by$|By$)', false);
+$$;
+
+-- Every string of a jsonb value masked, at any depth, its keys and shape kept: a string under `html` as
+-- markup (comms.fn_mask_markup), any other as plain text (comms.mask_pii), an identifier left alone
+-- (comms.fn_jsonb_is_identifier). p_key is the key the value sits under. Internal.
+CREATE OR REPLACE FUNCTION comms.fn_mask_jsonb(p_value jsonb, p_key text DEFAULT NULL)
+RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SET search_path = ''
+AS $$
+DECLARE
+    v_type text := pg_catalog.jsonb_typeof(p_value);
+    v_text text;
+BEGIN
+    IF v_type = 'object' THEN
+        RETURN COALESCE((
+            SELECT pg_catalog.jsonb_object_agg(e.key, comms.fn_mask_jsonb(e.value, e.key))
+              FROM pg_catalog.jsonb_each(p_value) e
+        ), '{}'::jsonb);
+    ELSIF v_type = 'array' THEN
+        RETURN COALESCE((
+            SELECT pg_catalog.jsonb_agg(comms.fn_mask_jsonb(a.value, p_key) ORDER BY a.n)
+              FROM pg_catalog.jsonb_array_elements(p_value) WITH ORDINALITY AS a (value, n)
+        ), '[]'::jsonb);
+    ELSIF v_type = 'string' THEN
+        v_text := p_value #>> '{}';
+        IF v_text = '' OR comms.fn_jsonb_is_identifier(p_key) THEN
+            RETURN p_value;
+        END IF;
+        RETURN pg_catalog.to_jsonb(CASE WHEN p_key = 'html' THEN comms.fn_mask_markup(v_text)
+                                        ELSE (SELECT m.masked FROM comms.mask_pii(v_text) m) END);
+    END IF;
+    RETURN p_value;
+END;
+$$;
+
+-- The text a reader sees in a jsonb value, one string a line: every string at any depth but an
+-- identifier, a string under `html` read as shown (comms.fn_markup_shown_text). What Tier 3 scores for a
+-- ticket's description and checklist or a submission's description and feedback. Internal.
+CREATE OR REPLACE FUNCTION comms.fn_jsonb_text(p_value jsonb)
+RETURNS text
+LANGUAGE sql
+IMMUTABLE
+SET search_path = ''
+AS $$
+    WITH RECURSIVE walk (k, v) AS (
+        SELECT NULL::text, p_value
+        UNION ALL
+        SELECT c.k, c.v
+          FROM walk w
+         CROSS JOIN LATERAL (
+             SELECT e.key, e.value
+               FROM pg_catalog.jsonb_each(
+                        CASE WHEN pg_catalog.jsonb_typeof(w.v) = 'object' THEN w.v ELSE '{}'::jsonb END) AS e
+             UNION ALL
+             SELECT w.k, a.value
+               FROM pg_catalog.jsonb_array_elements(
+                        CASE WHEN pg_catalog.jsonb_typeof(w.v) = 'array' THEN w.v ELSE '[]'::jsonb END) AS a
+         ) AS c (k, v)
+    )
+    SELECT pg_catalog.string_agg(
+               CASE WHEN w.k = 'html' THEN comms.fn_markup_shown_text(w.v #>> '{}') ELSE w.v #>> '{}' END,
+               E'\n')
+      FROM walk w
+     WHERE pg_catalog.jsonb_typeof(w.v) = 'string'
+       AND (w.v #>> '{}') <> ''
+       AND NOT comms.fn_jsonb_is_identifier(w.k);
+$$;
+
+-- Queue one protected surface row for Tier 3 (T&S P2c step 6; SEC T3-3), as comms.tg_enqueue_tier3
+-- queues a message: 'near_miss' when Tier 2 masked part of it, 'unmasked' otherwise; queued again, from
+-- the start, when it is edited. Only ids are kept; the drain reads the row through ops.tier3_window.
+-- Internal.
+CREATE OR REPLACE FUNCTION comms.fn_enqueue_tier3_surface(p_kind text, p_id uuid, p_masked boolean)
+RETURNS void
+LANGUAGE sql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    INSERT INTO ops.moderation_queue (message_kind, message_id, reason)
+    VALUES (p_kind, p_id, CASE WHEN p_masked THEN 'near_miss' ELSE 'unmasked' END)
+    ON CONFLICT (message_kind, message_id) DO UPDATE
+       SET reason = EXCLUDED.reason, enqueued_at = pg_catalog.now(), attempts = 0,
+           leased_until = NULL, last_error = NULL;
+$$;
+
+-- BEFORE INSERT OR UPDATE OF the text columns of every surface (T&S P2c step 3): masks what a
+-- counterparty will read while comms.fn_surface_is_protected holds, then queues it for Tier 3 (step 6).
+--   comms.dm_threads               a group's name (`title`), never an entity channel's; the actor is the
+--                                  thread's creator, the only one who names a group
+--                                  (comms.create_group_thread). A name is set before anyone is seated,
+--                                  so trg_dm_participants_mask_title asks again once they are;
+--   projects.tickets               title, text_description, description, tasks, due_date_proposed_note;
+--   projects.stage_submissions     title, notes, description (the submitter's) and feedback (the
+--                                  reviewer's), queued apart as 'stage_submission' and
+--                                  'submission_feedback' because two people wrote them;
+--   projects.stage_revision_requests  reason;
+--   scheduling.events              an engagement's entry (its project, or its room's): title and its
+--                                  agenda (`description`, markup). An entry on someone's own schedule
+--                                  names no engagement and is stored as written;
+--   projects.session_events        a cohort sitting's title (its cohort's project), which its calendar
+--                                  entry mirrors; the entry is what Tier 3 queues.
+-- An edit queues the row again only when what the reader will see changed; a group's name is queued
+-- whenever it is asked about again, since only that pass sets it to itself.
+CREATE OR REPLACE FUNCTION comms.tg_mask_protected_surface()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_project uuid;
+    v_thread uuid;
+    v_actor uuid := auth.uid();
+    v_text text;
+    v_json jsonb;
+    v_note text;
+    v_tasks jsonb;
+    v_title text;
+    v_masked boolean := false;
+    v_masked_b boolean := false;
+    v_fresh boolean;
+    v_fresh_b boolean := false;
+BEGIN
+    IF TG_TABLE_NAME = 'dm_threads' THEN
+        IF NEW.kind = 'entity_channel'::comms.conversation_kind OR COALESCE(NEW.title, '') = '' THEN
+            RETURN NEW;
+        END IF;
+        v_thread := NEW.id;
+        v_actor := NEW.created_by_user_id;
+    ELSIF TG_TABLE_NAME = 'tickets' THEN
+        v_project := NEW.project_id;
+    ELSIF TG_TABLE_NAME IN ('stage_submissions', 'stage_revision_requests') THEN
+        SELECT ps.project_id INTO v_project FROM projects.project_stages ps WHERE ps.id = NEW.project_stage_id;
+    ELSIF TG_TABLE_NAME = 'session_events' THEN
+        SELECT c.project_id INTO v_project FROM projects.cohorts c WHERE c.id = NEW.cohort_id;
+    ELSIF TG_TABLE_NAME = 'events' THEN
+        v_project := COALESCE(NEW.project_id,
+                              (SELECT c.project_id FROM comms.project_channels c WHERE c.id = NEW.channel_id));
+        IF v_project IS NULL THEN
+            RETURN NEW;
+        END IF;
+    ELSE
+        RETURN NEW;
+    END IF;
+
+    IF NOT comms.fn_surface_is_protected(v_project, v_thread, v_actor) THEN
+        RETURN NEW;
+    END IF;
+
+    IF TG_TABLE_NAME = 'dm_threads' THEN
+        SELECT m.masked INTO v_title FROM comms.mask_pii(NEW.title) m;
+        v_masked := v_title IS DISTINCT FROM NEW.title;
+        NEW.title := v_title;
+        PERFORM comms.fn_enqueue_tier3_surface('conversation', NEW.id, v_masked);
+
+    ELSIF TG_TABLE_NAME = 'tickets' THEN
+        SELECT m.masked INTO v_title FROM comms.mask_pii(NEW.title) m;
+        SELECT m.masked INTO v_text FROM comms.mask_pii(NEW.text_description) m;
+        SELECT m.masked INTO v_note FROM comms.mask_pii(NEW.due_date_proposed_note) m;
+        v_json := comms.fn_mask_jsonb(NEW.description);
+        v_tasks := comms.fn_mask_jsonb(NEW.tasks);
+        v_masked := v_title IS DISTINCT FROM NEW.title OR v_text IS DISTINCT FROM NEW.text_description
+            OR v_note IS DISTINCT FROM NEW.due_date_proposed_note OR v_json IS DISTINCT FROM NEW.description
+            OR v_tasks IS DISTINCT FROM NEW.tasks;
+        NEW.title := v_title;
+        NEW.text_description := v_text;
+        NEW.due_date_proposed_note := v_note;
+        NEW.description := v_json;
+        NEW.tasks := v_tasks;
+        v_fresh := TG_OP = 'INSERT'
+            OR NEW.title IS DISTINCT FROM OLD.title OR NEW.text_description IS DISTINCT FROM OLD.text_description
+            OR NEW.due_date_proposed_note IS DISTINCT FROM OLD.due_date_proposed_note
+            OR NEW.description IS DISTINCT FROM OLD.description OR NEW.tasks IS DISTINCT FROM OLD.tasks;
+        IF v_fresh THEN
+            PERFORM comms.fn_enqueue_tier3_surface('ticket', NEW.id, v_masked);
+        END IF;
+
+    ELSIF TG_TABLE_NAME = 'stage_submissions' THEN
+        SELECT m.masked INTO v_title FROM comms.mask_pii(NEW.title) m;
+        SELECT m.masked INTO v_note FROM comms.mask_pii(NEW.notes) m;
+        v_json := comms.fn_mask_jsonb(NEW.description);
+        v_masked := v_title IS DISTINCT FROM NEW.title OR v_note IS DISTINCT FROM NEW.notes
+            OR v_json IS DISTINCT FROM NEW.description;
+        NEW.title := v_title;
+        NEW.notes := v_note;
+        NEW.description := v_json;
+        v_json := comms.fn_mask_jsonb(NEW.feedback);
+        v_masked_b := v_json IS DISTINCT FROM NEW.feedback;
+        NEW.feedback := v_json;
+        v_fresh := TG_OP = 'INSERT'
+            OR NEW.title IS DISTINCT FROM OLD.title OR NEW.notes IS DISTINCT FROM OLD.notes
+            OR NEW.description IS DISTINCT FROM OLD.description;
+        v_fresh_b := NEW.feedback IS NOT NULL
+            AND (TG_OP = 'INSERT' OR NEW.feedback IS DISTINCT FROM OLD.feedback);
+        IF v_fresh THEN
+            PERFORM comms.fn_enqueue_tier3_surface('stage_submission', NEW.id, v_masked);
+        END IF;
+        IF v_fresh_b THEN
+            PERFORM comms.fn_enqueue_tier3_surface('submission_feedback', NEW.id, v_masked_b);
+        END IF;
+
+    ELSIF TG_TABLE_NAME = 'stage_revision_requests' THEN
+        SELECT m.masked INTO v_text FROM comms.mask_pii(NEW.reason) m;
+        v_masked := v_text IS DISTINCT FROM NEW.reason;
+        NEW.reason := v_text;
+        IF TG_OP = 'INSERT' OR NEW.reason IS DISTINCT FROM OLD.reason THEN
+            PERFORM comms.fn_enqueue_tier3_surface('revision_request', NEW.id, v_masked);
+        END IF;
+
+    ELSIF TG_TABLE_NAME = 'events' THEN
+        SELECT m.masked INTO v_title FROM comms.mask_pii(NEW.title) m;
+        v_text := comms.fn_mask_markup(NEW.description);
+        v_masked := v_title IS DISTINCT FROM NEW.title OR v_text IS DISTINCT FROM NEW.description;
+        NEW.title := v_title;
+        NEW.description := v_text;
+        IF TG_OP = 'INSERT' OR NEW.title IS DISTINCT FROM OLD.title
+           OR NEW.description IS DISTINCT FROM OLD.description THEN
+            PERFORM comms.fn_enqueue_tier3_surface('scheduling_event', NEW.id, v_masked);
+        END IF;
+
+    ELSIF TG_TABLE_NAME = 'session_events' THEN
+        SELECT m.masked INTO v_title FROM comms.mask_pii(NEW.title) m;
+        NEW.title := v_title;
+    END IF;
+
+    RETURN NEW;
+END;
+$$;
+
+COMMENT ON FUNCTION comms.tg_mask_protected_surface() IS
+'BEFORE INSERT OR UPDATE OF the text columns of comms.dm_threads (a group name), projects.tickets, projects.stage_submissions, projects.stage_revision_requests, scheduling.events (an engagement''s entry) and projects.session_events (a cohort sitting): masks what a counterparty reads while comms.fn_surface_is_protected holds, and queues the row for Tier 3 (T&S P2c, SEC L7, T3-3). Internal.';
+
+-- AFTER INSERT on comms.dm_participants, once per statement: a group's name is written before anyone
+-- is seated (comms.create_group_thread), so it is asked about again once they are, and whenever
+-- somebody joins later, setting it to itself so comms.tg_mask_protected_surface masks it if the
+-- conversation is now protected. Fires after comms.tg_arm_dm_window has armed the window (every row
+-- trigger of a statement runs before its statement triggers). Internal.
+CREATE OR REPLACE FUNCTION comms.tg_dm_participants_mask_title()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+    UPDATE comms.dm_threads t
+       SET title = t.title
+     WHERE t.id IN (SELECT DISTINCT a.thread_id FROM added a)
+       AND t.kind <> 'entity_channel'::comms.conversation_kind
+       AND COALESCE(t.title, '') <> '';
+    RETURN NULL;
+END;
+$$;
+
+-- AFTER INSERT on comms.message_attachments, projects.ticket_attachments and projects.submission_files: a
+-- file shared into a protected engagement joins Tier 3's queue as 'file' (T&S P2c step 6), scored on the
+-- name its reader is shown, 'near_miss' when that name is masked. Internal.
+CREATE OR REPLACE FUNCTION comms.tg_enqueue_tier3_file()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_file uuid;
+    v_name text;
+BEGIN
+    IF TG_TABLE_NAME = 'message_attachments' THEN
+        v_file := NEW.attachment_id;
+    ELSE
+        v_file := NEW.file_id;
+    END IF;
+    IF NOT comms.fn_file_shared_protected(v_file) THEN
+        RETURN NULL;
+    END IF;
+    SELECT i.display_name INTO v_name FROM files.items i WHERE i.id = v_file;
+    IF COALESCE(v_name, '') = '' THEN
+        RETURN NULL;
+    END IF;
+    PERFORM comms.fn_enqueue_tier3_surface('file', v_file, comms.fn_mask_file_name(v_name) IS DISTINCT FROM v_name);
+    RETURN NULL;
+END;
+$$;
+
+-- #region Attachment names (T&S P2c step 4)
+-- A file shared into an engagement stays in its owner's library under the name they gave it; the person
+-- it reached reads it through files.fn_can_read (a message's, a ticket's or a submission's arm). The
+-- name is masked in what that reader is shown, never in the library row (its owner still finds
+-- "Invoice for jo@x.com.pdf" as they named it): comms.attachment_names answers the chat's tiles, the
+-- Files tabs, a ticket's attachments and a submission's files; comms.message_file_details reads
+-- comms.fn_attachment_display_name.
+
+-- Has a file been shared where the one predicate holds? Attached to a message (comms.message_attachments,
+-- either mode) in a stage room of a protected project, or in a direct message while
+-- comms.fn_dm_is_protected holds for its sender; or to a ticket (projects.ticket_attachments) or a
+-- submission (projects.submission_files) of a protected project. Internal.
+CREATE OR REPLACE FUNCTION comms.fn_file_shared_protected(p_file uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT EXISTS (
+        SELECT 1
+          FROM comms.message_attachments ma
+          JOIN comms.project_messages m ON m.id = ma.message_id
+          JOIN comms.project_channels c ON c.id = m.channel_id
+         WHERE ma.attachment_id = p_file
+           AND ma.message_table = 'comms.project_messages'
+           AND comms.fn_surface_is_protected(c.project_id, NULL, NULL)
+    ) OR EXISTS (
+        SELECT 1
+          FROM comms.message_attachments ma
+          JOIN comms.dm_messages m ON m.id = ma.message_id
+         WHERE ma.attachment_id = p_file
+           AND ma.message_table = 'comms.dm_messages'
+           AND comms.fn_dm_is_protected(m.thread_id, m.sender_user_id, m.project_id)
+    ) OR EXISTS (
+        SELECT 1
+          FROM projects.ticket_attachments ta
+          JOIN projects.tickets k ON k.id = ta.ticket_id
+         WHERE ta.file_id = p_file
+           AND comms.fn_surface_is_protected(k.project_id, NULL, NULL)
+    ) OR EXISTS (
+        SELECT 1
+          FROM projects.submission_files sf
+          JOIN projects.stage_submissions s ON s.id = sf.submission_id
+          JOIN projects.project_stages ps ON ps.id = s.project_stage_id
+         WHERE sf.file_id = p_file
+           AND comms.fn_surface_is_protected(ps.project_id, NULL, NULL)
+    );
+$$;
+
+-- A file name masked (comms.mask_pii) with its extension kept, so the reader still sees what kind of
+-- file it is: the stem is masked and the extension put back, unless the extension was part of what
+-- carried the detail (`…@x.com`), in which case the whole name is masked. Internal.
+CREATE OR REPLACE FUNCTION comms.fn_mask_file_name(p_name text)
+RETURNS text
+LANGUAGE plpgsql
+STABLE
+SET search_path = ''
+AS $$
+DECLARE
+    v_whole text;
+    v_ext text;
+    v_parts text;
+BEGIN
+    IF p_name IS NULL OR p_name = '' THEN
+        RETURN p_name;
+    END IF;
+    SELECT m.masked INTO v_whole FROM comms.mask_pii(p_name) m;
+    IF v_whole = p_name THEN
+        RETURN p_name;
+    END IF;
+    v_ext := pg_catalog.substring(p_name, '.(\.[A-Za-z0-9]{1,8})$');
+    IF v_ext IS NULL THEN
+        RETURN v_whole;
+    END IF;
+    SELECT m.masked || v_ext INTO v_parts
+      FROM comms.mask_pii(pg_catalog.left(p_name, pg_catalog.length(p_name) - pg_catalog.length(v_ext))) m;
+    IF COALESCE(pg_catalog.cardinality(comms.fn_pii_categories(v_parts)), 0) > 0 THEN
+        RETURN v_whole;
+    END IF;
+    RETURN v_parts;
+END;
+$$;
+
+-- One file's name as auth.uid() may read it: as written to its owner's side (the person who filed it,
+-- or an active member of the team, business or enterprise library it sits in, files.fn_owns_library),
+-- and masked to anyone else once the file has been shared into a protected engagement
+-- (comms.fn_file_shared_protected). Internal: the two doors below answer only for readable files.
+CREATE OR REPLACE FUNCTION comms.fn_reader_file_name(p_item files.items, p_name text)
+RETURNS text
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+    IF p_name IS NULL OR p_name = ''
+       OR p_item.owner_user_id = auth.uid()
+       OR (p_item.owner_type <> 'user'::files.owner_kind
+           AND files.fn_owns_library(p_item.owner_type, p_item.owner_entity_id))
+       OR NOT comms.fn_file_shared_protected(p_item.id) THEN
+        RETURN p_name;
+    END IF;
+    RETURN comms.fn_mask_file_name(p_name);
+END;
+$$;
+
+-- The names of up to 200 files as the caller may read them (comms.fn_reader_file_name): `display_name`
+-- and `original_name` each, for every file the caller can read (files.fn_can_read) and nothing for any
+-- other. The chat's attachment tiles, the Files tabs, a ticket's attachments and a submission's files
+-- overlay these on the rows they read (T&S P2c step 4). Granted to authenticated (00002510).
+CREATE OR REPLACE FUNCTION comms.attachment_names(p_file_ids uuid[])
+RETURNS TABLE (file_id uuid, display_name text, original_name text)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT i.id,
+           comms.fn_reader_file_name(i, i.display_name),
+           comms.fn_reader_file_name(i, i.original_name)
+      FROM files.items i
+     WHERE i.id IN (SELECT DISTINCT x FROM pg_catalog.unnest(COALESCE(p_file_ids, '{}'::uuid[])) AS x LIMIT 200)
+       AND files.fn_can_read(i.id);
+$$;
+
+-- One file's display name as the caller may read it, NULL for a file they cannot read; what
+-- comms.message_file_details shows (00003002). Granted to authenticated (00002510).
+CREATE OR REPLACE FUNCTION comms.fn_attachment_display_name(p_file uuid)
+RETURNS text
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT comms.fn_reader_file_name(i, i.display_name)
+      FROM files.items i
+     WHERE i.id = p_file AND files.fn_can_read(i.id);
+$$;
+-- #endregion
+
+-- Tier 1's question at a surface's write service (T&S P2c step 5): would Tier 2 mask text the caller
+-- writes about this project or into this conversation? Asked only when the pre-filter found something,
+-- so a clean write costs no round trip. Granted to authenticated (00002510); answers for auth.uid() only,
+-- about a project the caller is party to (projects.has_project_access, projects.fn_engaged_projects) or
+-- a conversation they are in, with comms.fn_surface_is_protected, the surface triggers' own question.
+-- p_container names the project the text is written about, or what leads to it:
+--   'project'  the project itself;           'stage'    one of its stages (a submission, a review, a
+--   'ticket'   one of its tickets (a due-date            revision request);
+--              note);                         'cohort'   one of its cohorts (a new sitting);
+--   'sitting'  one of its cohorts' sittings (a new title);
+--   'thread'   a conversation the caller is in.
+-- A new group is asked inside comms.create_group_thread, once its people are seated. Refusals: 42501
+-- (signed out, or a project or conversation the caller cannot reach), 22023 (an unknown kind).
+CREATE OR REPLACE FUNCTION comms.fn_write_is_protected(p_kind text, p_container uuid)
+RETURNS boolean
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_uid uuid := auth.uid();
+    v_project uuid;
+BEGIN
+    IF v_uid IS NULL THEN
+        RAISE EXCEPTION 'Sign in to write here.' USING ERRCODE = '42501';
+    END IF;
+
+    IF p_kind IN ('project', 'stage', 'ticket', 'cohort', 'sitting') THEN
+        v_project := CASE p_kind
+            WHEN 'project' THEN p_container
+            WHEN 'stage' THEN (SELECT s.project_id FROM projects.project_stages s WHERE s.id = p_container)
+            WHEN 'ticket' THEN (SELECT k.project_id FROM projects.tickets k WHERE k.id = p_container)
+            WHEN 'cohort' THEN (SELECT c.project_id FROM projects.cohorts c WHERE c.id = p_container)
+            ELSE (SELECT c.project_id FROM projects.session_events se
+                    JOIN projects.cohorts c ON c.id = se.cohort_id WHERE se.id = p_container)
+        END;
+        IF v_project IS NULL OR NOT (
+            projects.has_project_access(v_project)
+            OR EXISTS (SELECT 1 FROM projects.fn_engaged_projects(v_uid) e WHERE e.project_id = v_project)
+        ) THEN
+            RAISE EXCEPTION 'No such project.' USING ERRCODE = '42501';
+        END IF;
+        RETURN comms.fn_surface_is_protected(v_project, NULL, v_uid);
+    END IF;
+
+    IF p_kind = 'thread' THEN
+        IF p_container IS NULL OR NOT comms.is_dm_participant(p_container) THEN
+            RAISE EXCEPTION 'No such conversation.' USING ERRCODE = '42501';
+        END IF;
+        RETURN comms.fn_surface_is_protected(NULL, p_container, v_uid);
+    END IF;
+
+    RAISE EXCEPTION 'Unknown surface kind.' USING ERRCODE = '22023';
+END;
+$$;
+-- #endregion
+
 -- #region [pii] The send door's phase question (Tier 1; T&S P1d)
 -- Tier 1 (`packages/backend/services/messaging/send-screen.ts`) refuses a contact detail only where
 -- Tier 2 would mask it, and never derives the phase itself: it asks here. A definer granted to
@@ -2409,12 +3027,24 @@ BEGIN
     INSERT INTO comms.dm_participants (thread_id, user_id)
     SELECT v_thread, m FROM unnest(v_members || v_me) AS m;
 
+    -- Tier 1 for a group's name (T&S P2c step 5): seating its people asked whether the conversation is
+    -- protected and masked the name if so (trg_dm_participants_mask_title). A name the mask changed is
+    -- refused rather than stored masked, so its author can choose another; the categories ride in the
+    -- DETAIL, never the name, and the messaging service counts the refusal.
+    IF NULLIF(btrim(p_title), '') IS NOT NULL
+       AND (SELECT t.title FROM comms.dm_threads t WHERE t.id = v_thread)
+           IS DISTINCT FROM NULLIF(btrim(p_title), '') THEN
+        RAISE EXCEPTION 'title: a group''s name can''t carry contact or payment details here.'
+            USING ERRCODE = '22023', HINT = 'protected_copy',
+                  DETAIL = array_to_string(comms.fn_pii_categories(NULLIF(btrim(p_title), '')), ',');
+    END IF;
+
     RETURN v_thread;
 END;
 $$;
 
 COMMENT ON FUNCTION comms.create_group_thread(text, uuid[]) IS
-'Mint a group thread (kind = group) containing the caller and the given users, in one transaction. SECURITY DEFINER because dm_threads/dm_participants carry no client INSERT policy on purpose; the membership decision is made here. A NULL/blank title is stored as NULL (a group may be unnamed).';
+'Mint a group thread (kind = group) containing the caller and the given users, in one transaction. SECURITY DEFINER because dm_threads/dm_participants carry no client INSERT policy on purpose; the membership decision is made here. A NULL/blank title is stored as NULL (a group may be unnamed). A name that the protected-phase mask would change is refused, 22023 with HINT protected_copy and the categories in DETAIL (T&S P2c).';
 
 -- Add people to a thread the caller is an undeleted participant of. Returns
 -- how many were actually added: already-present members are skipped, and a

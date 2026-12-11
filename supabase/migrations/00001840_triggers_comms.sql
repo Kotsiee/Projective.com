@@ -228,3 +228,29 @@ CREATE TRIGGER trg_message_reactions_stamp_change
     FOR EACH ROW
     EXECUTE FUNCTION comms.tg_stamp_reaction_change();
 -- #endregion
+
+-- #region [protected-surfaces] A group's name and a sent file's name (T&S P2c; Decision #742; 00001300)
+-- A group conversation's name is masked while the conversation is protected and queued for Tier 3
+-- (comms.tg_mask_protected_surface); never an entity channel's. Named to fire after
+-- trg_dm_threads_derived.
+CREATE TRIGGER trg_dm_threads_mask_protected
+    BEFORE INSERT OR UPDATE OF title ON comms.dm_threads
+    FOR EACH ROW
+    EXECUTE FUNCTION comms.tg_mask_protected_surface();
+
+-- A name is written before anyone is seated, so it is asked about again once a statement seats people
+-- (comms.tg_dm_participants_mask_title). A statement trigger, so it runs after trg_dm_participants_arm_window
+-- has armed the window for every row.
+CREATE TRIGGER trg_dm_participants_mask_title
+    AFTER INSERT ON comms.dm_participants
+    REFERENCING NEW TABLE AS added
+    FOR EACH STATEMENT
+    EXECUTE FUNCTION comms.tg_dm_participants_mask_title();
+
+-- A file sent into a protected conversation joins Tier 3's queue for its name (comms.tg_enqueue_tier3_file;
+-- a ticket's and a submission's files in 00001850 and 00001820).
+CREATE TRIGGER trg_message_attachments_enqueue_tier3
+    AFTER INSERT ON comms.message_attachments
+    FOR EACH ROW
+    EXECUTE FUNCTION comms.tg_enqueue_tier3_file();
+-- #endregion

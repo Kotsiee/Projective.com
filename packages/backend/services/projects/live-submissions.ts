@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "supabaseClient";
 import type { ReadActor } from "../read-actor.ts";
+import { applyReaderNames } from "../messaging/attachment-names.ts";
 import {
 	byNewest,
 	clamp,
@@ -944,6 +945,9 @@ async function fetchSubmissionFiles(
 		if (error) throw new Error(`files.items read failed: ${error.message}`);
 		for (const row of (data ?? []) as unknown as FileRow[]) items.set(row.id, row);
 	}
+	// What this reader may be shown (T&S P2c): a file shared into a protected engagement reads masked to
+	// anyone but its owner's side; the library row keeps its name.
+	await applyReaderNames(actor, items.values());
 
 	for (const pivot of pivots) {
 		const row = items.get(pivot.file_id);

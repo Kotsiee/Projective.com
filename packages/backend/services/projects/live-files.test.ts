@@ -275,6 +275,23 @@ const ITEMS = [
 	}),
 ];
 
+/**
+ * `comms.attachment_names` answering each asked-for file under its own names, as it does outside a
+ * protected engagement (T&S P2c): the readers lay these names over the rows they read.
+ */
+function readerNames(
+	items: () => ReadonlyArray<{ id: string; display_name: unknown; original_name: unknown }>,
+): Route {
+	return (req: FakeRequest) => {
+		const ids = (req.body as { p_file_ids?: string[] } | null)?.p_file_ids ?? [];
+		return items().filter((it) => ids.includes(it.id)).map((it) => ({
+			file_id: it.id,
+			display_name: it.display_name,
+			original_name: it.original_name,
+		}));
+	};
+}
+
 /** The full happy-path database for {@link SLUG}. */
 function fileRoutes(over: Record<string, Route> = {}): Record<string, Route> {
 	return {
@@ -283,6 +300,7 @@ function fileRoutes(over: Record<string, Route> = {}): Record<string, Route> {
 		"comms.project_messages": MESSAGES,
 		"comms.message_attachments": ATTACHMENTS,
 		"files.items": ITEMS,
+		"comms.rpc.attachment_names": readerNames(() => [...ITEMS, REF]),
 		"files.folders": [{ id: "f-1", name: "Specs", path: ["Root"] }],
 		"files.download_events": [{ item_id: "i-brief" }],
 		"org.rpc.get_party_cards": [
@@ -439,6 +457,40 @@ Deno.test("an engagement with no messages short-circuits to an empty page", asyn
 		assertEquals([page.items, page.total], [[], 0]);
 		assertEquals(calls.some((c) => c.name === "message_attachments"), false);
 	});
+});
+// #endregion
+
+// #region Reader names (T&S P2c)
+Deno.test("a shared file reads under the name the database answers for its reader", async () => {
+	const masked = [{
+		file_id: "i-brief",
+		display_name: "Brief, call [phone hidden].pdf",
+		original_name: null,
+	}];
+	await withPostgrest(fileRoutes({ "comms.rpc.attachment_names": masked }), async (calls) => {
+		const page = await fetchFilePage(actorOf(FREELANCER_ID), { projectId: SLUG });
+		assert(page);
+		const brief = page.items.find((f) => f.id === "a-1")!;
+		assertEquals([brief.name, brief.ext], ["Brief, call [phone hidden].pdf", "pdf"]);
+		const asked = calls.find((c) => c.rpc && c.name === "attachment_names");
+		assertEquals(asked?.schema, "comms");
+		assertEquals((asked?.body as { p_file_ids: string[] }).p_file_ids.sort(), [
+			"i-brief",
+			"i-link",
+		]);
+	});
+});
+
+Deno.test("a reader's names fail closed: an unanswered door shows a neutral name with its extension", async () => {
+	await withPostgrest(
+		fileRoutes({ "comms.rpc.attachment_names": pgFail("57014", "canceling statement", 500) }),
+		async () => {
+			const page = await fetchFilePage(actorOf(FREELANCER_ID), { projectId: SLUG });
+			assert(page);
+			const brief = page.items.find((f) => f.id === "a-1")!;
+			assertEquals([brief.name, brief.ext], ["Attachment.pdf", "pdf"]);
+		},
+	);
 });
 // #endregion
 

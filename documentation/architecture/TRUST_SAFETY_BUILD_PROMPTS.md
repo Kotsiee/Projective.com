@@ -6,7 +6,7 @@
 > row of [`PRODUCTION_READINESS.md`](../readiness/PRODUCTION_READINESS.md) §D (§0.6 maps them),
 > under Decision #340's rulings (#345 for the safety node, §8).
 >
-> **Verified against code 2026-11-23 at `f2e25929`; R1 landed after it.** 7 open, 1 partly done, 24
+> **Verified against code 2026-11-23 at `f2e25929`; R1 landed after it.** 6 open, 1 partly done, 25
 > done (§0 ledger). Runnable now: H1 (SN4 landed, #651; SN5, #654; SN6, #653);
 > in `Projective-Safety`, N5, N7 and N9.
 >
@@ -66,10 +66,11 @@ and Q0.2 (a) and (f); the questionnaire's Part C is the table.
 | SN5 | Showcase videos publish again: remuxed on the safety node (`/remux/video`, every tag and extra stream gone), hash-checked and re-sniffed, the poster and the stripped copy's sampled frames screened on the node and Sightengine, the poster's tiers cut from the screened decode, the library's client poster kept out of the public row; no node, a 503 (#654) | `a9b36c80` | `61d899df` |
 | SN6 | Tier 3: a protected-phase message is queued after it is stored (an edit again), the safety node's Presidio scores it and its sender's fragmentation window with Projective's six recognisers, and leakage at or over 0.65 files one automated finding for a reviewer (`contact_leakage` or `evasion_fragmentation`), ids, categories and scores only, failing open behind `MODERATION_BACKEND_LIVE`; P2c's surfaces join the queue with P2c (#653) | `8984ff97` | `4edbd89b` |
 | SN3 | The publication gate: NudeNet and OCR on every picture bound for a public surface before a byte is written (`services/media/publication-gate.ts`; the rendition cut and the Public copy), an animated GIF frame by frame, the OCR text through Tier 1, every verdict in `files.publication_screenings`; only pictures may be made Public, served as a screened, metadata-stripped copy (`public_copy`, `files.fn_reads_public_copy`); `MODERATION_BACKEND_LIVE`, `pj.dev.moderation` (#645) | `a01f83d0` | `94c81964` |
+| P2c | Counterparty-visible text masked inside the phase (SEC L7, T3-3): one `BEFORE` trigger per surface (`comms.tg_mask_protected_surface`) on a group's name, a ticket (title, descriptions, checklist, due-date note), a submission and its review, a revision request, a cohort sitting and an engagement's calendar entry, asking one predicate (`comms.fn_surface_is_protected`), markup read as shown and a checklist's ids kept; a shared file's name masked in its reader's projection (`comms.attachment_names`), never in the owner's library row; Tier 1 at each write service (`surface-screen.ts` over `comms.fn_write_is_protected`, a field-named 422, one counted refusal) and inside `comms.create_group_thread`; Tier 3 queues each surface and a shared file's name (seven queue kinds; `ops.tier3_window` answers a surface row alone; five report subjects) (#742) | `P2CSHA` | `26877e0d` |
 
 | Phase                        | Prompts                                                         | Why this order                                                                                                                                                                                                                                                                                                                      |
 | :--------------------------- | :-------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **1 — The leakage pipeline** | ✅ P1d → ✅ P2a → ✅ P2b → P2c; ✅ P2d                          | P1d builds Tier 1 and, in the same change, every Tier 2 category Tier 1 refuses (L8; PRODUCT_SPEC §Messaging 1.A: the database tier is the floor). P2a reuses P1d's categoriser for public copy. P2b widens the protected phase (T1) before P2c masks new surfaces with it. P2d closes the SEC grant leftovers.                     |
+| **1 — The leakage pipeline** | ✅ P1d → ✅ P2a → ✅ P2b → ✅ P2c; ✅ P2d                         | P1d builds Tier 1 and, in the same change, every Tier 2 category Tier 1 refuses (L8; PRODUCT_SPEC §Messaging 1.A: the database tier is the floor). P2a reuses P1d's categoriser for public copy. P2b widens the protected phase (T1) before P2c masks new surfaces with it. P2d closes the SEC grant leftovers.                     |
 | **2 — The moderation loop**  | ✅ R4 → ✅ R5 → ✅ R3 → ✅ R2                                     | SEC §3.3's order: the sink (R1, done), the penalty writer, Standing, the reviewer, then the report button last, so it never renders before a reviewer can act on it (root `CLAUDE.md` §3.11).                                                                                                                                                  |
 | **3 — The safety node**      | (SN1 ✅, #621; SN2 ✅, #637; SN3 ✅, #645; SN4 ✅, #651; SN5 ✅, #654; SN6 ✅, #653) H1 (SN2 ✅) | ClamAV, then the one admission contract, then the publication gate (NudeNet + OCR), then Sightengine, then video. SN1 has landed (#621); SN2 follows it in the same session. SN6 (Presidio) needs the review sink, the reviewer and the final phase predicate.                                                                      |
 | **Last**                     | Z1                                                              | Docs sweep, the SEC status column and the decision rows.                                                                                                                                                                                                                                                                            |
@@ -80,12 +81,12 @@ lanes. `00002510` has one writer at a time across all tracks, the identity erasu
 | Wave    | This repo                                                                 | Node repo / you                                              | Waits for                                                                            |
 | :------ | :------------------------------------------------------------------------ | :----------------------------------------------------------- | :----------------------------------------------------------------------------------- |
 | 1 (now) | ✅ P1d · ✅ P2d · ✅ SN1 · ✅ SN2             | N3's remux, N5, N7; §8.3 H1 keys                             | —                                                                                    |
-| 2       | ✅ R2 · ✅ SN3 · H1 · ✅ P2a → ✅ P2b → P2c                                     | Provision the UAT node (§8.3 H3); `MALWARE_SCAN_LIVE` in UAT | ✅ R3, #632 (R2; COMMS MS3 landed); ✅ SN2, #637 (SN3, H1); ✅ SN3, #645 (SN4, SN5); PM-WP4b (P2a–P2c); SCH-WP10 (P2c) |
+| 2       | ✅ R2 · ✅ SN3 · H1 · ✅ P2a → ✅ P2b → ✅ P2c                                    | Provision the UAT node (§8.3 H3); `MALWARE_SCAN_LIVE` in UAT | ✅ R3, #632 (R2; COMMS MS3 landed); ✅ SN2, #637 (SN3, H1); ✅ SN3, #645 (SN4, SN5); ✅ PM-WP4b (P2a–P2c); ✅ SCH-WP10 (`44382c08`, #413; P2c) |
 | 3       | ✅ SN4 · ✅ SN5 · ✅ SN6                                                       | Sightengine's data-processing terms signed; N9               | ✅ SN4, #651; ✅ SN5, #654; ✅ SN6, #653; ✅ P1d and ✅ SN6 (N9) |
 | —       | —                                                                         | A Web Risk key per hosted environment; counsel on H1        | PRD-D5 and PRD-D14 close outside code; N5's deploy installs N10's encrypted spool (built #661) |
 
 **SQL lane (Part B §B.0).** P2c
-runs SQL (SN6 landed, #653; SN4, #651; SN3, #645; LK1 ran none, #624). At most **two SQL sessions at
+ran SQL (landed, #742; SN6, #653; SN4, #651; SN3, #645; LK1 ran none, #624). At most **two SQL sessions at
 once** across all tracks, on disjoint migration files. Each announces its `deno task db:reset` to
 the other sessions, runs `deno task test:probes` after each reset, and finishes with its own clean
 `deno task test:probes:fresh`. H1 is app or node work only (so were R2, #635, and SN5, #654).
@@ -99,7 +100,7 @@ Track and step names are Part B's; COMMS IDs (MS1–MS5, NT1–NT5, SR1–SR4) a
 
 | T prompt | Waits for                                               | Why                                                                                                                                                                                                                                                       |
 | :------- | :------------------------------------------------------ | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| P2c      | ✅ PM-WP4b (#605), SCH-WP10                             | Ticket and submission text (`00000015`, `00001850`) and scheduling event text (`00001860`). SCH-WP10 is built as `8851d4dc` on `claude/sch-wp10-calendar`, which is not on main (SCHEDULING §0). Reactions are out: COMMS MS5 pinned them to one emoji set (#595). |
+| ✅ P2c   | ✅ PM-WP4b (#605), ✅ SCH-WP10 (`44382c08`, #413) | Landed (#742). SCH-WP10 was on main as `44382c08` when P2c ran: the wait this row named (`8851d4dc` on `claude/sch-wp10-calendar`) was stale. Reactions are out: COMMS MS5 pinned them to one emoji set (#595) |
 | ✅ P1d   | I's erasure chain (coordinate)                          | Landed (#628): `ops.refusal_counts` is classified ERASE in `account_erasure_scope.sql` and org Functions.md; its one-line DELETE in `org.fn_erase_account` is the identity chain's (`00001060`). |
 | ✅ R2    | M·MS3 (#591), M·MS5 (#595) landed                       | Landed (#635): Report message rides the islands MS3 reworked and MS5 wired to the server.                                                                                                                                                                 |
 | ✅ SN4   | ✅ P2a (#634); owners of the public-copy write services | Landed (#651): the text screen runs in the write services, before their service-role doors.                                                                                                                                                                                                                   |
@@ -114,14 +115,14 @@ workload-verdict appeal on R1's sink, R4's reversal and R3's desk (all landed: #
 | :------------------------------------------------------ | :------------------------------------- | :---------------------------------------------------------------- |
 | `00005060` (jobs)                                       | — (SN6 landed, #653; R5, #629)          | F, M, P, C, OPS (one writer at a time; PROJECTS FL1 landed, #564) |
 | `00001060` (erasure)                                    | none (P1d's arm landed with I·ERA4, #628, #631) | I (MFA2; ERA1–ERA4 landed, #616, #620, #623, #631), SEC G16 (landed) |
-| `00001300` (comms)                                      | P2c (SN6 landed, #653)                  | COMMS MS5 ✅ (#595); every CAS messaging step                     |
+| `00001300` (comms)                                      | — (P2c landed, #742; SN6, #653)                  | COMMS MS5 ✅ (#595); every CAS messaging step                     |
 | `00002510` (grants)                                     | — (SN6 landed, #653; R3, #632; SN4, #651) | many                                                              |
 | `features/devtools` + `dev-seam.ts`                     | — (SN3, #645; R3, #632)                  | identity MIN1; PROJECTS and PM (PROJECTS §0.2's list)       |
 | `00002520` (table grants)                               | — (R5 landed, #629)                    | many                                                              |
 | `00000012` (security tables)                            | none (R4 landed, #625)                 | — (identity HK1's drops landed, #614)                             |
-| `00000013` (ops tables), `00001665` (R1's)              | P2c (Tier 3's kinds; SN6 landed, #653) | —                                                                 |
+| `00000013` (ops tables), `00001665` (R1's)              | — (P2c landed, #742; SN6, #653)        | —                                                                 |
 | `00000016` (comms tables)                               | — (P2b landed, #636)                   | —                                                                 |
-| `00001840` (comms triggers)                             | P2c (SN6 landed, #653)            | COMMS                                                             |
+| `00001840` (comms triggers)                             | — (P2c landed, #742; SN6, #653)            | COMMS                                                             |
 | `00005001` (platform params)                            | — (SN6 landed, #653; SN3, #645; SN4, #651)   | F (FX margin and dials)                                           |
 | `00005010` (notification catalog)                       | — (SN3, #645; R3, #632)                  | COMMS NT1–NT5                                                     |
 | `MessagingBackendService.ts`, `projects/live-writes.ts` | ✅ R2 (#635; it changed neither)       | COMMS MS5 ✅ (#595); O D-06 / SC-9             |
@@ -191,12 +192,12 @@ header's READINESS line).
 | PRD-D4  | UAT · High      | LK1 ✅ (#624)          | PJ-54, PJ-64 → ✅                        | Flipped ✅ by LK1: no path answers `safe` without a clean reputation lookup                                                     |
 | PRD-D5  | PROD · Normal   | you (W1, LK1 done)     | —                                        | ✅ when each hosted environment has a Web Risk key and a recorded live lookup of the test threat URL                            |
 | PRD-D7  | PROD · High     | P1d                    | PJ-57 (with P2a–P2c and SN6)             | ✅ on P1d                                                                                                                       |
-| PRD-D8  | PROD · High     | ✅ P2a → ✅ P2b → P2c  | PJ-57                                    | 🟡 on P2a (public copy); ✅ on P2c                                                                                              |
+| PRD-D8  | PROD · High     | ✅ P2a → ✅ P2b → ✅ P2c | PJ-57 → ✅                               | 🟡 on P2a (public copy); flipped ✅ by P2c (#742)                                                                                |
 | PRD-D9  | PROD · Critical | ✅ R1 → R4 → R5 → R3 → R2 | PJ-58 → ✅                               | Flipped ✅ by R2 (#635): people report from where they see a thing, and a reviewer acts on it                                |
 | PRD-D10 | PROD · Critical | SN3 ✅ (#645) → H3      | PJ-49 (screened since SN3; a hosted node) | 🟡 on SN3 (#645); ✅ once a hosted node answers with the gate on                                                                                                                       |
 | PRD-D11 | PROD · High     | SN4 ✅ (#651)          | —                                        | Flipped ✅ by SN4 (#651); its gate stays off until Sightengine's terms are signed                                                |
 | PRD-D12 | PROD · Normal   | ✅ N3 (the remux, `5064a5b`) → ✅ SN5 (#654) | —                              | Flipped ✅ by SN5 (#654)                                                                                                        |
-| PRD-D13 | PROD · Normal   | SN6 ✅ (#653); N9 after it | PJ-57 → ✅ once P1d–P2c have landed      | Flipped ✅ by SN6 (#653); N9 narrows it                                                                                        |
+| PRD-D13 | PROD · Normal   | SN6 ✅ (#653); N9 after it | PJ-57 → ✅ (P1d–P2c landed; P2c, #742)    | Flipped ✅ by SN6 (#653); N9 narrows it                                                                                        |
 | PRD-D14 | PROD · Critical | H1                     | —                                        | 🟡 when H1 lands with its flag off; ✅ only after counsel, a signed provider agreement and the flag on in production            |
 | PRD-D15 | PROD · Critical | N5 → N7 → N8           | —                                        | 🟡 on N5; ✅ when N5, N7 and N8 have landed and a production host passes `smoke.sh` and `check-egress.sh`                       |
 
@@ -331,60 +332,8 @@ commit as the work:
 
 ## 4. Phase 1 — The leakage pipeline
 
-### P2c — Counterparty-visible text masked inside the phase (L7)
-
-```text
-PROMPT P2c: Every counterparty-visible text in the protected phase is masked
-
-ROLE: Postgres engineer. SEC L7 (Decision #340, ruling T2; Decision #147). Reactions are out of
-scope: COMMS MS5 pinned comms.message_reactions to one emoji set (#595). org.profile_links is a public
-surface: P2a refuses its links (#622 (A)).
-DEPENDS: ✅ P2b (#636). WAITS: ✅ PM-WP4b (#605; ticket and submission text), ⏳ SCH-WP10 (event text; built on
-an unmerged branch, §0.1).
-
-FILES:
-  - supabase/migrations/00001300_functions_comms_channels.sql (comms.fn_mask_protected)
-  - supabase/migrations/00001840_triggers_comms.sql (group and channel title / topic / emoji);
-    00001820 or 00001850 (stage_submissions notes / description / feedback;
-    stage_revision_requests.reason; ticket title / description / tasks); 00001860 (scheduling
-    event titles)
-  - the attachment-name projection a counterparty reads (comms.message_file_details and the
-    attachment source, services/messaging/live-attachment-source.ts)
-  - each surface's write service (Tier 1 before the write, as in P1d; ops.fn_count_refusal)
-  - supabase/probes/protected_surfaces.sql (new); supabase/probes/tier3_queue.sql (step 6)
-  - supabase/migrations/00000013_tables_ops.sql and 00001665_functions_ops_moderation.sql (step 6)
-  - documentation/database/{comms,projects,scheduling}/Functions.md
-
-STEPS:
-  1. Reproduce inside a protected engagement: a group title with an email, a submission note
-     "send the source to me@x.com" and a ticket task with a wa.me link are stored as written.
-  2. comms.fn_mask_protected(p_project uuid, p_thread uuid, p_actor uuid, p_text text) RETURNS
-     text: masks with comms.mask_pii when P2b's one predicate holds for the project or thread, and
-     otherwise returns the text unchanged.
-  3. One BEFORE INSERT OR UPDATE OF <column> trigger per surface calls it: dm_threads title /
-     topic / emoji (not entity channels: a team's own room is no engagement);
-     stage_submissions notes / description / feedback; stage_revision_requests.reason; ticket
-     title / description / every string in tasks; scheduling event titles.
-  4. Attachment names: mask in the projection a counterparty reads, never in the owner's own
-     library row.
-  5. Tier 1 in each surface's write service: pii-detect, a 422 naming the field, one counted
-     refusal.
-  6. Tier 3 (SEC T3-3; SN6, #653, queues the two message tables only): queue each surface for Tier 3
-     as comms.tg_enqueue_tier3 queues a message, inside the phase only, near_miss when the mask
-     changed it. Widen ops.moderation_queue's message_kind CHECK (00000013) and ModerationQueueKind,
-     teach ops.tier3_window (00001665) to answer a surface row alone (no fragmentation window for a
-     one-off field), and add the kind to REPORT_SUBJECT_TYPES where a reviewer must open it.
-
-ACCEPTANCE:
-  - protected_surfaces.sql: every step-1 write is stored masked inside the phase and as written
-    after the Unlock; an entity channel's title is never masked; the owner's library still shows
-    the original attachment name.
-SAME CHANGE: a documentation/database/* entry for every trigger; PRODUCT_SPEC §1 if it lists the
-masked surfaces; Zod only if a shape changes.
-SQL SESSION: at most two SQL sessions at once, on disjoint migration files; announce each
-`deno task db:reset`; run `deno task test:probes`; finish with your own clean
-`deno task test:probes:fresh`.
-```
+Every prompt in this phase has landed (P1d, P2d, P2a, P2b, P2c; §0 ledger): the leakage pipeline is
+complete.
 
 ---
 

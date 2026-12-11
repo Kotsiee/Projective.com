@@ -28,7 +28,7 @@ import { canReadLive, type ReadActor } from "../read-actor.ts";
  * {@link REPORT_SUBJECT_ROWS} schema, so the read and the snapshot's type cannot drift apart.
  */
 const SUBJECT_TABLES: Readonly<
-	Record<ReportSubjectType, { schema: string; table: string; key: string; author: string }>
+	Record<ReportSubjectType, { schema: string; table: string; key: string; author: string | null }>
 > = {
 	project_message: {
 		schema: "comms",
@@ -44,6 +44,22 @@ const SUBJECT_TABLES: Readonly<
 		author: "submitted_by",
 	},
 	file: { schema: "files", table: "items", key: "id", author: "owner_user_id" },
+	conversation: { schema: "comms", table: "dm_threads", key: "id", author: "created_by_user_id" },
+	// A ticket keeps no author: a person's report names no one, and the reviewer reads its history.
+	ticket: { schema: "projects", table: "tickets", key: "id", author: null },
+	submission_feedback: {
+		schema: "projects",
+		table: "stage_submissions",
+		key: "id",
+		author: "reviewed_by",
+	},
+	revision_request: {
+		schema: "projects",
+		table: "stage_revision_requests",
+		key: "id",
+		author: "requested_by",
+	},
+	scheduling_event: { schema: "scheduling", table: "events", key: "id", author: "created_by" },
 	profile: { schema: "org", table: "users_public", key: "user_id", author: "user_id" },
 	listing: { schema: "catalogue", table: "listings", key: "id", author: "owner_user_id" },
 	service: {
@@ -246,7 +262,8 @@ export class ReportsBackendService {
 				capturedAt: deps.now().toISOString(),
 				row: row.data,
 			} as ReportSnapshot;
-			const author = read.data[SUBJECT_TABLES[subjectType].author];
+			const authorColumn = SUBJECT_TABLES[subjectType].author;
+			const author = authorColumn ? read.data[authorColumn] : null;
 
 			const door = await deps.callDoor("file_report", {
 				p_reporter: actor.userId,

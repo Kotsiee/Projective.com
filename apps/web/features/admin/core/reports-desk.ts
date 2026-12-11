@@ -111,6 +111,11 @@ export const SUBJECT_LABEL: Record<ReportSubjectType, string> = {
 	project: "a project brief",
 	review: "a review",
 	workload_report: "a workload report",
+	conversation: "a conversation's name",
+	ticket: "a ticket",
+	submission_feedback: "review feedback",
+	revision_request: "a revision request",
+	scheduling_event: "a calendar entry",
 };
 
 /** A report's title: its reason, as the reporter chose it. */

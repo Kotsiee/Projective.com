@@ -3539,6 +3539,30 @@ functions are documented in
 Probe:
 [`supabase/probes/public_copy_refusal.sql`](../../../supabase/probes/public_copy_refusal.sql).
 
+## Protected surfaces masked inside the phase (`00001820` / `00001850`, T&S P2c, Decision #742)
+
+While a project is protected (`projects.is_protected_phase`, never a personal project), what one side
+writes for the other is masked as its stage rooms' messages are, and queued for Tier 3, by
+`comms.tg_mask_protected_surface` ([comms/Functions.md](../comms/Functions.md), §Protected surfaces):
+
+- `trg_ticket_mask_protected` (`00001850`), `BEFORE INSERT OR UPDATE OF title, description,
+  text_description, tasks, due_date_proposed_note` on `tickets`. A checklist keeps its ids, ticks and
+  the people it names.
+- `trg_submission_mask_protected` (`00001820`), `BEFORE INSERT OR UPDATE OF title, notes, description,
+  feedback` on `stage_submissions`, named to fire after `trg_assign_submission_number`.
+- `trg_revision_request_mask_protected` (`00001820`), `BEFORE INSERT OR UPDATE OF reason` on
+  `stage_revision_requests`.
+- `trg_session_event_mask_protected` (`00001820`), `BEFORE INSERT OR UPDATE OF title` on
+  `session_events`: a cohort sitting's title, which its calendar entry mirrors.
+- `trg_ticket_attachments_enqueue_tier3` (`00001850`) and `trg_submission_files_enqueue_tier3`
+  (`00001820`), `AFTER INSERT`: a file put on a ticket or a submission of a protected project is
+  queued for its name (`comms.tg_enqueue_tier3_file`). The other side reads that name masked
+  (`comms.attachment_names`); the owner's library row keeps it.
+
+Each surface's write service refuses a detail first (Tier 1, `comms.fn_write_is_protected`, a `422`
+naming the field). Probe:
+[`supabase/probes/protected_surfaces.sql`](../../../supabase/probes/protected_surfaces.sql).
+
 ## The protected phase's cooling-off (`00001100` / `00001895`, T&S P2b, Decision #636)
 
 PRODUCT_SPEC §Messaging 1, ruling T1 (#340) and Decision #622 (B): when an application, an

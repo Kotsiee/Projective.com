@@ -344,9 +344,12 @@ CREATE TABLE ops.reports (
     (source = 'notice') = (notice IS NOT NULL)
     AND (notice IS NULL OR (jsonb_typeof(notice) = 'object' AND reason = 'intellectual_property'))
   ),
+  -- The protected surfaces (T&S P2c) are subjects too, so a Tier 3 finding about one opens it.
   CONSTRAINT reports_subject_type_check CHECK (reported_subject_type = ANY (ARRAY[
     'project_message'::text, 'dm_message'::text, 'stage_submission'::text, 'file'::text, 'profile'::text,
-    'listing'::text, 'service'::text, 'project'::text, 'review'::text, 'workload_report'::text
+    'listing'::text, 'service'::text, 'project'::text, 'review'::text, 'workload_report'::text,
+    'conversation'::text, 'ticket'::text, 'submission_feedback'::text, 'revision_request'::text,
+    'scheduling_event'::text
   ])),
   -- The closed reason vocabulary (Decision #533): REPORT_REASONS, value for value.
   CONSTRAINT reports_reason_check CHECK (reason = ANY (ARRAY[
@@ -377,13 +380,18 @@ CREATE TABLE ops.refusal_counts (
   user_id uuid NOT NULL,
   -- The UTC day the refusals happened on.
   day date NOT NULL,
-  -- Where: the one message send door, or a hiring request's intro / cover note.
+  -- Where: the one message send door, a hiring request's intro / cover note, or a protected surface's
+  -- write (T&S P2c): a ticket, a submission or its review, a revision request, a calendar entry, a
+  -- group's name.
   surface text NOT NULL,
   category text NOT NULL,
   refusals integer NOT NULL DEFAULT 1,
   CONSTRAINT refusal_counts_pkey PRIMARY KEY (user_id, day, surface, category),
   CONSTRAINT refusal_counts_user_fkey FOREIGN KEY (user_id) REFERENCES auth.users (id) ON DELETE CASCADE,
-  CONSTRAINT refusal_counts_surface_check CHECK (surface = ANY (ARRAY['message'::text, 'request'::text])),
+  CONSTRAINT refusal_counts_surface_check CHECK (surface = ANY (ARRAY[
+    'message'::text, 'request'::text, 'ticket'::text, 'submission'::text, 'revision'::text, 'event'::text,
+    'conversation'::text
+  ])),
   CONSTRAINT refusal_counts_category_check CHECK (category = ANY (ARRAY[
     'email'::text, 'payment_link'::text, 'contact_link'::text, 'social_handle'::text, 'handle'::text,
     'crypto'::text, 'iban'::text, 'bank_account'::text, 'card'::text, 'phone'::text
@@ -395,7 +403,11 @@ CREATE TABLE ops.refusal_counts (
 -- #region [tier3] The Tier 3 queue (T&S SN6; Decision #340, ruling T2 with T2.2 and T2.3; SEC T3-1, T3-4)
 -- The protected-phase messages Presidio scores after commit, so no send waits on it (EPI §6.2). One row
 -- per message: comms.tg_enqueue_tier3 (00001300) adds it AFTER INSERT OR UPDATE OF body, only where the
--- one protected predicate holds. The drain (ModerationBackendService.drainQueue, the moderation-drain
+-- one protected predicate holds. Since T&S P2c the other protected surfaces queue the same way, one row
+-- per surface row (comms.fn_enqueue_tier3_surface): a group's name ('conversation'), a ticket, a
+-- submission and its review feedback (written by two people, so queued apart), a revision request, an
+-- engagement's calendar entry and a sent file's name ('file'). A surface row is scored alone: it has no
+-- fragmentation window. The drain (ModerationBackendService.drainQueue, the moderation-drain
 -- job, every minute) leases rows with ops.lease_moderation_queue, reads the stored body and the
 -- sender's fragmentation window through ops.tier3_window, scores them on the safety node, and then
 -- deletes the row (ops.complete_moderation_queue) or backs it off (ops.retry_moderation_queue). No text
@@ -416,7 +428,12 @@ CREATE TABLE ops.moderation_queue (
   last_error text,
   CONSTRAINT moderation_queue_pkey PRIMARY KEY (id),
   CONSTRAINT moderation_queue_message_key UNIQUE (message_kind, message_id),
-  CONSTRAINT moderation_queue_kind_check CHECK (message_kind = ANY (ARRAY['dm_message'::text, 'project_message'::text])),
+  -- Each kind is also a report subject type (reports_subject_type_check): a finding names its row.
+  CONSTRAINT moderation_queue_kind_check CHECK (message_kind = ANY (ARRAY[
+    'dm_message'::text, 'project_message'::text, 'conversation'::text, 'ticket'::text,
+    'stage_submission'::text, 'submission_feedback'::text, 'revision_request'::text,
+    'scheduling_event'::text, 'file'::text
+  ])),
   CONSTRAINT moderation_queue_reason_check CHECK (reason = ANY (ARRAY['unmasked'::text, 'near_miss'::text])),
   CONSTRAINT moderation_queue_attempts_check CHECK (attempts >= 0),
   CONSTRAINT moderation_queue_error_check CHECK (last_error IS NULL OR char_length(last_error) <= 64)

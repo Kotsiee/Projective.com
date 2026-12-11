@@ -25,7 +25,7 @@ chain, a definer, removes one). Lifecycle: [PRODUCT_MANAGEMENT.md](../../PRODUCT
 | `source` | CHECK `user` · `automated` · `notice` (#340 T4, #496 (A)). |
 | `reporter_user_id` | The filing person: set exactly when `source = 'user'`, checked **on INSERT** by `ops.fn_guard_report`, not by a CHECK, because FK `auth.users(id)` `ON DELETE SET NULL` must let a report outlive its reporter (#496 (d)). Never projected to the reported person. |
 | `detector` | CHECK `nudenet` · `ocr` · `sightengine` · `presidio` · `fragmentation`; set exactly when `source = 'automated'`. |
-| `reported_subject_type` | CHECK `project_message` · `dm_message` · `stage_submission` · `file` · `profile` · `listing` · `service` · `project` · `review` (#487 (d)) · `workload_report` (PROJECTS EX4). |
+| `reported_subject_type` | CHECK `project_message` · `dm_message` · `stage_submission` · `file` · `profile` · `listing` · `service` · `project` · `review` (#487 (d)) · `workload_report` (PROJECTS EX4) · `conversation` · `ticket` · `submission_feedback` · `revision_request` · `scheduling_event` (the protected surfaces, T&S P2c, Decision #742). |
 | `reported_subject_id` | The subject row. Deliberately not an FK: subjects span schemas and the report outlives the subject. |
 | `reported_user_id` | The author R4 penalises. FK `auth.users(id)` `ON DELETE SET NULL`. |
 | `reason` | CHECK the closed vocabulary (Decision #533): `contact_leakage` · `evasion_fragmentation` · `harassment` · `hate` · `sexual_content` · `child_safety` · `violence` · `illegal_content` · `spam_or_scam` · `impersonation` · `intellectual_property` · `other`. `evasion_fragmentation` is the fragmentation detector's alone (`ops.file_report` refuses it). |
@@ -57,7 +57,7 @@ ladder's evidence that a person keeps trying (#147 (b)); no penalty reads them a
 | :--------- | :------ | :-------------------------------------------------------------------------------------------------------------------------------------------- |
 | `user_id`  | uuid    | FK `auth.users`, `ON DELETE CASCADE`. Personal data: an account erasure deletes the person's rows (ERASE; `org` Functions.md § Account lifecycle) |
 | `day`      | date    | the UTC day                                                                                                                                   |
-| `surface`  | text    | CHECK `message` (the one send door) · `request` (a hiring request's intro or cover note)                                                       |
+| `surface`  | text    | CHECK `message` (the one send door) · `request` (a hiring request's intro or cover note) · `ticket` · `submission` · `revision` · `event` · `conversation` (a protected surface's write, T&S P2c) |
 | `category` | text    | CHECK the PII category enum: `email` · `payment_link` · `contact_link` · `social_handle` · `handle` · `crypto` · `iban` · `bank_account` · `card` · `phone` |
 | `refusals` | integer | default 1, CHECK `> 0`                                                                                                                        |
 
@@ -67,7 +67,8 @@ count raised by the writer's upsert. No other index (the key leads with the pers
 ## `ops.moderation_queue` — Tier 3's queue (T&S SN6, #653; Decision #340, ruling T2 with T2.2; SEC T3-1, T3-4)
 
 Migration [`00000013_tables_ops.sql`](../../../supabase/migrations/00000013_tables_ops.sql) (region
-`[tier3]`); filled by `comms.tg_enqueue_tier3` (`00001300`, triggers in `00001840`); doors
+`[tier3]`); filled by `comms.tg_enqueue_tier3` (`00001300`, triggers in `00001840`) and, for the
+protected surfaces, `comms.fn_enqueue_tier3_surface` and `comms.tg_enqueue_tier3_file` (T&S P2c); doors
 [Functions.md](Functions.md) (`00001665`); RLS [Policies.md](Policies.md). Zod SSOT:
 `@projective/types/ops` (`tier3.ts`: `ModerationQueueRowSchema`, `LeasedQueueRowSchema`,
 `Tier3WindowRowSchema`, `MODERATION_QUEUE_KINDS`, `MODERATION_QUEUE_REASONS`). One row per
@@ -78,7 +79,7 @@ an error code. Not personal data on its own; a message erased before the drain r
 | Column         | Type        | Notes                                                                                              |
 | :------------- | :---------- | :------------------------------------------------------------------------------------------------- |
 | `id`           | uuid        | PK, default `gen_random_uuid()`                                                                    |
-| `message_kind` | text        | CHECK `dm_message` · `project_message`                                                              |
+| `message_kind` | text        | CHECK `dm_message` · `project_message`; the protected surfaces (T&S P2c) `conversation` · `ticket` · `stage_submission` · `submission_feedback` · `revision_request` · `scheduling_event` · `file` |
 | `message_id`   | uuid        | the message (no FK: the row outlives nothing and is deleted once scored)                           |
 | `reason`       | text        | CHECK `unmasked` (Tier 2 masked nothing) · `near_miss` (Tier 2 masked part of it, T3-4)            |
 | `enqueued_at`  | timestamptz | default `now()`; reset when an edit queues the message again (T3-1)                                |

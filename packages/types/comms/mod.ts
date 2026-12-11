@@ -20,3 +20,4 @@ export * from "./preferences.ts";
 export * from "./pii.ts";
 export * from "./profanity.ts";
 export * from "./outbound.ts";
+export * from "./protected-surfaces.ts";

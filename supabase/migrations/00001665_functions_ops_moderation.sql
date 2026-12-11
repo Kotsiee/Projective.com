@@ -269,7 +269,17 @@ AS $$
         ('review', 'reviews', 'entity_reviews', 'id',
             'id, reviewer_user_id, title, comment, reply_user_id, reply_comment, target_entity_type, target_entity_id, created_at, edited_at'),
         ('workload_report', 'projects', 'ticket_workload_reports', 'id',
-            'id, reporter_user_id, ticket_id, reason, claimed_intensity, reported_intensity, status, created_at')
+            'id, reporter_user_id, ticket_id, reason, claimed_intensity, reported_intensity, status, created_at'),
+        ('conversation', 'comms', 'dm_threads', 'id',
+            'id, created_by_user_id, kind, title, created_at'),
+        ('ticket', 'projects', 'tickets', 'id',
+            'id, project_id, title, text_description, tasks, due_date_proposed_note, status, created_at, updated_at'),
+        ('submission_feedback', 'projects', 'stage_submissions', 'id',
+            'id, reviewed_by, feedback, project_stage_id, ticket_id, number, status, reviewed_at, updated_at'),
+        ('revision_request', 'projects', 'stage_revision_requests', 'id',
+            'id, requested_by, reason, project_stage_id, ticket_id, submission_id, status, created_at'),
+        ('scheduling_event', 'scheduling', 'events', 'id',
+            'id, created_by, title, description, project_id, channel_id, starts_at, ends_at, created_at, updated_at')
       ) AS s (subject_type, schema_name, table_name, key_column, columns)
      WHERE s.subject_type = p_subject_type;
 $$;
@@ -563,6 +573,9 @@ BEGIN
         v_what := CASE v_report.reported_subject_type
             WHEN 'project_message' THEN 'a message' WHEN 'dm_message' THEN 'a message'
             WHEN 'stage_submission' THEN 'a submission' WHEN 'file' THEN 'a file'
+            WHEN 'conversation' THEN 'a conversation''s name' WHEN 'ticket' THEN 'a ticket'
+            WHEN 'submission_feedback' THEN 'review feedback' WHEN 'revision_request' THEN 'a revision request'
+            WHEN 'scheduling_event' THEN 'a calendar entry'
             WHEN 'profile' THEN 'your profile' WHEN 'listing' THEN 'a listing'
             WHEN 'service' THEN 'a service' WHEN 'project' THEN 'a project brief'
             WHEN 'review' THEN 'a review' ELSE 'a workload report' END;
@@ -1121,6 +1134,59 @@ $$;
 COMMENT ON FUNCTION ops.retry_moderation_queue (uuid, text) IS
 'Records a failed Tier 3 attempt on a queue row (its error code, never a payload) and backs it off 2^attempts minutes, at most an hour (T&S SN6). service_role only.';
 
+-- One protected surface row as Tier 3 reads it (T&S P2c step 6): its author, the text its reader sees,
+-- one string a line, and when it was written. Nothing for a row that is gone, an entity channel, or a
+-- conversation with no name.
+--   conversation        a group's name; its creator;
+--   ticket              title, description, checklist and due-date note; no author (a ticket keeps none);
+--   stage_submission    title, notes and description; the submitter;
+--   submission_feedback the review feedback; the reviewer;
+--   revision_request    the reason; the person who asked;
+--   scheduling_event    title and agenda; the person who wrote the entry;
+--   file                the name the person it reached is shown (comms.fn_mask_file_name); its owner.
+-- Internal: ops.tier3_window reads it.
+CREATE OR REPLACE FUNCTION ops.fn_tier3_surface (p_kind text, p_id uuid)
+RETURNS TABLE (id uuid, author uuid, body text, created_at timestamp with time zone)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT t.id, t.created_by_user_id, t.title, t.created_at
+      FROM comms.dm_threads t
+     WHERE p_kind = 'conversation' AND t.id = p_id AND t.kind <> 'entity_channel'::comms.conversation_kind
+    UNION ALL
+    SELECT k.id, NULL::uuid,
+           pg_catalog.concat_ws(E'\n', k.title, comms.fn_jsonb_text(k.description), comms.fn_jsonb_text(k.tasks),
+                                k.due_date_proposed_note),
+           COALESCE(k.updated_at, k.created_at)
+      FROM projects.tickets k
+     WHERE p_kind = 'ticket' AND k.id = p_id
+    UNION ALL
+    SELECT s.id, s.submitted_by,
+           pg_catalog.concat_ws(E'\n', s.title, s.notes, comms.fn_jsonb_text(s.description)), s.created_at
+      FROM projects.stage_submissions s
+     WHERE p_kind = 'stage_submission' AND s.id = p_id
+    UNION ALL
+    SELECT s.id, s.reviewed_by, comms.fn_jsonb_text(s.feedback), COALESCE(s.reviewed_at, s.updated_at)
+      FROM projects.stage_submissions s
+     WHERE p_kind = 'submission_feedback' AND s.id = p_id
+    UNION ALL
+    SELECT r.id, r.requested_by, r.reason, r.created_at
+      FROM projects.stage_revision_requests r
+     WHERE p_kind = 'revision_request' AND r.id = p_id
+    UNION ALL
+    SELECT e.id, e.created_by,
+           pg_catalog.concat_ws(E'\n', e.title, comms.fn_markup_shown_text(e.description)),
+           COALESCE(e.updated_at, e.created_at)
+      FROM scheduling.events e
+     WHERE p_kind = 'scheduling_event' AND e.id = p_id
+    UNION ALL
+    SELECT i.id, i.owner_user_id, comms.fn_mask_file_name(i.display_name), i.created_at
+      FROM files.items i
+     WHERE p_kind = 'file' AND i.id = p_id;
+$$;
+
 -- One message and its sender's fragmentation window (T2.2): the stored row, and every message the same
 -- sender sent into the same room or conversation in the p_minutes before it, at most p_max in all,
 -- oldest first, read here at drain time so no second copy of any body exists. The subject is flagged;
@@ -1188,12 +1254,27 @@ BEGIN
              ORDER BY m.created_at DESC, m.id DESC
              LIMIT v_max) w
          ORDER BY w.created_at, w.id;
+    ELSIF p_kind IN ('conversation', 'ticket', 'stage_submission', 'submission_feedback', 'revision_request',
+                     'scheduling_event', 'file') THEN
+        -- A protected surface row (T&S P2c) is scored alone: one row, the subject, with the text its reader
+        -- sees and who wrote it (a ticket names no author: NULL, and its reviewer reads its history).
+        RETURN QUERY
+        SELECT s.id, s.author, s.body,
+               EXISTS (SELECT 1 FROM ops.moderation_queue q
+                        WHERE q.message_kind = p_kind AND q.message_id = s.id AND q.reason = 'near_miss'),
+               s.created_at, true,
+               EXISTS (SELECT 1 FROM ops.reports r
+                        WHERE r.status = 'pending' AND r.source = 'automated' AND r.detector = 'presidio'
+                          AND r.reported_subject_type = p_kind AND r.reported_subject_id = s.id),
+               false
+          FROM ops.fn_tier3_surface(p_kind, p_message) s
+         WHERE COALESCE(s.body, '') <> '';
     ELSE
-        RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'tier3: a message is a dm_message or a project_message';
+        RAISE EXCEPTION USING ERRCODE = '22023', MESSAGE = 'tier3: an unknown queue kind';
     END IF;
 END;
 $$;
 
 COMMENT ON FUNCTION ops.tier3_window (text, uuid, integer, integer) IS
-'A Tier 3 subject message and its sender''s fragmentation window: their messages into the same room or conversation in the p_minutes before it, at most p_max, oldest first, deleted ones left out, each with whether a pending Presidio or fragmentation finding already names it (T&S SN6, ruling T2.2). Read at drain time, so no copy of a body is kept. service_role only.';
+'A Tier 3 subject message and its sender''s fragmentation window: their messages into the same room or conversation in the p_minutes before it, at most p_max, oldest first, deleted ones left out, each with whether a pending Presidio or fragmentation finding already names it (T&S SN6, ruling T2.2). A protected surface row (T&S P2c) answers alone, through ops.fn_tier3_surface. Read at drain time, so no copy of a body is kept. service_role only.';
 -- #endregion

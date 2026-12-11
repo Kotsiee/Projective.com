@@ -4,7 +4,8 @@
  * T3-1 to T3-4).
  *
  * A protected-phase message is queued AFTER it is stored (`comms.tg_enqueue_tier3`, 00001300): only its
- * id, kind and why. The drain (`ModerationBackendService.drainQueue`, the `moderation-drain` job) leases
+ * id, kind and why. Since T&S P2c every other protected surface row is queued the same way
+ * (`comms.fn_enqueue_tier3_surface`), and `ops.tier3_window` answers it alone, with no window. The drain (`ModerationBackendService.drainQueue`, the `moderation-drain` job) leases
  * rows, reads each stored message and its sender's fragmentation window through `ops.tier3_window`,
  * scores them on the safety node's Presidio, and files one automated finding for a reviewer when the
  * leakage reaches the review threshold. No text is kept anywhere: the queue holds ids, a finding holds
@@ -17,8 +18,23 @@ import { type Tier3Entity, Tier3EntitySchema } from "../comms/pii-recognizers.ts
 const id = z.string().uuid();
 
 // #region Vocabulary
-/** The two message tables Tier 3 reads. */
-export const MODERATION_QUEUE_KINDS = ["dm_message", "project_message"] as const;
+/**
+ * What Tier 3 reads: the two message tables, and the protected surfaces (T&S P2c): a group's name, a
+ * ticket, a submission and its review feedback (two writers, queued apart), a revision request, an
+ * engagement's calendar entry and a sent file's name. Each is also a report subject type (`REPORT_SUBJECT_TYPES`), so a
+ * finding names the row it scored.
+ */
+export const MODERATION_QUEUE_KINDS = [
+	"dm_message",
+	"project_message",
+	"conversation",
+	"ticket",
+	"stage_submission",
+	"submission_feedback",
+	"revision_request",
+	"scheduling_event",
+	"file",
+] as const;
 export const ModerationQueueKind = z.enum(MODERATION_QUEUE_KINDS);
 export type ModerationQueueKind = z.infer<typeof ModerationQueueKind>;
 
@@ -57,12 +73,14 @@ export type LeasedQueueRow = z.infer<typeof LeasedQueueRowSchema>;
 
 /**
  * One message of a fragmentation window as `ops.tier3_window` answers it, oldest first: the subject
- * (`is_subject`) and the same sender's messages into the same room or conversation before it.
- * Whether a pending finding already cites it is answered too, so one episode is filed once.
+ * (`is_subject`) and the same sender's messages into the same room or conversation before it. A
+ * protected surface row answers alone, as the subject, with the text its reader sees; its author is
+ * `null` where the row keeps none (a ticket). Whether a pending finding already cites it is answered
+ * too, so one episode is filed once.
  */
 export const Tier3WindowRowSchema = z.object({
 	message_id: id,
-	sender_user_id: id,
+	sender_user_id: id.nullable(),
 	body: z.string(),
 	pii_masked: z.boolean(),
 	created_at: z.string(),

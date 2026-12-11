@@ -13,8 +13,20 @@ import { z } from "zod";
 import { PiiCategorySchema } from "../comms/pii.ts";
 
 // #region Vocabulary
-/** Where a refusal happened: the one message send door, or a hiring request's intro / cover note. */
-export const REFUSAL_SURFACES = ["message", "request"] as const;
+/**
+ * Where a refusal happened: the one message send door, a hiring request's intro / cover note, or a
+ * protected surface's write (T&S P2c): a ticket (its due-date note too), a submission or its review,
+ * a paid revision request, a cohort sitting's title, a group conversation's name.
+ */
+export const REFUSAL_SURFACES = [
+	"message",
+	"request",
+	"ticket",
+	"submission",
+	"revision",
+	"event",
+	"conversation",
+] as const;
 export const RefusalSurface = z.enum(REFUSAL_SURFACES);
 export type RefusalSurface = z.infer<typeof RefusalSurface>;
 // #endregion

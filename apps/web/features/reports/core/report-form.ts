@@ -32,6 +32,11 @@ export const REPORT_NOUN: Record<ReportSubjectType, string> = {
 	project: "this project",
 	review: "this review",
 	workload_report: "this workload report",
+	conversation: "this conversation",
+	ticket: "this ticket",
+	submission_feedback: "this feedback",
+	revision_request: "this revision request",
+	scheduling_event: "this calendar entry",
 };
 
 /** The reasons a person may choose, as radio options (all but the detector's own, Decision #533 (B)). */

@@ -292,6 +292,23 @@ const FILES = [
 	}),
 ];
 
+/**
+ * `comms.attachment_names` answering each asked-for file under its own names, as it does outside a
+ * protected engagement (T&S P2c): the readers lay these names over the rows they read.
+ */
+function readerNames(
+	items: () => ReadonlyArray<{ id: string; display_name: unknown; original_name: unknown }>,
+): Route {
+	return (req: FakeRequest) => {
+		const ids = (req.body as { p_file_ids?: string[] } | null)?.p_file_ids ?? [];
+		return items().filter((it) => ids.includes(it.id)).map((it) => ({
+			file_id: it.id,
+			display_name: it.display_name,
+			original_name: it.original_name,
+		}));
+	};
+}
+
 /** The full happy-path database for {@link SLUG}. */
 function subRoutes(over: Record<string, Route> = {}): Record<string, Route> {
 	return {
@@ -326,6 +343,7 @@ function subRoutes(over: Record<string, Route> = {}): Record<string, Route> {
 			{ submission_id: "sub-3", file_id: "i-gone" },
 		],
 		"files.items": FILES,
+		"comms.rpc.attachment_names": readerNames(() => FILES),
 		"projects.tickets": [{ id: TICKET_ID, title: "Logo", text_description: "The primary mark" }],
 		"comms.project_channels": [{ id: "c-s1", name: "Discovery room", stage_id: S1 }],
 		"projects.stage_assignments": [

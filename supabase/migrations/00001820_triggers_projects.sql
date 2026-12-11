@@ -172,3 +172,33 @@ CREATE TRIGGER trg_ip_transfer_deeds_no_truncate
     BEFORE TRUNCATE ON projects.ip_transfer_deeds
     FOR EACH STATEMENT
     EXECUTE FUNCTION projects.trg_ip_transfer_deeds_guard();
+
+-- #region [protected-surfaces] A submission, a revision request and a sitting, masked inside the phase (T&S P2c; Decision #742)
+-- What one side writes for the other to read while the project is protected is masked as its stage
+-- rooms' messages are, and queued for Tier 3: a submission's title, notes, description and review
+-- feedback, and a revision request's reason (comms.tg_mask_protected_surface, 00001300). Named to fire
+-- after trg_assign_submission_number.
+CREATE TRIGGER trg_submission_mask_protected
+    BEFORE INSERT OR UPDATE OF title, notes, description, feedback ON projects.stage_submissions
+    FOR EACH ROW
+    EXECUTE FUNCTION comms.tg_mask_protected_surface();
+
+CREATE TRIGGER trg_revision_request_mask_protected
+    BEFORE INSERT OR UPDATE OF reason ON projects.stage_revision_requests
+    FOR EACH ROW
+    EXECUTE FUNCTION comms.tg_mask_protected_surface();
+
+-- A file on a submission of a protected project joins Tier 3's queue for its name
+-- (comms.tg_enqueue_tier3_file).
+CREATE TRIGGER trg_submission_files_enqueue_tier3
+    AFTER INSERT ON projects.submission_files
+    FOR EACH ROW
+    EXECUTE FUNCTION comms.tg_enqueue_tier3_file();
+
+-- A cohort sitting's title, which its seat-holders read and its calendar entry mirrors (the entry is
+-- masked and queued by trg_event_mask_protected, 00001860).
+CREATE TRIGGER trg_session_event_mask_protected
+    BEFORE INSERT OR UPDATE OF title ON projects.session_events
+    FOR EACH ROW
+    EXECUTE FUNCTION comms.tg_mask_protected_surface();
+-- #endregion

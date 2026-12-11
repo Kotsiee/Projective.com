@@ -1,6 +1,7 @@
 import type { ReadActor } from "../read-actor.ts";
 import { projectsDb, UUID_RE } from "./live-support.ts";
 import { refusalFrom, type WriteOutcome, type WriteRefusal } from "./live-writes.ts";
+import { screenSurface, surfacePorts } from "../messaging/surface-screen.ts";
 
 /**
  * live-due-date — the due-date agreement's two doors (PM-WP6 step 6; Decision #338, ruling P5 (c);
@@ -81,6 +82,13 @@ export async function proposeDueDateRow(
 			},
 		};
 	}
+	// Tier 1 (T&S P2c): the note the other side reads is refused while the project is protected if it
+	// carries a contact or payment detail; Tier 2 masks the rest.
+	const leaked = await screenSurface(
+		[{ field: "note", text: input.note }],
+		surfacePorts(actor, "ticket", "ticket", input.ticketId),
+	);
+	if (leaked) return { refusal: leaked };
 	const { error } = await projectsDb(actor).rpc("propose_ticket_due_date", {
 		p_ticket_id: input.ticketId,
 		p_stage_id: input.stageId,

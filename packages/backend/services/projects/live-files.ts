@@ -35,6 +35,7 @@ import {
 	messageAttachmentFacets,
 } from "@projective/types/files";
 import type { ReadActor } from "../read-actor.ts";
+import { applyReaderNames } from "../messaging/attachment-names.ts";
 import {
 	assetAddress,
 	isMountedSource,
@@ -1004,6 +1005,9 @@ export async function fetchTicketAttachments(
 		((itemRead.data ?? []) as unknown as AssetItemRow[]).map((row) => [row.id, row]),
 	);
 	if (rows.size === 0) return out;
+	// What this reader may be shown (T&S P2c): a file shared into a protected engagement reads masked to
+	// anyone but its owner's side; the library row keeps its name.
+	await applyReaderNames(actor, rows.values());
 
 	const folderIds = [
 		...new Set([...rows.values()].map((row) => row.folder_id).filter((id): id is string => !!id)),
@@ -1168,6 +1172,9 @@ async function fetchChannelCorpus(
 		((itemRead.data ?? []) as unknown as ItemRow[]).map((row) => [row.id, row]),
 	);
 	if (itemById.size === 0) return empty();
+	// What this reader may be shown (T&S P2c): a file shared into a protected engagement reads masked to
+	// anyone but its owner's side; the library row keeps its name.
+	await applyReaderNames(actor, itemById.values());
 
 	// --- Secondary lookups, fanned out together -------------------------------------------------
 	const readableIds = [...itemById.keys()];

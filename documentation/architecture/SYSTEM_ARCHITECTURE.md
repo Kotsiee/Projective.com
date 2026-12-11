@@ -1296,6 +1296,17 @@ earlier hit (closes Decision #147 flag (c)). `comms.dm_messages` has no `UPDATE`
 cannot be lifted by a client: `handover_unlocked_at` is a derived column and `status` moves only
 through `set_project_status` (`00001895`).
 
+**Beyond messages (T&S P2c, Decision #742).** Every other text one side of a protected engagement
+writes for the other is masked the same way while the phase holds, by one `BEFORE` trigger per table
+(`comms.tg_mask_protected_surface`) asking one predicate (`comms.fn_surface_is_protected`): a group's
+name, a ticket's title, descriptions, checklist and due-date note, a submission's words and its review
+feedback, a revision request's reason, a cohort sitting's title and an engagement's calendar entry.
+Markup is read as shown and a checklist keeps its ids. A shared file's name is masked in what its
+reader sees (`comms.attachment_names`), never in its owner's library row. Each surface's write
+service runs Tier 1 first (`services/messaging/surface-screen.ts` over `comms.fn_write_is_protected`)
+and `comms.create_group_thread` refuses a protected group's name itself. Unlike a message, these are
+masked inside the phase only, financial details included (Decision #742 flag (a), PRD-D20).
+
 **Tier 3 — asynchronous deep NLP (built, gated off; T&S SN6, #653).** The **Microsoft Presidio**
 analyzer (spaCy NER + Presidio pattern/context recognisers) on the self-hosted safety node
 (`Projective-Safety`, Decision #345): one private 4 vCPU / 8 GB VM it shares with the upload malware
@@ -1328,8 +1339,9 @@ unconfigured the drain leases nothing, and with the node down a row backs off (2
 most an hour) while Tier 2's mask holds. The analyzer keeps no payload after scoring and is not a
 sub-processor (message bodies never leave Projective's own infrastructure). **Known gap: the analyzer
 is English only.** A message in another language is scored by the pattern recognisers alone, and its
-context words lift no score (EPI §6.2, Languages). The two message tables are queued; the other
-counterparty-visible text (SEC T3-3) joins the queue with T&S P2c, which defines and masks it.
+context words lift no score (EPI §6.2, Languages). The two message tables are queued, and since T&S
+P2c (#742) every other counterparty-visible text (SEC T3-3) and a shared file's name too, each
+scored alone, with no fragmentation window.
 **One thing does leave: a URL a message carries.** When a reader previews it
 (`POST /api/links/preview`) or opens it through `/exit`, `files/link-scan.ts` sends the URL alone,
 never the message, to Google Web Risk (`files/link-reputation.ts`) (#340 (j)), which replaced Safe

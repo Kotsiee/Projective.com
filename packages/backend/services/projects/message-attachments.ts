@@ -1,4 +1,5 @@
 import type { ReadActor } from "../read-actor.ts";
+import { applyReaderNames } from "../messaging/attachment-names.ts";
 import { clamp, clampOr, commsDb, filesDb } from "./live-support.ts";
 import {
 	memoAudioOf,
@@ -275,6 +276,9 @@ async function fetchFiles(
 		.is("deleted_at", null);
 	if (error) return out;
 	for (const row of (data ?? []) as unknown as FileRow[]) out.set(row.id, row);
+	// What this reader may be shown (T&S P2c): a file shared into a protected engagement reads masked to
+	// anyone but its owner's side; the library row keeps its name.
+	await applyReaderNames(actor, out.values());
 	return out;
 }
 

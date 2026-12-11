@@ -27,7 +27,12 @@ export const REPORT_DETECTORS = [
 export const ReportDetector = z.enum(REPORT_DETECTORS);
 export type ReportDetector = z.infer<typeof ReportDetector>;
 
-/** What can be reported. `review` since RV1 (#487 (d)); `workload_report` for PROJECTS EX4's appeal. */
+/**
+ * What can be reported. `review` since RV1 (#487 (d)); `workload_report` for PROJECTS EX4's appeal;
+ * the protected surfaces since T&S P2c, so a Tier 3 finding opens the row it scored: a group's name
+ * (`conversation`), a `ticket`, a submission's review feedback (`submission_feedback`, the reviewer's
+ * words on a `stage_submission` row), a `revision_request` and a calendar entry (`scheduling_event`).
+ */
 export const REPORT_SUBJECT_TYPES = [
 	"project_message",
 	"dm_message",
@@ -39,6 +44,11 @@ export const REPORT_SUBJECT_TYPES = [
 	"project",
 	"review",
 	"workload_report",
+	"conversation",
+	"ticket",
+	"submission_feedback",
+	"revision_request",
+	"scheduling_event",
 ] as const;
 export const ReportSubjectType = z.enum(REPORT_SUBJECT_TYPES);
 export type ReportSubjectType = z.infer<typeof ReportSubjectType>;
@@ -206,6 +216,57 @@ export const REPORT_SUBJECT_ROWS = {
 		status: text,
 		created_at: at,
 	}),
+	conversation: z.object({
+		id,
+		created_by_user_id: id.nullable(),
+		kind: text,
+		title: text,
+		created_at: at,
+	}),
+	ticket: z.object({
+		id,
+		project_id: id.nullable(),
+		title: text,
+		text_description: text,
+		tasks: z.unknown(),
+		due_date_proposed_note: text,
+		status: text,
+		created_at: at,
+		updated_at: at,
+	}),
+	submission_feedback: z.object({
+		id,
+		reviewed_by: id.nullable(),
+		feedback: z.unknown(),
+		project_stage_id: id.nullable(),
+		ticket_id: id.nullable(),
+		number: z.number().int().nullable(),
+		status: text,
+		reviewed_at: at,
+		updated_at: at,
+	}),
+	revision_request: z.object({
+		id,
+		requested_by: id.nullable(),
+		reason: text,
+		project_stage_id: id.nullable(),
+		ticket_id: id.nullable(),
+		submission_id: id.nullable(),
+		status: text,
+		created_at: at,
+	}),
+	scheduling_event: z.object({
+		id,
+		created_by: id.nullable(),
+		title: text,
+		description: text,
+		project_id: id.nullable(),
+		channel_id: id.nullable(),
+		starts_at: at,
+		ends_at: at,
+		created_at: at,
+		updated_at: at,
+	}),
 } as const satisfies Record<ReportSubjectType, z.ZodObject>;
 
 /** One subject type's snapshot: the frozen row and when it was read. */
@@ -228,6 +289,11 @@ export const ReportSnapshotSchema = z.discriminatedUnion("subjectType", [
 	snapshotOf("project"),
 	snapshotOf("review"),
 	snapshotOf("workload_report"),
+	snapshotOf("conversation"),
+	snapshotOf("ticket"),
+	snapshotOf("submission_feedback"),
+	snapshotOf("revision_request"),
+	snapshotOf("scheduling_event"),
 ]);
 export type ReportSnapshot = z.infer<typeof ReportSnapshotSchema>;
 

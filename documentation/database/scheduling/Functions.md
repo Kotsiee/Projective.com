@@ -213,9 +213,19 @@ are the definer trigger `fn_enforce_call_request` and the definer `propose_call_
 | `trg_guard_rostered_event`    | BEFORE UPDATE OR DELETE on `events`              | `fn_guard_rostered_event()` (§9) |
 | `trg_guard_event_recurrence`  | BEFORE INSERT OR UPDATE OF `recurrence_rule`, `recurrence_parent_id`, `schedule_id`, `project_id` on `events` | `fn_guard_event_recurrence()` (§9) |
 | `trg_check_schedule_timezone` | BEFORE INSERT OR UPDATE OF `timezone` on `schedules` | `fn_check_schedule_timezone()` |
+| `trg_event_mask_protected`    | BEFORE INSERT OR UPDATE OF `title`, `description`, `project_id`, `channel_id` on `events` | `comms.tg_mask_protected_surface()` (T&S P2c) |
 
 (All in `00001860_triggers_scheduling.sql`, after every functions file; the reschedule-round
 triggers are listed in §9.)
+
+**`trg_event_mask_protected`** (T&S P2c, Decision #742) masks an engagement's entry while its project
+is protected: one with a `project_id`, or in a project room (`channel_id` → `comms.project_channels`).
+Its `title` is masked as plain text and its `description` (the agenda, markup) as markup, then it is
+queued for Tier 3 as `scheduling_event`. An entry on someone's own schedule names no engagement and is
+stored as written ([comms/Functions.md](../comms/Functions.md), §Protected surfaces). Today the
+engagement entries are the cohort sittings' mirrors (`projects.schedule_sitting`,
+`projects.retitle_sitting`), whose service refuses a detail first, and a booked session's entry
+(`projects.fn_book_session_slot`), titled from its listing's public copy.
 
 **`fn_enforce_call_request`** raises `check_violation` with the refusal code when the gate refuses.
 
