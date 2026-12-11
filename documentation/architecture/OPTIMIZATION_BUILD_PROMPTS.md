@@ -50,7 +50,7 @@ Fixed outside any prompt: U-09's shared scope picker (`ScopeSelect`, `21309eeb`)
 
 | Phase                               | Prompts                           | Why this order                                                                                                                                                                                            |
 | :---------------------------------- | :-------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **2 — Read paths**                  | WP2 → WP11; WP13                  | WP2 memoised the wallet context (`WP2SHA`); its Q13 check found two shown figures from the 1,000-row window, so WP11 is **P0**. WP2's step 5 waits for WP5a. WP13 reads Q9's claims (its badge step is COMMS NT6, #726).  |
+| **2 — Read paths**                  | WP2 → WP11; WP13                  | WP2 memoised the wallet context (`e43fab18`); its Q13 check found two shown figures from the 1,000-row window, so WP11 is **P0**. WP2's step 5 waits for WP5a. WP13 reads Q9's claims (its badge step is COMMS NT6, #726).  |
 | **3 — Shared rules & server flags** | WP5a → WP5b → WP6; Q15            | WP5b and WP6 write the projects function files, so they follow PM-WP6. Q15 follows WP2 (the wallet DTO) and F·UI3/UI4 (the wallet literals).                                                              |
 | **4 — UI & design system**          | WP4 → WP16; WP7; WP8 → WP9        | WP4 and WP7 follow the finance UI prompts that edit the same files. WP8 lands the stylesheet gate that WP9 drives to zero. WP16's last step follows WP4, which edits both of its modal files.             |
 | **Last**                            | Z1                                | Docs sweep and the audit's status column.                                                                                                                                                                 |
@@ -64,7 +64,7 @@ Fixed outside any prompt: U-09's shared scope picker (`ScopeSelect`, `21309eeb`)
 | WP7                    | F·UI5, S·S5 (and F·UI3, which edits `WalletDialogs.tsx`)                      | Open: on 2026-12-11 F·UI3 and F·UI5 had not started; S5 is done (`44fdc428`), and WP7 leaves `PlanBlock.tsx`. Its 🧑 is ruled (#727). |
 | WP13                   | COMMS MS3 (the ETag long-poll)                                                | Moot: MS3's long-poll serves chats only; the badge went to COMMS NT6 (#726).          |
 | WP5b, WP6              | PM-WP6 (`00001110` / `00001140` and the board files)                          | Met: PM-WP6 landed (`4be0dc3e`), with L-03 (§0.3).                                   |
-| Q15                    | WP2; F·UI3, F·UI4 (`wallet-home.ts`, `AnalyticsView.tsx`)                     | Open: WP2's `home()` landed (`WP2SHA`); F·UI3 and F·UI4 are open.                     |
+| Q15                    | WP2; F·UI3, F·UI4 (`wallet-home.ts`, `AnalyticsView.tsx`)                     | Open: WP2's `home()` landed (`e43fab18`); F·UI3 and F·UI4 are open.                     |
 | WP8                    | F·UI1 (the wallet sheets, `wlt-account`)                                      | Met: F·UI1 landed (the sheets; `wlt-account` itself left with #438).                  |
 | WP9, WP16              | PM-WP8 and PM-WP9, while they are open on the modal files                     | Met: PM-WP8 (#601) and PM-WP9 (#604) have landed.                                     |
 
@@ -260,7 +260,7 @@ commit as the work:
 
 ### WP2 — `/wallet` resolves its wallet context once
 
-> **Status 2026-12-11:** steps 1–4 landed in `WP2SHA`. `WalletBackendService.home()` resolves the
+> **Status 2026-12-11:** steps 1–4 landed in `e43fab18`. `WalletBackendService.home()` resolves the
 > wallet context once and runs every projection on it; each handler keeps the lane's part on
 > `ctx.state.walletLane`, so the lane reads nothing. Counting tests: one resolution for `/wallet`,
 > `/wallet/transactions`, `/wallet/analytics` and `/wallet/invoices`, lane included (before: 6 a
@@ -292,7 +292,7 @@ ACCEPTANCE: the held amounts' links are unchanged for a seeded persona.
 
 ### WP11 — Wallet figures from SQL aggregates
 
-> **Status 2026-12-11:** **P0**, runnable. WP2's Q13 check (`WP2SHA`) found two rendered figures
+> **Status 2026-12-11:** **P0**, runnable. WP2's Q13 check (`e43fab18`) found two rendered figures
 > folded from the 1,000-row window: Analytics' per-project "Moved" (`activityOf` →
 > `topProjects[].moved`) and the invoices panel's month-to-date totals (`invoicesOf`'s accruing
 > statement, read from the 1st of the month). `lifetime`, the overview `flow`, `spentThisMonth`
@@ -309,9 +309,9 @@ CONTEXT: overviewOf, activityOf and payoutsOf each pull up to 1,000 finance.tran
 fold them in JS (D-03). The ledger filters run after the keyset page, so pages come back short or
 empty while hasMore is true (D-20). Ruled: SQL aggregates after the memoised context, P0 if any
 displayed figure is window-derived (Decision #341, ruling E1 Q13); fetch less rather than cache
-more (ruling E1 Q11, option C). WP2's commit message (`WP2SHA`) holds the verification table.
+more (ruling E1 Q11, option C). WP2's commit message (`e43fab18`) holds the verification table.
 
-WAITS: none: WP2's steps 1–4 merged (`WP2SHA`), and so has F·SV5 (#588). Not while any session
+WAITS: none: WP2's steps 1–4 merged (`e43fab18`), and so has F·SV5 (#588). Not while any session
 writes 00001210 or 00002510.
 
 FILES:
@@ -591,7 +591,7 @@ team split (L-19). Ruled: a runtime DTO for product constants (pendingReleaseDay
 parity test on the landing (Decision #341, ruling E1 Q15; ADC Q15: A for product surfaces, B for
 the landing, whose performance budget is #280's).
 
-WAITS: WP2's home() merged (met, `WP2SHA`; hot file live-wallet.ts); WP5a merged (evenSplit);
+WAITS: WP2's home() merged (met, `e43fab18`; hot file live-wallet.ts); WP5a merged (evenSplit);
 F·UI3 and F·UI4 merged (they edit wallet-home.ts and AnalyticsView.tsx).
 
 FILES:
