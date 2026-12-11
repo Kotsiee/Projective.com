@@ -714,11 +714,11 @@ caller (`auth.uid()`) may claim now. The board read stamps it on each card as `B
 are the door's answer rather than a client re-check of the caps. It asks `claim_ticket`'s own
 predicates: `has_project_access`, the routing (an open pull, or a manual stage's pin to the caller,
 Decision #547), `fn_holds_live_seat` on the ticket's stage, no live dispute (#549) and no Fair Exit
-window still settling (#594). It adds `fn_assert_ticket_assignable`'s unclaimed and described,
+window still settling (#594). It adds `fn_assert_ticket_assignable`'s Ready (`todo`, the claim pool
+PRODUCT_SPEC §The Claim-and-Commit Protocol names; Decision #744), unclaimed and described,
 `fn_stage_is_open` (#608, the gate trigger's own predicate), and both caps through
-`fn_ticket_capacity_verdict`, the verdict `check_ticket_capacity` returns. Ready (`todo`) is the
-claim pool PRODUCT_SPEC §The Claim-and-Commit Protocol names. The door's New-or-Ready is wider, and
-the probe prints a NOTE for it. The person-wide gates the door words itself are not asked: age (#190),
+`fn_ticket_capacity_verdict`, the verdict `check_ticket_capacity` returns. The person-wide gates
+the door words itself are not asked: age (#190),
 payout readiness (#196), the hold (#165) and the IP Transfer Deed. A claim those refuse is still
 offered and refused with its own reason. A personal project answers `'{}'`. `plpgsql` (its
 dispute and Fair Exit predicates come later in the chain, and a `sql` body is checked at creation),
@@ -1972,9 +1972,9 @@ pin or routed assignment seats a minor on paid work.
 [`fn_assert_ticket_assignable`](#projectsfn_assert_ticket_assignablep_ticket_id-uuid-p_assignee_id-uuid--void),
 which the pin asks too (Decision #547): it locks the ticket `FOR UPDATE`; refuses
 (`P0001`) an unknown, already-claimed or description-less (`description` `NULL` / `{}`) ticket, and
-(`check_violation`, "This ticket is not open to claim.") one whose `status` is not `backlog` or `todo` —
-only open work is handed out, New included because a removal or an expired claim returns a ticket there
-"so another freelancer can claim it" (PRODUCT_SPEC §Freelancer Removal Mid-Ticket); when
+(`check_violation`, "This ticket is not open to claim.") one whose `status` is not `todo` — only
+Ready work is handed out (Decision #744): not New, where a removal or a claim that lapsed unfunded
+returns a ticket unfunded, and from which funding promotes it to Ready; when
 `p_enforce_capacity`, refuses a failed `check_ticket_capacity` verdict with `check_violation`; sets
 `current_assignee_id`, `claimed_at`, `status = 'claimed'` and clears `pinned_assignee_id` (a claim
 consumes a pin, Decision #547; the trigger holds the escrow) and returns the
@@ -2012,7 +2012,7 @@ raises `22P02` from the enum cast. Sets `project_stages.assignment_mode`; leavin
 
 ### `projects.assign_ticket_manual(p_ticket_id uuid, p_assignee_id uuid) → void`
 
-`00001140` §6, manual mode (Decision #547, option B): review authority PINS an open ticket to a
+`00001140` §6, manual mode (Decision #547, option B): review authority PINS a Ready ticket to a
 freelancer, who then accepts it by claiming it or declines. The pin binds nothing: no escrow, no claim
 window, no $W_i$. Unknown ticket → `P0001`; guard `can_review_project(ticket's project)` → `42501`;
 `fn_assert_business_actor(…, 'hire')`; the ticket's stage not `manual` → `check_violation` "Only a
@@ -2021,7 +2021,7 @@ seat on the stage ([`fn_holds_live_seat`](#projectsfn_holds_live_seatp_stage_id-
 → `check_violation` "That person is not hired on this ticket's stage, so it cannot be assigned to
 them." (skipped on a personal project); then
 [`fn_assert_ticket_assignable`](#projectsfn_assert_ticket_assignablep_ticket_id-uuid-p_assignee_id-uuid--void)
-(open, unclaimed, described, adult, payable) and `check_ticket_capacity`, refused `check_violation`
+(Ready, unclaimed, described, adult, payable) and `check_ticket_capacity`, refused `check_violation`
 in the client's words ("This ticket (intensity …) would put them at … against their stage|global cap
 of …"). Sets `tickets.pinned_assignee_id` (a later pin moves it) and tells the assignee
 (`ticket.assigned`, a `?tkv=` link). `search_path = ''`; `EXECUTE`: `authenticated`.
@@ -2037,14 +2037,14 @@ client person (`ticket.pin_declined`). `search_path = ''`; `EXECUTE`: `authentic
 
 `00001140` §5 (Decision #547). The preconditions every route to work shares, asked by
 `fn_assign_ticket_core` and by the pin: locks the ticket `FOR UPDATE`; unknown → `P0001`; already
-held → "Ticket has already been claimed."; not `backlog` / `todo` → `check_violation` "This ticket
-is not open to claim."; no description → `P0001`; off a personal project, `org.fn_assert_adult` and
+held → "Ticket has already been claimed."; not Ready (`todo`, Decision #744) → `check_violation`
+"This ticket is not open to claim."; no description → `P0001`; off a personal project, `org.fn_assert_adult` and
 the payout gate (`fn_ticket_assignee_payout_ready`, else `finance.fn_assert_payout_ready`).
 Capacity is each caller's. `search_path = ''`; no client grant.
 
 ### `projects.auto_assign_round_robin(p_stage_id uuid) → jsonb`
 
-`00001140` §6. Assigns the stage's next ready ticket (unassigned, `backlog` / `todo`, described; by
+`00001140` §6. Assigns the stage's next ready ticket (unassigned, Ready (`todo`), described; by
 `sort_order` then `created_at`, `needs_funding` tickets last so an unfunded one doesn't stall the queue)
 to the `get_project_roster` member with the lowest live intensity who passes `check_ticket_capacity`.
 Returns `{assigned, ticket_id, assignee_id}`, `{assigned: false, reason}`, or — when the hold was refused

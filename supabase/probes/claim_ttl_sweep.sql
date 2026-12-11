@@ -164,7 +164,7 @@ BEGIN
 
     FOR v_n IN 1..8 LOOP
         INSERT INTO projects.tickets (project_id, current_stage_id, status, title, description, text_description, required_stages)
-        VALUES (v_project, v_sa, 'backlog', 'Probe WP1 T' || v_n, '{"t":"x"}', 'A description.',
+        VALUES (v_project, v_sa, 'todo', 'Probe WP1 T' || v_n, '{"t":"x"}', 'A description.',
                 CASE WHEN v_n = 2
                      THEN jsonb_build_array(jsonb_build_object('stage_id', v_sa, 'order', 0), jsonb_build_object('stage_id', v_sb, 'order', 1))
                      ELSE jsonb_build_array(jsonb_build_object('stage_id', v_sa, 'order', 0)) END)
@@ -179,7 +179,8 @@ BEGIN
     SELECT id INTO v_t7 FROM projects.tickets WHERE project_id = v_project AND title = 'Probe WP1 T7';
     SELECT id INTO v_t8 FROM projects.tickets WHERE project_id = v_project AND title = 'Probe WP1 T8';
 
-    -- T1: claimed from New, so the claim itself holds the escrow (ordinary).
+    -- T1: claimed from Ready with nothing held, so the claim itself holds the escrow (ordinary). The
+    -- fixtures start in Ready, since only Ready is open to claim (Decision #744).
     PERFORM pg_temp.wp1_claim(v_t1, v_fl1);
     -- T2: the client funds stage A and prepays stage B before anyone is hired (prepaid, #428 + #430).
     -- The funding is backdated an hour: in one probe transaction now() never moves, and a real claim

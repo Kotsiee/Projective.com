@@ -2188,8 +2188,8 @@ export function isSelfClaimable(
 /**
  * Whether review authority is offered a pin on this ticket (`projects.assign_ticket_manual`'s gates,
  * mirrored to decide what to offer): on a manual stage, Ready, unclaimed, described, not frozen and not
- * on a personal project. Ready rather than the door's New-or-Ready, because Ready is what the pinned
- * freelancer can accept ({@link isSelfClaimable}). The seat, the caps, payout and `hire` are the door's.
+ * on a personal project. Ready, as the door asks (Decision #744) and as the pinned freelancer
+ * can accept ({@link isSelfClaimable}). The seat, the caps, payout and `hire` are the door's.
  */
 export function isPinnable(
 	card: Pick<

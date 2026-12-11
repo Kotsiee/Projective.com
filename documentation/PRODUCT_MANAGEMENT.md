@@ -705,11 +705,12 @@ a cancellation or a report** (Decision #293). A claimed ticket is moved only by 
 `reported_hidden` (PM-WP5a). A move into
 `claimed` would restamp the claim, and the TTL refund above would then return the money for work
 already delivered to the client (`projects.fn_assert_ticket_move`, called by `move_ticket` and by
-the ticket guard for a direct statement). (9) **A claim takes only open work, by somebody hired on
-its stage** (Decision #338): the ticket is in New or Ready (`backlog` / `todo`) — New because a
-removal or an expired claim returns it there for another freelancer — and the claimant holds a live
+the ticket guard for a direct statement). (9) **A claim takes only Ready work, by somebody hired on
+its stage** (Decisions #338, #744): the ticket is Ready (`todo`). New is not open to claim: a
+removal or a claim that lapsed unfunded returns a ticket there unfunded, and funding it promotes it
+to Ready for the next freelancer. The claimant holds a live
 seat (`assigned` / `accepted`, their own or an active team's) on the ticket's stage. Every routing
-door asks for open work through `fn_assign_ticket_core`; nobody writes an assignee onto a ticket
+door asks for Ready work through `fn_assign_ticket_core`; nobody writes an assignee onto a ticket
 directly, though the owner's removal still clears one. On a **Manual** stage (Decision #547) a
 claim is also the acceptance of the client's pin: only the freelancer the ticket is pinned to may
 make it, and until they do the pin binds nothing (no escrow, no claim window, no $W_i$). A pin is

@@ -3682,8 +3682,8 @@ If a freelancer is removed from a stage or project while actively holding a clai
 1. Escrowed funds for that ticket follow the Deletion Protocol above: refunded to the client in full
    if work had not started, split under the ticket's Fair Exit at its floor once it was in progress
    (Decision #605). The confirmation lists each ticket's outcome before the client accepts.
-2. The ticket's status is reset to **"New,"** returning it to the public backlog so another
-   freelancer can claim it.
+2. The ticket's status is reset to **"New,"** returning it to the backlog. Once it is Ready
+   again (funding it moves it there), another freelancer can claim it (Decision #744).
 
 ##### Dispute Mechanism: Workload Intensity Reporting
 

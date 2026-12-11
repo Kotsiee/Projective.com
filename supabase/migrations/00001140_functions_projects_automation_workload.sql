@@ -719,10 +719,10 @@ $$ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = '';
 -- client re-check. It asks claim_ticket's own predicates: project access, the routing (an open pull, or
 -- a manual stage's pin to the caller, Decision #547), a live seat on the ticket's stage
 -- (fn_holds_live_seat), no live dispute (#549) and no Fair Exit window still settling (#594); with
--- fn_assert_ticket_assignable's unclaimed and described, the stage open (#608, the gate trigger's own
--- predicate), and both caps through check_ticket_capacity's own verdict
--- (projects.fn_ticket_capacity_verdict). Ready (`todo`) is the claim pool PRODUCT_SPEC §The
--- Claim-and-Commit Protocol names; the door's New-or-Ready is wider. The person-wide gates the door
+-- fn_assert_ticket_assignable's Ready (`todo`, the claim pool PRODUCT_SPEC §The Claim-and-Commit
+-- Protocol names; Decision #744), unclaimed and described, the stage open (#608, the gate trigger's
+-- own predicate), and both caps through check_ticket_capacity's own verdict
+-- (projects.fn_ticket_capacity_verdict). The person-wide gates the door
 -- words itself (age #190, payout readiness #196, the hold #165, the IP Transfer Deed) are not asked, so
 -- a claim they refuse is still offered and refused with its own reason. A personal project is its
 -- owner's alone. STABLE and lock-free, since PostgREST runs it read-only: the claim asks everything
@@ -821,7 +821,7 @@ END;
 $$ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public, projects, finance, auth;
 
 -- Can this ticket be handed to this person right now? Locks the ticket row and refuses what every
--- route to work refuses: a ticket already held, one not open (New or Ready), one with no description
+-- route to work refuses: a ticket already held, one not Ready, one with no description
 -- (the purchasing gate), and — off a personal project — a minor (Decision #190) or an unpayable payee
 -- (Decision #196). The binding claim (fn_assign_ticket_core) and the pin (assign_ticket_manual, which
 -- reserves and holds nothing) both ask it, so a client is never told a pin landed that the freelancer
@@ -836,10 +836,11 @@ BEGIN
 
     IF NOT FOUND THEN RAISE EXCEPTION 'Ticket % not found.', p_ticket_id; END IF;
     IF v_t.current_assignee_id IS NOT NULL THEN RAISE EXCEPTION 'Ticket has already been claimed.'; END IF;
-    -- Only open work is handed out: New (where a removal or an expired claim returns it, "so
-    -- another freelancer can claim it") or Ready. Delivered, settled, cancelled or suspended work is
-    -- not, and neither is an unclaimed ticket the client already moved into work.
-    IF v_t.status NOT IN ('backlog'::public.ticket_status, 'todo'::public.ticket_status) THEN
+    -- Only Ready work is handed out: Ready is the stage's backlog (PRODUCT_SPEC §The Claim-and-Commit
+    -- Protocol; Decision #744). New is not: a removal or a claim that lapsed unfunded returns a
+    -- ticket there, and funding it moves it on to Ready. Delivered, settled, cancelled or suspended
+    -- work is not either, and neither is an unclaimed ticket the client already moved into work.
+    IF v_t.status IS DISTINCT FROM 'todo'::public.ticket_status THEN
         RAISE EXCEPTION 'This ticket is not open to claim.' USING ERRCODE = 'check_violation';
     END IF;
     IF v_t.description IS NULL OR v_t.description = '{}'::jsonb THEN
@@ -1064,7 +1065,7 @@ BEGIN
     FROM projects.tickets
     WHERE current_stage_id = p_stage_id
       AND current_assignee_id IS NULL
-      AND status IN ('backlog'::ticket_status, 'todo'::ticket_status)
+      AND status = 'todo'::ticket_status
       AND description IS DISTINCT FROM '{}'::jsonb
     -- Needs-funding tickets last, so one the client hasn't funded doesn't stall the queue behind it.
     ORDER BY (payment_status = 'needs_funding'::payment_status), COALESCE(sort_order, 2147483647), created_at
@@ -1126,7 +1127,7 @@ BEGIN
         SELECT id FROM projects.tickets
         WHERE current_stage_id = p_stage_id
           AND current_assignee_id IS NULL
-          AND status IN ('backlog'::ticket_status, 'todo'::ticket_status)
+          AND status = 'todo'::ticket_status
           AND description IS DISTINCT FROM '{}'::jsonb
         ORDER BY COALESCE(sort_order, 2147483647), created_at
     LOOP

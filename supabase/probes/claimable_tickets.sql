@@ -18,12 +18,11 @@
 -- The matrix: seat (the viewer's stage · a sibling stage they hold no seat on) × Ready (Ready · New)
 -- × cap (under · over the stage cap · over the global cap), then a manual stage pinned to the viewer
 -- or not, and a stage still waiting for its predecessor. Every cell asserts the read's answer, that
--- the door takes every claim the read offers, and that on Ready tickets the door takes nothing the
--- read withholds. projects.claim_ticket still admits a New ticket (fn_assert_ticket_assignable's
--- New-or-Ready); the read follows the claim pool PRODUCT_SPEC names (Ready), so a New cell the door
--- passes prints a NOTE rather than failing.
+-- the door takes every claim the read offers and nothing the read withholds. Both keep to Ready, the
+-- claim pool PRODUCT_SPEC names (Decision #744): a seated freelancer's claim on a New ticket is
+-- refused as not open to claim.
 --
--- A clean run prints PASS notices (and those NOTEs); the first failed check raises `FAIL …`. Fixtures
+-- A clean run prints PASS notices; the first failed check raises `FAIL …`. Fixtures
 -- are discovered from the seed (deno task db:reset) or created inside the transaction.
 -- =============================================================================================
 
@@ -178,11 +177,13 @@ BEGIN
     IF v_read AND NOT v_passed THEN
         RAISE EXCEPTION 'FAIL % — the read offered a claim the door refused: %', p_label, v_why;
     END IF;
-    IF p_status = 'todo' AND v_passed AND NOT v_read THEN
+    IF v_passed AND NOT v_read THEN
         RAISE EXCEPTION 'FAIL % — the door took a claim the read withheld', p_label;
     END IF;
-    IF p_status <> 'todo' AND v_passed THEN
-        RAISE NOTICE 'NOTE % — claim_ticket admits a New ticket; the read keeps to Ready', p_label;
+    -- New is not open to claim (Decision #744): the seated freelancer hears that, not a cap.
+    IF p_status <> 'todo' AND p_seated AND v_why IS DISTINCT FROM '23514 This ticket is not open to claim.' THEN
+        RAISE EXCEPTION 'FAIL % — a claim on a New ticket was refused with %, not as not open to claim',
+            p_label, COALESCE(v_why, 'nothing (it passed)');
     END IF;
     RAISE NOTICE 'PASS % — read %, door %', p_label, v_read,
         CASE WHEN v_passed THEN 'passes' ELSE 'refuses (' || v_why || ')' END;

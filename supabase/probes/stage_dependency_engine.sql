@@ -118,12 +118,17 @@ SELECT pg_temp.check((SELECT waiting AND waiting_for = :'stage_a' AND opens_at I
                         FROM projects.get_stage_openings(:'project') WHERE stage_id = :'stage_b'),
     'A: the reader says B waits for A, with no opening time yet');
 RESET ROLE;
--- A claim on B is refused while A runs, in B's own words.
+-- A claim on B is refused while A runs, in B's own words. Only a Ready ticket is open to claim
+-- (Decision #744), so the waiting ticket is made Ready for this one check; C and D need it New.
+SAVEPOINT ready_claim;
+UPDATE projects.tickets SET status = 'todo' WHERE id = :'waiting_ticket';
 SELECT pg_temp.as_user(:'payee');
 SET LOCAL ROLE authenticated;
 SELECT pg_temp.refused(format('SELECT projects.claim_ticket(%L, %L)', :'waiting_ticket', :'payee'), '55000',
     'This stage starts when % completes.', 'A: a claim on a waiting stage is refused');
 RESET ROLE;
+SELECT pg_temp.flush();
+ROLLBACK TO ready_claim;
 SELECT set_config('request.jwt.claims', '', true) IS NOT NULL AS _probe \gset
 SELECT pg_temp.refused(format($s$UPDATE projects.tickets SET current_assignee_id = %L, status = 'in_progress' WHERE id = %L$s$,
                               :'payee', :'waiting_ticket'), '55000', NULL,

@@ -126,14 +126,15 @@ BEGIN
 
     FOR v_n IN 1..3 LOOP
         INSERT INTO projects.tickets (project_id, current_stage_id, status, title, description, text_description, required_stages)
-        VALUES ((SELECT v FROM wp1_fx WHERE k = 'project'), v_sa, 'backlog', 'Probe WP1 race R' || v_n, '{"t":"x"}', 'A description.',
+        VALUES ((SELECT v FROM wp1_fx WHERE k = 'project'), v_sa, 'todo', 'Probe WP1 race R' || v_n, '{"t":"x"}', 'A description.',
                 jsonb_build_array(jsonb_build_object('stage_id', v_sa, 'order', 0)))
         RETURNING id INTO v_t;
         INSERT INTO wp1_fx VALUES ('r' || v_n, v_t);
     END LOOP;
 END $$;
 
--- R1 and R3: claimed from New (held at the claim). R2: funded first (prepaid), its funding before the
+-- R1 and R3: claimed from Ready with nothing held (held at the claim; only Ready is open to claim,
+-- Decision #744). R2: funded first (prepaid), its funding before the
 -- claim that binds it. Each race backdates its own ticket's claim past the 24-hour TTL just before it
 -- runs, so an earlier race's sweep never reaches a later race's ticket.
 DO $$
