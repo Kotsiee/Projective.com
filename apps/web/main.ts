@@ -1,6 +1,8 @@
 import { App, staticFiles, trailingSlashes } from "fresh";
 import { load } from "@std/dotenv";
 import type { State } from "@web/utils/state.ts";
+import { compression } from "@web/utils/compression.ts";
+import { IS_DEV } from "@web/utils/dev.ts";
 import { assertStripeKeyAllowed } from "@server/services/finance/PaymentBackendService.ts";
 import { assertVaultKeyAllowed } from "@server/services/integrations/token-vault.ts";
 import { warnIfLinkReputationOff } from "@server/services/files/link-reputation.ts";
@@ -24,15 +26,19 @@ warnIfLinkReputationOff();
  * Projective server entry (Fresh 2.x + Vite).
  *
  * Global middleware order:
- *   1. staticFiles()        — serve /static assets
- *   2. trailingSlashes()    — canonical URLs (no trailing slash)
- *   3. fsRoutes()           — file-system routing over ./routes
+ *   1. compression()        — gzip every eligible answer, built assets included (utils/compression.ts;
+ *                             Decision #303 (a), SYSTEM_ARCHITECTURE §Transport compression); off
+ *                             under `deno task dev` (IS_DEV), where Vite rewrites the HTML
+ *   2. staticFiles()        — serve /static assets
+ *   3. trailingSlashes()    — canonical URLs (no trailing slash)
+ *   4. fsRoutes()           — file-system routing over ./routes
  *
  * Auth guarding is NOT global — it is scoped to `routes/(dashboard)/_middleware.ts` so public
  * routes (marketing, auth, and the [handle] profile namespace) stay reachable without a session.
  * Thin routes / fat services: route handlers only parse + validate + delegate (SYSTEM_ARCHITECTURE §2).
  */
 export const app = new App<State>()
+	.use(compression({ development: IS_DEV }))
 	.use(staticFiles())
 	.use(trailingSlashes("never"))
 	.fsRoutes();

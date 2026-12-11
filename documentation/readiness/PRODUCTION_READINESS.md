@@ -45,13 +45,13 @@ a gap here updates the row (status + evidence), recomputes the scoreboard below,
 | :--------------- | ------: | -----------: | --: | -: | -: | ----------: |
 | **Investor MVP** | **94%** |           14 |  13 |  0 |  1 |           0 |
 | **UAT**          | **88%** |           74 |  59 | 10 |  5 |           0 |
-| **Production**   | **72%** |          179 | 106 | 35 | 38 |           5 |
+| **Production**   | **72%** |          179 | 106 | 36 | 37 |           5 |
 
 One ⏸ row (PRD-F18) is excluded.
 
 | Area                               | Rows | ✅ | 🟡 | ❌ | Score |
 | :--------------------------------- | ---: | -: | -: | -: | ----: |
-| A. Product surfaces & navigation   |   10 |  5 |  0 |  5 |   56% |
+| A. Product surfaces & navigation   |   10 |  5 |  1 |  4 |   59% |
 | B. Live data paths & feature flags |    8 |  5 |  1 |  2 |   81% |
 | C. Security & access control       |   43 | 36 |  4 |  3 |   91% |
 | D. Trust, safety & moderation      |   22 | 10 |  4 |  8 |   61% |
@@ -87,7 +87,7 @@ One ⏸ row (PRD-F18) is excluded.
 | PRD-A5 | Retired addresses 308 to their successors                                                        | ✅     | Normal   | UAT  | `/projects/create`, `/edit`, `/settings`, `/:handle/edit*`, `*/schedule` 308; `/basket` 302                                                                         | —     |
 | PRD-A6 | Every dashboard page is behind the auth guard, with the onboarding, restricted and teams bounces | ✅     | Critical | MVP  | `routes/(dashboard)/_middleware.ts`                                                                                                                                 | —     |
 | PRD-A7 | An operator back-office for contact requests and feedback triage                                 | ❌     | High     | PROD | `ops.contact_requests` and feedback ideas are stored; the status doors are API-only with no UI, so ideas stay "Under review"                                        | —     |
-| PRD-A8 | The landing launch gate is cleared                                                               | ❌     | Normal   | PROD | #303 (a) response compression and (b) head placement open (`flows/LANDING.md` §0); no compression found in the serve path                                           | #303  |
+| PRD-A8 | The landing launch gate is cleared                                                               | 🟡     | Normal   | PROD | #303 (a) and (b) fixed (#735, 2026-12-11): `compression()` (`apps/web/utils/compression.ts`), the first middleware in `apps/web/main.ts`, gzips pages and built assets on the production build (identity for HEAD, Range, 304, binaries and downloads), and `jsxPrecompileSkipElements` puts every head tag in the one `<head>` on 7 pages checked, a signed-in one included. Left: §7's phone LCP on a quiet host; the re-run on a saturated one reads `/` 4,648 ms and `/features` 3,280 ms as served (identity 5,376 / 4,004), over 2.5 s. PRD-M1 (the lawyer) holds the landing's other blocker; #303 (c) is closed by #733 (PRD-A9) (`flows/LANDING.md` §10) | #303 · #735 |
 | PRD-A9 | Public metrics count real money only                                                             | ❌     | Normal   | PROD | `/about`'s figures would count seed and test-mode money (#303 (c))                                                                                                  | #303  |
 | PRD-A10 | The phone header's Messages dot reflects unread conversations                                    | ❌     | Normal   | UAT  | #478 (f): `UserActions.island.tsx:981-989` always renders the dot and "Messages — new updates", whatever the inbox holds — a placeholder state a tester can see | #478 (f) |
 
@@ -602,3 +602,4 @@ Work orders for every open row, with the run order:
 | 2026-12-11 | PRD-C31 (#730): PRD-C31 ❌ → ✅ (no GET locks an FX quote: reads price through the read-only `finance.preview_fx_conversion` and show an indicative figure; the person's commit `POST` locks the quote at the confirmed figure, else `price_changed` restates it) | 94% | 88% |  71% |
 | 2026-12-11 | IDENTITY MFA2 (#729; app `22b3a386`, SQL `94da491d`) and MFA3 (`34e5c526`): PRD-C17 🟡 → ✅ (a code from the last 10 minutes and a live session before the six sensitive actions, at the route and inside the doors, the payout doors included; a two-step reset holds withdrawals 72 hours); MIN2 (`5dc3eac9`): PRD-C20 🟡 → ✅ (the minors' proxy built behind `org.minor_workspace_proxy`, off pending counsel); PRD-C42 opened ❌ (a payout schedule is saved without a code, found by MFA3) | 94% | 88% |  72% |
 | 2026-12-11 | PRD-C43 opened ❌ (an erasure by a person without an authenticator asks only a typed CONFIRM; the current-password re-check Decision #729 (B) keeps was never built; found by MFA2's app half) | 94% | 88% |  72% |
+| 2026-12-11 | PRD-A8 (#735): ❌ → 🟡 (the landing launch gate's #303 (a) and (b): compression in the app, the head tags in `<head>`; §7's LCP on a quiet host and PRD-M1 hold the rest) | 94% | 88% | 72% |

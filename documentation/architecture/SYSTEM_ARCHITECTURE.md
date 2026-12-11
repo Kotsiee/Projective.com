@@ -4381,6 +4381,42 @@ await bumpCacheVersion(scope); // every other tenant and isolate, within a secon
 // #endregion
 ```
 
+### Transport compression (Decision #735)
+
+The app compresses its own answers; nothing in front of it has to. `compression()`
+(`apps/web/utils/compression.ts`) is the first middleware in `apps/web/main.ts`, ahead of
+`staticFiles()`, so the built client assets (the hashed `/assets/` JavaScript and CSS) are gzipped
+as well as every page, `/api` answer, the sitemap and the web manifest. It encodes with the web
+`CompressionStream("gzip")`. Gzip is the only coding it writes; brotli, where wanted, is an edge's
+to add.
+
+- **Compressed:** `text/*` except `text/event-stream`; JSON and every `+json` type (the web
+  manifest, JSON-LD); JavaScript; XML and every `+xml` type (SVG, the sitemap, RSS, Atom).
+- **Never compressed:** a `HEAD`; a request with `Range`; a 1xx, 204, 205, 206 or 304; a response
+  that already has a `Content-Encoding` or a `Content-Range`; `Cache-Control: no-transform`; a file
+  transfer, meaning `Accept-Ranges: bytes` (the media proxy, deliverables) or
+  `Content-Disposition: attachment` (the legal PDFs, exports); a body under 1 KiB when its
+  `Content-Length` says so (`MIN_COMPRESS_BYTES`); every other type (images, fonts, PDFs, archives,
+  video).
+- **Negotiation:** `Accept-Encoding` is honoured, `gzip;q=0` included, and `*` stands in for an
+  unlisted gzip. Every answer whose coding depended on that header carries `Vary: Accept-Encoding`,
+  compressed or not, merged into what is already there (`staticFiles()` sends
+  `Vary: If-None-Match`). A compressed answer drops `Content-Length` and weakens a strong `ETag`,
+  because the gzip bytes are not the identity bytes; every `If-None-Match` check in the app already
+  compares weakly (`ifNoneMatchSatisfied`, `parseSinceEtag`).
+- **Held and streamed answers:** Deno's `CompressionStream` flushes each chunk as it is written, so
+  the chat long-poll (`/api/messaging/since`, a 25 s hold) and any streamed body reach the client
+  when written, not when the stream closes (`compression.test.ts`).
+- **Development:** `main.ts` passes `compression({ development: IS_DEV })` (`utils/dev.ts`, Vite's
+  statically replaced `import.meta.env.DEV`), and the middleware then passes every answer through,
+  because Vite's dev server reads each HTML answer's text to add the stylesheets and would hand the
+  browser mangled gzip bytes. `ctx.config.mode` cannot carry this: Fresh's Vite plugin never sets
+  it, so it reads `production` under `deno task dev` too. A production build replaces `IS_DEV` with
+  `false`, so `deno task serve` and every hosted target compress.
+- **An edge in front:** a CDN or reverse proxy added later (the host is not chosen yet, Decision
+  #512 (a)) passes the gzip answer through, or decodes and re-encodes it (brotli). Nothing in the
+  app changes; an edge that must rewrite HTML asks for identity like any other client.
+
 ---
 
 ## The Core Data Model (ERD & Zod Schemas)
