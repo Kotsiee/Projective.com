@@ -42,6 +42,15 @@ Deno.test("somebody waiting is told so, until the time has gone", () => {
 	assertEquals(callViewOf(waiting, "auto", waiting.start + 1)?.note, null);
 });
 
+Deno.test("an ended call says how it ended", () => {
+	const ended = (callStatus: CalendarEvent["callStatus"]) =>
+		callViewOf(call({ callStatus, callMoves: [] }), "auto", NOW)?.note;
+	assertEquals(ended("no_show"), "Reported as a no-show. It stays on the call's record.");
+	assertEquals(ended("declined"), "This call was declined.");
+	assertEquals(ended("cancelled"), "This call was cancelled.");
+	assertEquals(ended("completed"), null);
+});
+
 Deno.test("the dev axis replaces the read's answer", () => {
 	assertEquals(callViewOf(call({}), "no_show_claimable", NOW)?.moves, ["cancel", "no_show"]);
 	assertEquals(callViewOf(call({}), "expired", NOW)?.moves, []);

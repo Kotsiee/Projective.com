@@ -88,6 +88,10 @@ function noteFor(
 		return null;
 	}
 	if (status === "expired") return "This request expired before anyone confirmed it.";
+	// An ended call says how it ended, so the modal never goes quiet after the last press.
+	if (status === "no_show") return "Reported as a no-show. It stays on the call's record.";
+	if (status === "declined") return "This call was declined.";
+	if (status === "cancelled") return "This call was cancelled.";
 	return null;
 }
 

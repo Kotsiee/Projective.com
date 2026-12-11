@@ -148,6 +148,9 @@ export function CallProposePanel(props: CallProposePanelProps): JSX.Element {
 	const day = useSignal<DateValue>(null);
 	const minute = useSignal<string>("");
 	const durationMs = event.end - event.start;
+	// The first day on offer is today on the calendar's own clock: a past day can only be refused.
+	const today = calendarTime.zonedParts(nowMs, tz);
+	const firstDay = new Date(today.year, today.month - 1, today.day);
 
 	function pickedStart(): number | null {
 		const picked = Array.isArray(day.value) ? day.value[0] ?? null : day.value;
@@ -179,6 +182,7 @@ export function CallProposePanel(props: CallProposePanelProps): JSX.Element {
 						placeholder="Pick a day"
 						aria-label="Day for the new time"
 						dateFormat="M d, yy"
+						minDate={firstDay}
 						disabled={busy}
 					/>
 				</label>
