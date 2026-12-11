@@ -62,6 +62,8 @@ import {
 	OPERATOR_DESK_OVERRIDE_COOKIE,
 	PAYOUT_OVERRIDE_COOKIE,
 	PLAN_GATES_OVERRIDE_COOKIE,
+	WALLET_PROCESSOR_SIM_COOKIE,
+	WALLET_VERIFICATION_SIM_COOKIE,
 } from "@projective/types/finance";
 import { NOTICE_FORM_OVERRIDE_COOKIE, REPORT_DESK_OVERRIDE_COOKIE } from "@projective/types/ops";
 import { logger } from "@web/utils/logger.ts";
@@ -162,6 +164,8 @@ import {
 	type DevVerificationStamp,
 	type DevWaitlistPlace,
 	type DevWalletAurora,
+	type DevWalletProcessor,
+	type DevWalletVerification,
 	personaCapabilities,
 } from "@web/utils/dev-seam.ts";
 
@@ -271,6 +275,8 @@ export type {
 	DevVerificationStamp,
 	DevWaitlistPlace,
 	DevWalletAurora,
+	DevWalletProcessor,
+	DevWalletVerification,
 };
 
 /** The full override set. `enabled` is the master switch — when off, {@link applyDevContext} is a pass-through. */
@@ -453,6 +459,19 @@ export interface DevOverrides {
 	 * bank payout re-pays it. Its own axis because only a bank's `payout.failed` sets it.
 	 */
 	bankPayout: DevBankPayout;
+	/**
+	 * Who the wallet treats the viewer as (FBP UI3, FCA R13): `auto` the real viewer, else a step of the
+	 * verification gate (`unverified` · `pending` · `verified_not_ready` · `ready`), so each draws its
+	 * lock or none. Its own axis because KYC and the payout account are server facts: the wallet read
+	 * applies it to the viewer through `pj.dev.wallet-verification`, in development only.
+	 */
+	walletVerification: DevWalletVerification;
+	/**
+	 * Whether the wallet treats the payment processor as connected (FBP UI3, FCA R13): `auto` the
+	 * deployment's key, `up` or `down`, so the processor's locks show or lift. Server-side through
+	 * `pj.dev.wallet-processor`, in development only; the processor itself answers as it really is.
+	 */
+	walletProcessor: DevWalletProcessor;
 	/**
 	 * The `/settings` attention dashboard and lane marks: the real facts, a fully set-up account, or
 	 * every rule tripped once. Its own axis because KYC, payout and connector states are server facts
@@ -930,6 +949,8 @@ export const DEV_DEFAULTS: DevOverrides = {
 	discoveryScore: "auto",
 	walletAurora: "auto",
 	bankPayout: "auto",
+	walletVerification: "auto",
+	walletProcessor: "auto",
 	settingsAttention: "auto",
 	accountLifecycle: "auto",
 	erasureCheck: "auto",
@@ -1239,6 +1260,25 @@ export const DEV_BANK_PAYOUTS: ReadonlyArray<DevOption<DevBankPayout>> = [
 	{ value: "auto", label: "Auto" },
 	{ value: "failed", label: "Failed" },
 	{ value: "repaid", label: "Re-paid" },
+];
+
+/**
+ * Wallet-verification options in display order, one per step of the wallet's verification gate. Each
+ * non-`auto` value draws the lock that step leaves (or none, at `Ready`).
+ */
+export const DEV_WALLET_VERIFICATIONS: ReadonlyArray<DevOption<DevWalletVerification>> = [
+	{ value: "auto", label: "Auto" },
+	{ value: "unverified", label: "No KYC" },
+	{ value: "pending", label: "Review" },
+	{ value: "verified_not_ready", label: "No payout" },
+	{ value: "ready", label: "Ready" },
+];
+
+/** Wallet-processor options in display order: `Down` draws the processor's locks a keyed machine hides. */
+export const DEV_WALLET_PROCESSORS: ReadonlyArray<DevOption<DevWalletProcessor>> = [
+	{ value: "auto", label: "Auto" },
+	{ value: "up", label: "Connected" },
+	{ value: "down", label: "Not connected" },
 ];
 
 /** Settings-attention options in display order (the `/settings` dashboard and the lane's marks). */
@@ -1987,6 +2027,11 @@ function reflect(next: DevOverrides): void {
 		else delete root.dataset.devWalletAurora;
 		if (next.bankPayout !== "auto") root.dataset.devBankPayout = next.bankPayout;
 		else delete root.dataset.devBankPayout;
+		if (next.walletVerification !== "auto") {
+			root.dataset.devWalletVerification = next.walletVerification;
+		} else delete root.dataset.devWalletVerification;
+		if (next.walletProcessor !== "auto") root.dataset.devWalletProcessor = next.walletProcessor;
+		else delete root.dataset.devWalletProcessor;
 		if (next.settingsAttention !== "auto") {
 			root.dataset.devSettingsAttention = next.settingsAttention;
 		} else delete root.dataset.devSettingsAttention;
@@ -2191,6 +2236,8 @@ function reflect(next: DevOverrides): void {
 		delete root.dataset.devDiscoveryScore;
 		delete root.dataset.devWalletAurora;
 		delete root.dataset.devBankPayout;
+		delete root.dataset.devWalletVerification;
+		delete root.dataset.devWalletProcessor;
 		delete root.dataset.devSettingsAttention;
 		delete root.dataset.devAccountLifecycle;
 		delete root.dataset.devErasureCheck;
@@ -2293,6 +2340,7 @@ function reflect(next: DevOverrides): void {
 	writeReportsDeskCookie(next);
 	writeNoticeFormCookie(next);
 	writeCheckoutPaymentCookie(next);
+	writeWalletSimCookies(next);
 	writeFxCheckoutCookie(next);
 	writeNotificationDeliveryCookie(next);
 	writeEmailDeliverabilityCookie(next);
@@ -2328,6 +2376,20 @@ function writeCheckoutPaymentCookie(next: DevOverrides): void {
 	document.cookie = next.enabled && next.checkoutPayment !== "ok"
 		? `${CHECKOUT_PAYMENT_SIM_COOKIE}=${next.checkoutPayment}; path=/; samesite=lax`
 		: `${CHECKOUT_PAYMENT_SIM_COOKIE}=; path=/; max-age=0; samesite=lax`;
+}
+
+/**
+ * Mirror the wallet axes into `pj.dev.wallet-verification` and `pj.dev.wallet-processor`, the
+ * channel that reaches the wallet read (`walletDevSimOf`), in development only. Each is written while
+ * simulation is on and its axis is not `auto`; removed otherwise.
+ */
+function writeWalletSimCookies(next: DevOverrides): void {
+	document.cookie = next.enabled && next.walletVerification !== "auto"
+		? `${WALLET_VERIFICATION_SIM_COOKIE}=${next.walletVerification}; path=/; samesite=lax`
+		: `${WALLET_VERIFICATION_SIM_COOKIE}=; path=/; max-age=0; samesite=lax`;
+	document.cookie = next.enabled && next.walletProcessor !== "auto"
+		? `${WALLET_PROCESSOR_SIM_COOKIE}=${next.walletProcessor}; path=/; samesite=lax`
+		: `${WALLET_PROCESSOR_SIM_COOKIE}=; path=/; max-age=0; samesite=lax`;
 }
 
 /**

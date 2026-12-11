@@ -68,6 +68,7 @@ const row = (currency: string, balance: number) => ({
 	currency,
 	balance_cents: balance,
 	approval_threshold_cents: null,
+	earmarked_cents: 0,
 });
 
 const HOLDING: WalletAccount = { ...PERSONAL, rows: [row("GBP", 12_000), row("EUR", 4_000)] };

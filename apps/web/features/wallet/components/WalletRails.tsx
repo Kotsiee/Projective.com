@@ -1,6 +1,7 @@
 import type { JSX } from "preact";
 import { useSignal } from "@preact/signals";
 import { Icon } from "@projective/ui/icons";
+import { MetaLine } from "@projective/ui/display";
 import { MoneyNote, MoneyView } from "@projective/ui/display/money";
 import { LaneIconButton, LaneSection } from "@projective/ui/navigation";
 import type { WalletOverview, WalletPotView } from "../types/wallet-types.ts";
@@ -22,33 +23,57 @@ function potMeta(pot: WalletPotView): string | null {
 	return share > 0 ? `Sets aside ${share.toLocaleString("en-GB")}% of income` : null;
 }
 
+/**
+ * The wallet's pots (Decision #337, ruling M6; FBP UI3): each pot's name opens the Pots dialog, where
+ * it is edited and money is set aside or released, and the + opens it on a new pot. Beneath them, the
+ * wallet's Available and Earmarked as one meta line — what can be spent and what the pots hold.
+ */
 function Pots(
 	{ overview, idPrefix }: { overview: WalletOverview; idPrefix: string },
 ): JSX.Element | null {
 	const open = useSignal(true);
 	const pots = overview.personal?.pots ?? [];
-	const lock = overview.locks.find((l) => l.code === "pots_not_running") ?? null;
 	const canSave = overview.potActions.includes("save_pot");
 	if (!overview.personal || (pots.length === 0 && !canSave)) return null;
-	const trigger = canSave && lock
+	const trigger = canSave
 		? (
 			<LaneIconButton
-				icon={
-					<span class="wlt-lane__actionicon" aria-hidden="true">
-						<Icon name="plus" size="sm" />
-						<Icon name="lock" class="wlt-lane__lock" />
-					</span>
-				}
-				label="New pot, unavailable"
-				tooltip={`New pot — ${lock.reason}`}
-				onClick={() => openWalletDialog({ kind: "lock", code: lock.code })}
+				icon={<Icon name="plus" size="sm" />}
+				label="New pot"
+				onClick={() => openWalletDialog({ kind: "pots", start: "new" })}
 			/>
 		)
 		: undefined;
+	const split = pots.length > 0 && (
+		<MetaLine
+			size="xs"
+			class="wlt-glance__split"
+			items={[
+				{
+					text: `Available ${overview.available.display}`,
+					tabular: true,
+					node: (
+						<>
+							Available <MoneyView value={overview.available} size="micro" hideOrigin hideNote />
+						</>
+					),
+				},
+				{
+					text: `Earmarked ${overview.earmarked.display}`,
+					tabular: true,
+					node: (
+						<>
+							Earmarked <MoneyView value={overview.earmarked} size="micro" hideOrigin hideNote />
+						</>
+					),
+				},
+			]}
+		/>
+	);
 	return (
 		<LaneSection
 			id={`${idPrefix}-pots`}
-			icon={<WalletGlyph name="escrow" size="sm" />}
+			icon={<WalletGlyph name="pot" size="sm" />}
 			label="Pots & reserves"
 			open={open.value}
 			onToggle={() => (open.value = !open.value)}
@@ -62,7 +87,14 @@ function Pots(
 								const meta = potMeta(pot);
 								return (
 									<li key={pot.id} class="wlt-glance__row">
-										<span class="wlt-glance__name">{pot.name}</span>
+										<button
+											type="button"
+											class="wlt-glance__name wlt-glance__link"
+											aria-haspopup="dialog"
+											onClick={() => openWalletDialog({ kind: "pots" })}
+										>
+											{pot.name}
+										</button>
 										<MoneyView
 											value={pot.balance}
 											size="micro"
@@ -75,7 +107,12 @@ function Pots(
 								);
 							})}
 						</ul>
-						<MoneyNote values={pots.map((pot) => pot.balance)} size="xs" class="wlt-glance__note" />
+						{split}
+						<MoneyNote
+							values={[...pots.map((pot) => pot.balance), overview.available, overview.earmarked]}
+							size="xs"
+							class="wlt-glance__note"
+						/>
 					</>
 				)
 				: <p class="wlt-glance__empty">Set money aside for tax or a goal.</p>}
@@ -136,9 +173,9 @@ function Scheduled(
  * The wallet at a glance, beneath the page links: the money set aside in pots (a personal wallet's,
  * the only ones the overview projects), then the standing schedules — recurring deposits and the
  * automatic payout, each with its next run. A converted figure keeps its `≈`; each list states its rates'
- * date once beneath it. Rows of facts in the meta register, never boxed or
- * pressable; the one control is a pot trigger, drawn only while pots are locked so it opens the
- * sentence that says why. Nothing for the read-only rollup, which holds no pots or schedules.
+ * date once beneath it. Rows of facts in the meta register, never boxed; the controls are the pots'
+ * names and the + beside them, each opening the Pots dialog. Nothing for the read-only rollup, which
+ * holds no pots or schedules.
  */
 export function WalletRails(props: WalletRailsProps): JSX.Element | null {
 	if (props.overview.ref.scope === "aggregate") return null;

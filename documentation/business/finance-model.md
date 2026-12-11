@@ -860,9 +860,10 @@ stored — only an opaque Stripe reference + safe display fragments (`brand`, `l
   pots and moves Available money into or out of them; a pot is archived only when empty, never
   deleted. A spend, payout, transfer or distribution never reaches earmarked money; a chargeback or
   refund recovery can, and then shrinks the pots newest first. An earmark moves no money, so the
-  conservation identity is unchanged. **Not built yet** (Decision #337, ruling M6): the wallet's pot
-  controls stay locked (`pots_not_running`) until the Pots dialog ships. Clients read pots and write
-  them only through the doors.
+  conservation identity is unchanged. The wallet's Pots dialog (FBP UI3) saves pots and moves money
+  into and out of them, and the wallet states **Available** (balance − Σ active pots) and
+  **Earmarked** (Σ active pots) side by side; its total balance still sums every state. Clients read
+  pots and write them only through the doors.
 - **Deadline bonus** (Decision #337, ruling M7 (A); Decisions #468 (A), #572; FBP DB13): a client
   may offer a bonus for delivery by a stage's due date, on one-off and pipeline projects alike, of
   **+10%** of the ticket's price in that stage, floored to the minor unit (`deadline_bonus_bp =

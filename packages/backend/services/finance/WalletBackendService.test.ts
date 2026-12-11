@@ -53,6 +53,7 @@ const row = (currency: string, balance: number) => ({
 	currency,
 	balance_cents: balance,
 	approval_threshold_cents: null,
+	earmarked_cents: 0,
 });
 
 const account = (

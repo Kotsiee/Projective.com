@@ -1,7 +1,7 @@
 import type { ComponentChildren, JSX, VNode } from "preact";
 import { useSignal } from "@preact/signals";
 import { useEffect, useMemo, useRef } from "preact/hooks";
-import { Alert, CommitReviewBody, Dialog } from "@projective/ui/feedback";
+import { Alert, CommitReviewBody, Dialog, ProgressBar } from "@projective/ui/feedback";
 import "@ui/feedback/styles/commit-review.css";
 import {
 	Button,
@@ -13,6 +13,7 @@ import {
 } from "@projective/ui/fields";
 import { Icon } from "@projective/ui/icons";
 import { useIsMobile } from "@projective/ui/hooks";
+import { MetaLine } from "@projective/ui/display";
 import { MoneyView } from "@projective/ui/display/money";
 import { useMaskFigures } from "@projective/ui/utils/screen-share";
 import { profileHref } from "@features/projects/core/routing.ts";
@@ -25,7 +26,7 @@ import {
 	walletDialog,
 } from "../core/wallet-state.ts";
 import { returnFocusSelectors } from "../core/wallet-intent.ts";
-import { methodName, MOVEMENTS, type ResolvedAction } from "../core/wallet-home.ts";
+import { methodName, MOVEMENTS, type ResolvedAction, ruleTitle } from "../core/wallet-home.ts";
 import { type WalletRefusalContext, walletRefusalSentence } from "../core/wallet-refusal.ts";
 import {
 	ACTION_LABEL,
@@ -36,16 +37,21 @@ import {
 } from "../core/wallet-model.ts";
 import { formatMoney, toMajorUnits, toMinorUnits } from "../types/wallet-types.ts";
 import type {
+	DepositRuleView,
 	FundableStage,
 	LedgerLine,
 	PaymentMethodView,
 	PayoutDestination,
 	PayoutScheduleView,
+	PotMovementDirection,
+	PotPurpose,
+	RecurringRuleAction,
 	SpendApprovalView,
 	WalletAction,
 	WalletActionResult,
 	WalletLockCode,
 	WalletOverview,
+	WalletPotView,
 	WalletRef,
 	WalletScope,
 	WalletSwitcher,
@@ -57,11 +63,7 @@ import {
 	SETTLEMENT_CURRENCIES,
 	unpricedTicketsSentence,
 } from "@projective/types/finance";
-import {
-	type CardOwnerScope,
-	incomeSmootherFeeMinor,
-	type WalletCardHandoff,
-} from "@projective/types/finance";
+import { type CardOwnerScope, type WalletCardHandoff } from "@projective/types/finance";
 import { StripeElementMount } from "@features/payments/components/StripeElementMount.tsx";
 import { StripeElementPanel } from "@features/payments/components/StripeElementPanel.tsx";
 import { PaymentsService } from "@features/payments/core/PaymentsService.ts";
@@ -81,6 +83,7 @@ import { CommitAcceptanceDialog } from "@features/legal/components/CommitAccepta
 import { StepUpDialog } from "@features/auth/components/StepUpDialog.tsx";
 import { useStepUp } from "@features/auth/hooks/useStepUp.ts";
 import { runWithStepUp } from "@features/auth/core/two-step-client.ts";
+import { MONEY_FIELD, moneyDigits } from "@web/utils/money-field.ts";
 import { ActionIcon, CategoryIcon, WalletGlyph } from "./wallet-glyphs.tsx";
 
 /** The data every wallet dialog draws from. */
@@ -91,6 +94,8 @@ export interface WalletDialogData {
 	destinations: PayoutDestination[];
 	/** The current payout schedule, which its editor opens on. */
 	schedule: PayoutScheduleView | null;
+	/** The wallet's recurring deposits, which a rule's row action acts on; absent where none is listed. */
+	rules?: readonly DepositRuleView[];
 	approvals: SpendApprovalView[];
 	query: WalletContext;
 }
@@ -251,10 +256,16 @@ interface Locked {
 
 /** What a locked automation control is called in the dialog that explains it. */
 const LOCK_TITLE: Readonly<Record<WalletLockCode, string>> = {
-	pots_not_running: "Pots",
 	smoother_planned: "Income Smoother",
 	conversion_not_priced: "Convert",
 };
+
+/** The mark a locked automation control's dialog wears. */
+function lockMark(code: WalletLockCode): JSX.Element {
+	return code === "conversion_not_priced"
+		? <ActionIcon action="convert" size="md" />
+		: <WalletGlyph name="smooth" size="md" />;
+}
 
 function LockedDialog(
 	{ id, locked, position }: { id: number; locked: Locked; position: Position },
@@ -988,7 +999,6 @@ function ConfigDialog(
 ): JSX.Element {
 	const { overview, action } = props;
 	const closing = useClosing(props.id);
-	const mask = useMaskFigures();
 	const phase = useSignal<"form" | "saving" | "done">("form");
 	const schedule = action === "set_payout" ? props.schedule : null;
 	const threshold = schedule?.threshold ? heldIn(schedule.threshold) : null;
@@ -1015,15 +1025,16 @@ function ConfigDialog(
 	const currency = heldIn(overview.available).currency;
 	const display = props.query.display ?? undefined;
 	const base = { scope: overview.ref.scope, contextId: overview.ref.id, display };
-	const smoother = overview.personal?.incomeSmoother ?? null;
-	const needsAmount = action === "new_recurring" || action === "enrol_smoother" ||
+	const needsAmount = action === "new_recurring" ||
 		(action === "set_payout" && mode.value === "threshold");
 
 	const save = async () => {
 		const minor = toMinorUnits(amount.value, currency) ?? 0;
 		const found: Problems<"amount"> = {};
 		if (needsAmount && minor <= 0) found.amount = "Enter an amount.";
-		if (action === "new_recurring" && !source.value) found.amount = found.amount ?? "Choose a saved card to charge.";
+		if (action === "new_recurring" && !source.value) {
+			found.amount = found.amount ?? "Choose a saved card to charge.";
+		}
 		problems.value = found;
 		if (refuse(found, formRef.current)) return;
 
@@ -1037,15 +1048,13 @@ function ConfigDialog(
 				interval: interval.value as DepositInterval,
 				sourceMethodId: source.value || null,
 			})
-			: action === "set_payout"
-			? await WalletService.setPayout({
+			: await WalletService.setPayout({
 				...base,
 				mode: mode.value as "manual" | "scheduled_weekly" | "scheduled_monthly" | "threshold",
 				thresholdMinor: mode.value === "threshold" ? minor : null,
 				destinationId: destination.value || null,
 				instant: schedule?.instant ?? false,
-			})
-			: await WalletService.enrolSmoother({ targetMonthlyMinor: minor, currency, display });
+			});
 
 		if (res.ok) {
 			outcome.value = res.data?.result?.message ?? res.message ?? "Saved.";
@@ -1166,24 +1175,6 @@ function ConfigDialog(
 							</>
 						)}
 
-						{action === "enrol_smoother" && smoother && (
-							<p class="wlt-dlg__lead">
-								Earnings are buffered into a steady monthly payout for a{" "}
-								{(smoother.feeBp / 100).toLocaleString("en-GB")}% fee
-								{(toMinorUnits(amount.value, currency) ?? 0) > 0 &&
-									` — ${
-										mask(
-											formatMoney(
-												incomeSmootherFeeMinor(
-													toMinorUnits(amount.value, currency) ?? 0,
-													smoother.feeBp,
-												),
-												currency,
-											),
-										)
-									} a month at this target`}.
-							</p>
-						)}
 
 						{needsAmount && (
 							<FormControl
@@ -1191,8 +1182,6 @@ function ConfigDialog(
 									? `Amount each time (${currency})`
 									: action === "set_payout"
 									? `Pay out once it reaches (${currency})`
-									: action === "enrol_smoother"
-									? `Target each month (${currency})`
 									: `Amount (${currency})`}
 								error={errorFor("amount")}
 								status={errorFor("amount") ? "invalid" : "default"}
@@ -1583,6 +1572,690 @@ function ApprovalDialog(
 }
 // #endregion
 
+// #region Recurring rules
+/** Each rule action's title and the commit that does it. */
+const RULE_COMMIT: Readonly<Record<RecurringRuleAction, { title: string; commit: string }>> = {
+	pause_recurring: { title: "Pause top-up", commit: "Pause" },
+	resume_recurring: { title: "Resume top-up", commit: "Resume" },
+	edit_recurring: { title: "Change amount", commit: "Save" },
+	archive_recurring: { title: "Remove top-up", commit: "Remove" },
+};
+
+/**
+ * One recurring deposit's row action (FCA A13, FBP UI3): pause it, resume it, change its amount or
+ * remove it, through `finance.update_deposit_rule`. A change that can lead to a charge (resuming, a new
+ * amount) puts the rule on the editor's authority — the door records them as its author and re-checks
+ * the card — so those say so before the commit. A configuration commit: tier 3, one filled button.
+ */
+function RuleDialog(
+	props: WalletDialogData & {
+		id: number;
+		action: RecurringRuleAction;
+		rule: DepositRuleView;
+		position: Position;
+		onChanged: (overview: WalletOverview | null) => void;
+	},
+): JSX.Element {
+	const { overview, rule, action } = props;
+	const closing = useClosing(props.id);
+	const phase = useSignal<"form" | "saving" | "done">("form");
+	const held = heldIn(rule.amount);
+	const amount = useSignal<number | null>(toMajorUnits(held.minor, held.currency));
+	const problems = useSignal<Problems<"amount">>({});
+	const failure = useSignal<string | null>(null);
+	const outcome = useSignal<string | null>(null);
+	const formRef = useRef<HTMLDivElement>(null);
+	const name = ruleTitle(rule.interval);
+	const card = rule.sourceLabel ?? "its saved card";
+	const personal = overview.ref.scope === "personal";
+	const target = {
+		scope: overview.ref.scope,
+		contextId: overview.ref.id,
+		display: props.query.display ?? undefined,
+		ruleId: rule.id,
+	};
+	/** Resuming or re-pricing is the editor's consent to the charges that follow. */
+	const authority = personal
+		? `From its next run it charges your card, ${card}, on your authority.`
+		: `From its next run it charges ${card} on your authority. The card must be your own or ${overview.ref.name}'s.`;
+	const lead = action === "pause_recurring"
+		? `The ${name.toLowerCase()} stops charging ${card} until it's resumed. Nothing already paid changes.`
+		: action === "archive_recurring"
+		? `The ${name.toLowerCase()} stops for good and nothing more is charged to ${card}. Its past deposits stay in your history.`
+		: authority;
+
+	const save = async () => {
+		let res: Outcome;
+		if (action === "edit_recurring") {
+			const minor = toMinorUnits(amount.value, held.currency) ?? 0;
+			const found: Problems<"amount"> = minor > 0 ? {} : { amount: "Enter an amount." };
+			problems.value = found;
+			if (refuse(found, formRef.current)) return;
+			phase.value = "saving";
+			failure.value = null;
+			res = await WalletService.changeRecurringAmount({
+				...target,
+				amountMinor: minor,
+				currency: held.currency,
+			});
+		} else {
+			phase.value = "saving";
+			failure.value = null;
+			res = await WalletService.changeRecurring({ ...target, action });
+		}
+		if (res.ok) {
+			outcome.value = res.data?.result?.message ?? res.message ?? "Saved.";
+			phase.value = "done";
+			props.onChanged(res.data?.result?.overview ?? null);
+			return;
+		}
+		failure.value = walletRefusalSentence(
+			res,
+			businessRefusalContext([overview.ref]),
+			"That didn't save. Nothing has changed.",
+		);
+		phase.value = "form";
+	};
+
+	const footer = phase.value === "done"
+		? <Button variant="filled" label="Done" onClick={closing.close} />
+		: (
+			<>
+				<Button
+					variant="text"
+					label="Cancel"
+					disabled={phase.value === "saving"}
+					onClick={closing.close}
+				/>
+				<Button
+					variant="filled"
+					label={RULE_COMMIT[action].commit}
+					loading={phase.value === "saving"}
+					disabled={phase.value === "saving"}
+					onClick={() => void save()}
+				/>
+			</>
+		);
+
+	return (
+		<Frame
+			id={props.id}
+			title={RULE_COMMIT[action].title}
+			position={props.position}
+			closing={closing}
+			focusRef={formRef}
+			footer={footer}
+		>
+			{phase.value === "done"
+				? <Done amount={null} message={outcome.value} />
+				: (
+					<div class="wlt-form" ref={formRef}>
+						<MetaLine
+							items={[
+								name,
+								{
+									text: rule.amount.display,
+									tabular: true,
+									node: <MoneyView value={rule.amount} size="micro" hideOrigin />,
+								},
+								rule.active ? rule.nextRunLabel : "Paused",
+							]}
+						/>
+						<p class="wlt-dlg__lead">{lead}</p>
+						{action === "edit_recurring" && (
+							<FormControl
+								label={`Amount each time (${held.currency})`}
+								error={problems.value.amount}
+								status={problems.value.amount ? "invalid" : "default"}
+							>
+								{({ id, describedBy, status }) => (
+									<NumberInput
+										id={id}
+										aria-describedby={describedBy}
+										status={status}
+										value={amount.value}
+										{...MONEY_FIELD}
+										{...moneyDigits(held.currency)}
+										fluid
+										onValueChange={(v) => {
+											amount.value = v;
+										}}
+									/>
+								)}
+							</FormControl>
+						)}
+						{failure.value && <Alert severity="danger">{failure.value}</Alert>}
+					</div>
+				)}
+		</Frame>
+	);
+}
+// #endregion
+
+// #region Pots
+type PotScreen =
+	| { step: "list" }
+	| { step: "edit"; potId: string | null }
+	| { step: "move"; potId: string };
+
+const POT_PURPOSES: ReadonlyArray<{ label: string; value: PotPurpose }> = [
+	{ label: "Tax", value: "tax" },
+	{ label: "Savings", value: "savings" },
+	{ label: "Goal", value: "goal" },
+	{ label: "General", value: "general" },
+];
+
+const POT_DIRECTIONS: ReadonlyArray<{ label: string; value: PotMovementDirection }> = [
+	{ label: "Set aside", value: "in" },
+	{ label: "Release", value: "out" },
+];
+
+/** What a pot is for, as its row says it. */
+function purposeLabel(purpose: PotPurpose): string {
+	return POT_PURPOSES.find((p) => p.value === purpose)?.label ?? "Pot";
+}
+
+/** How far a pot is to its goal, as a whole percent floored and capped at 100; `null` with no goal. */
+export function potGoalPercent(pot: Pick<WalletPotView, "balance" | "goal">): number | null {
+	if (!pot.goal) return null;
+	const goal = heldIn(pot.goal).minor;
+	if (goal <= 0) return null;
+	return Math.min(100, Math.floor((Math.max(0, heldIn(pot.balance).minor) * 100) / goal));
+}
+
+/** A pot's share of matured income, as the percent its row and its editor state. */
+function sharePercent(bp: number): number {
+	return bp / 100;
+}
+
+/**
+ * The Pots dialog (Decision #337, ruling M6; FBP UI3): the wallet's pots with their share of income,
+ * balance and goal progress, under the wallet's Available and Earmarked; and, in place, the pot editor
+ * (`finance.save_wallet_pot`: create, rename, re-weight, set a goal, archive an empty pot) and the
+ * earmark (`finance.move_pot_funds`: set money aside, or release it to Available). An earmark moves no
+ * money between accounts, so both commits are configuration commits: tier 3, one filled button a
+ * footer. A pot's money stays in the wallet; every debit door refuses to spend it (`PF402`).
+ */
+function PotsDialog(
+	props: WalletDialogData & {
+		id: number;
+		/** `new`: open on the editor for a new pot, the lane's + control. */
+		start?: "new";
+		position: Position;
+		onChanged: (overview: WalletOverview | null) => void;
+	},
+): JSX.Element {
+	const { overview } = props;
+	const closing = useClosing(props.id);
+	const canSave = overview.potActions.includes("save_pot");
+	const screen = useSignal<PotScreen>(
+		props.start === "new" && canSave ? { step: "edit", potId: null } : { step: "list" },
+	);
+	const saving = useSignal(false);
+	const notice = useSignal<string | null>(null);
+	const failure = useSignal<string | null>(null);
+	const problems = useSignal<Problems<"name" | "share" | "goal" | "amount">>({});
+	const formRef = useRef<HTMLDivElement>(null);
+	const pots = overview.personal?.pots ?? [];
+	const canMove = overview.potActions.includes("move_pot");
+	const currencies = overview.currencies.map((c) => c.currency);
+	const ownCurrency = heldIn(overview.available).currency;
+
+	// The editor's and the earmark's fields, reset each time a screen opens.
+	const name = useSignal("");
+	const purpose = useSignal<PotPurpose>(pots.some((p) => p.purpose === "tax") ? "savings" : "tax");
+	const share = useSignal<number | null>(null);
+	const goal = useSignal<number | null>(null);
+	const currency = useSignal(ownCurrency);
+	const direction = useSignal<PotMovementDirection>("in");
+	const amount = useSignal<number | null>(null);
+
+	const target = {
+		scope: overview.ref.scope,
+		contextId: overview.ref.id,
+		display: props.query.display ?? undefined,
+	};
+	const potOf = (id: string | null) => pots.find((p) => p.id === id) ?? null;
+
+	const go = (next: PotScreen) => {
+		failure.value = null;
+		problems.value = {};
+		if (next.step === "edit") {
+			const pot = potOf(next.potId);
+			name.value = pot?.name ?? "";
+			purpose.value = pot?.purpose ?? (pots.some((p) => p.purpose === "tax") ? "savings" : "tax");
+			share.value = pot ? sharePercent(pot.autoAllocateBp) : null;
+			goal.value = pot?.goal
+				? toMajorUnits(heldIn(pot.goal).minor, heldIn(pot.goal).currency)
+				: null;
+			currency.value = pot ? heldIn(pot.balance).currency : ownCurrency;
+		}
+		if (next.step === "move") {
+			direction.value = "in";
+			amount.value = null;
+		}
+		if (next.step !== "list") notice.value = null;
+		screen.value = next;
+		setTimeout(() => formRef.current?.querySelector<HTMLElement>("input, button")?.focus(), 0);
+	};
+
+	const finish = (res: Outcome, fallback: string) => {
+		saving.value = false;
+		if (res.ok) {
+			notice.value = res.data?.result?.message ?? res.message ?? fallback;
+			props.onChanged(res.data?.result?.overview ?? null);
+			go({ step: "list" });
+			return;
+		}
+		failure.value = walletRefusalSentence(
+			res,
+			businessRefusalContext([overview.ref]),
+			"That didn't save. Nothing has changed.",
+		);
+	};
+
+	const savePot = async (archive = false) => {
+		const current = screen.peek();
+		if (current.step !== "edit") return;
+		const pot = potOf(current.potId);
+		const found: Problems<"name" | "share" | "goal"> = {};
+		if (!name.value.trim()) found.name = "Name the pot.";
+		if (share.value !== null && (share.value < 0 || share.value > 100)) {
+			found.share = "Enter a share from 0 to 100%.";
+		}
+		const goalMinor = goal.value === null ? null : toMinorUnits(goal.value, currency.value) ?? 0;
+		if (goalMinor !== null && goalMinor <= 0) {
+			found.goal = "Enter a goal above zero, or leave it empty.";
+		}
+		problems.value = found;
+		if (!archive && refuse(found, formRef.current)) return;
+		saving.value = true;
+		failure.value = null;
+		const res: Outcome = await WalletService.savePot({
+			...target,
+			currency: currency.value,
+			potId: pot?.id ?? null,
+			purpose: purpose.value,
+			name: (name.value.trim() || pot?.name || "Pot").slice(0, 120),
+			autoAllocateBp: share.value === null ? null : Math.round(share.value * 100),
+			goalMinor: goalMinor !== null && goalMinor > 0 ? goalMinor : null,
+			archive: archive || undefined,
+		});
+		finish(res, archive ? "Pot archived." : "Pot saved.");
+	};
+
+	const movePot = async () => {
+		const current = screen.peek();
+		if (current.step !== "move") return;
+		const pot = potOf(current.potId);
+		if (!pot) return;
+		const held = heldIn(pot.balance).currency;
+		const minor = toMinorUnits(amount.value, held) ?? 0;
+		const found: Problems<"amount"> = minor > 0 ? {} : { amount: "Enter an amount." };
+		problems.value = found;
+		if (refuse(found, formRef.current)) return;
+		saving.value = true;
+		failure.value = null;
+		const res: Outcome = await WalletService.movePot({
+			...target,
+			potId: pot.id,
+			direction: direction.value,
+			amountMinor: minor,
+			currency: held,
+		});
+		finish(res, "Moved.");
+	};
+
+	const view = screen.value;
+	const editing = view.step === "edit" ? potOf(view.potId) : null;
+	const moving = view.step === "move" ? potOf(view.potId) : null;
+	const title = view.step === "edit"
+		? (editing ? "Edit pot" : "New pot")
+		: view.step === "move"
+		? "Move money"
+		: "Pots";
+
+	const footer = view.step === "list"
+		? (
+			<>
+				{canSave && (
+					<Button
+						variant="outlined"
+						severity="neutral"
+						label="New pot"
+						onClick={() => go({ step: "edit", potId: null })}
+					/>
+				)}
+				<Button variant="filled" label="Done" onClick={closing.close} />
+			</>
+		)
+		: (
+			<>
+				<Button
+					variant="text"
+					label="Back"
+					disabled={saving.value}
+					onClick={() => go({ step: "list" })}
+				/>
+				<Button
+					variant="filled"
+					label={view.step === "move" ? "Move" : "Save"}
+					loading={saving.value}
+					disabled={saving.value}
+					onClick={() => void (view.step === "move" ? movePot() : savePot())}
+				/>
+			</>
+		);
+
+	const availableIn = (code: string) =>
+		overview.currencies.find((c) => c.currency === code)?.available ?? overview.available;
+
+	return (
+		<Frame
+			id={props.id}
+			title={title}
+			position={props.position}
+			closing={closing}
+			focusRef={formRef}
+			footer={footer}
+		>
+			<div class="wlt-form wlt-pots" ref={formRef}>
+				{view.step === "list" && (
+					<>
+						<MetaLine
+							class="wlt-pots__summary"
+							items={[
+								{
+									text: `Available ${overview.available.display}`,
+									tabular: true,
+									node: (
+										<>
+											Available <MoneyView value={overview.available} size="micro" hideOrigin />
+										</>
+									),
+								},
+								{
+									text: `Earmarked ${overview.earmarked.display}`,
+									tabular: true,
+									node: (
+										<>
+											Earmarked <MoneyView value={overview.earmarked} size="micro" hideOrigin />
+										</>
+									),
+								},
+							]}
+						/>
+						{notice.value && <p class="wlt-dlg__lead" role="status">{notice.value}</p>}
+						{pots.length > 0
+							? (
+								<ul class="wlt-pots__list">
+									{pots.map((pot) => {
+										const percent = potGoalPercent(pot);
+										const shareText = sharePercent(pot.autoAllocateBp).toLocaleString("en-GB");
+										return (
+											<li key={pot.id} class="wlt-pot">
+												<div class="wlt-pot__head">
+													<span class="wlt-pot__name">{pot.name}</span>
+													<MoneyView
+														value={pot.balance}
+														size="body"
+														hideOrigin
+														class="wlt-pot__amount"
+													/>
+												</div>
+												<MetaLine
+													size="xs"
+													items={[
+														purposeLabel(pot.purpose),
+														pot.autoAllocateBp > 0 && {
+															text: `Sets aside ${shareText}% of income`,
+															tabular: true,
+														},
+														percent !== null && pot.goal && {
+															text: `${percent}% of ${pot.goal.display}`,
+															tabular: true,
+															node: (
+																<>
+																	{percent}% of{" "}
+																	<MoneyView value={pot.goal} size="micro" hideOrigin hideNote />
+																</>
+															),
+														},
+													]}
+												/>
+												{percent !== null && (
+													<ProgressBar
+														value={percent}
+														aria-label={`${pot.name}: ${percent}% of its goal`}
+														class="wlt-pot__progress"
+													/>
+												)}
+												{(canMove || canSave) && (
+													<div class="wlt-pot__actions">
+														{canMove && (
+															<Button
+																variant="text"
+																severity="secondary"
+																size="sm"
+																label="Move money"
+																aria-label={`Move money: ${pot.name}`}
+																onClick={() => go({ step: "move", potId: pot.id })}
+															/>
+														)}
+														{canSave && (
+															<Button
+																variant="text"
+																severity="secondary"
+																size="sm"
+																label="Edit"
+																aria-label={`Edit ${pot.name}`}
+																onClick={() => go({ step: "edit", potId: pot.id })}
+															/>
+														)}
+													</div>
+												)}
+											</li>
+										);
+									})}
+								</ul>
+							)
+							: (
+								<p class="wlt-dlg__lead">
+									A pot sets part of this wallet aside for tax or a goal, and can take a share of
+									each payment as it clears. The money stays here; you spend it once you move it
+									out.
+								</p>
+							)}
+					</>
+				)}
+
+				{view.step === "edit" && (
+					<>
+						<FormControl
+							label="Name"
+							error={problems.value.name}
+							status={problems.value.name ? "invalid" : "default"}
+						>
+							{({ id, describedBy, status }) => (
+								<InputText
+									id={id}
+									aria-describedby={describedBy}
+									status={status}
+									value={name.value}
+									maxLength={120}
+									fluid
+									onValueChange={(v) => {
+										name.value = v;
+									}}
+								/>
+							)}
+						</FormControl>
+						<FormControl label="For">
+							{({ id }) => (
+								<SelectButton
+									id={id}
+									options={[...POT_PURPOSES]}
+									value={purpose.value}
+									onValueChange={(v) => {
+										if (typeof v === "string") purpose.value = v as PotPurpose;
+									}}
+								/>
+							)}
+						</FormControl>
+						{!editing && currencies.length > 1 && (
+							<FormControl label="Wallet">
+								{({ id }) => (
+									<SelectButton
+										id={id}
+										options={currencies.map((code) => ({ label: code, value: code }))}
+										value={currency.value}
+										onValueChange={(v) => {
+											if (typeof v === "string") currency.value = v;
+										}}
+									/>
+								)}
+							</FormControl>
+						)}
+						<FormControl
+							label="Share of each payment (%)"
+							hint="Set aside automatically as income clears. Leave empty to keep the pot's share."
+							hintMode="popover"
+							error={problems.value.share}
+							status={problems.value.share ? "invalid" : "default"}
+						>
+							{({ id, describedBy, status }) => (
+								<NumberInput
+									id={id}
+									aria-describedby={describedBy}
+									status={status}
+									value={share.value}
+									min={0}
+									max={100}
+									maxFractionDigits={2}
+									suffix="%"
+									hideSteppers
+									fluid
+									onValueChange={(v) => {
+										share.value = v;
+									}}
+								/>
+							)}
+						</FormControl>
+						<FormControl
+							label={`Goal (${currency.value})`}
+							hint="Optional: what the pot is saving towards."
+							hintMode="popover"
+							error={problems.value.goal}
+							status={problems.value.goal ? "invalid" : "default"}
+						>
+							{({ id, describedBy, status }) => (
+								<NumberInput
+									id={id}
+									aria-describedby={describedBy}
+									status={status}
+									value={goal.value}
+									{...MONEY_FIELD}
+									{...moneyDigits(currency.value)}
+									fluid
+									onValueChange={(v) => {
+										goal.value = v;
+									}}
+								/>
+							)}
+						</FormControl>
+						{editing && heldIn(editing.balance).minor === 0 && (
+							<Button
+								variant="text"
+								severity="secondary"
+								size="sm"
+								label="Archive this pot"
+								disabled={saving.value}
+								class="wlt-pots__archive"
+								onClick={() => void savePot(true)}
+							/>
+						)}
+						{editing && heldIn(editing.balance).minor > 0 && (
+							<p class="wlt-pots__hint">Move its money out to archive this pot.</p>
+						)}
+					</>
+				)}
+
+				{view.step === "move" && moving && (
+					<>
+						<MetaLine
+							items={[
+								moving.name,
+								{
+									text: `In the pot ${moving.balance.display}`,
+									tabular: true,
+									node: (
+										<>
+											In the pot <MoneyView value={moving.balance} size="micro" hideOrigin />
+										</>
+									),
+								},
+								{
+									text: `Available ${availableIn(heldIn(moving.balance).currency).display}`,
+									tabular: true,
+									node: (
+										<>
+											Available{" "}
+											<MoneyView
+												value={availableIn(heldIn(moving.balance).currency)}
+												size="micro"
+												hideOrigin
+											/>
+										</>
+									),
+								},
+							]}
+						/>
+						<p class="wlt-dlg__lead">
+							Setting money aside keeps it in this wallet but out of Available until you release it.
+							Nothing leaves the wallet.
+						</p>
+						<FormControl label="Direction">
+							{({ id }) => (
+								<SelectButton
+									id={id}
+									options={[...POT_DIRECTIONS]}
+									value={direction.value}
+									onValueChange={(v) => {
+										if (v === "in" || v === "out") direction.value = v;
+									}}
+								/>
+							)}
+						</FormControl>
+						<FormControl
+							label={`Amount (${heldIn(moving.balance).currency})`}
+							error={problems.value.amount}
+							status={problems.value.amount ? "invalid" : "default"}
+						>
+							{({ id, describedBy, status }) => (
+								<NumberInput
+									id={id}
+									aria-describedby={describedBy}
+									status={status}
+									value={amount.value}
+									{...MONEY_FIELD}
+									{...moneyDigits(heldIn(moving.balance).currency)}
+									fluid
+									onValueChange={(v) => {
+										amount.value = v;
+									}}
+								/>
+							)}
+						</FormControl>
+					</>
+				)}
+
+				{failure.value && <Alert severity="danger">{failure.value}</Alert>}
+			</div>
+		</Frame>
+	);
+}
+// #endregion
+
 /**
  * Renders whichever wallet dialog is open, as a bottom sheet on a phone — and, once on load, finishes
  * a card step a bank's redirect interrupted: Stripe returns to the page that was in view (its `?w=`
@@ -1616,12 +2289,39 @@ export function WalletDialogs(props: WalletDialogsProps): JSX.Element | null {
 						locked={{
 							title: LOCK_TITLE[lock.code],
 							reason: lock.reason,
-							mark: <WalletGlyph name={lock.code === "pots_not_running" ? "escrow" : "smooth"} size="md" />,
+							mark: lockMark(lock.code),
 						}}
 					/>
 				)
 				: null;
 		}
+		case "rule": {
+			const rule = props.rules?.find((r) => r.id === open.ruleId);
+			return rule && props.overview.recurringActions.includes(open.action)
+				? (
+					<RuleDialog
+						key={open.id}
+						{...props}
+						id={open.id}
+						action={open.action}
+						rule={rule}
+						position={position}
+					/>
+				)
+				: null;
+		}
+		case "pots":
+			return props.overview.personal
+				? (
+					<PotsDialog
+						key={open.id}
+						{...props}
+						id={open.id}
+						start={open.start}
+						position={position}
+					/>
+				)
+				: null;
 		case "line":
 			return <LineDialog key={open.id} id={open.id} line={open.line} position={position} />;
 		case "approval": {
@@ -1641,6 +2341,24 @@ export function WalletDialogs(props: WalletDialogsProps): JSX.Element | null {
 				: null;
 		}
 		case "action": {
+			// The Income Smoother has no engine yet (Decision #337, ruling M6): its enrolment only ever
+			// opens the lock's sentence, never a form that saves.
+			if (open.action === "enrol_smoother") {
+				const lock = props.overview.locks.find((l) => l.code === "smoother_planned");
+				const item = props.resolve(open.action);
+				return (
+					<LockedDialog
+						key={open.id}
+						id={open.id}
+						position={position}
+						locked={{
+							title: LOCK_TITLE.smoother_planned,
+							reason: lock?.reason ?? item.reason,
+							mark: lockMark("smoother_planned"),
+						}}
+					/>
+				);
+			}
 			const item = props.resolve(open.action);
 			if (item.locked) {
 				return (

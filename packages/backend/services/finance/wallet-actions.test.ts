@@ -30,6 +30,7 @@ const PERSONAL: WalletAccount = {
 		currency: "USD",
 		balance_cents: 50_000,
 		approval_threshold_cents: null,
+		earmarked_cents: 0,
 	}],
 	role: null,
 	capabilities: [

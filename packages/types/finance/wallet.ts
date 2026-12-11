@@ -179,16 +179,15 @@ export const PotAction = z.enum(["save_pot", "move_pot"]);
 export type PotAction = z.infer<typeof PotAction>;
 
 /**
- * Why an automation control is locked until its engine runs (Decision #337, ruling M6), in the order
- * the engines are built after payout schedules (which run, FINANCE_BUILD_PROMPTS DB4):
- * `pots_not_running` every pot control (UI3 lifts it), and `smoother_planned` the Income Smoother's
- * enrolment (it stays until a PRODUCT_SPEC.md entry and an engine exist); `conversion_not_priced`
- * converting between one's own wallets (FBP DB18), drawn locked while `fx_checkout_enabled` is off
- * until counsel answers Decision #435 (a), and offered as an unavailable action rather than a rail
- * lock. A refusal names its lock in `details.reason`.
+ * Why an automation control is locked until its engine runs (Decision #337, ruling M6). Payout
+ * schedules (FINANCE_BUILD_PROMPTS DB4) and pots (DB5, opened by UI3) run, so neither is locked.
+ * `smoother_planned` is the Income Smoother's enrolment: it stays locked until a PRODUCT_SPEC.md
+ * entry and an engine exist. `conversion_not_priced` is converting between one's own wallets
+ * (FBP DB18): it is drawn locked while `fx_checkout_enabled` is off, until counsel answers
+ * Decision #435 (a), and is offered as an unavailable action rather than a rail lock. A refusal names
+ * its lock in `details.reason`.
  */
 export const WalletLockCode = z.enum([
-	"pots_not_running",
 	"smoother_planned",
 	"conversion_not_priced",
 ]);
@@ -209,7 +208,8 @@ export const WalletRefSchema = z.object({
 	role: VaultRole.nullable(),
 	/**
 	 * The headline Available balance (for the switcher row; the rollup's is the hero total): every
-	 * currency the wallet holds, summed per currency and converted once.
+	 * currency the wallet holds, summed per currency and converted once, net of what its active pots
+	 * earmark (`finance.fn_available_cents`, Decision #337 ruling M6).
 	 */
 	available: MoneyAggregateSchema,
 });
@@ -793,6 +793,29 @@ export type FlowRange = z.infer<typeof FlowRange>;
  */
 export const FUND_STATE_ORDER: readonly FundState[] = ["available", "pending", "locked", "on_hold"];
 
+/**
+ * How the allocation meter and the hero divide a balance: the four fund states, plus `earmarked`, the
+ * part of the wallet balance its active pots set aside (Decision #337, ruling M6). An earmark is not a
+ * fund state and is never stored as one. The money stays in the wallet and is spent once it is moved
+ * out of its pot, so it is a slice of the picture only: Available is the balance less it, and the two
+ * together are the wallet balance.
+ */
+export const AllocationState = z.enum(["available", "earmarked", "pending", "locked", "on_hold"]);
+export type AllocationState = z.infer<typeof AllocationState>;
+
+/**
+ * The allocation states in order of how soon the money can be spent: now, once it leaves its pot, after
+ * the 7-day window, once the work is approved, once a case closes. {@link FUND_STATE_ORDER} with
+ * `earmarked` after Available.
+ */
+export const ALLOCATION_STATE_ORDER: readonly AllocationState[] = [
+	"available",
+	"earmarked",
+	"pending",
+	"locked",
+	"on_hold",
+];
+
 /** Below this true share (basis points) a slice is a sliver: drawn as a pip at {@link SLIVER_WIDTH_BP}. */
 export const SLIVER_BP = 150;
 /** The width a sliver is drawn at, so a share that is not nothing never renders as nothing. */
@@ -806,7 +829,7 @@ export const SLIVER_WIDTH_BP = 150;
  * `<1%` for a sliver that is not nothing).
  */
 export const AllocationSliceSchema = z.object({
-	state: FundState,
+	state: AllocationState,
 	value: MoneyViewSchema,
 	shareBp: basisPoints,
 	widthBp: basisPoints,
@@ -852,14 +875,15 @@ function wholeBasisPoints(minor: readonly number[], total: number): number[] {
 }
 
 /**
- * How a balance divides across the fund states — only the states that hold something, in
- * {@link FUND_STATE_ORDER}. Pure: the fat service calls it with the SAME four figures it summed into the
- * total, so the meter's segments add up to the figure above them; the client never recomputes it.
+ * How a balance divides across the allocation states — only the states that hold something, in
+ * {@link ALLOCATION_STATE_ORDER}. Pure: the fat service calls it with the SAME five figures it summed
+ * into the total, so the meter's segments add up to the figure above them; the client never recomputes
+ * it.
  */
 export function allocationSlices(
-	values: Readonly<Record<FundState, MoneyView>>,
+	values: Readonly<Record<AllocationState, MoneyView>>,
 ): AllocationSlice[] {
-	const minor = FUND_STATE_ORDER.map((state) => Math.max(0, values[state].minor));
+	const minor = ALLOCATION_STATE_ORDER.map((state) => Math.max(0, values[state].minor));
 	const total = minor.reduce((a, b) => a + b, 0);
 	if (total <= 0) return [];
 	const share = wholeBasisPoints(minor, total);
@@ -878,7 +902,7 @@ export function allocationSlices(
 		width[largest] = Math.max(SLIVER_WIDTH_BP, width[largest] - debt);
 	}
 	const slices: AllocationSlice[] = [];
-	FUND_STATE_ORDER.forEach((state, i) => {
+	ALLOCATION_STATE_ORDER.forEach((state, i) => {
 		if (!live[i]) return;
 		slices.push({
 			state,
@@ -915,8 +939,18 @@ export const WalletOverviewSchema = z.object({
 	 */
 	currencies: z.array(WalletCurrencySchema).max(12).default([]),
 	balances: WalletBalancesSchema,
-	/** The hero's figures are {@link MoneyAggregate}s: each says when it is an estimate (FA C13). */
+	/**
+	 * The hero's figures are {@link MoneyAggregate}s: each says when it is an estimate (FA C13).
+	 * Available is what can be spent now: the wallet balance less what its active pots earmark
+	 * (`finance.fn_available_cents`, which every debit door checks).
+	 */
 	available: MoneyAggregateSchema,
+	/**
+	 * What the wallet's active pots set aside (Decision #337, ruling M6): held in the wallet beside
+	 * Available, spent once moved out of its pot. `available + earmarked` is the wallet balance. Zero
+	 * on a wallet with no pots, and on the read-only rollup.
+	 */
+	earmarked: MoneyAggregateSchema,
 	locked: MoneyAggregateSchema,
 	pending: MoneyAggregateSchema,
 	/**
@@ -932,18 +966,18 @@ export const WalletOverviewSchema = z.object({
 	 */
 	lifetime: MoneyAggregateSchema,
 	/**
-	 * `available + locked + pending + onHold` — the whole the four-state meter divides. Summed and
+	 * `available + earmarked + locked + pending + onHold` — the whole the meter divides. Summed and
 	 * formatted SERVER-side: the client may compute a display *ratio* (`minor / Σminor`) to size a
 	 * segment, but never a total, and never a currency string (finance-model.md §7). Carries every
 	 * part's marks: an estimate when any part is, excluding what any part excludes.
 	 */
 	capital: MoneyAggregateSchema,
 	/**
-	 * The four-state meter's slices, computed server-side from the same four figures ({@link
-	 * allocationSlices}); empty when the wallet holds nothing, and empty for the read-only rollup, which
-	 * carries available cash only.
+	 * The meter's slices, computed server-side from the same five figures ({@link allocationSlices});
+	 * empty when the wallet holds nothing, and empty for the read-only rollup, which carries available
+	 * cash only.
 	 */
-	allocation: z.array(AllocationSliceSchema).max(4),
+	allocation: z.array(AllocationSliceSchema).max(5),
 	/** Active stages the Locked balance is working on — the legend's "Working on 3 stages" note. */
 	lockedStageCount: z.number().int().min(0),
 	/** Open dispute cases the On-hold balance is frozen against — the legend's "1 case in review". */
@@ -1856,6 +1890,76 @@ export interface WalletQuery {
 	 * UTC, when absent or not a zone.
 	 */
 	timezone?: string | null;
+	/**
+	 * The Dev Context Switcher's wallet simulation ({@link WalletDevSim}). Set by the web layer only
+	 * under `DENO_ENV=development`, from {@link WALLET_VERIFICATION_SIM_COOKIE} and
+	 * {@link WALLET_PROCESSOR_SIM_COOKIE}; absent everywhere else.
+	 */
+	dev?: WalletDevSim;
+}
+// #endregion
+
+// #region Dev simulation (FBP UI3, FCA R13)
+/**
+ * Who the wallet treats the viewer as, for the Dev Context Switcher (root CLAUDE.md §5). `auto` is the
+ * real viewer. `unverified` and `pending` set the identity check's state; `verified_not_ready`
+ * passes it with no payout account; `ready` passes both. It changes what the wallet read draws (the
+ * verification gate and the locks it drives) and nothing else: the database still gates every write
+ * on the real viewer.
+ */
+export const WalletVerificationSim = z.enum([
+	"auto",
+	"unverified",
+	"pending",
+	"verified_not_ready",
+	"ready",
+]);
+export type WalletVerificationSim = z.infer<typeof WalletVerificationSim>;
+
+/**
+ * Whether the wallet read treats the payment processor as connected (`up`) or not (`down`); `auto`
+ * reads the deployment's Stripe key. It decides which actions are drawn locked with their processor
+ * reason. Every processor call still answers as the deployment really is.
+ */
+export const WalletProcessorSim = z.enum(["auto", "up", "down"]);
+export type WalletProcessorSim = z.infer<typeof WalletProcessorSim>;
+
+/** The wallet simulation a development request carries; each `auto` axis is the real state. */
+export interface WalletDevSim {
+	verification: WalletVerificationSim;
+	processor: WalletProcessorSim;
+}
+
+/** The cookie that carries {@link WalletVerificationSim}; absent means `auto`. */
+export const WALLET_VERIFICATION_SIM_COOKIE = "pj.dev.wallet-verification";
+/** The cookie that carries {@link WalletProcessorSim}; absent means `auto`. */
+export const WALLET_PROCESSOR_SIM_COOKIE = "pj.dev.wallet-processor";
+
+/** Read a verification simulation from a cookie value; anything unrecognised is `auto`. */
+export function parseWalletVerificationSim(raw: string | null | undefined): WalletVerificationSim {
+	const parsed = WalletVerificationSim.safeParse(raw?.trim() || "auto");
+	return parsed.success ? parsed.data : "auto";
+}
+
+/** Read a processor simulation from a cookie value; anything unrecognised is `auto`. */
+export function parseWalletProcessorSim(raw: string | null | undefined): WalletProcessorSim {
+	const parsed = WalletProcessorSim.safeParse(raw?.trim() || "auto");
+	return parsed.success ? parsed.data : "auto";
+}
+
+/**
+ * The simulation the two cookie values describe, or `undefined` when both axes are `auto`. The caller
+ * passes the values only under `DENO_ENV=development`.
+ */
+export function walletDevSimFrom(
+	verification: string | null | undefined,
+	processor: string | null | undefined,
+): WalletDevSim | undefined {
+	const sim = {
+		verification: parseWalletVerificationSim(verification),
+		processor: parseWalletProcessorSim(processor),
+	};
+	return sim.verification === "auto" && sim.processor === "auto" ? undefined : sim;
 }
 // #endregion
 

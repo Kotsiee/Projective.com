@@ -18,7 +18,13 @@
  * Reading it grants no access; it only changes what the developer's own browser draws.
  */
 
-import type { AutoFundMode, CheckoutPaymentSim, FundingState } from "@projective/types/finance";
+import type {
+	AutoFundMode,
+	CheckoutPaymentSim,
+	FundingState,
+	WalletProcessorSim,
+	WalletVerificationSim,
+} from "@projective/types/finance";
 import type {
 	DiscoveryActivitySim,
 	DiscoveryViewerSim,
@@ -835,6 +841,23 @@ export type DevWalletAurora = "auto" | "static" | "animated";
 export type DevBankPayout = "auto" | "failed" | "repaid";
 
 /**
+ * Who the wallet treats the viewer as (FBP UI3, FCA R13): `auto` the real viewer, then each step of
+ * the verification gate: `unverified`, `pending`, `verified_not_ready` (identity passed, no payout
+ * account) and `ready`. Its own axis because KYC and the payout account are server facts no wallet
+ * control can change. Server-side: the wallet read applies it to the viewer through the
+ * `pj.dev.wallet-verification` cookie, in development only; the database still gates every write.
+ */
+export type DevWalletVerification = WalletVerificationSim;
+
+/**
+ * Whether the wallet treats the payment processor as connected (FBP UI3, FCA R13): `auto` the
+ * deployment's Stripe key, `up` connected, `down` not, so the top-up, withdrawal, recurring-deposit
+ * and card actions draw their processor lock. Server-side through the `pj.dev.wallet-processor`
+ * cookie, in development only; every processor call still answers as the deployment really is.
+ */
+export type DevWalletProcessor = WalletProcessorSim;
+
+/**
  * The `/settings` attention dashboard and the lane's marks (Decision #150). `auto` shows the real
  * facts; `clear` substitutes a fully set-up freelancer; `all` trips every attention rule once (an
  * unverified identity, no payout account, an unverified business, an expired connector, an unconfirmed
@@ -978,6 +1001,10 @@ export interface DevSeamState {
 	walletAurora?: DevWalletAurora;
 	/** The simulated bank payout outcome. Optional like `walletAurora`; absent reads as `auto`. */
 	bankPayout?: DevBankPayout;
+	/** The simulated wallet verification. Optional like `walletAurora`; absent reads as `auto`. */
+	walletVerification?: DevWalletVerification;
+	/** The simulated payment processor. Optional like `walletAurora`; absent reads as `auto`. */
+	walletProcessor?: DevWalletProcessor;
 	/** The simulated settings attention facts. Optional like `walletAurora`; absent reads as `auto`. */
 	settingsAttention?: DevSettingsAttention;
 	/** The simulated account lifecycle. Optional like `walletAurora`; absent reads as `auto`. */
@@ -1230,6 +1257,14 @@ const DISCOVERY_SCORES: readonly DevDiscoveryScore[] = [
 ];
 const WALLET_AURORAS: readonly DevWalletAurora[] = ["auto", "static", "animated"];
 const BANK_PAYOUTS: readonly DevBankPayout[] = ["auto", "failed", "repaid"];
+const WALLET_VERIFICATIONS: readonly DevWalletVerification[] = [
+	"auto",
+	"unverified",
+	"pending",
+	"verified_not_ready",
+	"ready",
+];
+const WALLET_PROCESSORS: readonly DevWalletProcessor[] = ["auto", "up", "down"];
 const SETTINGS_ATTENTIONS: readonly DevSettingsAttention[] = ["auto", "clear", "all"];
 const ACCOUNT_LIFECYCLES: readonly DevAccountLifecycle[] = [
 	"auto",
@@ -1553,6 +1588,8 @@ export function readDevSeam(): DevSeamState | null {
 		// Absent = `auto` here too.
 		walletAurora: coerce(ds.devWalletAurora, WALLET_AURORAS, "auto"),
 		bankPayout: coerce(ds.devBankPayout, BANK_PAYOUTS, "auto"),
+		walletVerification: coerce(ds.devWalletVerification, WALLET_VERIFICATIONS, "auto"),
+		walletProcessor: coerce(ds.devWalletProcessor, WALLET_PROCESSORS, "auto"),
 		settingsAttention: coerce(ds.devSettingsAttention, SETTINGS_ATTENTIONS, "auto"),
 		accountLifecycle: coerce(ds.devAccountLifecycle, ACCOUNT_LIFECYCLES, "auto"),
 		erasureCheck: coerce(ds.devErasureCheck, ERASURE_CHECKS, "auto"),

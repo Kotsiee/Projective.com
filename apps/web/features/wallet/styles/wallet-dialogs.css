@@ -279,3 +279,64 @@
 	color: var(--text-secondary);
 }
 /* #endregion */
+
+/* #region Pots (FBP UI3) */
+/* Each pot is a list row, parted by spacing: its name and balance, a meta line, its goal track, its actions. */
+.wlt-pots__list {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-4);
+}
+
+.wlt-pot {
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-1);
+}
+
+.wlt-pot__head {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: var(--space-3);
+}
+
+.wlt-pot__name {
+	min-inline-size: 0;
+	overflow-wrap: anywhere;
+	font-size: var(--text-md);
+	font-weight: var(--fw-medium);
+	color: var(--on-surface);
+}
+
+.wlt-pot__amount {
+	font-size: var(--text-md);
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
+.wlt-pot__progress {
+	margin-block-start: var(--space-1);
+}
+
+.wlt-pot__actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--space-1);
+	margin-inline-start: calc(-1 * var(--space-2));
+}
+
+.wlt-pots__archive {
+	align-self: flex-start;
+	margin-inline-start: calc(-1 * var(--space-2));
+}
+
+.wlt-pots__hint {
+	margin: 0;
+	font-size: var(--text-sm);
+	color: var(--text-secondary);
+}
+/* #endregion */

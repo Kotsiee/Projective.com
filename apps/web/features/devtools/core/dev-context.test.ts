@@ -5,6 +5,11 @@ import {
 	FX_CHECKOUT_OVERRIDE_COOKIE,
 	parseCheckoutPaymentSim,
 	parseFxCheckoutOverride,
+	parseWalletProcessorSim,
+	parseWalletVerificationSim,
+	WALLET_PROCESSOR_SIM_COOKIE,
+	WALLET_VERIFICATION_SIM_COOKIE,
+	walletDevSimFrom,
 } from "@projective/types/finance";
 import type * as DevContextModule from "./dev-context.ts";
 import type * as DevSeamModule from "@web/utils/dev-seam.ts";
@@ -907,6 +912,93 @@ Deno.test("bankPayout — an unknown attribute value reads as auto", async () =>
 		root.dataset.devPersona = "client";
 		root.dataset.devBankPayout = "bounced";
 		assertEquals(seam.readDevSeam()?.bankPayout, "auto");
+	});
+});
+// #endregion
+
+// #region walletVerification + walletProcessor (FBP UI3, FCA R13: the wallet's locks, server-side)
+const VERIFICATION_ATTR = "data-dev-wallet-verification";
+const PROCESSOR_ATTR = "data-dev-wallet-processor";
+
+/** The last write of a cookie. */
+function lastCookie(writes: readonly string[], name: string): string | undefined {
+	return writes.filter((w) => w.startsWith(`${name}=`)).at(-1);
+}
+
+Deno.test("walletVerification + walletProcessor — every option is one the wallet read parses, auto the default", () => {
+	assertEquals(ctx.DEV_DEFAULTS.walletVerification, "auto");
+	assertEquals(ctx.DEV_DEFAULTS.walletProcessor, "auto");
+	assertEquals(ctx.DEV_WALLET_VERIFICATIONS.map((o) => o.value), [
+		"auto",
+		"unverified",
+		"pending",
+		"verified_not_ready",
+		"ready",
+	]);
+	assertEquals(ctx.DEV_WALLET_PROCESSORS.map((o) => o.value), ["auto", "up", "down"]);
+	for (const { value } of ctx.DEV_WALLET_VERIFICATIONS) {
+		assertEquals(parseWalletVerificationSim(value), value);
+	}
+	for (const { value } of ctx.DEV_WALLET_PROCESSORS) {
+		assertEquals(parseWalletProcessorSim(value), value);
+	}
+	assertEquals(walletDevSimFrom(undefined, undefined), undefined, "both auto: no simulation");
+	assertEquals(walletDevSimFrom("bogus", "down"), { verification: "auto", processor: "down" });
+});
+
+Deno.test("walletVerification + walletProcessor — reflect writes the attributes and cookies while they simulate, and deletes both", async () => {
+	await withCookieJar((root, writes) => {
+		ctx.patchDevContext({ enabled: true, walletVerification: "pending", walletProcessor: "down" });
+		assertEquals(root.attributes.get(VERIFICATION_ATTR), "pending");
+		assertEquals(root.attributes.get(PROCESSOR_ATTR), "down");
+		assertEquals(seam.readDevSeam()?.walletVerification, "pending");
+		assertEquals(seam.readDevSeam()?.walletProcessor, "down");
+		assertEquals(
+			lastCookie(writes, WALLET_VERIFICATION_SIM_COOKIE),
+			`${WALLET_VERIFICATION_SIM_COOKIE}=pending; path=/; samesite=lax`,
+		);
+		assertEquals(
+			lastCookie(writes, WALLET_PROCESSOR_SIM_COOKIE),
+			`${WALLET_PROCESSOR_SIM_COOKIE}=down; path=/; samesite=lax`,
+		);
+
+		ctx.patchDevContext({ walletVerification: "auto", walletProcessor: "auto" });
+		assertFalse(root.attributes.has(VERIFICATION_ATTR));
+		assertFalse(root.attributes.has(PROCESSOR_ATTR));
+		assertEquals(seam.readDevSeam()?.walletVerification, "auto");
+		assertEquals(
+			lastCookie(writes, WALLET_VERIFICATION_SIM_COOKIE),
+			`${WALLET_VERIFICATION_SIM_COOKIE}=; path=/; max-age=0; samesite=lax`,
+		);
+		assertEquals(
+			lastCookie(writes, WALLET_PROCESSOR_SIM_COOKIE),
+			`${WALLET_PROCESSOR_SIM_COOKIE}=; path=/; max-age=0; samesite=lax`,
+		);
+
+		ctx.patchDevContext({ walletVerification: "ready", walletProcessor: "up" });
+		ctx.setDevEnabled(false);
+		assertFalse(root.attributes.has(VERIFICATION_ATTR), "switching simulation off deletes it");
+		assertFalse(root.attributes.has(PROCESSOR_ATTR));
+		assertEquals(
+			lastCookie(writes, WALLET_VERIFICATION_SIM_COOKIE),
+			`${WALLET_VERIFICATION_SIM_COOKIE}=; path=/; max-age=0; samesite=lax`,
+		);
+
+		ctx.setDevEnabled(true);
+		assertEquals(root.attributes.get(VERIFICATION_ATTR), "ready");
+		ctx.resetDevContext();
+		assertFalse(root.attributes.has(VERIFICATION_ATTR), "reset deletes it");
+		assertFalse(root.attributes.has(PROCESSOR_ATTR));
+	});
+});
+
+Deno.test("walletVerification + walletProcessor — an unknown attribute value reads as auto", async () => {
+	await withDocument((root) => {
+		root.dataset.devPersona = "client";
+		root.dataset.devWalletVerification = "kyc";
+		root.dataset.devWalletProcessor = "sideways";
+		assertEquals(seam.readDevSeam()?.walletVerification, "auto");
+		assertEquals(seam.readDevSeam()?.walletProcessor, "auto");
 	});
 });
 // #endregion

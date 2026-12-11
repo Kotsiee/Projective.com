@@ -22,6 +22,7 @@ import {
 	resolveAction,
 	type UpcomingAction,
 	upcomingItems,
+	type UpcomingRuleAction,
 } from "../core/wallet-home.ts";
 import {
 	browserTimeZone,
@@ -564,6 +565,10 @@ function Home({ data }: { data: WalletHomeData }): JSX.Element {
 		else openAction(a.action, a.stageId);
 	};
 
+	/** A recurring deposit's menu entry opens its dialog in place of the menu (one dialog at a time). */
+	const onRule = (a: UpcomingRuleAction) =>
+		openWalletDialog({ kind: "rule", action: a.action, ruleId: a.ruleId });
+
 	const openLine = (line: LedgerLine) => openWalletDialog({ kind: "line", line });
 	// #endregion
 
@@ -658,6 +663,7 @@ function Home({ data }: { data: WalletHomeData }): JSX.Element {
 									errors={sideErrors}
 									retrying={sideBusy.value}
 									onAction={onUpcoming}
+									onRuleAction={onRule}
 									onRetry={() => void loadSide()}
 								/>
 							</div>
@@ -785,6 +791,7 @@ function Home({ data }: { data: WalletHomeData }): JSX.Element {
 				methods={methods.value?.data?.methods ?? []}
 				destinations={payouts.value?.data?.destinations ?? []}
 				schedule={payouts.value?.data?.schedule ?? null}
+				rules={funding.value?.data?.rules ?? []}
 				approvals={approvals.value?.data ?? []}
 				query={query()}
 				resolve={resolve}

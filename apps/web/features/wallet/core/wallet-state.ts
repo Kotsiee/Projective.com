@@ -3,6 +3,7 @@ import type {
 	DepositRuleView,
 	LedgerLine,
 	PayoutScheduleView,
+	RecurringRuleAction,
 	WalletAction,
 	WalletLockCode,
 	WalletOverview,
@@ -105,6 +106,14 @@ export type WalletDialog =
 		| { kind: "lock"; code: WalletLockCode }
 		| { kind: "line"; line: LedgerLine }
 		| { kind: "approval"; approvalId: string }
+		/** A recurring deposit's row action (FBP UI3): pause, resume, change its amount or remove it. */
+		| { kind: "rule"; action: RecurringRuleAction; ruleId: string }
+		/**
+		 * The Pots dialog (FBP UI3, Decision #337 ruling M6): the wallet's pots, where one is created,
+		 * changed or archived and money is earmarked into or out of one. `start: "new"` opens on the
+		 * editor for a new pot.
+		 */
+		| { kind: "pots"; start?: "new" }
 	)
 	& { from?: WalletDialogOrigin };
 

@@ -187,7 +187,7 @@ export async function consoleFinance(
 	const actor = readActor(ctx);
 	let target = financeWalletUrl(url, kind, id);
 	for (let attempt = 0; attempt < 2; attempt++) {
-		const read = await resolveWalletHome(context, target, actor);
+		const read = await resolveWalletHome(context, target, actor, "overview", { req: ctx.req });
 		if (!("redirect" in read)) {
 			if (read.ok && read.data.wallet !== wallet) return { ok: false, message: FINANCE_ELSEWHERE };
 			return read;

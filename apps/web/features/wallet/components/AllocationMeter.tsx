@@ -5,7 +5,7 @@ import { styleVars } from "@ui/core/style.ts";
 import type {
 	ActivityView,
 	AllocationSlice,
-	FundState,
+	AllocationState,
 	IncomingItem,
 	LedgerKind,
 	MoneyView as Money,
@@ -40,14 +40,14 @@ const DETAIL_ITEMS = 3;
 const EARNING_LINES: readonly LedgerKind[] = ["escrow_release", "service_sale", "product_sale"];
 
 /** The state's mark: a dot for spendable cash, the fund state's own shape glyph for the rest. */
-function StateMark({ state }: { state: FundState }): JSX.Element {
+function StateMark({ state }: { state: AllocationState }): JSX.Element {
 	return state === "available"
 		? <span class="wlt-alloc__dot" aria-hidden="true" />
 		: <FundStateIcon state={state} size="2xs" class="wlt-alloc__glyph" />;
 }
 
 /** The items behind a state, where the overview has them: escrow per stage, releases clearing. */
-function itemsOf(state: FundState, incoming: readonly IncomingItem[]): IncomingItem[] {
+function itemsOf(state: AllocationState, incoming: readonly IncomingItem[]): IncomingItem[] {
 	if (state === "locked") return incoming.filter((i) => i.kind === "escrow_funded");
 	if (state === "pending") return incoming.filter((i) => i.kind === "pending_release");
 	return [];

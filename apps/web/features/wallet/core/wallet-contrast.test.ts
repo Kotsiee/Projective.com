@@ -460,7 +460,14 @@ for (const state of STATES) {
 	 * the meter's detail popover on `--surface`. Those are the fund marks' regions.
 	 */
 	Deno.test(`reserved funds and every fund mark keep 3:1 on their regions — ${state}`, () => {
-		for (const mark of ["--wlt-fund-available", "--wlt-fund-escrow", "--wlt-fund-reserved"]) {
+		for (
+			const mark of [
+				"--wlt-fund-available",
+				"--wlt-fund-earmarked",
+				"--wlt-fund-escrow",
+				"--wlt-fund-reserved",
+			]
+		) {
 			for (const surface of ["--surface", "--surface-1"]) {
 				const r = ratio(opaque(token(state, mark)), opaque(token(state, surface)));
 				assert(r >= 3, `${mark} on ${surface}: ${r.toFixed(2)}:1`);

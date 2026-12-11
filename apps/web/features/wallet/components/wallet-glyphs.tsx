@@ -1,10 +1,18 @@
 import type { JSX } from "preact";
 import { Icon, type IconName, IconShell, type IconSize } from "@projective/ui/icons";
-import type { FundState, TxnCategory, WalletAction } from "../types/wallet-types.ts";
+import type { AllocationState, TxnCategory, WalletAction } from "../types/wallet-types.ts";
 import type { UpcomingKind } from "../core/wallet-home.ts";
 
 /** The wallet's own domain glyphs — the vocabulary the shared registry does not own. */
-export type WalletGlyphName = "escrow" | "earning" | "fee" | "refund" | "split" | "smooth" | "card";
+export type WalletGlyphName =
+	| "escrow"
+	| "earning"
+	| "fee"
+	| "refund"
+	| "split"
+	| "smooth"
+	| "card"
+	| "pot";
 
 const PATHS: Readonly<Record<WalletGlyphName, () => JSX.Element>> = {
 	escrow: () => (
@@ -33,6 +41,13 @@ const PATHS: Readonly<Record<WalletGlyphName, () => JSX.Element>> = {
 		<>
 			<rect x="3" y="6" width="18" height="12.5" rx="2.4" />
 			<path d="M3 10.5h18M7 15h3.5" />
+		</>
+	),
+	/** A lidded jar: money set aside in a pot (Decision #337, ruling M6). */
+	pot: () => (
+		<>
+			<path d="M8 4.5h8M9.2 4.5v2.3C7 7.7 5.5 9.6 5.5 12v5.5a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2V12c0-2.4-1.5-4.3-3.7-5.2V4.5" />
+			<path d="M9.5 13.5h5" />
 		</>
 	),
 };
@@ -84,7 +99,8 @@ const UPCOMING_GLYPH: Readonly<Record<UpcomingKind, GlyphRef>> = {
 	smoother: { wallet: "smooth" },
 };
 
-const FUND_STATE_GLYPH: Readonly<Record<Exclude<FundState, "available">, GlyphRef>> = {
+const FUND_STATE_GLYPH: Readonly<Record<Exclude<AllocationState, "available">, GlyphRef>> = {
+	earmarked: { wallet: "pot" },
 	locked: { wallet: "escrow" },
 	pending: { registry: "clock" },
 	on_hold: { registry: "pause" },
@@ -117,10 +133,10 @@ export function UpcomingIcon(
 	return render(UPCOMING_GLYPH[kind], size, cls);
 }
 
-/** The shape mark for a fund state other than available. */
+/** The shape mark for an allocation state other than available: a pot's jar, escrow, clock, pause. */
 export function FundStateIcon(
 	{ state, size, class: cls }: {
-		state: Exclude<FundState, "available">;
+		state: Exclude<AllocationState, "available">;
 		size?: IconSize;
 		class?: string;
 	},

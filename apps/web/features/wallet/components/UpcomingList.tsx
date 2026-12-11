@@ -1,9 +1,11 @@
-import type { JSX } from "preact";
+import type { JSX, RefObject } from "preact";
 import { useSignal } from "@preact/signals";
 import { InlineNotice, ProgressRing } from "@projective/ui/feedback";
 import { Button } from "@projective/ui/fields";
 import { MoneyView } from "@projective/ui/display/money";
-import type { UpcomingAction, UpcomingItem } from "../core/wallet-home.ts";
+import { ActionMenu, type MenuItem } from "@projective/ui/navigation";
+import { Icon } from "@projective/ui/icons";
+import type { UpcomingAction, UpcomingItem, UpcomingRuleAction } from "../core/wallet-home.ts";
 import { UpcomingIcon } from "./wallet-glyphs.tsx";
 
 /** Props for {@link UpcomingList}. */
@@ -13,13 +15,56 @@ export interface UpcomingListProps {
 	errors: string[];
 	retrying: boolean;
 	onAction: (action: UpcomingAction) => void;
+	/** A recurring deposit's menu entry: Pause or Resume · Change amount · Remove (FBP UI3). */
+	onRuleAction: (action: UpcomingRuleAction) => void;
 	onRetry: () => void;
 }
 
 const VISIBLE = 5;
 
+/**
+ * A recurring deposit's row menu (FCA A13): a tier-5 kebab whose entries are only those the server
+ * offers this viewer. Each entry opens its own dialog, which replaces the menu.
+ */
+function RuleMenu(
+	{ item, onRuleAction }: { item: UpcomingItem; onRuleAction: (a: UpcomingRuleAction) => void },
+): JSX.Element | null {
+	const entries = item.menu ?? [];
+	if (entries.length === 0) return null;
+	const model: MenuItem[] = entries.map((entry) => ({
+		key: entry.action,
+		label: entry.label,
+		danger: entry.action === "archive_recurring",
+		command: () => onRuleAction(entry),
+	}));
+	return (
+		<ActionMenu
+			model={model}
+			aria-label={`${item.title} actions`}
+			trigger={(api) => (
+				<button
+					type="button"
+					ref={api.ref as RefObject<HTMLButtonElement>}
+					class="wlt-iconbtn wlt-row__menu"
+					aria-label={`${item.title}: more actions`}
+					aria-haspopup="menu"
+					aria-expanded={api.expanded}
+					aria-controls={api.panelId}
+					onClick={api.toggle}
+				>
+					<Icon name="kebab-horizontal" size="sm" />
+				</button>
+			)}
+		/>
+	);
+}
+
 function UpcomingRow(
-	{ item, onAction }: { item: UpcomingItem; onAction: (a: UpcomingAction) => void },
+	{ item, onAction, onRuleAction }: {
+		item: UpcomingItem;
+		onAction: (a: UpcomingAction) => void;
+		onRuleAction: (a: UpcomingRuleAction) => void;
+	},
 ): JSX.Element {
 	const action = item.action;
 	return (
@@ -63,6 +108,7 @@ function UpcomingRow(
 					onClick={() => onAction(action)}
 				/>
 			)}
+			<RuleMenu item={item} onRuleAction={onRuleAction} />
 		</li>
 	);
 }
@@ -90,6 +136,7 @@ export function UpcomingList(props: UpcomingListProps): JSX.Element {
 								key={item.id}
 								item={item}
 								onAction={props.onAction}
+								onRuleAction={props.onRuleAction}
 							/>
 						))}
 					</ul>

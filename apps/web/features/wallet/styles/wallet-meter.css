@@ -83,6 +83,13 @@
 	--wlt-alloc-fill: var(--wlt-fund-available);
 }
 
+.wlt-alloc__cell[data-state="earmarked"],
+.wlt-alloc__item[data-state="earmarked"],
+.wlt-capital__item[data-state="earmarked"],
+.wlt-alloc-pop[data-state="earmarked"] {
+	--wlt-alloc-fill: var(--wlt-fund-earmarked);
+}
+
 .wlt-alloc__cell[data-state="locked"],
 .wlt-alloc__item[data-state="locked"],
 .wlt-capital__item[data-state="locked"],

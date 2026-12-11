@@ -7,7 +7,7 @@ import { MetaLine } from "@projective/ui/display";
 import { estimateNoteItems, MoneyView, useMoneyEstimate } from "@projective/ui/display/money";
 import { useScreenShareActive } from "@projective/ui/utils/screen-share";
 import type {
-	FundState,
+	AllocationState,
 	MoneyView as Money,
 	WalletOverview,
 	WalletSwitcher,
@@ -55,24 +55,26 @@ export interface WalletHeroProps {
 }
 
 interface Metric {
-	state: FundState;
+	state: AllocationState;
 	value: Money;
 	hint: string;
 }
 
 /**
- * The hero's fund-state figures, in the allocation meter's order so the two read the same way; Reserved
- * appears only while something is reserved.
+ * The hero's fund-state figures, in the allocation meter's order so the two read the same way; Earmarked
+ * appears only while a pot holds something, Reserved only while something is reserved.
  */
 function metricsOf(o: WalletOverview): Metric[] {
-	const values: Record<FundState, Money> = {
+	const values: Record<AllocationState, Money> = {
 		available: o.available,
+		earmarked: o.earmarked,
 		pending: o.pending,
 		locked: o.locked,
 		on_hold: o.onHold,
 	};
 	return ALLOCATION_ORDER
 		.filter((state) => state !== "on_hold" || o.onHold.minor > 0)
+		.filter((state) => state !== "earmarked" || o.earmarked.minor > 0)
 		.map((state) => ({ state, value: values[state], hint: fundStateHint(state, o) }));
 }
 
@@ -132,7 +134,7 @@ function CurrencyTabs(
 	);
 }
 
-function MetricMark({ state }: { state: FundState }): JSX.Element {
+function MetricMark({ state }: { state: AllocationState }): JSX.Element {
 	return state === "available"
 		? <span class="wlt-metric__dot" aria-hidden="true" />
 		: <FundStateIcon state={state} size="2xs" class="wlt-metric__glyph" />;

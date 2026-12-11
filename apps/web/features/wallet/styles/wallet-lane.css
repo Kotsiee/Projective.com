@@ -29,21 +29,6 @@
 /* #endregion */
 
 /* #region Expanded stack — body (pages, then the wallet at a glance) · foot (the gate) */
-.wlt-lane__actionicon {
-	position: relative;
-	display: inline-grid;
-	place-items: center;
-}
-
-/* A locked control keeps its lock glyph and still opens: pressing it explains why. */
-.wlt-lane__lock {
-	position: absolute;
-	inset-block-end: calc(-1 * var(--space-1));
-	inset-inline-end: calc(-1 * var(--space-1));
-	--ui-icon-size: var(--icon-2xs);
-	color: var(--on-surface-variant);
-}
-
 .wlt-lane__body {
 	container: wlt-lane / inline-size;
 	display: flex;
@@ -138,6 +123,27 @@
 
 .wlt-glance__row[data-paused="true"] .wlt-glance__name {
 	color: var(--text-secondary);
+}
+
+/* A pot's name opens the Pots dialog (FBP UI3): the row's text, a link's underline on hover. */
+.wlt-glance__link {
+	padding: 0;
+	border: 0;
+	background: none;
+	font-family: inherit;
+	text-align: start;
+	cursor: pointer;
+}
+
+.wlt-glance__link:hover {
+	text-decoration: underline;
+	text-underline-offset: 0.2em;
+}
+
+/* What can be spent and what the pots hold, beneath the pots. */
+.wlt-glance__split {
+	padding-block-start: var(--space-3);
+	padding-inline-end: var(--space-2);
 }
 
 /* A list's estimate note: the date of its rates, stated once beneath the figures it qualifies. */

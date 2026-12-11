@@ -6,6 +6,7 @@ import type {
 	WalletQuery,
 	WalletRef,
 	WalletScope,
+	WalletVerificationSim,
 } from "@projective/types/finance";
 import { PLATFORM_BASE_CURRENCY, VaultCapability } from "@projective/types/finance";
 import { getUserClient } from "../../core/supabase.ts";
@@ -40,6 +41,19 @@ export interface WalletRow {
 	currency: string;
 	balance_cents: number;
 	approval_threshold_cents: number | null;
+	/**
+	 * What the wallet's active pots set aside (`finance.wallet_pots`, Decision #337 ruling M6), read
+	 * beside the row: part of `balance_cents`, not spendable until it is moved out of its pot.
+	 */
+	earmarked_cents: number;
+}
+
+/**
+ * What a wallet row can spend now: its balance less what its active pots earmark, exactly as
+ * `finance.fn_available_cents` computes it for every debit door.
+ */
+export function spendableCents(row: Pick<WalletRow, "balance_cents" | "earmarked_cents">): number {
+	return row.balance_cents - row.earmarked_cents;
 }
 
 /** One wallet the viewer can see: its owner, its rows (one per currency) and the viewer's rights. */
@@ -271,10 +285,14 @@ export async function readWalletBase(
 	if (!canReadLive(actor)) return null;
 	const db = getUserClient(actor.accessToken);
 
-	const [owners, walletsRes, permsRes, profileRes, payoutRes, personRes] = await Promise.all([
+	const [owners, walletsRes, potsRes, permsRes, profileRes, payoutRes, personRes] = await Promise.all([
 		listOwners({ display: query.display, viewerCurrency: query.viewerCurrency }, actor),
 		db.schema("finance").from("wallets")
 			.select("id, owner_type, owner_id, currency, balance_cents, approval_threshold_cents"),
+		// Every active pot on a wallet the viewer can see (`View own wallet pots`): what each row earmarks.
+		db.schema("finance").from("wallet_pots")
+			.select("wallet_id, balance_cents")
+			.eq("active", true),
 		db.schema("finance").from("vault_permissions")
 			.select("wallet_id, capabilities")
 			.eq("member_user_id", actor.userId),
@@ -295,16 +313,27 @@ export async function readWalletBase(
 			: db.schema("org").rpc("get_own_private_profile").maybeSingle(),
 	]);
 	if (walletsRes.error) throw new Error(`finance.wallets read failed: ${walletsRes.error.message}`);
+	if (potsRes.error) throw new Error(`finance.wallet_pots read failed: ${potsRes.error.message}`);
 	if (permsRes.error) throw new Error(`finance.vault_permissions read failed: ${permsRes.error.message}`);
 	if (profileRes.error) throw new Error(`org.freelancer_profiles read failed: ${profileRes.error.message}`);
 	if (payoutRes.error) throw new Error(`finance.payout_accounts read failed: ${payoutRes.error.message}`);
 
-	const rows = ((walletsRes.data ?? []) as WalletRow[]).map((row) => ({
+	const earmarked = new Map<string, number>();
+	for (
+		const pot of (potsRes.data ?? []) as { wallet_id: string; balance_cents: number | string }[]
+	) {
+		earmarked.set(
+			pot.wallet_id,
+			(earmarked.get(pot.wallet_id) ?? 0) + (Number(pot.balance_cents) || 0),
+		);
+	}
+	const rows = ((walletsRes.data ?? []) as Omit<WalletRow, "earmarked_cents">[]).map((row) => ({
 		...row,
 		balance_cents: Number(row.balance_cents) || 0,
 		approval_threshold_cents: row.approval_threshold_cents === null
 			? null
 			: Number(row.approval_threshold_cents),
+		earmarked_cents: earmarked.get(row.id) ?? 0,
 	}));
 	const perms = new Map<string, VaultCapability[]>();
 	for (const p of (permsRes.data ?? []) as { wallet_id: string; capabilities: string[] | null }[]) {
@@ -347,18 +376,58 @@ export async function readWalletBase(
 
 	return {
 		actor,
-		viewer: {
+		viewer: simulatedViewer({
 			userId: actor.userId,
 			isFreelancer: profile !== null,
 			kycStatus: (profile?.kyc_status ?? null) as KycStatus | null,
 			kycTier: typeof profile?.kyc_tier === "number" ? profile.kyc_tier : null,
 			payoutReady: profile?.payout_ready === true,
 			hasPayoutAccount: (payoutRes.data ?? []).length > 0,
-		},
+		}, query.dev?.verification ?? "auto"),
 		accounts,
 		rates: await FxService.rates(PLATFORM_BASE_CURRENCY),
 		profileZone: (personRes.data as { timezone: string | null } | null)?.timezone ?? null,
 	};
+}
+// #endregion
+
+// #region Dev simulation
+/**
+ * The viewer as the Dev Context Switcher's `walletVerification` axis draws them (FCA R13): `auto` is
+ * the real viewer; each other value sets the identity check and the payout account the wallet's
+ * verification gate reads. The web layer passes a value only under `DENO_ENV=development`, and the
+ * database still gates every write on the real viewer.
+ */
+export function simulatedViewer(viewer: WalletViewer, sim: WalletVerificationSim): WalletViewer {
+	switch (sim) {
+		case "auto":
+			return viewer;
+		case "unverified":
+		case "pending":
+			return {
+				...viewer,
+				kycStatus: sim,
+				kycTier: null,
+				payoutReady: false,
+				hasPayoutAccount: false,
+			};
+		case "verified_not_ready":
+			return {
+				...viewer,
+				kycStatus: "verified",
+				kycTier: viewer.kycTier ?? 2,
+				payoutReady: false,
+				hasPayoutAccount: false,
+			};
+		case "ready":
+			return {
+				...viewer,
+				kycStatus: "verified",
+				kycTier: viewer.kycTier ?? 2,
+				payoutReady: true,
+				hasPayoutAccount: true,
+			};
+	}
 }
 // #endregion
 
@@ -380,9 +449,26 @@ export function sumOf(money: MoneyProjector, amounts: readonly HeldAmount[]): Mo
 	return money.aggregate(amounts);
 }
 
-/** An account's Available balance (the sum of its wallet rows). */
+/**
+ * An account's Available balance: what its wallet rows can spend now, each row's balance less what its
+ * active pots earmark ({@link spendableCents}).
+ */
 export function availableOf(money: MoneyProjector, account: WalletAccount): MoneyAggregate {
-	return sumOf(money, account.rows.map((row) => ({ minor: row.balance_cents, currency: row.currency })));
+	return sumOf(
+		money,
+		account.rows.map((row) => ({ minor: spendableCents(row), currency: row.currency })),
+	);
+}
+
+/**
+ * What an account's active pots set aside, beside its Available (Decision #337, ruling M6): with it,
+ * Available adds up to the wallet balance.
+ */
+export function earmarkedOf(money: MoneyProjector, account: WalletAccount): MoneyAggregate {
+	return sumOf(
+		money,
+		account.rows.map((row) => ({ minor: row.earmarked_cents, currency: row.currency })),
+	);
 }
 
 /** The switcher row for an account. */
@@ -399,8 +485,9 @@ export function refOf(money: MoneyProjector, account: WalletAccount): WalletRef 
 }
 
 /**
- * The read-only "All accounts" row — the hero total: every visible wallet's Available, summed per
- * currency across them and converted once, a currency with no rate named rather than dropped.
+ * The read-only "All accounts" row — the hero total: every visible wallet's Available (less what its
+ * pots earmark), summed per currency across them and converted once, a currency with no rate named
+ * rather than dropped.
  */
 export function aggregateRef(money: MoneyProjector, accounts: readonly WalletAccount[]): WalletRef {
 	return {
@@ -413,9 +500,22 @@ export function aggregateRef(money: MoneyProjector, accounts: readonly WalletAcc
 		available: sumOf(
 			money,
 			accounts.flatMap((account) =>
-				account.rows.map((row) => ({ minor: row.balance_cents, currency: row.currency }))
+				account.rows.map((row) => ({ minor: spendableCents(row), currency: row.currency }))
 			),
 		),
 	};
+}
+
+/** What every visible wallet's pots earmark, summed like {@link aggregateRef}'s Available. */
+export function aggregateEarmarked(
+	money: MoneyProjector,
+	accounts: readonly WalletAccount[],
+): MoneyAggregate {
+	return sumOf(
+		money,
+		accounts.flatMap((account) =>
+			account.rows.map((row) => ({ minor: row.earmarked_cents, currency: row.currency }))
+		),
+	);
 }
 // #endregion

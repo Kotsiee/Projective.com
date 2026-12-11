@@ -15,12 +15,15 @@ import type {
 	DistributeInput,
 	FundEscrowInput,
 	FundingView,
-	IncomeSmootherEnrolInput,
 	InvoicesView,
 	MethodsView,
+	MovePotInput,
 	OwnConversionPreview,
 	PayoutScheduleInput,
 	PayoutsView,
+	RecurringAmountInput,
+	RecurringRuleInput,
+	SavePotInput,
 	SpendDecisionInput,
 	SpendRequestInput,
 	TopUpInput,
@@ -248,10 +251,27 @@ export const WalletService = {
 	decideSpend(input: SpendDecisionInput): Promise<WalletResult<{ result: WalletActionResult }>> {
 		return postWallet("/api/wallet/action", { action: "spend_decision", ...input });
 	},
-	enrolSmoother(
-		input: IncomeSmootherEnrolInput,
+	/** Pause, resume or remove one recurring deposit (`finance.update_deposit_rule`). */
+	changeRecurring(
+		input: RecurringRuleInput & {
+			action: "pause_recurring" | "resume_recurring" | "archive_recurring";
+		},
 	): Promise<WalletResult<{ result: WalletActionResult }>> {
-		return postWallet("/api/wallet/action", { action: "enrol_smoother", ...input });
+		return postWallet("/api/wallet/action", input);
+	},
+	/** Change a recurring deposit's amount, in the rule's own currency. */
+	changeRecurringAmount(
+		input: RecurringAmountInput,
+	): Promise<WalletResult<{ result: WalletActionResult }>> {
+		return postWallet("/api/wallet/action", { action: "edit_recurring", ...input });
+	},
+	/** Create, change or archive a pot (`finance.save_wallet_pot`). */
+	savePot(input: SavePotInput): Promise<WalletResult<{ result: WalletActionResult }>> {
+		return postWallet("/api/wallet/action", { action: "save_pot", ...input });
+	},
+	/** Earmark money into a pot, or release it to Available (`finance.move_pot_funds`). */
+	movePot(input: MovePotInput): Promise<WalletResult<{ result: WalletActionResult }>> {
+		return postWallet("/api/wallet/action", { action: "move_pot", ...input });
 	},
 	// #endregion
 };

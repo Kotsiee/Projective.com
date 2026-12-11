@@ -89,14 +89,15 @@
 	--wlt-sheet-shadow: 0 calc(-1 * var(--space-3)) var(--space-7) color-mix(in srgb, var(--scrim) 16%, transparent);
 
 	/*
-	 * The four fund states, as the allocation meter paints them (Decision #150, after a payments
-	 * dashboard's balance summary bar). Spendable is the brand teal; clearing is the SAME teal hatched
-	 * over its own soft tint — the same money, not yet spendable; escrow is amber (capital committed and
-	 * reserved against work); reserved is violet (money set aside while a case is open), the hue the
-	 * aurora carried before #680, kept for this one mark (Decision #337, ruling E3 FA (l)). Each is a mark, never
-	 * ink: the legend's words stay in text tokens and carry the state's name beside its shape, and the
-	 * hatch is a second, non-colour channel between the two teals. Every mark keeps 3:1 against the
-	 * surfaces it is drawn on, in all four mode and contrast states (core/wallet-contrast.test.ts).
+	 * The four fund states and what pots earmark, as the allocation meter paints them (Decision #150,
+	 * after a payments dashboard's balance summary bar). Spendable is the brand teal; clearing is the
+	 * SAME teal hatched over its own soft tint — the same money, not yet spendable; escrow is amber
+	 * (capital committed and reserved against work); reserved is violet (money set aside while a case is
+	 * open), the hue the aurora carried before #680, kept for this one mark (Decision #337, ruling E3 FA
+	 * (l)). Each is a mark, never ink: the legend's words stay in text tokens and carry the state's name
+	 * beside its shape, and the hatch is a second, non-colour channel between the two teals. Every mark
+	 * keeps 3:1 against the surfaces it is drawn on, in all four mode and contrast states
+	 * (core/wallet-contrast.test.ts).
 	 */
 	--wlt-fund-available: var(--primary);
 	--wlt-fund-clearing: var(--primary);
@@ -104,6 +105,9 @@
 	--wlt-fund-escrow: var(--warning);
 	--wlt-fund-reserved-hue: #8b5cf6;
 	--wlt-fund-reserved: var(--wlt-fund-reserved-hue);
+	/* Earmarked (FBP UI3): money a pot sets aside, still in the wallet — the success green, beside the
+	   spendable teal, and the pot's jar glyph in the legend as its second channel. */
+	--wlt-fund-earmarked: var(--success);
 
 	/* A text link: the brand teal in light mode, an intentional accent; full ink in dark mode, where the
 	   wallet draws no teal text or icons — there the link is told apart by its underline instead. */

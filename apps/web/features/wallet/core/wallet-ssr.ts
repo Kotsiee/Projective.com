@@ -14,6 +14,7 @@ import {
 } from "@server/services/finance/WalletBackendService.ts";
 import { FeeTaxBackendService } from "@server/services/finance/FeeTaxBackendService.ts";
 import type { State } from "@web/utils/state.ts";
+import { walletDevSimOf } from "@web/utils/wallet-dev-sim.ts";
 import { type FeeStatementLink, feeStatementLinks } from "./fee-statements.ts";
 import type { WalletSchedules } from "./wallet-state.ts";
 import {
@@ -103,6 +104,11 @@ export interface WalletHomeOptions {
 	/** The request's state: the page's handler passes `ctx.state` so the layout's lane reuses the read. */
 	state?: Pick<State, "walletLane">;
 	reads?: WalletReads;
+	/**
+	 * The request, so a development server applies the Dev Context Switcher's wallet simulation
+	 * ({@link walletDevSimOf}); without it, or outside development, the read is the real viewer's.
+	 */
+	req?: Request;
 }
 
 const FALLBACK = "We couldn't reach your wallet just now. Try again in a moment.";
@@ -161,7 +167,7 @@ export async function resolveWalletHome(
 ): Promise<WalletPage> {
 	const canonical = walletPageRedirect(url.searchParams);
 	if (canonical !== null) return { redirect: pageAt(url, canonical) };
-	const query = walletQueryFrom(url.searchParams, context);
+	const query = { ...walletQueryFrom(url.searchParams, context), dev: walletDevSimOf(options.req) };
 	const filters = view === "transactions" ? ledgerFiltersFrom(url.searchParams) : null;
 	const period = filters?.period ??
 		toFlowPeriod(url.searchParams.get("flow"), defaultPeriodFor(view));

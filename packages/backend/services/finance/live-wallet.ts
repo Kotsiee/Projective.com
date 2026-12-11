@@ -97,11 +97,14 @@ import {
 	truncateDay,
 } from "./wallet-ledger.ts";
 import {
+	aggregateEarmarked,
 	aggregateRef,
 	availableOf,
+	earmarkedOf,
 	expandCapabilities,
 	primaryCurrency,
 	refOf,
+	spendableCents,
 	sumOf,
 	type WalletAccount,
 	type WalletContext,
@@ -114,8 +117,9 @@ import { readStageFundingQuote } from "./stage-funding.ts";
  *
  * **The four balances are a projection, never stored** (`documentation/database/finance/Tables.md`):
  *
- * - **Available** — `finance.wallets.balance_cents`, the materialised running balance: the only money
- *   that can be spent or withdrawn.
+ * - **Available** — `finance.wallets.balance_cents`, the materialised running balance, less what the
+ *   wallet's active pots earmark (`finance.fn_available_cents`): the only money that can be spent or
+ *   withdrawn. **Earmarked**, the pots' part, is drawn beside it, so the two add up to the balance.
  * - **Locked** — escrow on active stages: for a seller, the escrows held for their work (what they
  *   will receive, net of the fee already set); for a paying business, the capital it has committed.
  * - **Pending** — earned money (releases and product sales) inside the safety window, net of any
@@ -148,7 +152,6 @@ export const PROCESSOR_REASON: Readonly<Partial<Record<WalletAction, string>>> =
  * message of the refusal a locked control's action answers with.
  */
 export const LOCK_REASON: Readonly<Record<WalletLockCode, string>> = {
-	pots_not_running: "Pots set money aside as income clears, but they can't be changed here yet.",
 	smoother_planned:
 		"The Income Smoother is planned but doesn't run yet, so you can't enrol for now.",
 	conversion_not_priced:
@@ -477,7 +480,10 @@ export interface OfferedActions {
  * locking every action with {@link MONEY_LOCKED}; then the processor, then each action's own
  * state). The two gates behave differently on purpose — see the
  * footer rig — and the verification lock is applied on the client from `verification`. Automation
- * whose engine does not run is offered LOCKED, never dropped (Decision #337, ruling M6).
+ * whose engine does not run is offered LOCKED, never dropped (Decision #337, ruling M6), with its own
+ * reason before either gate: the Income Smoother's enrolment is locked whatever the environment.
+ * `processorLive` is whether the payment processor is connected (the deployment's Stripe key, or
+ * the Dev Context Switcher's `walletProcessor` in development, {@link processorLiveOf}).
  */
 export function actionsFor(
 	variant: WalletVariant,
@@ -488,6 +494,7 @@ export function actionsFor(
 	vaultHolds: boolean,
 	splitAgreed: boolean,
 	conversionPriced = false,
+	processorLive: boolean = isPaymentsLive(),
 ): OfferedActions {
 	const caps = account.capabilities;
 	const offered: WalletAction[] = [];
@@ -514,12 +521,17 @@ export function actionsFor(
 	const unavailable: { action: WalletAction; reason: string }[] = [];
 	const moneyOff = !moneyWritesLive();
 	for (const action of offered) {
-		// The money switch first (`money-gate.ts`): off, every action is drawn locked with its reason.
+		// Automation with no engine is locked for that reason first: no switch or key would run it.
+		if (action === "enrol_smoother") {
+			unavailable.push({ action, reason: LOCK_REASON.smoother_planned });
+			continue;
+		}
+		// The money switch next (`money-gate.ts`): off, every action is drawn locked with its reason.
 		if (moneyOff) {
 			unavailable.push({ action, reason: MONEY_LOCKED });
 			continue;
 		}
-		const processor = isPaymentsLive() ? undefined : PROCESSOR_REASON[action];
+		const processor = processorLive ? undefined : PROCESSOR_REASON[action];
 		if (processor) {
 			unavailable.push({ action, reason: processor });
 			continue;
@@ -527,13 +539,10 @@ export function actionsFor(
 		if (action === "fund_escrow" && fundable.length === 0) {
 			unavailable.push({ action, reason: "No stage is waiting for funding." });
 		}
-		if (action === "enrol_smoother") {
-			unavailable.push({ action, reason: LOCK_REASON.smoother_planned });
-		}
 		if (action === "convert") {
 			if (!conversionPriced) {
 				unavailable.push({ action, reason: LOCK_REASON.conversion_not_priced });
-			} else if (!account.rows.some((r) => r.balance_cents > 0)) {
+			} else if (!account.rows.some((r) => spendableCents(r) > 0)) {
 				unavailable.push({ action, reason: "This wallet has nothing to convert." });
 			}
 		}
@@ -542,7 +551,9 @@ export function actionsFor(
 			else if (!vaultHolds) unavailable.push({ action, reason: "The vault has nothing to distribute." });
 		}
 		if (action === "transfer") {
-			const currencies = new Set(account.rows.filter((r) => r.balance_cents > 0).map((r) => r.currency));
+			const currencies = new Set(
+				account.rows.filter((r) => spendableCents(r) > 0).map((r) => r.currency),
+			);
 			const reachable = accounts.some((other) =>
 				other.key !== account.key && other.rows.some((r) => currencies.has(r.currency))
 			);
@@ -557,10 +568,8 @@ export function actionsFor(
 		}
 	}
 
-	// Built in this order: payout schedules (DB4, running), pots (DB5, UI3), then the Income Smoother.
+	// Payout schedules (DB4) and pots (DB5, UI3) run; the Income Smoother is the one engine still planned.
 	const locked: WalletLockCode[] = [];
-	// A pot is saved by the owner of a personal wallet, or by a `distribute` holder on a vault.
-	if (personal || caps.includes("distribute")) locked.push("pots_not_running");
 	if (smoother) locked.push("smoother_planned");
 	const locks = locked.map((code) => ({ code, reason: LOCK_REASON[code] }));
 
@@ -570,6 +579,15 @@ export function actionsFor(
 	// `finance.fn_can_manage_pots`: a personal wallet's owner, or a `distribute` holder on a vault.
 	const pots = personal || caps.includes("distribute") ? [...PotAction.options] : [];
 	return { offered, unavailable, locks, recurring, pots };
+}
+
+/**
+ * Whether the wallet read treats the payment processor as connected: the Dev Context Switcher's
+ * `walletProcessor` when the request carries one (development only), else the deployment's key.
+ */
+export function processorLiveOf(query: Pick<WalletContext["query"], "dev">): boolean {
+	const sim = query.dev?.processor ?? "auto";
+	return sim === "auto" ? isPaymentsLive() : sim === "up";
 }
 // #endregion
 
@@ -1201,9 +1219,9 @@ export function currenciesOf(
 			return {
 				currency: code,
 				available: {
-					minor: row.balance_cents,
+					minor: spendableCents(row),
 					currency: code,
-					display: formatMoney(row.balance_cents, code, locale),
+					display: formatMoney(spendableCents(row), code, locale),
 					origin: null,
 				},
 				selected: ctx.currency === code,
@@ -1280,6 +1298,7 @@ export async function overviewOf(ctx: WalletContext): Promise<WalletOverview> {
 		...frozen.map((p) => ({ minor: p.amount_cents, currency: p.currency })),
 	]);
 	const available = availableOf(ctx.money, account);
+	const earmarked = earmarkedOf(ctx.money, account);
 	const seller = account.scope === "team" || (account.scope === "personal" && ctx.viewer.isFreelancer);
 
 	const lifetime = lifetimeOf(ctx.money, totals, seller);
@@ -1356,7 +1375,7 @@ export async function overviewOf(ctx: WalletContext): Promise<WalletOverview> {
 			: Promise.resolve(null),
 	]);
 	const verification = verificationFor(ctx, account, variant);
-	const vaultHolds = account.rows.some((r) => r.balance_cents > 0);
+	const vaultHolds = account.rows.some((r) => spendableCents(r) > 0);
 	const splitAgreed = (team?.members.length ?? 0) > 0 && team?.splitRule.label !== "No split agreed yet";
 	const { offered, unavailable, locks, recurring, pots } = actionsFor(
 		variant,
@@ -1367,6 +1386,7 @@ export async function overviewOf(ctx: WalletContext): Promise<WalletOverview> {
 		vaultHolds,
 		splitAgreed,
 		await conversionPriced(ctx),
+		processorLiveOf(ctx.query),
 	);
 	const standing = seller
 		? await standingFor(
@@ -1375,9 +1395,9 @@ export async function overviewOf(ctx: WalletContext): Promise<WalletOverview> {
 		)
 		: null;
 
-	// The capital is the four displayed states added up, so the meter's segments sum to it exactly, and
+	// The capital is the five displayed states added up, so the meter's segments sum to it exactly, and
 	// it carries their marks: an estimate when any is, excluding what any excludes.
-	const capital = ctx.money.combine([available, locked, pendingView, onHold]);
+	const capital = ctx.money.combine([available, earmarked, locked, pendingView, onHold]);
 	return {
 		ref: refOf(ctx.money, account),
 		variant,
@@ -1391,12 +1411,19 @@ export async function overviewOf(ctx: WalletContext): Promise<WalletOverview> {
 			lifetimeCents: lifetime.minor,
 		},
 		available,
+		earmarked,
 		locked,
 		pending: pendingView,
 		onHold,
 		lifetime,
 		capital,
-		allocation: allocationSlices({ available, pending: pendingView, locked, on_hold: onHold }),
+		allocation: allocationSlices({
+			available,
+			earmarked,
+			pending: pendingView,
+			locked,
+			on_hold: onHold,
+		}),
 		lockedStageCount: new Set(liveEscrows.map((e) => e.project_stage_id)).size,
 		heldCaseCount: disputed.length + new Set(frozen.map((p) => p.escrow_id ?? p.order_id)).size,
 		incoming: incoming.slice(0, 12),
@@ -1428,6 +1455,7 @@ async function aggregateOverview(ctx: WalletContext): Promise<WalletOverview> {
 		overviewFlow(ctx, ids),
 	]);
 	const ref = aggregateRef(ctx.money, ctx.accounts);
+	const earmarked = aggregateEarmarked(ctx.money, ctx.accounts);
 	const lifetime = lifetimeOf(ctx.money, totals, true);
 	const personal = ctx.accounts.find((a) => a.scope === "personal");
 	return {
@@ -1443,11 +1471,12 @@ async function aggregateOverview(ctx: WalletContext): Promise<WalletOverview> {
 			lifetimeCents: lifetime.minor,
 		},
 		available: ref.available,
+		earmarked,
 		locked: ctx.money.aggregate([]),
 		pending: ctx.money.aggregate([]),
 		onHold: ctx.money.aggregate([]),
 		lifetime,
-		capital: ref.available,
+		capital: ctx.money.combine([ref.available, earmarked]),
 		allocation: [],
 		lockedStageCount: 0,
 		heldCaseCount: 0,
@@ -2154,8 +2183,16 @@ export async function payoutsOf(ctx: WalletContext): Promise<PayoutsView> {
 								? null
 								: Number(schedule.threshold_cents),
 						},
-						account.rows.find((r) => r.currency.toUpperCase() === scheduleCurrency.toUpperCase())
-							?.balance_cents ?? 0,
+						// What a run pays out of: Available, never less than nothing (`fn_payout_schedule_available`).
+						Math.max(
+							0,
+							spendableCents(
+								account.rows.find((r) =>
+									r.currency.toUpperCase() === scheduleCurrency.toUpperCase()
+								) ??
+									{ balance_cents: 0, earmarked_cents: 0 },
+							),
+						),
 						paramMinor((minimumRes.data as { value?: unknown } | null)?.value, scheduleCurrency) ??
 							0,
 						new Date(),

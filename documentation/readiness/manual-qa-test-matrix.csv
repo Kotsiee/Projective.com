@@ -1054,12 +1054,22 @@ Ref: MW-04","","","",""
 Ref: MW-09","","","",""
 "FIN-26","Wallets, Escrow & Payouts","Statements & bills (PDF)","Built","Any","/wallet/invoices, /api/finance/{statements,invoices}/[id]/pdf","1. Download a bill PDF and a statement PDF","* The PDF opens; a refused download says why in words
 Ref: MW-10 | gap: tax lines planned","","","",""
-"FIN-27","Wallets, Escrow & Payouts","Recurring deposits","Built","Client / business with a saved card","/api/wallet/action; deposits job","1. Set a weekly deposit; run the job","* The deposit runs and is ledgered
+"FIN-27","Wallets, Escrow & Payouts","Recurring deposits","Built","Client / business with a saved card","/api/wallet/action; deposits job; /wallet Upcoming row menu","1. Set a weekly deposit; run the job
+2. From the rule's ⋯ menu in Upcoming: Pause, Resume, Change amount, Remove","* The deposit runs and is ledgered
+* Each menu entry opens its own dialog; Resume and Change amount say the rule then charges the card on your authority, and the rule's author becomes you
+* Remove is final; a paused rule stays listed with Resume
 * Gap: the job skips without the cron secret
 Ref: MW-07","","","",""
-"FIN-28","Wallets, Escrow & Payouts","Pots & reserves","Not Built / Planned","Freelancer / team admin","Wallet lane","1. Try to create a pot","* Locked (pots_not_running) until the UI3 dialogs exist
+"FIN-28","Wallets, Escrow & Payouts","Pots & reserves","Built","Freelancer (personal wallet)","Wallet lane: Pots & reserves (+, or a pot's name)","1. Press + and save a Tax pot with a 20% share and a goal
+2. Open the pot, Move money: set aside £50, then release £20
+3. Try to spend more than Available
+4. Archive an empty pot","* The pot lists its share, balance and goal progress
+* Available drops by what is set aside and Earmarked rises by it; the total balance does not change
+* A spend beyond Available is refused (earmarked)
+* A pot with money in it cannot be archived
+* Gap: a team wallet's pots have no surface
 Ref: MW-06","","","",""
-"FIN-29","Wallets, Escrow & Payouts","Income Smoother","Not Built / Planned","Freelancer (seed: marisdelacroix enrolled)","Wallet config","1. Configure the smoother","* Refused smoother_planned
+"FIN-29","Wallets, Escrow & Payouts","Income Smoother","Not Built / Planned","Freelancer (seed: marisdelacroix enrolled)","Wallet config","1. Configure the smoother (More > Smooth my income, or Upcoming's Set up)","* Opens the lock's reason (smoother_planned); no control saves
 Ref: MW-08","","","",""
 "FIN-30","Wallets, Escrow & Payouts","See my plan","Built","Any adult","/settings/billing","1. Open Settings > Billing","* Current plan and price in the viewer's currency; hidden for minors
 Ref: MW-26","","","",""

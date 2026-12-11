@@ -15,6 +15,7 @@ export const handler = define.handlers({
 		const context = asAuthenticatedContext(ctx.state.userContext);
 		const home = await resolveWalletHome(context, ctx.url, readActor(ctx), "invoices", {
 			state: ctx.state,
+			req: ctx.req,
 		});
 		if ("redirect" in home) {
 			return new Response(null, { status: 303, headers: { location: home.redirect } });

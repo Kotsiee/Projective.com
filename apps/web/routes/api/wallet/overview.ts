@@ -3,6 +3,7 @@ import { asAuthenticatedContext } from "@projective/types/auth";
 import { readActor } from "@web/utils/api-session.ts";
 import { toWalletResponse } from "@features/wallet/core/respond.ts";
 import { walletQueryFrom } from "@features/wallet/core/wallet-model.ts";
+import { walletDevSimOf } from "@web/utils/wallet-dev-sim.ts";
 import { WalletBackendService } from "@server/services/finance/WalletBackendService.ts";
 
 /**
@@ -15,7 +16,10 @@ export const handler = define.handlers({
 	async GET(ctx) {
 		const context = asAuthenticatedContext(ctx.state.userContext);
 		return toWalletResponse(
-			await WalletBackendService.overviewWithSwitcher(walletQueryFrom(ctx.url.searchParams, context), readActor(ctx)),
+			await WalletBackendService.overviewWithSwitcher(
+				{ ...walletQueryFrom(ctx.url.searchParams, context), dev: walletDevSimOf(ctx.req) },
+				readActor(ctx),
+			),
 		);
 	},
 });

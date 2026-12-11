@@ -10,6 +10,8 @@ import {
 	payoutDetailsHref,
 	payoutRunLabel,
 	pendingByState,
+	PROCESSOR_REASON,
+	processorLiveOf,
 	type SmootherRow,
 	smootherRowFor,
 	smootherState,
@@ -76,7 +78,7 @@ function smoother(currency: string, enrolled: boolean, target: number | null = n
 // #region M6: locked automation, and who may change a recurring deposit
 const TEAM = "4b1d0c2e-9f3a-4d5b-8c6e-7a8b9c0d1e2f";
 
-function account(scope: "personal" | "team", caps: string[]): WalletAccount {
+function account(scope: "personal" | "team", caps: string[], earmarked = 0): WalletAccount {
 	return {
 		scope,
 		id: scope === "personal" ? "" : TEAM,
@@ -89,6 +91,7 @@ function account(scope: "personal" | "team", caps: string[]): WalletAccount {
 			currency: "USD",
 			balance_cents: 10_000,
 			approval_threshold_cents: null,
+			earmarked_cents: earmarked,
 		}],
 		role: scope === "personal" ? null : "member",
 		capabilities: expandCapabilities(caps),
@@ -146,7 +149,14 @@ Deno.test("actionsFor: with the money switch off, every offered action is drawn 
 		off.offered.includes("transfer") && off.offered.includes("distribute"),
 		"internal moves are offered",
 	);
-	assertEquals(off.unavailable, off.offered.map((action) => ({ action, reason: MONEY_LOCKED })));
+	assertEquals(
+		off.unavailable,
+		off.offered.map((action) => ({
+			action,
+			reason: action === "enrol_smoother" ? LOCK_REASON.smoother_planned : MONEY_LOCKED,
+		})),
+		"the smoother's enrolment keeps its own lock: no switch would run it",
+	);
 	assertFalse(
 		on.unavailable.some((u) => u.reason === MONEY_LOCKED),
 		"with it on, each action answers to its own state",
@@ -240,7 +250,11 @@ Deno.test("actionsFor: a holder is offered every automation, locked with its rea
 	);
 	assert(out.offered.includes("set_payout"), "a manual payout stays offered");
 	assert(out.offered.includes("enrol_smoother"), "a locked enrolment is still drawn");
-	assertEquals(out.locks.map((l) => l.code), ["pots_not_running", "smoother_planned"]);
+	assertEquals(
+		out.locks.map((l) => l.code),
+		["smoother_planned"],
+		"pots run (DB5): only the smoother locks",
+	);
 	assertEquals(out.locks.map((l) => l.reason), out.locks.map((l) => LOCK_REASON[l.code]));
 	assertEquals(
 		out.unavailable.find((u) => u.action === "enrol_smoother")?.reason,
@@ -309,11 +323,7 @@ Deno.test("actionsFor: each lock follows the control it locks", () => {
 			l.code
 		);
 	assertEquals(lockOf(["view", "withdraw"]), [], "set_payout runs every mode: nothing locks it");
-	assertEquals(
-		lockOf(["view", "distribute"]),
-		["pots_not_running"],
-		"a pot is saved with distribute",
-	);
+	assertEquals(lockOf(["view", "distribute"]), [], "pots run (DB5): nothing locks a pot");
 	assertEquals(lockOf(["view", "add_funds"]), []);
 	const ineligible = smootherState(projector(), null, "USD", [], PARAMS);
 	const seller = actionsFor("personal", SELLER, [SELLER], ineligible, [], true, false);
@@ -325,6 +335,56 @@ Deno.test("actionsFor: each lock follows the control it locks", () => {
 		seller.offered.includes("enrol_smoother"),
 		"an ineligible seller has nothing to enrol in",
 	);
+});
+
+Deno.test("actionsFor: money its pots earmark is not the wallet's to move (fn_available_cents)", () => {
+	const all = account("personal", ["manage_members"], 10_000);
+	const out = moneySwitch(
+		true,
+		() =>
+			actionsFor("personal", all, [all, account("team", ["view"])], null, [], false, false, true),
+	);
+	assertEquals(
+		out.unavailable.find((u) => u.action === "transfer")?.reason,
+		"This wallet has nothing to transfer.",
+		"a balance its pots hold in full transfers nothing",
+	);
+	assertEquals(
+		out.unavailable.find((u) => u.action === "convert")?.reason,
+		"This wallet has nothing to convert.",
+	);
+	const some = account("personal", ["manage_members"], 4_000);
+	const part = moneySwitch(
+		true,
+		() =>
+			actionsFor("personal", some, [some, account("team", ["view"])], null, [], true, false, true),
+	);
+	assertFalse(
+		part.unavailable.some((u) => u.action === "transfer" || u.action === "convert"),
+		"what is left moves",
+	);
+});
+
+Deno.test("actionsFor: the processor reason follows processorLive, and walletProcessor drives it in development", () => {
+	const caps = ["view", "add_funds", "withdraw", "manage_billing"];
+	const down = moneySwitch(
+		true,
+		() => actionsFor("team", account("team", caps), [SELLER], null, [], true, true, false, false),
+	);
+	for (const action of ["top_up", "withdraw", "new_recurring", "add_method"] as const) {
+		assertEquals(
+			down.unavailable.find((u) => u.action === action)?.reason,
+			PROCESSOR_REASON[action],
+			action,
+		);
+	}
+	const up = moneySwitch(
+		true,
+		() => actionsFor("team", account("team", caps), [SELLER], null, [], true, true, false, true),
+	);
+	assertFalse(up.unavailable.some((u) => Object.values(PROCESSOR_REASON).includes(u.reason)));
+	assertFalse(processorLiveOf({ dev: { verification: "auto", processor: "down" } }));
+	assert(processorLiveOf({ dev: { verification: "ready", processor: "up" } }));
 });
 
 Deno.test("actionsFor: recurring deposits are changed by an add_funds holder on a vault, and no one else", () => {

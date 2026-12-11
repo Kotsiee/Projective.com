@@ -1,6 +1,6 @@
 import type {
+	AllocationState,
 	DepositRuleView,
-	FundState,
 	LedgerLine,
 	MoneyView,
 	PayoutScheduleView,
@@ -10,7 +10,7 @@ import type {
 	WalletOverview,
 	WalletVerification,
 } from "../types/wallet-types.ts";
-import { FUND_STATE_ORDER, networkFromBrand, networkLabel } from "@projective/types/finance";
+import { ALLOCATION_STATE_ORDER, networkFromBrand, networkLabel } from "@projective/types/finance";
 import { ACTION_LABEL, isElsewhere } from "./wallet-model.ts";
 
 // #region Actions
@@ -445,10 +445,12 @@ export function scheduleRows(
 
 // #region Fund allocation
 /** The sentence each fund state carries, specific to this wallet's stages and cases. */
-export function fundStateHint(state: FundState, overview: WalletOverview): string {
+export function fundStateHint(state: AllocationState, overview: WalletOverview): string {
 	switch (state) {
 		case "available":
 			return "Spendable now";
+		case "earmarked":
+			return "Set aside in your pots. Move it out of a pot to spend it";
 		case "locked": {
 			const stages = overview.lockedStageCount;
 			return stages > 0
@@ -467,10 +469,10 @@ export function fundStateHint(state: FundState, overview: WalletOverview): strin
 }
 
 /**
- * The states in order of how soon the money can be spent — the SSOT's {@link FUND_STATE_ORDER}, which
- * the server's allocation slices follow, so the hero's figures and the meter read the same way.
+ * The states in order of how soon the money can be spent — the SSOT's {@link ALLOCATION_STATE_ORDER},
+ * which the server's allocation slices follow, so the hero's figures and the meter read the same way.
  */
-export const ALLOCATION_ORDER: readonly FundState[] = FUND_STATE_ORDER;
+export const ALLOCATION_ORDER: readonly AllocationState[] = ALLOCATION_STATE_ORDER;
 // #endregion
 
 // #region A failed bank payout

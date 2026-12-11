@@ -1,6 +1,6 @@
 import type { ComponentChildren, JSX } from "preact";
 import { Skeleton, SkeletonRegion } from "@projective/ui/feedback";
-import type { FundState, WalletOverview } from "../types/wallet-types.ts";
+import type { AllocationState, WalletOverview } from "../types/wallet-types.ts";
 import {
 	type FlowPeriod,
 	fundStateLabel,
@@ -105,10 +105,10 @@ function ControlSlot({ width }: { width: string }): JSX.Element {
 // #region Pages
 /** The overview board while its sheet is on the way. */
 /** The states the track keys while nothing is known: the three a working wallet holds. */
-const DEFAULT_STATES: readonly FundState[] = ["available", "pending", "locked"];
+const DEFAULT_STATES: readonly AllocationState[] = ["available", "pending", "locked"];
 
 function OverviewSkeleton(
-	{ aggregate, states }: { aggregate: boolean; states: readonly FundState[] },
+	{ aggregate, states }: { aggregate: boolean; states: readonly AllocationState[] },
 ): JSX.Element {
 	return (
 		<div class="wlt-board">

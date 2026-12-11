@@ -33,9 +33,9 @@ signed-in person).
 
 | Tier             |   Score | Flows counted | ✅ |  🟡 | ❌ | Critical not ✅ |
 | :--------------- | ------: | ------------: | -: | --: | -: | --------------: |
-| **Investor MVP** | **93%** |            61 | 53 |   8 |  0 |               6 |
-| **UAT**          | **88%** |           194 | 148 |  44 |  2 |              11 |
-| **Production**   | **82%** |           257 | 171 |  72 | 14 |              18 |
+| **Investor MVP** | **94%** |            61 | 54 |   7 |  0 |               5 |
+| **UAT**          | **88%** |           194 | 149 |  43 |  2 |              10 |
+| **Production**   | **83%** |           257 | 172 |  72 | 13 |              17 |
 
 Seven ⏸ flows are excluded. The flow scores run higher than PRODUCTION_READINESS.md's because most
 flows complete end to end today; what they lack sits mostly in the platform layer that file tracks
@@ -46,11 +46,11 @@ flows complete end to end today; what they lack sits mostly in the platform laye
 | ID — Identity, account, profile & public site    |    56 | 36 | 18 |  0 |  2 |   83% |
 | MK — Discovery, marketplace, checkout & sessions |    66 | 40 | 21 |  4 |  1 |   81% |
 | PJ — Projects, collaboration, files & calendar   |    78 | 61 | 14 |  1 |  2 |   91% |
-| MW — Money, workspaces, legal & operator         |    64 | 34 | 19 |  9 |  2 |   72% |
+| MW — Money, workspaces, legal & operator         |    64 | 35 | 19 |  8 |  2 |   74% |
 
 **Critical flows not yet ✅, by the tier they gate:**
 
-- **MVP:** PJ-17, 49 · MW-01, 15, 33, 38
+- **MVP:** PJ-17, 49 · MW-15, 33, 38
 - **UAT:** ID-16, 20 · MK-29 · PJ-60 · MW-59
 - **PROD:** ID-11, 15, 29 · MK-20, 41 · MW-19, 61 ❌
 
@@ -393,13 +393,13 @@ Notification preferences are ID-42.
 
 | ID    | Flow                                                   | Persona                     | Entry                                                             | Status | Crit     | Gate | What's missing                                                                                                 |
 | :---- | :----------------------------------------------------- | :-------------------------- | :---------------------------------------------------------------- | :----- | :------- | :--- | :------------------------------------------------------------------------------------------------------------- |
-| MW-01 | Wallet overview and scope carousel (`?w=`)             | Any                         | `/wallet?w=`, `/api/wallet/{overview,switcher,funding}`           | 🟡     | Critical | MVP  | Cross-currency totals: the server marks each an estimate and names what it excludes (SV5, #588), and every surface renders it: `≈`, the rates' date, "Excludes …" (UI5, `6c7269c3`; C13, PRD-F20 ✅); FA UI gate D7 open (UI3); D1/D2 fixed (UI1) |
+| MW-01 | Wallet overview and scope carousel (`?w=`)             | Any                         | `/wallet?w=`, `/api/wallet/{overview,switcher,funding}`           | ✅      | Critical | MVP  | Cross-currency totals: the server marks each an estimate and names what it excludes (SV5, #588), and every surface renders it: `≈`, the rates' date, "Excludes …" (UI5, `6c7269c3`; C13, PRD-F20 ✅); FA UI gates D1/D2 (UI1) and D7 (UI3, `UI3SHA`: each pot opens the Pots dialog) fixed |
 | MW-02 | Top up by card                                         | Any                         | wallet hero, `/api/wallet/action`                                 | ✅     | Critical | MVP  | Needs the FINANCE flag and a Stripe key (the hero's Top up is the one home since #438; N15 superseded, #584)    |
 | MW-03 | Saved cards (add, default, remove)                     | Client, Business member     | `/api/finance/cards/*`, `/api/cards`                              | ✅     | High     | UAT  | —                                                                                                              |
 | MW-04 | Transfer between own wallets or into a vault           | Any                         | `/api/wallet/action`                                              | ✅     | High     | UAT  | Same currency only; converting into another currency is DB18's Convert, built and switched off (#586)          |
 | MW-05 | Vault access rights (add, spend, withdraw, distribute) | Team admin, Business member | `/api/wallet/access`                                              | ✅     | High     | UAT  | No reconciler of vault rights against workspace capabilities                                                   |
-| MW-06 | Pots and reserves                                      | Freelancer, Team admin      | wallet lane                                                       | ❌     | Normal   | PROD | Engine and doors built (DB5); the UI is locked (`pots_not_running`) until the UI3 dialogs exist                |
-| MW-07 | Recurring deposits                                     | Client, Business member     | `/api/wallet/action`, job `/api/finance/cron/deposits`            | 🟡     | Normal   | UAT  | The HTTP job skips without the FINANCE cron secret (PRD-G6); row actions' UI open (UI3)                        |
+| MW-06 | Pots and reserves                                      | Freelancer, Team admin      | wallet lane                                                       | 🟡    | Normal   | PROD | Built for a personal wallet (DB5; UI3, `UI3SHA`): the Pots dialog creates, edits and archives pots and sets money aside or releases it, and the wallet shows Available and Earmarked side by side. A team wallet's pots have no surface yet (the overview projects only a personal wallet's) |
+| MW-07 | Recurring deposits                                     | Client, Business member     | `/api/wallet/action`, job `/api/finance/cron/deposits`            | 🟡     | Normal   | UAT  | The HTTP job skips without the FINANCE cron secret (PRD-G6); each rule's row menu pauses, resumes, re-prices or removes it (UI3, `UI3SHA`) |
 | MW-08 | Income Smoother                                        | Freelancer                  | wallet config                                                     | ⏸      | Normal   | PROD | Planned (#337 M6); refused `smoother_planned`                                                                  |
 | MW-09 | Transactions, CSV export, analytics                    | Any                         | `/wallet/transactions`, `/wallet/analytics`                       | ✅     | High     | UAT  | — (UI4, `eef09c07`)                                                                        |
 | MW-10 | Statements and bills (PDF)                             | Any                         | `/wallet/invoices`, `/api/finance/{statements,invoices}/[id]/pdf` | 🟡     | High     | UAT  | Each bill and issued statement has a PDF action, a refusal in words (UI2, #584); a statement download not yet walked live (none seeded); tax lines planned (A9) |
@@ -683,3 +683,4 @@ editing (MK-48), session cancel and attendance (MK-52, MK-53) and the operator's
 | 2026-12-11 | FBP UI5 (`6c7269c3`): no row flips; MW-01, MW-11 and MK-28 narrowed (every converted figure reads as an estimate with its rates' date and says when a rate is stale, and a wallet total names the currencies it excludes); MW-01 stays 🟡 for FA's UI gate D7 (UI3), MW-11 and MK-28 for the FX App ID (a human step) | 93% | 88% | 82% |
 | 2026-12-11 | ID-45 screen sharing switch (#297 ST5, `5a089f18`): ID-45 ❌ → 🟡 (the Settings section, account-menu switch, chord and top-bar mark ship once the sweep passes with JavaScript on and off; open: the chord's browser check by a person, and toast amounts) | 93% | 88% | 82% |
 | 2026-12-11 | PJ-66 Link settings dialog (`0a862f88`, #570 (d)): PJ-66 🟡 → ✅ (the share dialog's panel was static, so the absolutely positioned scrim painted over it once its enter transition settled, blurring it and catching every press, in every browser and not only headless Chromium; the panel is positioned now, and the Drive browser, which shares the rule, with it) | 93% | 88% | 82% |
+| 2026-12-11 | FBP UI3 (`UI3SHA`): MW-01 🟡 → ✅ (FA's last UI gate on it, D7, is fixed: each pot in the lane opens the Pots dialog); MW-06 ❌ → 🟡 (pots run for a personal wallet: the Pots dialog creates, edits and archives them and moves money in and out, and Available and Earmarked are stated side by side; a team wallet's pots have no surface yet); MW-07 narrowed (each rule's row menu pauses, resumes, re-prices or removes it), still 🟡 on the cron secret (PRD-G6) | 94% | 88% | 83% |

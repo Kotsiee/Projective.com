@@ -104,6 +104,8 @@ import {
 	DEV_TRUST_ADORNMENTS,
 	DEV_VERIFICATION_STAMPS,
 	DEV_WALLET_AURORAS,
+	DEV_WALLET_PROCESSORS,
+	DEV_WALLET_VERIFICATIONS,
 	type DevOption,
 	devOverrides,
 	patchDevContext,
@@ -1626,6 +1628,37 @@ export function DevContextPanel(props: DevContextPanelProps): JSX.Element {
 						value={o.bankPayout}
 						disabled={!o.enabled}
 						onChange={(bankPayout) => patchDevContext({ bankPayout })}
+					/>
+				</Field>
+
+				{
+					/* Who the wallet treats the viewer as (FBP UI3, FCA R13). KYC and the payout account are
+				    server facts no wallet control can change, so the wallet read applies this to the viewer
+				    through its cookie, in development only: each step draws its lock, Ready none. Reload. */
+				}
+				<Field label="Wallet verification" hint="wallet locks">
+					<Segment
+						name="Wallet verification"
+						options={DEV_WALLET_VERIFICATIONS}
+						value={o.walletVerification}
+						disabled={!o.enabled}
+						onChange={(walletVerification) => patchDevContext({ walletVerification })}
+					/>
+				</Field>
+
+				{
+					/* Whether the wallet treats the payment processor as connected (FBP UI3, FCA R13). Not
+				    connected draws the top-up, withdrawal, recurring-deposit and card locks a keyed machine
+				    never shows; Connected lifts them. Server-side through its cookie, in development only;
+				    the processor itself answers as it really is. Reload. */
+				}
+				<Field label="Wallet processor" hint="processor locks">
+					<Segment
+						name="Wallet processor"
+						options={DEV_WALLET_PROCESSORS}
+						value={o.walletProcessor}
+						disabled={!o.enabled}
+						onChange={(walletProcessor) => patchDevContext({ walletProcessor })}
 					/>
 				</Field>
 

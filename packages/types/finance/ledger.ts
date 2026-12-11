@@ -340,9 +340,10 @@ export type FxConversion = z.infer<typeof FxConversionSchema>;
 // #region Balance projection (read model)
 /**
  * The three-state balance projection surfaced to the finance surfaces (the wallet read model in
- * `packages/backend/services/finance/live-wallet.ts`): `available` = the wallet's materialised balance;
- * `locked` = capital in live escrow; `pending` = funds inside the 7-day safety window; `onHold` =
- * contested funds in the Dispute Lockbox. Derived, never stored.
+ * `packages/backend/services/finance/live-wallet.ts`): `available` = the wallet's materialised balance
+ * less what its active pots earmark (`finance.fn_available_cents`); `locked` = capital in live
+ * escrow; `pending` = funds inside the 7-day safety window; `onHold` = contested funds in the Dispute
+ * Lockbox. Derived, never stored.
  */
 export const WalletBalancesSchema = z.object({
 	currency,

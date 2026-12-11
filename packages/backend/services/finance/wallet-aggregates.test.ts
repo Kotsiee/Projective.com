@@ -15,7 +15,16 @@ import {
 	spentThisMonthOf,
 } from "./live-wallet.ts";
 import { categoryReasons, type LedgerTotalRow } from "./wallet-ledger.ts";
-import { aggregateRef, availableOf, refOf, type WalletAccount } from "./wallet-scope.ts";
+import {
+	aggregateEarmarked,
+	aggregateRef,
+	availableOf,
+	earmarkedOf,
+	refOf,
+	simulatedViewer,
+	type WalletAccount,
+	type WalletViewer,
+} from "./wallet-scope.ts";
 
 const AS_OF = "2026-11-27T11:00:00.000Z";
 const TABLE: FxRateTable = {
@@ -31,7 +40,11 @@ const TABLE: FxRateTable = {
 };
 const MONEY = projectorFor("GBP", TABLE);
 
-function account(scope: WalletAccount["scope"], rows: [string, number][]): WalletAccount {
+function account(
+	scope: WalletAccount["scope"],
+	rows: [string, number][],
+	earmarks: Readonly<Record<string, number>> = {},
+): WalletAccount {
 	return {
 		scope,
 		id: scope === "personal" ? "" : "0b5e3a52-3d0c-4c2e-9f61-2a7c1d9e8f00",
@@ -44,6 +57,7 @@ function account(scope: WalletAccount["scope"], rows: [string, number][]): Walle
 			currency,
 			balance_cents: balance,
 			approval_threshold_cents: null,
+			earmarked_cents: earmarks[currency] ?? 0,
 		})),
 		role: null,
 		capabilities: ["view"],
@@ -78,6 +92,72 @@ Deno.test("C13: a wallet held only in the display currency is exact", () => {
 		[],
 	]);
 	assertEquals(availableOf(MONEY, account("personal", [])).minor, 0);
+});
+// #endregion
+
+// #region M6: Available less what the pots earmark (FBP UI3)
+Deno.test("M6: Available is the balance less the pots, and Earmarked beside it adds back to the balance", () => {
+	const saver = account("personal", [["GBP", 10_000], ["USD", 12_700]], { GBP: 2_500, USD: 1_270 });
+	const available = availableOf(MONEY, saver);
+	const earmarked = earmarkedOf(MONEY, saver);
+	assertEquals(
+		available.minor,
+		7_500 + 9_000,
+		"each currency nets its own pots, then converts once",
+	);
+	assertEquals(earmarked.minor, 2_500 + 1_000);
+	assertEquals(
+		MONEY.combine([available, earmarked]).minor,
+		availableOf(MONEY, account("personal", [["GBP", 10_000], ["USD", 12_700]])).minor,
+		"the two together are the wallet balance",
+	);
+	assertEquals(
+		refOf(MONEY, saver).available.minor,
+		available.minor,
+		"the switcher reads the same Available",
+	);
+	const team = account("team", [["GBP", 4_000]], { GBP: 4_000 });
+	assertEquals(
+		aggregateRef(MONEY, [saver, team]).available.minor,
+		available.minor,
+		"a fully earmarked vault adds nothing spendable",
+	);
+	assertEquals(aggregateEarmarked(MONEY, [saver, team]).minor, earmarked.minor + 4_000);
+	assertEquals(
+		earmarkedOf(MONEY, account("personal", [["GBP", 900]])).minor,
+		0,
+		"no pots, nothing earmarked",
+	);
+});
+
+const VIEWER: WalletViewer = {
+	userId: "u1",
+	isFreelancer: true,
+	kycStatus: "verified",
+	kycTier: 3,
+	payoutReady: true,
+	hasPayoutAccount: true,
+};
+
+Deno.test("R13: walletVerification draws the viewer at each step of the gate, and auto is the real one", () => {
+	assertEquals(simulatedViewer(VIEWER, "auto"), VIEWER);
+	const facts = (v: WalletViewer) => [v.kycStatus, v.kycTier, v.payoutReady, v.hasPayoutAccount];
+	assertEquals(facts(simulatedViewer(VIEWER, "unverified")), ["unverified", null, false, false]);
+	assertEquals(facts(simulatedViewer(VIEWER, "pending")), ["pending", null, false, false]);
+	assertEquals(facts(simulatedViewer(VIEWER, "verified_not_ready")), ["verified", 3, false, false]);
+	const unverified = {
+		...VIEWER,
+		kycStatus: null,
+		kycTier: null,
+		payoutReady: false,
+		hasPayoutAccount: false,
+	};
+	assertEquals(facts(simulatedViewer(unverified, "ready")), ["verified", 2, true, true]);
+	assertEquals(
+		simulatedViewer(VIEWER, "pending").isFreelancer,
+		true,
+		"who sells is never simulated",
+	);
 });
 // #endregion
 

@@ -16,6 +16,7 @@ import {
 	buildWalletQuery,
 	defaultPeriodFor,
 	FLOW_PERIODS,
+	fundStateLabel,
 	hasTrend,
 	heldIn,
 	isElsewhere,
@@ -62,6 +63,7 @@ function overview(patch: Partial<WalletOverview> = {}): WalletOverview {
 			lifetimeCents: 0,
 		},
 		available: money(10_000),
+		earmarked: money(0),
 		locked: money(0),
 		pending: money(0),
 		onHold: money(0),
@@ -509,6 +511,7 @@ Deno.test("period, range and address helpers", () => {
 Deno.test("the allocation divides the balance across the states that hold something", () => {
 	const slices = allocationSlices({
 		available: money(6_000),
+		earmarked: money(0),
 		locked: money(3_000),
 		pending: money(1_000),
 		on_hold: money(0),
@@ -528,6 +531,7 @@ Deno.test("the allocation divides the balance across the states that hold someth
 Deno.test("allocation percents total 100, drawn widths total 10000, and a sliver is floored, not lost", () => {
 	const thirds = allocationSlices({
 		available: money(1),
+		earmarked: money(0),
 		locked: money(1),
 		pending: money(1),
 		on_hold: money(0),
@@ -537,6 +541,7 @@ Deno.test("allocation percents total 100, drawn widths total 10000, and a sliver
 
 	const sliver = allocationSlices({
 		available: money(99_950),
+		earmarked: money(0),
 		pending: money(0),
 		locked: money(0),
 		on_hold: money(50),
@@ -555,10 +560,31 @@ Deno.test("allocation percents total 100, drawn widths total 10000, and a sliver
 	);
 });
 
+Deno.test("what pots earmark is its own slice, after Available and before the money still clearing", () => {
+	const slices = allocationSlices({
+		available: money(5_000),
+		earmarked: money(2_500),
+		pending: money(2_500),
+		locked: money(0),
+		on_hold: money(0),
+	});
+	assertEquals(slices.map((p) => [p.state, p.percent]), [
+		["available", "50%"],
+		["earmarked", "25%"],
+		["pending", "25%"],
+	]);
+	assertEquals(fundStateLabel("earmarked"), "Earmarked");
+	assertEquals(
+		fundStateHint("earmarked", overview({})),
+		"Set aside in your pots. Move it out of a pot to spend it",
+	);
+});
+
 Deno.test("an empty wallet has no slices", () => {
 	assertEquals(
 		allocationSlices({
 			available: money(0),
+			earmarked: money(0),
 			pending: money(0),
 			locked: money(0),
 			on_hold: money(0),

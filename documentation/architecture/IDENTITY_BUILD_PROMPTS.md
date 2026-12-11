@@ -114,7 +114,7 @@ Shared files outside §B.0 that still collide:
   #620), because M·search (CAS S11/S14, RED WP14) edits `00001400`.
 - `00005001`: each prompt adds its own `#region` with its own statement (Decision #274), so these
   writes are parallel-safe.
-- `features/wallet/` dialogs: MFA2's withdrawal hook landed (`22b3a386`); F·UI2/UI3 build on it.
+- `features/wallet/` dialogs: MFA2's withdrawal hook landed (`22b3a386`); F·UI2 and F·UI3 (`UI3SHA`) built on it.
 
 ### 0.4 Cross-track waits
 

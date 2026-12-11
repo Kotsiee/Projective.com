@@ -7,6 +7,7 @@ import { requireSensitive, stepUpResponse } from "@web/utils/sensitive-guard.ts"
 import { invalidFields } from "@web/utils/service-response.ts";
 import { toWalletResponse } from "@features/wallet/core/respond.ts";
 import { walletQueryFrom } from "@features/wallet/core/wallet-model.ts";
+import { walletDevSimOf } from "@web/utils/wallet-dev-sim.ts";
 import { WalletBackendService } from "@server/services/finance/WalletBackendService.ts";
 
 /**
@@ -58,7 +59,7 @@ export const handler = define.handlers({
 
 		// The refreshed Overview each action answers with is drawn in the currency the caller is viewing.
 		const base = walletQueryFrom(ctx.url.searchParams, asAuthenticatedContext(ctx.state.userContext));
-		const query = { ...base, display: parsed.data.display ?? base.display };
+		const query = { ...base, display: parsed.data.display ?? base.display, dev: walletDevSimOf(ctx.req) };
 		const result = await WalletBackendService.perform(parsed.data, query, actor);
 		return stepUpResponse(ctx.req, result) ?? toWalletResponse(result);
 	},

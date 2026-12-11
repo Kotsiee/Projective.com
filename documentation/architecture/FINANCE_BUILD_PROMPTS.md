@@ -8,8 +8,8 @@
 > [`FOUNDER_QUESTIONNAIRE.md`](FOUNDER_QUESTIONNAIRE.md) Part C); the readiness rows add #423, #435
 > and #460–#472.
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 6 open, 0 partly done, 46 done or superseded
-> (§0 ledger). Runnable now: UI3 (app lane, §0.2 for which may overlap).
+> **Verified against code 2026-11-23 at `f2e25929`.** 5 open, 0 partly done, 47 done or superseded
+> (§0 ledger). Runnable now: E3 (SQL lane) and E1 (app lane; UI3 done).
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -72,6 +72,7 @@
 | UI4  | Every digit in the wallet tabular (one `wallet-tokens.css` "Figures" rule on the page, the lane and the three portalled dialogs); the ledger status a `Tag` severity and its meta a `MetaLine`; release pips and marks shape-coded (the meter's hatch in a ring) under a legend; release dates and ticks in the viewer's locale; a tier-5 Expand on the analytics tiles and the ledger preview opens one wide `Dialog`, a bottom sheet on a phone; a toned `MoneyView`'s minor digits at full ink (axe found a credit tail at 2.43:1); D20 left; D26 verified (5.14:1) | `eef09c07`             | `eef09c07^` |
 | UI6  | The checkout sheets pass the §3 gates: solid ramp tones and opaque status tints, full ink, kind labels as `MetaLine` text, reduced motion under both channels, token press scales; Apply tier 4; Buy Now's Pay accent and in COMMITS; Details links `?edit=1` and Payment's 302 keeps the search string; every Pay names the exact charge (`buyerCharge`, N29) | `1d8fc3e6`, `8b63f2b0`, `05654653` | `f2e25929` |
 | UI5  | Converted money reads as an estimate: `≈` opens the figure, its rates' date follows ("At stale rates from 1 Aug 2026"), and "Excludes JPY · KRW" is text (`MoneyView`; `MoneyNote` states it once for a group); every figure in the wallet dialogs, the checkout rail and `FundStageDialog` is a `MoneyView`, and a basket line carries its origin (#746) | `6c7269c3` | `6c7269c3^` |
+| UI3  | Upcoming's recurring rows act (a ⋯ menu: Pause or Resume · Change amount · Remove, each its own dialog; resuming or re-pricing puts the rule on the editor's authority); pots run: the Pots dialog (share, balance, goal progress; save, archive, set aside, release), each pot in the lane a link to it, Available = balance − pots beside Earmarked, capital still summing; the smoother's enrolment opens its lock; the `walletVerification` and `walletProcessor` dev axes | `UI3SHA`               | `UI3SHA^`  |
 | MR0  | The finance work orders refreshed, §F Track cells set, the money decision pack ruled (#466–#472)          | `19697b94`             | `f2e25929` |
 | MR1  | An unclaimed escrow binds no payee on any project kind, so it is refunded, never paid (#474)              | `47f493c6`             | `f2e25929` |
 | MR2  | A brief settles its escrow before it cancels; nothing archives while money is held (#479)                 | `18f0ed13`             | `f2e25929` |
@@ -99,9 +100,9 @@ file-disjoint. Inside a wave, §0.2 and §0.3 still decide what may overlap.
 | :------ | :--------------------------------------------------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------- |
 | 2 (UAT) | ✅ PM-GH1 (F23, #599) · ✅ DB14 (F6, #574)                                                                                            | ✅ SV5 (F20 → 🟡, #588) · ✅ UI1                                                                        |
 | ✔       | **UAT checkpoint:** F6, F14, F20 and F23 closed (F5: DB6, #532); re-score (MR9 step 1)                                               |                                                                                                           |
-| 3       | ✅ SV8 steps 1–2 (F11) → ✅ DB13 (#578) → ✅ DB20 (#579) → ✅ DB13b (#582; F13 closed with its ruled (a)) → ✅ MR3 (F12, #589) → ✅ MR5 (F8, #600)                           | ✅ UI2 (#584) → ✅ UI6 (`05654653`) · ✅ UI4 (`eef09c07`) · **UI3** · ✅ SV7 · ✅ UI5 (F20, `6c7269c3`) · ✅ SV8 step 3                                                           |
+| 3       | ✅ SV8 steps 1–2 (F11) → ✅ DB13 (#578) → ✅ DB20 (#579) → ✅ DB13b (#582; F13 closed with its ruled (a)) → ✅ MR3 (F12, #589) → ✅ MR5 (F8, #600)                           | ✅ UI2 (#584) → ✅ UI6 (`05654653`) · ✅ UI4 (`eef09c07`) · ✅ UI3 (`UI3SHA`) · ✅ SV7 · ✅ UI5 (F20, `6c7269c3`) · ✅ SV8 step 3                                                           |
 | 4       | ✅ MR8a → MR8b (F16, #607), alone in the SQL lane                                                                                   | —                                                                                                         |
-| Later   | ✅ DB18 step 4 (#586) · **E3** (SCH-WP6 landed, #581)                                                                                                     | **E1** (after PRD-K3, the SQL lane through MR3, UI3; UI5 done) → **E2** (after every UI prompt)      |
+| Later   | ✅ DB18 step 4 (#586) · **E3** (SCH-WP6 landed, #581)                                                                                                     | **E1** (after PRD-K3 and the SQL lane through MR3; UI3 and UI5 done) → **E2** (after every UI prompt)      |
 | Last    | **MR9** re-scores §F → **Z1** sweeps the docs                                                                                      |                                                                                                           |
 
 **SBP ✅ S1 → ✅ S2 → ✅ S3 → ✅ S4** (F14, UAT; S4 `86c9048c`) run in Waves 2–3 as the second SQL session from
@@ -129,7 +130,7 @@ Why this order:
 ### 0.2 Prompts in this file that may not run in parallel
 
 - The wallet stylesheets: any two UI prompts that write the same sheet (UI1, which wrote them all, is
-  done). `WalletDialogs.tsx`, `WalletHome.island.tsx`: UI3 (UI5 is done).
+  done). `WalletDialogs.tsx`, `WalletHome.island.tsx`: none left (UI3 and UI5 are done).
 - `apps/web/features/checkout/**`: none left (UI5 and UI6 are done). Check `git status` for the Decision #243 peers
   before any UI prompt.
 - `packages/ui` and `DESIGN_SYSTEM.md`: none left (UI4, UI5 and UI6 are done). Pull before each edit.
@@ -146,8 +147,8 @@ Why this order:
 | `00001020` (workspaces)              | — (DB9 done)                                             | identity rank, archive and seat items; SA G4                       |
 | `00002510` (grants)                  | —                                                        | many                                                               |
 | `stripe-webhook.ts` + `00001230`     | — (MR8b done, #607)                                      | —                                                                  |
-| `live-wallet.ts` / `wallet-scope.ts` | UI3                                                      | RED WP2                                                            |
-| `features/devtools` + `dev-seam.ts`  | UI3                                                      | SBP S6; IDG F6                                                     |
+| `live-wallet.ts` / `wallet-scope.ts` | — (UI3 done)                                             | RED WP2                                                            |
+| `features/devtools` + `dev-seam.ts`  | — (UI3 done)                                             | SBP S6; IDG F6                                                     |
 
 ### 0.4 Cross-track waits
 
@@ -164,9 +165,9 @@ Why this order:
 - **RED WP2** (the wallet read path) no longer waits: SV5 landed (#588). **RED WP11** (SQL
   aggregates) landed (`e52b1a0e`); SV5 flag (a)'s `DISTINCT ON` view of the newest rate per
   quote landed outside a prompt (`271a2c06`). **RED WP4** (keyboard on
-  money paths) landed first, by the owner's choice (`a93dc688`): UI3 and UI5 (done, `6c7269c3`) build on its
+  money paths) landed first, by the owner's choice (`a93dc688`): UI3 (done, `UI3SHA`) and UI5 (done, `6c7269c3`) built on its
   `ActionMenu`, `SelectButton` and `CurrencySelect`. **RED WP7** (the money sweep and its lint
-  ban) no longer waits on UI5 (`6c7269c3`) or SBP S5 (`44fdc428`); it waits for UI3, which edits `WalletDialogs.tsx`.
+  ban) no longer waits: UI5 (`6c7269c3`), SBP S5 (`44fdc428`) and UI3 (`UI3SHA`), which edited `WalletDialogs.tsx`, have landed.
 - **Marketplace:** CK4 (checkout tax, #490) has landed, off (#544); SC7 (#493) has landed (#545):
   its royalty leg is a `product_royalty` pending credit, recovered with the seller's by DB21's paths.
 - **LEGAL_COMPLIANCE LG4** (landed, #643) added one enqueue line each to `fn_mature_pending_releases`
@@ -427,76 +428,6 @@ commit as the work:
 
 ## 5. Phase 3 — Islands & design-system alignment
 
-### UI3 — Recurring rules, pots and locked automation in the wallet (M6)
-
-> **Inputs from DB5 (2026-11-12):** `POST /api/wallet/action` takes `save_pot`
-> (`SavePotInputSchema`: create, rename, re-weight, goal, `archive`) and `move_pot`
-> (`MovePotInputSchema`: `in` / `out`). `WalletOverview.potActions` lists the ones the viewer may
-> take, and `WalletPotView.goal` carries the goal; archived pots are not read. The doors already
-> accept both; only the surface keeps `pots_not_running` (copy: "Pots set money aside as income
-> clears, but they can't be changed here yet."), so lifting it is `actionsFor`'s
-> `locked.push("pots_not_running")` line plus the copy. **Also yours (the read was left as it
-> was):** the wallet read's Available is still the whole balance (`wallet-scope.ts` `availableOf`,
-> the hero, the switcher, the allocation meter). It must become balance − Σ active pots, with an
-> Earmarked figure beside it, and capital must still sum. Checkout's "wallet covers"
-> (`commerce-owner.ts`) also reads the whole balance: a covered order whose pots hold the difference
-> is refused `PF402` `earmarked` at the door. Until UI3 ships, only the seeded pots exist.
-
-```text
-PROMPT UI3: Upcoming rows act; pots become real; locked automation says why
-
-ROLE: Frontend engineer.
-
-CONTEXT: FA A13 (the UI half), A3, D7, A14 and A6; FCA R13 (no wallet dev axes); FA CO29. Decision
-#337, ruling M6: lock each control until its engine runs; a pot is an earmark (Available ·
-Earmarked). SV3 (the actions and locks, fdeb3018) and DB5 (the pot doors and actions, bc35b27b)
-have landed.
-
-FILES:
-  - apps/web/features/wallet/components/{UpcomingList,WalletRails,WalletDialogs}.tsx (WalletRails
-    is the rail: its pot glance reads the pots_not_running lock at :30)
-  - apps/web/features/wallet/core/{wallet-home,wallet-state}.ts
-  - apps/web/features/wallet/styles/{wallet-lane,wallet-sheet,wallet-dialogs}.css (the rail's
-    .wlt-glance rows are in wallet-lane.css; wallet-sheet.css holds the rail moved into the sheet)
-  - packages/backend/services/finance/live-wallet.ts (actionsFor: the pots_not_running copy at
-    :149 and its locked.push line at :482; the processor reason at :448, which walletProcessor
-    drives) + live-wallet.test.ts (:156 asserts both locks)
-  - packages/backend/services/finance/wallet-scope.ts (resolveWalletContext :190, where the axes
-    apply to the viewer's KYC and payoutReady; availableOf :329 becomes balance − Σ active pots,
-    with an Earmarked figure beside it, and capital still sums)
-  - packages/types/finance/wallet.ts (the WalletLockCode doc at :152; the Earmarked view field)
-  - apps/web/features/wallet/core/wallet-ssr.ts (reads the axes' seam cookie in development only,
-    as routes/api/checkout/create.ts passes checkoutPayment)
-  - apps/web/features/devtools/{core/dev-context.ts, core/dev-context.test.ts,
-    components/DevContextPanel.tsx} and apps/web/utils/dev-seam.ts (the axes below)
-  - documentation/business/finance-model.md §13 (the pots lock note at :687-688)
-
-STEPS:
-  1. Each recurring row in Upcoming gets an ActionMenu (tier 5): Pause or Resume · Change amount ·
-     Remove, each present only when offered. Change amount opens ConfigDialog in place (replace,
-     never stack); its copy says the rule then charges the editor's own card.
-  2. Pots: the tax-pot tile becomes a link that opens a Pots dialog (the list, allocation %, balance
-     and goal progress with ProgressBar). Save pot and Move funds are tier 3: an earmark moves no
-     money between accounts, so it is a configuration commit, like the payout schedule. The rail
-     shows "Available · Earmarked" as MetaLine text in tabular-nums. The static pot box goes (D7).
-     SV3's 'pots_not_running' lock lifts, and finance-model.md §13's lock note goes.
-  3. Locked automation: the Income Smoother's enrolment opens LockedDialog with SV3's reason copy.
-     There is no savable control. (DB4 has merged, so the scheduled payout modes are not locked.)
-  4. Dev Context Switcher: walletVerification (unverified · pending · verified-not-ready · ready)
-     and walletProcessor (up · down), applied to the viewer in resolveWalletContext under the dev
-     seam:
-     DevOverrides + DEV_DEFAULTS, DevOption list, DevContextPanel control, reflect() set AND delete.
-
-ACCEPTANCE: each axis value renders the matching lock or none; screenshots of the Pots dialog at 390
-(bottom sheet) and 1440; one filled button per dialog footer.
-
-SAME CHANGE: the Dev Context Switcher axes in full; the finance-model.md §13 pots marker removed.
-HOT: WalletDialogs.tsx (UI5 landed in it, `6c7269c3`: keep its MoneyView figures), live-wallet.ts + wallet-scope.ts (RED
-WP2), features/devtools + dev-seam.ts (SBP S6; IDG F6). RED WP4 landed before this prompt
-(`a93dc688`): WalletHero's More menu is an ActionMenu and the display currency a CurrencySelect;
-keep them.
-```
-
 ## 6. Phase 4 — Playwright E2E, visual regression & cross-track contracts
 
 ### E1 — Money lifecycle E2E: hold → pending (7 days) → available → payout, and the rulings
@@ -511,7 +442,7 @@ E2E_CHROMIUM or the Playwright cache, waitUntil "commit", hydration retries). Do
 
 CONTEXT: verifies the finance track against the rulings it built: Decision #337, rulings M1, M3,
 M5 (f), M6, M7, M8 and E3 D-13, and the readiness series end to end. Runs after the SQL lane
-(through DB21 and MR3) and UI3 (UI5 is done, `6c7269c3`). `deno task test:e2e` no longer names the deleted
+(through DB21 and MR3); UI3 (`UI3SHA`) and UI5 (`6c7269c3`) are done. `deno task test:e2e` no longer names the deleted
 landing-hero.spec.ts (PRD-K3, PROJECTS TK2, #557); `test:e2e:funding` and its
 apps/web/tests/e2e/ticket-funding.spec.ts are the live-path pattern to copy (sign-in with a
 business context switch, psql fixtures, the Stripe webhook forwarder).

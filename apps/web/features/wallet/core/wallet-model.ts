@@ -1,8 +1,8 @@
 import type { UserContext } from "@projective/types/auth";
 import type {
 	ActivityRange,
+	AllocationState,
 	FlowPoint,
-	FundState,
 	LedgerKind,
 	LedgerSettlement,
 	MoneyView,
@@ -472,11 +472,13 @@ export function categoryLabel(category: TxnCategory): string {
 	return CATEGORY_LABEL[category];
 }
 
-/** A fund state's label. */
-export function fundStateLabel(state: FundState): string {
+/** An allocation state's label: a fund state's, or Earmarked for what pots set aside. */
+export function fundStateLabel(state: AllocationState): string {
 	switch (state) {
 		case "available":
 			return "Available";
+		case "earmarked":
+			return "Earmarked";
 		case "locked":
 			return "In escrow";
 		case "pending":
