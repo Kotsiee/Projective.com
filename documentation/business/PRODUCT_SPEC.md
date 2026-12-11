@@ -439,9 +439,12 @@ Teams on Projective exist to eliminate the legal and financial friction of colla
   draft is **published** from there by anyone who may change its settings — which lists it as its
   visibility allows and lets it apply once it has two active members; a published Team never returns
   to draft. **Archiving** (the owner, or whoever holds the archive right) is refused while money is
-  held in escrow for the Team's work or while it is still assigned to live work, and Settings names
-  each of those before anybody presses Archive, with a link to where it is cleared (the wallet, or
-  the Projects module) — never an Archive button that would fail. **Restoring** an archived Team
+  held in escrow for the Team's work, while it is still assigned to live work, while its wallet
+  holds money or money is still clearing into it, or while a withdrawal from it is in flight, and
+  Settings names each of those before anybody presses Archive, with a link to where it is cleared
+  (the wallet, or the Projects module) — never an Archive button that would fail. While a Team is
+  archived its members can still read its wallet, but nobody adds, spends, distributes or withdraws
+  money until it is restored, which gives everyone's rights back (the same holds for a Business). **Restoring** an archived Team
   brings it back **active if it was ever published, otherwise as a draft** (Decision #250 (c)); the
   platform decides which, from the Team's own history, and the Restore control says which it will
   be. A Business restores by the same rule (#236 (d)) (Teams C6).

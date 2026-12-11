@@ -421,6 +421,7 @@ Deno.test("settings: every blocker code either kind can raise has words and a li
 		"unpaid_invoices",
 		"on_account_owed",
 		"wallet_balance",
+		"pending_funds",
 		"pending_payouts",
 	];
 	for (const kind of ["team", "business"] as WorkspaceKind[]) {
@@ -531,6 +532,12 @@ Deno.test("settings: the teamSettings axis substitutes the lifecycle, and auto c
 	assertEquals(simulateSettings(real, undefined), real);
 	assertEquals(lifecycleControl(simulateSettings(real, "escrow_held")).kind, "blocked");
 	assertEquals(lifecycleControl(simulateSettings(real, "live_assignments")).kind, "blocked");
+	assertEquals(lifecycleControl(simulateSettings(real, "wallet_balance")).kind, "blocked");
+	assertEquals(lifecycleControl(simulateSettings(real, "pending_funds")).kind, "blocked");
+	assertEquals(
+		blockerLine(input(), "pending_funds", 2).text,
+		"2 payments are still clearing into the vault — archiving waits until they clear and are moved out.",
+	);
 	assertEquals(settingsModel(simulateSettings(real, "draft")).commit?.label, "Publish team");
 	const restore = lifecycleControl(simulateSettings(real, "archived_published"));
 	assert(restore.kind === "restore" && restore.label === "Restore as active");

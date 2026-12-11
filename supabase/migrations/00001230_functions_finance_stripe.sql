@@ -127,9 +127,11 @@ $$;
 --   wallet_topup — money into a wallet: the payer's own (self-only), or a shared vault the caller
 --                  holds `add_funds` on. The amount is the caller's; the currency must be the wallet's.
 --                  An archived business's wallet takes nothing in (55000 `business_not_active:`,
---                  org.fn_assert_business_not_archived — Decision #248 (k)); a draft's still does. A
---                  replay of an attempt a card can still pay (`requires_payment` / `failed`, either
---                  purpose) into an archived business's wallet is refused the same way.
+--                  org.fn_assert_business_not_archived — Decision #248 (k)), nor does an archived
+--                  team's (55000 `team_not_active:`, org.fn_assert_team_not_archived — IW-M5); a
+--                  draft's still does. Asked before `add_funds`, which an archive narrows to `view`.
+--                  A replay of an attempt a card can still pay (`requires_payment` / `failed`,
+--                  either purpose) into an archived wallet is refused the same way.
 --   escrow_lock  — fund a stage's escrow by card (the One-Off "upfront" lock, the Pipeline "Buy Now"):
 --                  the SAME gates projects.fund_stage applies, evaluated now so nobody is charged for
 --                  a lock they could not have made — and again at settlement. The AMOUNT is the sum
@@ -228,6 +230,8 @@ BEGIN
             SELECT * INTO v_wallet FROM finance.wallets WHERE id = v_existing.wallet_id;
             IF v_wallet.owner_type = 'business' THEN
                 PERFORM org.fn_assert_business_not_archived(v_wallet.owner_id);
+            ELSIF v_wallet.owner_type = 'team' THEN
+                PERFORM org.fn_assert_team_not_archived(v_wallet.owner_id);
             END IF;
         END IF;
         RETURN pg_catalog.to_jsonb(v_existing) || pg_catalog.jsonb_build_object('replayed', true);
@@ -252,6 +256,14 @@ BEGIN
         IF NOT FOUND THEN
             RAISE EXCEPTION 'walletId: that wallet does not exist' USING ERRCODE = 'P0002';
         END IF;
+        -- Nobody is charged for money an archived business or team could not take in (Decision #248
+        -- (k), IW-M5); a draft is funded before it publishes (#236 (f)). Asked before `add_funds`, which
+        -- an archive narrows to `view`, so the refusal says why. Settlement checks a business again.
+        IF v_wallet.owner_type = 'business' THEN
+            PERFORM org.fn_assert_business_not_archived(v_wallet.owner_id);
+        ELSIF v_wallet.owner_type = 'team' THEN
+            PERFORM org.fn_assert_team_not_archived(v_wallet.owner_id);
+        END IF;
         -- Adding funds is its own capability, distinct from spending: a personal wallet is self-only,
         -- a shared vault needs `add_funds` on THIS wallet (finance-model.md §14).
         IF NOT (
@@ -262,11 +274,6 @@ BEGIN
             )
         ) THEN
             RAISE EXCEPTION 'auth: you can''t add funds to this wallet' USING ERRCODE = '42501';
-        END IF;
-        -- Nobody is charged for money an archived business could not take in (Decision #248 (k)); a
-        -- draft is funded before it publishes (#236 (f)). Settlement checks again.
-        IF v_wallet.owner_type = 'business' THEN
-            PERFORM org.fn_assert_business_not_archived(v_wallet.owner_id);
         END IF;
         IF pg_catalog.upper(v_wallet.currency) <> v_currency THEN
             RAISE EXCEPTION 'currency: this wallet holds %', pg_catalog.upper(v_wallet.currency)

@@ -135,6 +135,9 @@ export async function createWorkspace(
 const TEAM_ARCHIVE_SENTENCES: readonly [RegExp, TeamArchiveBlockerCode][] = [
 	[/held in escrow/i, "escrow_held"],
 	[/assigned to live work/i, "live_assignments"],
+	[/wallet still holds money/i, "wallet_balance"],
+	[/still clearing into/i, "pending_funds"],
+	[/withdrawal from the team wallet/i, "pending_payouts"],
 ];
 
 /** The `{ target }` a `restore_target:` refusal's DETAIL names, or `null`. */
@@ -164,8 +167,10 @@ function publishBlockerFromDetail(detail: string | null | undefined) {
  * than {@link refusalFrom} can, because only this door raises them:
  *
  *   - A TEAM's archive blockers — `55000 status: money is held in escrow …` / `… still assigned to live
- *     work …` — become a 409 whose `details` are `{ reason, blockers }`, `reason` the first blocker's
- *     code (`escrow_held` · `live_assignments`) and `blockers` every code, comma-joined, from the
+ *     work …` / `… wallet still holds money …` / `… still clearing into …` / `… a withdrawal from the
+ *     team wallet …` — become a 409 whose `details` are `{ reason, blockers }`, `reason` the first
+ *     blocker's code (`escrow_held` · `live_assignments` · `wallet_balance` · `pending_funds` ·
+ *     `pending_payouts`) and `blockers` every code, comma-joined, from the
  *     refusal's DETAIL (or, from an older database without one, the sentence). A business's coded
  *     refusal already reaches the same shape through {@link refusalFrom}.
  *   - `22023 restore_target: …` — a restore that named the target the server did not decide — becomes a

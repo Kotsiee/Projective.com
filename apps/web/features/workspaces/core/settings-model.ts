@@ -318,6 +318,15 @@ export function blockerLine(
 				text: `The ${copy.moneyNoun} still holds money — withdraw or move it first.`,
 				link: wallet,
 			};
+		case "pending_funds":
+			return {
+				code,
+				text: count === null || count === 1
+					? `Money is still clearing into the ${copy.moneyNoun} — archiving waits until it clears and is moved out.`
+					: `${counted(count, "payment is", "payments are")} still clearing into the ${copy.moneyNoun} — ` +
+						"archiving waits until they clear and are moved out.",
+				link: wallet,
+			};
 		case "pending_payouts":
 			return {
 				code,
@@ -348,6 +357,7 @@ const BLOCKER_CODES: readonly ArchiveBlockerCode[] = [
 	"unpaid_invoices",
 	"on_account_owed",
 	"wallet_balance",
+	"pending_funds",
 	"pending_payouts",
 ];
 
@@ -533,12 +543,15 @@ export type SettingsSimulation =
 	| "active"
 	| "escrow_held"
 	| "live_assignments"
+	| "wallet_balance"
+	| "pending_funds"
 	| "archived_published"
 	| "archived_draft";
 
 /**
- * The lifecycle the `teamSettings` axis substitutes — every seeded team is active with nothing in
- * flight, so this is the only route to a draft, a blocked archive or either restore. `auto` (or no
+ * The lifecycle the `teamSettings` axis substitutes — every seeded team is active with nothing but
+ * its wallet's money in the way, so this is the only route to a draft, most blocked archives or
+ * either restore. `auto` (or no
  * override) is the server's read unchanged. Client-side only: Publish, Archive and Restore still go to
  * the server, which answers with its own truth.
  */
@@ -566,6 +579,20 @@ export function simulateSettings(
 				...input,
 				status: "active",
 				archiveBlockers: [{ code: "live_assignments", count: 2 }],
+				restoreTarget: null,
+			};
+		case "wallet_balance":
+			return {
+				...input,
+				status: "active",
+				archiveBlockers: [{ code: "wallet_balance", count: 1 }],
+				restoreTarget: null,
+			};
+		case "pending_funds":
+			return {
+				...input,
+				status: "active",
+				archiveBlockers: [{ code: "pending_funds", count: 2 }],
 				restoreTarget: null,
 			};
 		case "archived_published":

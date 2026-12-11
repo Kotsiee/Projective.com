@@ -1246,7 +1246,10 @@ spend and a removed member kept `withdraw`. It is now a **projection** of the wo
 | `manage_billing` (business only — the owner's grant to a named admin, §7b; a team admin's grant reaches the team's plan, never its vault or payouts, #618 (5)) | `manage_billing` |
 
 - **`fn_vault_capabilities_for(kind, entity, user)`** — the table above; `'{}'` for anyone who is not
-  an active member (their row is KEPT, inert, never deleted).
+  an active member (their row is KEPT, inert, never deleted). An **archived** entity projects every
+  active member to `view` alone (IW-M5, ARC1): its history stays readable and no money moves.
+  `set_workspace_status` re-syncs the whole entity on an archive and on a restore, which projects
+  from the capabilities again; the backstop triggers below keep it so while it stays archived.
 - **`fn_sync_vault_permissions(kind, entity, user = NULL)`** — rewrites the projection for one
   member (or, with `NULL`, every member) across every wallet the entity holds; an upsert that only
   touches a row whose capabilities changed. Called by every RPC below that changes who holds what,
@@ -1419,7 +1422,20 @@ outside the nine settlement currencies. Probe: `supabase/probes/entity_currency.
   `finance.begin_card_payment` (`wallet_topup`), `finance.transfer_funds` (a business destination),
   `finance.create_deposit_rule` and `finance.simulate_wallet_transaction` (a business destination);
   `finance.settle_card_payment` and `finance.fn_deposit_charge_target` read the same status inline
-  (`../finance/Functions.md`). Internal. Probe: `supabase/probes/business_archived_topup.sql`.
+  (`../finance/Functions.md`). Each door asks it before its `add_funds` check, which an archive
+  narrows to `view`, so the refusal says why (IW-M5). Internal. Probe:
+  `supabase/probes/business_archived_topup.sql`.
+- **`fn_assert_team_not_archived(team) → void`** — money INTO a team wallet (IW-M5, ARC1): an
+  archived team takes nothing in, a draft or active one does. Refuses `55000 team_not_active: this
+  team is archived — restore it first` with DETAIL `{team_id, status}`; `P0002` when the row does not
+  exist; NULL passes. `VOLATILE`: it locks the team row `FOR SHARE`, the business helper's race
+  guarantee. Called, before the `add_funds` check, by `finance.begin_card_payment` (`wallet_topup`,
+  and a replay a card could still pay), `finance.transfer_funds` (a team destination: a
+  contribution), `finance.create_deposit_rule`, `finance.update_deposit_rule` (a change that can
+  lead to a charge) and `finance.simulate_wallet_transaction`; `finance.fn_deposit_charge_target`
+  reads the same status inline and pauses the rule. Not yet `finance.settle_card_payment`: a card
+  captured after its team was archived is still credited (a finance follow-up). Internal. Probe:
+  `supabase/probes/team_archive_money.sql`.
 - **`fn_business_archive_blockers(business) → jsonb`** — `[{code, count}]`, in this order, one entry
   per kind that applies (`[]` when none): `escrow_held` (held escrows it funded) · `live_projects`
   (`client_business_id`, `active`/`on_hold`) · `pending_approvals` (pending, unlapsed spend requests
@@ -1434,9 +1450,12 @@ outside the nine settlement currencies. Probe: `supabase/probes/entity_currency.
   (a Decision #197 prepaid ticket escrow) or bound to one of its **members** (payee type
   `freelancer`, the team-seat payee rule of #197 flag (b)); a non-member's escrow on a shared stage
   does not count (TEAMS_AUDIT S3) — then `live_assignments` — its `projects.stage_assignments` rows
-  not `declined`/`cancelled`/`released`/`completed` on an `active`/`on_hold` project (S4). Read by
-  `set_workspace_status` and `get_workspace_detail`. Internal (Teams C6; probe
-  `supabase/probes/team_archive_blockers.sql`).
+  not `declined`/`cancelled`/`released`/`completed` on an `active`/`on_hold` project (S4) — then
+  `wallet_balance` (its wallets above 0, in any currency), `pending_funds` (`finance.pending_releases`
+  into its wallets still `pending` or `on_hold`; a matured one is not) and `pending_payouts`
+  (`pending` payouts from its wallets), since an archived team's members hold only `view` (IW-M5,
+  ARC1). Read by `set_workspace_status` and `get_workspace_detail`. Internal (Teams C6; probes
+  `supabase/probes/team_archive_blockers.sql`, `team_archive_money.sql`).
 - **`fn_workspace_restore_target(kind, id) → text`** — where restoring an archived entity lands
   (Decision #250 (c); a business's by #236 (d)): `active` when its `security.audit_logs` trail
   (`{kind}.status_changed` on `org.teams` / `org.business_profiles`, metadata `{from, to}`) ever
@@ -1465,15 +1484,20 @@ outside the nine settlement currencies. Probe: `supabase/probes/entity_currency.
   `{reason: "restore_target", target}`); `restore` on an entity that is not archived is refused
   `22023` ("only an archived … is restored"). The answer's `status` is the one it landed on.
   **Archive is refused (`55000`)** on every blocker the kind's list names — a team's
-  `fn_team_archive_blockers` (its two `status:` sentences kept: "money is held in escrow for this
+  `fn_team_archive_blockers` (each with its `status:` sentence: "money is held in escrow for this
   team — let it release first" for `escrow_held`, "this team is still assigned to live work — finish
-  or hand it back first" for `live_assignments`; probes `team_archive_escrow_guard.sql`,
-  `team_archive_blockers.sql`), a business's `fn_business_archive_blockers` (the MESSAGE led by the
+  or hand it back first" for `live_assignments`, "the team wallet still holds money — distribute or
+  withdraw it first" for `wallet_balance`, "money is still clearing into the team wallet — let it
+  clear, then move it out first" for `pending_funds`, "a withdrawal from the team wallet is still in
+  flight — let it settle first" for `pending_payouts`; probes `team_archive_escrow_guard.sql`,
+  `team_archive_blockers.sql`, `team_archive_money.sql`), a business's `fn_business_archive_blockers` (the MESSAGE led by the
   first blocker's code — `escrow_held:`, `live_projects:`, …) — refused on the first, with DETAIL
   `{"blockers": [...]}` for both kinds. The API answers `409` with `details` `{reason, blockers}`,
   `reason` the first code (`packages/backend/services/workspace/live-writes.ts` `statusRefusal` for
   a team, `live-support.ts` `refusalFrom` for a business). Audits `{kind}.status_changed`
-  `{from, to}`, `to` the status it landed on.
+  `{from, to}`, `to` the status it landed on. An archive or a restore re-syncs the entity's vault
+  (`fn_sync_vault_permissions(kind, id)`, same transaction): `view` alone while archived, the
+  capabilities' projection again once restored (IW-M5).
 - **`update_workspace(p_actor, kind, id, patch) → {id}`** — `service_role` since T&S SN4 (#621 (C)): the
   workspace service screens the tagline (the headline) and calls it for the verified member; the body
   `org.fn_update_workspace` needs `edit_profile`. Patch keys

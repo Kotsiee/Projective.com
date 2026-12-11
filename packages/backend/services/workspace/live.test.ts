@@ -1619,6 +1619,32 @@ Deno.test("statusRefusal: a team's two archive refusals reach Settings as typed 
 	});
 	assertEquals(business.details, { reason: "wallet_balance", blockers: "wallet_balance" });
 
+	// A team's money blockers (IW-M5): from DETAIL in the database's order, and from the sentence alone.
+	const money = statusRefusal({
+		code: "55000",
+		message: "status: the team wallet still holds money — distribute or withdraw it first",
+		details: JSON.stringify({
+			blockers: [
+				{ code: "wallet_balance", count: 1 },
+				{ code: "pending_funds", count: 2 },
+				{ code: "pending_payouts", count: 1 },
+			],
+		}),
+	});
+	assertEquals(money.details, {
+		reason: "wallet_balance",
+		blockers: "wallet_balance,pending_funds,pending_payouts",
+	});
+	for (
+		const [message, code] of [
+			["status: the team wallet still holds money — distribute or withdraw it first", "wallet_balance"],
+			["status: money is still clearing into the team wallet — let it clear, then move it out first", "pending_funds"],
+			["status: a withdrawal from the team wallet is still in flight — let it settle first", "pending_payouts"],
+		]
+	) {
+		assertEquals(statusRefusal({ code: "55000", message }).details, { reason: code, blockers: code }, message);
+	}
+
 	// Any other status refusal is refusalFrom's.
 	const other = statusRefusal({
 		code: "22023",

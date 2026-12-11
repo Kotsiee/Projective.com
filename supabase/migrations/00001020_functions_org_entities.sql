@@ -690,7 +690,10 @@ $$;
 --                                               a team admin's granted billing right reaches the
 --                                               team's plan, never its vault or payouts, #618 (5))
 --
--- Anybody who is not an active member projects to the empty set (their row is kept, inert).
+-- Anybody who is not an active member projects to the empty set (their row is kept, inert). An
+-- ARCHIVED entity moves no money (IW-M5, SA "vault rights follow membership and the entity's state"):
+-- every active member projects to `view` alone, so its history stays readable, and a restore
+-- re-projects from the capabilities. org.set_workspace_status re-syncs on both.
 CREATE OR REPLACE FUNCTION org.fn_vault_capabilities_for(p_kind text, p_entity uuid, p_user uuid)
 RETURNS finance.vault_capability[]
 LANGUAGE plpgsql
@@ -701,18 +704,23 @@ AS $$
 DECLARE
     v_caps org.workspace_capability[];
     v_owner uuid;
+    v_status text;
     v_out finance.vault_capability[] := '{}';
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM org.fn_member_seat(p_kind, p_entity, p_user)) THEN
         RETURN '{}';
     END IF;
     v_caps := org.fn_member_capabilities(p_kind, p_entity, p_user);
-    v_owner := CASE p_kind
-        WHEN 'team' THEN (SELECT t.owner_user_id FROM org.teams t WHERE t.id = p_entity)
-        WHEN 'business' THEN (SELECT b.owner_user_id FROM org.business_profiles b WHERE b.id = p_entity)
-    END;
+    IF p_kind = 'team' THEN
+        SELECT t.owner_user_id, t.status INTO v_owner, v_status FROM org.teams t WHERE t.id = p_entity;
+    ELSIF p_kind = 'business' THEN
+        SELECT b.owner_user_id, b.status INTO v_owner, v_status FROM org.business_profiles b WHERE b.id = p_entity;
+    END IF;
 
     v_out := ARRAY['view']::finance.vault_capability[];
+    IF v_status = 'archived' THEN
+        RETURN v_out;
+    END IF;
     IF 'contribute_funds' = ANY (v_caps) THEN v_out := v_out || 'add_funds'::finance.vault_capability; END IF;
     IF 'spend_funds' = ANY (v_caps) THEN v_out := v_out || 'spend'::finance.vault_capability; END IF;
     IF 'manage_finances' = ANY (v_caps) THEN v_out := v_out || 'distribute'::finance.vault_capability; END IF;
@@ -1416,6 +1424,44 @@ COMMENT ON FUNCTION org.fn_assert_business_not_archived(uuid) IS
 P0002 when it does not exist. Locks the business row FOR SHARE. Called by every door that moves money
 into a business wallet. Internal — not executable by clients.';
 
+-- Money INTO a team wallet (IW-M5): an archived team takes nothing in, as an archived business takes
+-- nothing (#248 (k)) — its members hold only `view`, so nothing could spend it until a restore, and
+-- the archive itself was refused while the wallet held money (`wallet_balance`). A draft team still
+-- takes money in. Every door that credits a team wallet from outside calls this with the wallet's
+-- team; NULL passes. The team row is locked FOR SHARE until the caller's transaction ends, so an
+-- archive racing a credit (org.set_workspace_status locks it FOR UPDATE before it counts the
+-- blockers) either waits and sees the money, or wins and the credit sees `archived`.
+CREATE OR REPLACE FUNCTION org.fn_assert_team_not_archived(p_team uuid)
+RETURNS void
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_status text;
+BEGIN
+    IF p_team IS NULL THEN
+        RETURN;
+    END IF;
+    SELECT t.status INTO v_status FROM org.teams t WHERE t.id = p_team FOR SHARE;
+    IF v_status IS NULL THEN
+        RAISE EXCEPTION USING ERRCODE = 'P0002', MESSAGE = 'workspace: not found';
+    END IF;
+    IF v_status = 'archived' THEN
+        RAISE EXCEPTION USING
+            ERRCODE = '55000',
+            MESSAGE = 'team_not_active: this team is archived — restore it first',
+            DETAIL = pg_catalog.jsonb_build_object('team_id', p_team, 'status', v_status)::text;
+    END IF;
+END;
+$$;
+
+COMMENT ON FUNCTION org.fn_assert_team_not_archived(uuid) IS
+'Refuse 55000 team_not_active (DETAIL {team_id, status}) when the team is archived; a draft or active
+team passes, NULL passes, P0002 when it does not exist. Locks the team row FOR SHARE. Called by every
+door that moves money into a team wallet (IW-M5). Internal — not executable by clients.';
+
 -- Everything that would be stranded if a team were archived now, in a business's {code, count} shape
 -- and a fixed order — `[]` when it may be archived. The archive door refuses on the first, and the
 -- console detail lists them all before the confirm (Teams C6; TEAMS_AUDIT S3, S4):
@@ -1426,6 +1472,12 @@ into a business wallet. Internal — not executable by clients.';
 --                      cancelled · declined) is its next assignee's.
 --   live_assignments   its stage assignments still live (not declined, cancelled, released or
 --                      completed) on an active or on-hold project
+--   wallet_balance     its wallets holding a positive balance, in any currency (IW-M5): an archived
+--                      team's members hold only `view`, so the money would sit where nobody can move it
+--   pending_funds      releases still clearing into its wallets (finance.pending_releases `pending` or
+--                      `on_hold`), which would land in that wallet once they mature
+--   pending_payouts    withdrawals from its wallets still in flight, whose failure would return the
+--                      money there (the business's blocker of the same name)
 CREATE OR REPLACE FUNCTION org.fn_team_archive_blockers(p_team uuid)
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -1463,13 +1515,35 @@ BEGIN
         v_out := v_out || jsonb_build_array(jsonb_build_object('code', 'live_assignments', 'count', v_count));
     END IF;
 
+    SELECT count(*) INTO v_count FROM finance.wallets w
+     WHERE w.owner_type = 'team' AND w.owner_id = p_team AND w.balance_cents > 0;
+    IF v_count > 0 THEN
+        v_out := v_out || jsonb_build_array(jsonb_build_object('code', 'wallet_balance', 'count', v_count));
+    END IF;
+
+    SELECT count(*) INTO v_count FROM finance.pending_releases pr
+      JOIN finance.wallets w ON w.id = pr.wallet_id
+     WHERE w.owner_type = 'team' AND w.owner_id = p_team
+       AND pr.state IN ('pending'::finance.fund_state, 'on_hold'::finance.fund_state);
+    IF v_count > 0 THEN
+        v_out := v_out || jsonb_build_array(jsonb_build_object('code', 'pending_funds', 'count', v_count));
+    END IF;
+
+    SELECT count(*) INTO v_count FROM finance.payouts po
+      JOIN finance.wallets w ON w.id = po.wallet_id
+     WHERE w.owner_type = 'team' AND w.owner_id = p_team
+       AND po.status = 'pending'::finance.payout_status;
+    IF v_count > 0 THEN
+        v_out := v_out || jsonb_build_array(jsonb_build_object('code', 'pending_payouts', 'count', v_count));
+    END IF;
+
     RETURN v_out;
 END;
 $$;
 
 COMMENT ON FUNCTION org.fn_team_archive_blockers(uuid) IS
-'What stops a team being archived: [{code, count}] over escrow_held · live_assignments, in that order;
-[] when nothing does. Read by org.set_workspace_status and org.get_workspace_detail. Internal.';
+'What stops a team being archived: [{code, count}] over escrow_held · live_assignments ·
+wallet_balance · pending_funds · pending_payouts, in that order; [] when nothing does. Read by org.set_workspace_status and org.get_workspace_detail. Internal.';
 
 -- Everything that would be stranded if a business were archived now, one {code, count} per kind of
 -- blocker that applies, in a fixed order — `[]` when it may be archived. The archive door refuses on the
@@ -1641,13 +1715,16 @@ draft -> active while it answers, and org.get_workspace_detail (publish_blocker)
 
 -- Publishing needs `manage_settings`; archiving or restoring needs `archive_entity`. An entity with
 -- money in flight is not archived: a team is held to every blocker org.fn_team_archive_blockers lists
--- (money held for its work, a live stage assignment) and a business to every one
+-- (money held for its work, a live stage assignment, money in or clearing into its wallet, a
+-- withdrawal in flight) and a business to every one
 -- org.fn_business_archive_blockers lists, each refused on the first with DETAIL {blockers}. A restore —
 -- `restore`, or its target named outright — lands where org.fn_workspace_restore_target says
 -- (Decision #250 (c)): naming the other status is refused `22023 restore_target:` with DETAIL {target},
 -- so nobody publishes an entity by restoring it, or sends a published one back to draft. A draft is
 -- published only once its profile is complete (Decision #720): refused `55000 publish_incomplete:` on
--- org.fn_publish_blocker's part, which DETAIL names as {next}.
+-- org.fn_publish_blocker's part, which DETAIL names as {next}. Vault rights follow the state (IW-M5):
+-- an archive re-projects every member to `view`, a restore re-projects from the capabilities
+-- (org.fn_sync_vault_permissions, in the same transaction).
 CREATE OR REPLACE FUNCTION org.set_workspace_status(p_kind text, p_id uuid, p_status text)
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -1726,13 +1803,16 @@ BEGIN
             WHEN 'team' THEN org.fn_team_archive_blockers(p_id)
             ELSE org.fn_business_archive_blockers(p_id) END;
         IF jsonb_array_length(v_blockers) > 0 THEN
-            -- A team's two refusals keep their `status:` sentences; a business's MESSAGE leads with the
+            -- A team's refusals keep their `status:` sentences; a business's MESSAGE leads with the
             -- blocker's code. Both carry every blocker in DETAIL.
             RAISE EXCEPTION USING
                 ERRCODE = '55000',
                 MESSAGE = CASE WHEN p_kind = 'team' THEN CASE v_blockers->0->>'code'
                         WHEN 'escrow_held' THEN 'status: money is held in escrow for this team — let it release first'
-                        ELSE 'status: this team is still assigned to live work — finish or hand it back first' END
+                        WHEN 'live_assignments' THEN 'status: this team is still assigned to live work — finish or hand it back first'
+                        WHEN 'wallet_balance' THEN 'status: the team wallet still holds money — distribute or withdraw it first'
+                        WHEN 'pending_funds' THEN 'status: money is still clearing into the team wallet — let it clear, then move it out first'
+                        ELSE 'status: a withdrawal from the team wallet is still in flight — let it settle first' END
                     ELSE (v_blockers->0->>'code') || ': ' || CASE v_blockers->0->>'code'
                         WHEN 'escrow_held' THEN 'money is held in escrow for this business — let it release first'
                         WHEN 'live_projects' THEN 'this business still has live projects — complete or archive them first'
@@ -1753,6 +1833,9 @@ BEGIN
     INSERT INTO security.audit_logs (user_id, action, entity_table, entity_id, metadata)
     VALUES (v_uid, p_kind || '.status_changed', CASE p_kind WHEN 'team' THEN 'org.teams' ELSE 'org.business_profiles' END, p_id,
             jsonb_build_object('from', v_current, 'to', v_to));
+    IF v_to = 'archived' OR v_current = 'archived' THEN
+        PERFORM org.fn_sync_vault_permissions(p_kind, p_id);
+    END IF;
     RETURN jsonb_build_object('id', p_id, 'status', v_to);
 END;
 $$;

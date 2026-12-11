@@ -8,8 +8,8 @@
 > owns the open rows of [`PRODUCTION_READINESS.md`](../readiness/PRODUCTION_READINESS.md) §C
 > (Security & access control); §0.6 maps each row to its prompt.
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 9 open, 16 done (§0 ledger).
-> Runnable now: ARC1, MIN1, X2 (its 🧑 ruled A, #529); X1 stops at its 🧑 at once.
+> **Verified against code 2026-11-23 at `f2e25929`.** 8 open, 17 done (§0 ledger).
+> Runnable now: MFA2, MIN1, X2 (its 🧑 ruled A, #529); X1 stops at its 🧑 at once.
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -52,6 +52,7 @@ IW-M10 (§0.0).
 | ERA3 | Scheduling an erasure leaves every seat (`org.fn_leave_all_seats`), a switch to client and the explicit erasure the team seats only, behind an `owns_teams` blocker; the stake redistributes by the split rule; Settings lists the seats before CONFIRM; a cancel restores none (IW-H5, K7, F3; #610 (A), #623) | `1f5c2e86` | `1f5c2e86^` |
 | ERA4 | The account erasure first captures a legal hold (the identity set as one Vault secret, service role only), destroyed by `security-legal-hold-purge` once its classes pass under the current dials; `security.erasure_log` takes a PII-free tombstone per completed erasure, which the erasure sweep PUTs to the `ERASURE_TOMBSTONE_*` bucket and confirms; `security.replay_erasures` and the SYSTEM_ARCHITECTURE restore runbook; Privacy Policy 1.3 DRAFT (K1, F1; #610 (B), #631) | `ERA4SHA` | `ERA4SHA^` |
 | LOW1 | The Low identity findings: IW-L3's comments, IW-L4's switch tests, IW-L5's restricted Settings refusal, the shared `readUserSession`, IW-L6's enterprise arm recorded (items 1–3, 8, 9); then `/join` reads its OAuth pre-fill from the verified session and its under-13 lock from the server's cookie, `/register` · `/onboarding` · `/reset` answer 308, and `safeRedirect` refuses every `/api` door but the two download doors (items 4–7; C24) | `75b39a6d`, `e8b563b8`, `6b4cf32b`, `77b44320` (+ `78b2ea3b` items 4–7) | `78b2ea3b^` |
+| ARC1 | An archived team or business projects every member to `view`, re-synced on archive and restore; a team's archive waits for `wallet_balance`, `pending_funds` and `pending_payouts`; an archived team takes no money in (`org.fn_assert_team_not_archived` in the top-up, its replay, the transfer in, the deposit-rule doors and the simulator); probe `team_archive_money.sql` (IW-M5). One finance follow-up: §0.4 | `ARC1SHA` | `ARC1SHA^` |
 
 ### 0.1 Run order
 
@@ -60,8 +61,8 @@ IW-M10 (§0.0).
 | **2 — Approved hygiene**  | ✅ HK1 (#614)             | SQL                    | Landed (§0.0).                                                                                                                                                      |
 | **3 — The erasure chain** | ✅ ERA1 (#616) → ✅ ERA2 (#620) → ✅ ERA3 (#623) → ✅ ERA4 (#631) | SQL | Landed (§0.0): scope, windows, seats, then the vault, which captures the identity set before ERA1's erasure blanks it. |
 | **4 — SSO hidden**        | ✅ SSO1 (#613)            | app                    | Landed (§0.0).                                                                                                                                                      |
-| **5 — Archive**           | ARC1                      | SQL                    | After ERA3 (`00001020`; landed, #623).                                                                                                                                            |
-| **6 — MFA and the guard** | ✅ MFA1 (#612) → MFA2 → MFA3 | app · SQL+app · SQL    | MFA1 done (#612). MFA2 follows ARC1 (`00001020`; ERA4 landed on `00001060`, #631). MFA3 runs inside the F·DB phase.                                        |
+| **5 — Archive**           | ✅ ARC1                   | SQL                    | Landed (§0.0).                                                                                                                                                                    |
+| **6 — MFA and the guard** | ✅ MFA1 (#612) → MFA2 → MFA3 | app · SQL+app · SQL    | MFA1 done (#612). MFA2 follows ARC1 (landed; ERA4 landed on `00001060`, #631). MFA3 runs inside the F·DB phase.                                        |
 | **7 — Minors**            | MIN1; MIN2                | app (+1 SQL step); SQL | MIN1 any time. MIN2 after MFA2 (`00001020`), ⚖️ off; its 🧑 is ruled A (#611): business seats only.                                                                 |
 | **8 — Last**              | RLS1                      | SQL                    | It breaks every invoker reader of other people's names, so every other track's readers move first.                                                                  |
 | **Any time**              | ✅ LOW1                   | app                    | Landed (§0.0).                                                                                                                                                      |
@@ -72,17 +73,17 @@ IW-M10 (§0.0).
 - **Part B names.** §B.3's steps map onto this file as:
   - the erasure chain = ERA1 → ERA4 (all done, §0.0);
   - the F6 SSO-panel flag = SSO1 (done, §0.0);
-  - IW-M5 = ARC1;
+  - IW-M5 = ARC1 (done, §0.0);
   - MFA + session guard = MFA1 (done, §0.0) → MFA3;
   - IW-M13 = RLS1.
   - Not in §B.3: HK1 and LOW1 (done, §0.0), MIN1, MIN2, X1 and X2.
-- **One identity SQL session at a time.** The SQL chain (ARC1 →
+- **One identity SQL session at a time.** The SQL chain (✅ ARC1 →
   MFA2 → MIN2 → RLS1) is serial, so the track holds at most one of the two shared-DB slots (§B.0
   rule 1). App-lane prompts (MIN1's app half) run beside it.
 
 ### 0.2 May not run in parallel (same files)
 
-- ARC1 / MFA2 / MIN2: `00001020`.
+- MFA2 / MIN2: `00001020`.
 - Every prompt that edits `00002510` (MFA2, MFA3, MIN2): one at a time, across **all** tracks.
 
 ### 0.3 Cross-track conflicts (§B.0 hot files)
@@ -92,7 +93,7 @@ IW-M10 (§0.0).
 | `00001240` (finance money)           | MFA3 (`finance.begin_payout`)          | FBP DB1–DB8, PM-WP4                               | MFA3 runs only in a slot of F's serial chain that the coordinator hands it.                                                                 |
 | `00005060` (jobs)                    | none open (ERA2's and ERA4's rows landed, #620, #631) | finance, comms, PM, scheduling, security | One writer at a time. Use the `to_regproc` dormant-row guard jobs-sql uses. `search-query-log-retention`, `security-log-retention` and `security-legal-hold-purge` are seeded: no edit. |
 | `00001155` (sessions)                | —                                      | every SCH work package                            | No identity prompt touches it.                                                                                                              |
-| `00001020` (workspaces)              | ARC1, MFA2, MIN2 (ERA3's landed, #623) | SA G4 = F's payout gate (M4); also F·splits (M10) | Never at the same time as F's payout-gate or splits prompt.                                                                                 |
+| `00001020` (workspaces)              | MFA2, MIN2 (ERA3's and ARC1's landed, #623) | SA G4 = F's payout gate (M4); also F·splits (M10) | Never at the same time as F's payout-gate or splits prompt.                                                                                 |
 | `00001060` (erasure)                 | MFA2 (ERA1–ERA4 landed, #631)          | SEC G16 (landed with ERA1, #616); T&S P1d's arm (landed with ERA4, #631) | The T track never writes this file: P1d's `ops.refusal_counts` arm landed in this chain.                                    |
 | `00001300` (comms)                   | none open (ERA1 landed one exception, #616) | SEC L2/L4–L8, CAS messaging                  | The erasure's message clause lives in `00001060` and reads comms tables; ERA1 allowed it one change in `tg_message_revisions_append_only`. Its probe is the contract (§0.4). MIN1 edits `00001310`, M's notify file. |
 | `00002510` (grants)                  | MFA2, MFA3, MIN2                       | many                                              | One writer at a time; rebase on the latest main before editing.                                                                             |
@@ -102,8 +103,7 @@ IW-M10 (§0.0).
 
 Shared files outside §B.0 that still collide:
 
-- `00001210`: ARC1's possible hand-off and RLS1's `finance.list_ledger` move, against any open F·DB
-  prompt on that file.
+- `00001210`: RLS1's `finance.list_ledger` move, against any open F·DB prompt on that file.
 - `00001400`: avoided on purpose. The retention sweeps live in `00001060` §7 (OPS4's
   `search.fn_prune_query_logs`, ERA2's `security.fn_prune_security_logs` and `fn_retention_period`,
   #620), because M·search (CAS S11/S14, RED WP14) edits `00001400`.
@@ -120,8 +120,12 @@ Shared files outside §B.0 that still collide:
 - **ERA3 ↔ F·splits (M10).** Met: ERA3 landed (#623) and reaches the split rule only through
   `org.fn_rebalance_departed_stake`; a later change to that rule keeps `erasure_seats.sql` and
   `workspace_member_stakes.sql` green.
-- **ARC1 → F.** A finance door that still admits an archived team is fixed in F's window (`00001210`
-  / `00001240`): ARC1 writes the helper, F writes the call site.
+- **ARC1 → F (one door left).** ARC1 wrote the helper and, with no F window open, the callers too:
+  the top-up and its replay, the transfer in, the deposit-rule doors and the simulator refuse
+  an archived team. `finance.settle_card_payment` (`00001230`) is F's: it credits a team card top-up
+  captured after the archive, where a business's is held for reconciliation (`business_archived`,
+  #248 (k)). The team's twin needs its reconciliation code in the ops view, the refund door and
+  `ledger-health.ts`.
 - **MFA2 ⏳ F·UI2/UI3** for the withdrawal dialog's submit hook (`WalletDialogs.tsx`,
   `WalletHome.island.tsx`), or MFA2 hands them the helper.
 - **MFA3 ⏳ the F·DB phase**: the `00001240` serial chain, and `00001230` (DB6 landed, #532), never with SBP
@@ -180,7 +184,8 @@ statement and the legal hold's contents (built, ERA4, #631), the AML "No" (X2), 
 - **ERA4 (built as the default, #631).** The hold stores the dates its classes run from and the
   jurisdiction, never a computed purge date, so a changed dial applies at the next purge.
 - **MFA2.** The SQL step-up helper also checks that the session is live.
-- **ARC1.** A `pending_funds` team-archive blocker sits beside `wallet_balance`.
+- **ARC1 (built as the default).** A `pending_funds` team-archive blocker sits beside
+  `wallet_balance`; ARC1 also added `pending_payouts`, the business's twin.
 
 ### 0.6 PRODUCTION_READINESS §C — row → work order
 
@@ -342,74 +347,6 @@ commit as the work:
 
 ---
 
-## 6. Phase 5 — Workspace archive (IW-M5)
-
-### ARC1 — An archived workspace holds no money rights and strands no money
-
-```text
-PROMPT ARC1: An archived workspace holds no money rights and strands no money
-
-ROLE: Postgres workspace engineer at the finance boundary. SQL lane. ERA3 landed (#623). 00001020
-is a hot file (§0.3).
-
-CONTEXT:
-  Findings: IW-M5.
-  - org.set_workspace_status re-projects no vault rights.
-  - Team archive has no wallet_balance blocker.
-  - The team money doors' archived checks were never verified (audit §9).
-  Precedent: a business already refuses archive on wallet_balance and pending_payouts
-  (fn_business_archive_blockers), and takes no money in once archived (#248 (k)).
-  The rule restored is SA:1965-1971: vault rights follow membership and the entity's state. No
-  ruling is needed (IDG §3).
-
-FILES:
-  - supabase/migrations/00001020_functions_org_entities.sql:
-    - fn_vault_capabilities_for (:691): an archived entity projects to 'view' only;
-    - set_workspace_status (:1495): call fn_sync_vault_permissions(kind, id) after archive AND
-      after restore;
-    - fn_team_archive_blockers (:1334): add wallet_balance and pending_funds.
-  - supabase/probes/team_archive_money.sql (new). Keep business_lifecycle.sql and
-    vault_sync_backstop.sql green.
-  - packages/types/workspace (the archive blocker codes, if they are typed) and the console's
-    blocker copy in features/workspaces, for the two new codes.
-  - Docs: documentation/database/org/Functions.md; PRODUCT_MANAGEMENT.md (the Workspace entity row:
-    a team's blockers); PRODUCT_SPEC.md §Freelancers & Teams (Settings and the lifecycle), if it
-    lists them.
-
-STEPS:
-  1. Reproduce: archiving a team whose vault wallet holds money or pending releases succeeds today,
-     and its members keep spend, withdraw and distribute on vault_permissions.
-  2. fn_team_archive_blockers adds two codes after the existing two, in this order:
-     - wallet_balance: any team wallet above 0, in any currency;
-     - pending_funds: finance.pending_releases owed to a team wallet that are still pending or
-       on_hold.
-  3. Projection: an archived team or business projects every member to 'view', so history stays
-     readable. A restore re-projects from capabilities. Both go through fn_sync_vault_permissions.
-  4. Probe every team money door against an archived team: top-up, transfer in, contribute, spend,
-     distribute, withdraw and recurring deposit.
-     - With 'view'-only rights, the vault doors refuse.
-     - A door that skips fn_has_vault_capability and still admits an archived team is a FINANCE
-       fix: 00001210 and 00001240 belong to the F track. List it and hand it to F's open window.
-       Write org.fn_assert_team_not_archived here, mirroring fn_assert_business_not_archived; F
-       writes the call site.
-
-SQL SESSION RULES: run probes with `deno task test:probes`. At most 2 SQL sessions on the one
-local DB at once, on disjoint migration files; announce each reset first. Finish with your own
-clean `deno task test:probes:fresh`.
-
-SAME CHANGE: migrations in place; the docs; PRODUCT_MANAGEMENT's Workspace entity row (the team
-blockers).
-
-ACCEPTANCE:
-  - team_archive_money.sql green:
-    - archive is refused on wallet_balance and on pending_funds;
-    - an archived team's members hold only 'view';
-    - a restore gives the rights back.
-  - `deno task test:probes` green; your own clean `deno task test:probes:fresh`.
-```
-
----
-
 ## 7. Phase 6 — MFA and the sensitive-route guard (ruling I3)
 
 ### MFA2 — The sensitive-route guard: AAL2 step-up and a live-session check
@@ -418,7 +355,7 @@ ACCEPTANCE:
 PROMPT MFA2: The sensitive-route guard: an AAL2 step-up and a live-session check on six actions
 
 ROLE: Auth and security engineer. SQL lane for steps 2 and 3 (00001001, 00001020, 00001060); app
-lane for the rest. MFA1 done (#612); ⏳ ARC1 (00001020). ERA4 landed on 00001060 (#631).
+lane for the rest. MFA1 done (#612); ARC1 landed on 00001020. ERA4 landed on 00001060 (#631).
 
 CONTEXT:
   Findings: IW-M12 and F9. Access tokens live 1 hour and are verified locally, so a banned, erased

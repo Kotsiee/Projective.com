@@ -34,8 +34,8 @@ signed-in person).
 | Tier             |   Score | Flows counted | ✅ |  🟡 | ❌ | Critical not ✅ |
 | :--------------- | ------: | ------------: | -: | --: | -: | --------------: |
 | **Investor MVP** | **92%** |            61 | 52 |   9 |  0 |               7 |
-| **UAT**          | **87%** |           194 | 144 |  48 |  2 |              12 |
-| **Production**   | **81%** |           257 | 165 |  76 | 16 |              20 |
+| **UAT**          | **87%** |           194 | 145 |  47 |  2 |              12 |
+| **Production**   | **81%** |           257 | 166 |  75 | 16 |              20 |
 
 Seven ⏸ flows are excluded. The flow scores run higher than PRODUCTION_READINESS.md's because most
 flows complete end to end today; what they lack sits mostly in the platform layer that file tracks
@@ -46,7 +46,7 @@ flows complete end to end today; what they lack sits mostly in the platform laye
 | ID — Identity, account, profile & public site    |    56 | 35 | 18 |  1 |  2 |   81% |
 | MK — Discovery, marketplace, checkout & sessions |    66 | 40 | 21 |  4 |  1 |   81% |
 | PJ — Projects, collaboration, files & calendar   |    78 | 59 | 16 |  1 |  2 |   89% |
-| MW — Money, workspaces, legal & operator         |    64 | 31 | 21 | 10 |  2 |   70% |
+| MW — Money, workspaces, legal & operator         |    64 | 32 | 20 | 10 |  2 |   71% |
 
 **Critical flows not yet ✅, by the tier they gate:**
 
@@ -457,7 +457,7 @@ Public pricing is ID-04.
 | MW-37 | Team and business channels                                 | Team admin, Business member | `/teams/:h/channels/*`                            | ✅     | Normal   | UAT  | — (#306)                                                                                        |
 | MW-38 | Team payout splits and distribution                        | Team admin                  | `/teams/:h/payouts`, `/api/workspace/payout`      | 🟡     | Critical | MVP  | Co-op split works; Finder's fee and Benevolent dictator need Pro Team (bought on `/pricing`, SBP S4); a team below Pro is paid as Co-op and a departed finder gets 0 (DB20, #579) |
 | MW-39 | Transfer ownership                                         | Team admin, Business member | `/api/workspace/transfer-ownership`               | 🟡     | High     | UAT  | Atomic, but no step-up (PRD-C17)                                                                |
-| MW-40 | Archive or restore a team                                  | Team admin                  | Settings, `/api/workspace/update`                 | 🟡     | High     | UAT  | Blockers check held escrow and live assignments only; no wallet-balance blocker (ARC1)          |
+| MW-40 | Archive or restore a team                                  | Team admin                  | Settings, `/api/workspace/update`                 | ✅     | High     | UAT  | — (ARC1, `ARC1SHA`: wallet, clearing and withdrawal blockers; the vault read-only while archived)                |
 | MW-41 | Team verification, analytics, Standing modules             | Team admin                  | `/teams/:h/{verification,analytics,standing}`     | ❌     | Normal   | PROD | `ModulePlaceholder` "Not built yet" (`ModuleScreen.tsx:224-240`; PRD-A3)                        |
 
 ### Businesses & enterprise
@@ -675,3 +675,4 @@ editing (MK-48), session cancel and attendance (MK-52, MK-53) and the operator's
 | 2026-12-01 | Cohorts walked live, the seller's half: MK-40 🟡 → ✅ (a seller cancels a cohort with a sold seat before it starts and the seat is refunded in full, opens the next one with seats and a minimum shown to buyers, and adds and renames its sittings from the session sidebar) | 92% | 87% | 81% |
 | 2026-12-01 | MARKETPLACE SC9 phase 2 step 2 (#659, `d53b0c92`): MK-47 ❌ → 🟡 (ASSET phase 2 landed: a 1 GiB file to sell, uploaded from the product editor, resumed after going offline and after a reload, was checked in the background against the whitelist, the archive rules and the safety node's large-file scan, and attached) | 92% | 87% | 81% |
 | 2026-12-01 | Google One Tap (#665): ID-17 narrowed (One Tap on `/login` and `/join`, its ID token exchanged through GoTrue with a server-held nonce, landing as the PKCE callback does); no row flips, still 🟡 on PRD-C14's hosted nonce and a live Google run | 92% | 87% | 81% |
+| 2026-12-11 | ARC1 (`ARC1SHA`): MW-40 🟡 → ✅ (a team's archive now waits for money in, clearing into or leaving its wallets, and an archived team's vault is read-only until a restore) | 92% | 87% |  81% |

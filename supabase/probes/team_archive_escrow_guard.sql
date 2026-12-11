@@ -142,6 +142,9 @@ BEGIN
     END IF;
 
     SET LOCAL session_replication_role = replica;
+    -- Its wallets emptied: a team holding money is refused archive on `wallet_balance` (IW-M5), which
+    -- team_archive_money.sql pins; this probe pins the other blockers.
+    UPDATE finance.wallets SET balance_cents = 0 WHERE owner_type = 'team' AND owner_id = v_team;
     INSERT INTO projects.stage_assignments (project_stage_id, assignee_type, team_id, assigned_by, status)
     VALUES (v_stage, 'team', v_team, v_payer, 'completed')
     RETURNING id INTO v_assignment;

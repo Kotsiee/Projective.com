@@ -108,6 +108,11 @@ BEGIN
         OR EXISTS (SELECT 1 FROM projects.stage_assignments sa WHERE sa.team_id = v_team) THEN
         RAISE EXCEPTION 'FAIL fixture: studiofern holds an escrow or an assignment, so it cannot archive';
     END IF;
+    SET LOCAL session_replication_role = replica;
+    -- Its wallets emptied: a team holding money is refused archive on `wallet_balance` (IW-M5), which
+    -- team_archive_money.sql pins; this probe pins the other blockers.
+    UPDATE finance.wallets SET balance_cents = 0 WHERE owner_type = 'team' AND owner_id = v_team;
+    SET LOCAL session_replication_role = origin;
     INSERT INTO probe_ids VALUES
         ('team', v_team), ('lead', v_lead), ('member', v_member), ('biz', v_biz), ('biz_owner', v_biz_owner);
 END $$;

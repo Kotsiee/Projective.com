@@ -263,22 +263,31 @@ export type BusinessArchiveBlockerCode = z.infer<typeof BusinessArchiveBlockerCo
 
 /**
  * What stops a team being archived (`org.fn_team_archive_blockers`), in the order the database checks
- * them: money held in escrow for the team's work, then a live stage assignment. The archive refusal
- * keeps its `status:` sentence and carries every blocker in DETAIL (Teams C6).
+ * them: money held in escrow for the team's work, a live stage assignment, money in a team wallet,
+ * money still clearing into one, then a withdrawal from one still in flight (IW-M5). The archive
+ * refusal keeps its `status:` sentence and carries every blocker in DETAIL (Teams C6).
  */
-export const TeamArchiveBlockerCode = z.enum(["escrow_held", "live_assignments"]);
+export const TeamArchiveBlockerCode = z.enum([
+	"escrow_held",
+	"live_assignments",
+	"wallet_balance",
+	"pending_funds",
+	"pending_payouts",
+]);
 export type TeamArchiveBlockerCode = z.infer<typeof TeamArchiveBlockerCode>;
 
 /** Every archive blocker code either kind can be refused with. */
 export const ArchiveBlockerCode = z.enum([
 	...BusinessArchiveBlockerCode.options,
 	"live_assignments",
+	"pending_funds",
 ]);
 export type ArchiveBlockerCode = z.infer<typeof ArchiveBlockerCode>;
 
 /**
  * One kind of blocker and how many of it there are (escrows; stage assignments, for
- * `live_assignments`; currencies, for `on_account_owed`; wallets, for `wallet_balance`).
+ * `live_assignments`; currencies, for `on_account_owed`; wallets, for `wallet_balance`; clearing
+ * releases, for `pending_funds`).
  */
 export const ArchiveBlockerSchema = z.object({
 	code: ArchiveBlockerCode,

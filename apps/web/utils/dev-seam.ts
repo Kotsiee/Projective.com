@@ -435,9 +435,10 @@ export type DevBusinessKyb = "auto" | "unverified" | "in_review" | "action_neede
 
 /**
  * The simulated lifecycle on a team's Settings module (Teams C6): `auto` shows the server's read;
- * `draft` (Publish in the header band), `active` (Archive…), `escrow_held` / `live_assignments` (the
- * archive blockers in its place), `archived_published` / `archived_draft` (Restore as active / as a
- * draft). Its own axis because every seeded team is active with nothing in flight. Client-side: the
+ * `draft` (Publish in the header band), `active` (Archive…), `escrow_held` / `live_assignments` /
+ * `wallet_balance` / `pending_funds` (the archive blockers in its place, IW-M5),
+ * `archived_published` / `archived_draft` (Restore as active / as a draft). Its own axis because
+ * every seeded team is active with nothing but its wallet's money in the way. Client-side: the
  * database and every lifecycle door are unchanged.
  */
 export type DevTeamSettings =
@@ -446,6 +447,8 @@ export type DevTeamSettings =
 	| "active"
 	| "escrow_held"
 	| "live_assignments"
+	| "wallet_balance"
+	| "pending_funds"
 	| "archived_published"
 	| "archived_draft";
 
@@ -1342,6 +1345,8 @@ const TEAM_SETTINGS_SIMS: readonly DevTeamSettings[] = [
 	"active",
 	"escrow_held",
 	"live_assignments",
+	"wallet_balance",
+	"pending_funds",
 	"archived_published",
 	"archived_draft",
 ];

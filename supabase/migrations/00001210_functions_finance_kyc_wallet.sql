@@ -823,14 +823,17 @@ BEGIN
                 v_to.currency, p_currency USING ERRCODE = '22023';
         END IF;
 
-        IF NOT finance.fn_can_move_wallet_funds(v_to.id) THEN
-            RAISE EXCEPTION 'Not authorised to move funds into this wallet.' USING ERRCODE = '42501';
-        END IF;
-
-        -- A simulation never reaches a state the real doors refuse: an archived business takes no
-        -- money in (Decision #248 (k)).
+        -- A simulation never reaches a state the real doors refuse: an archived business or team
+        -- takes no money in (Decision #248 (k), IW-M5). Asked before the authority, which an
+        -- archive narrows to `view`, so the refusal says why.
         IF v_to.owner_type = 'business' THEN
             PERFORM org.fn_assert_business_not_archived(v_to.owner_id);
+        ELSIF v_to.owner_type = 'team' THEN
+            PERFORM org.fn_assert_team_not_archived(v_to.owner_id);
+        END IF;
+
+        IF NOT finance.fn_can_move_wallet_funds(v_to.id) THEN
+            RAISE EXCEPTION 'Not authorised to move funds into this wallet.' USING ERRCODE = '42501';
         END IF;
     END IF;
 
@@ -918,7 +921,7 @@ COMMENT ON FUNCTION finance.simulate_wallet_transaction(uuid, uuid, bigint, text
 'DEVELOPER SIMULATOR — moves REAL money. Refuses unless security.platform_params
 finance_simulation_enabled is true (seeded false; flipping it needs human sign-off), refuses an
 unauthenticated caller, and requires finance.fn_can_move_wallet_funds on every wallet touched; never
-credits an archived business (55000 business_not_active).
+credits an archived business (55000 business_not_active) or team (55000 team_not_active).
 Writes genuine finance.transactions lines tagged reason = simulated_<type>, ref_table = simulation.
 Never converts currency. EXECUTE is granted to authenticated only.';
 -- #endregion
@@ -3417,6 +3420,14 @@ BEGIN
     ) THEN
         RAISE EXCEPTION 'You can only transfer between your own wallets' USING ERRCODE = '42501';
     END IF;
+    -- Money landing in a business or team wallet is a contribution: a draft takes it, an archived one
+    -- takes nothing in (Decision #248 (k), IW-M5). Asked before add_funds, which an archive narrows to
+    -- `view`, so the refusal says why.
+    IF v_to.owner_type = 'business' THEN
+        PERFORM org.fn_assert_business_not_archived (v_to.owner_id);
+    ELSIF v_to.owner_type = 'team' THEN
+        PERFORM org.fn_assert_team_not_archived (v_to.owner_id);
+    END IF;
     -- Paying into a shared wallet is the vault's `add_funds`, which a member holds only through the
     -- workspace's contribute_funds (FINANCE_AUDIT V4); belonging to it is not enough.
     IF v_to.owner_type IN ('team', 'business', 'enterprise')
@@ -3424,11 +3435,6 @@ BEGIN
         RAISE EXCEPTION 'missing_permission: add_funds'
             USING ERRCODE = 'PK403',
                   HINT = 'Ask the owner or an admin for permission to add funds to this account.';
-    END IF;
-    -- Money landing in a business wallet is a contribution: a draft takes it, an archived business
-    -- takes nothing in (Decision #248 (k)).
-    IF v_to.owner_type = 'business' THEN
-        PERFORM org.fn_assert_business_not_archived (v_to.owner_id);
     END IF;
     IF v_from.currency <> v_to.currency THEN
         RAISE EXCEPTION 'Both wallets must hold % — a transfer is not a currency conversion', v_from.currency
@@ -3483,9 +3489,10 @@ COMMENT ON FUNCTION finance.transfer_funds(uuid, uuid, bigint, text, text) IS
 to), same currency only. Leaving a vault needs the withdraw capability and the member''s spending limit;
 leaving a business wallet passes finance.fn_assert_business_spend (KYB, the envelope, the approval
 threshold), and leaving an enterprise vault its KYB. Landing in a vault needs its add_funds capability,
-and never lands in an archived business''s wallet. Idempotent on the attempt key. Refusals: 42501 not
-allowed · 22023 bad input or key · PB404 wallet gone · PX409 different currencies · 55000
-business_not_active (an archived destination, or a source the spend gate refuses) · PK403 KYB, or
+and never lands in an archived business''s or team''s wallet. Idempotent on the attempt key. Refusals:
+42501 not allowed · 22023 bad input or key · PB404 wallet gone · PX409 different currencies · 55000
+business_not_active (an archived destination, or a source the spend gate refuses) or team_not_active
+(an archived destination) · PK403 KYB, or
 missing_permission: add_funds · PA403 spending limit or approval · PF402 not enough.';
 
 -- Distribute part of a TEAM vault to its members by their agreed stakes

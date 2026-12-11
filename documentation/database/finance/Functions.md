@@ -1072,8 +1072,9 @@ finance.simulate_wallet_transaction(
 2. `auth.uid()` is present, or `42501`.
 3. `finance.fn_can_move_wallet_funds` holds on **every** wallet touched — source **and**
    destination. A destination owned by an **archived** business is refused `55000
-   business_not_active` (`org.fn_assert_business_not_archived`, Decision #248 (k)) — a simulation
-   never reaches a state the real doors refuse.
+   business_not_active` (`org.fn_assert_business_not_archived`, Decision #248 (k)), and one owned
+   by an archived team `55000 team_not_active` (`org.fn_assert_team_not_archived`, IW-M5), both
+   before the destination's authority — a simulation never reaches a state the real doors refuse.
 4. `EXECUTE` is `authenticated` only (never `anon`; deliberately not `service_role`).
 
 **Direction matrix** — which side of a movement a type touches is not a caller decision:
@@ -1623,9 +1624,10 @@ to_wallet)` — a published business (`55000`, BB5), KYB (`PK403`), the mover's 
 approval threshold (`PA403`); an enterprise source passes the same gate's KYB (`PK403`, K4); a team or
 enterprise vault source clears the member's spending limit (`PA403`); the source must hold the amount
 (`PF402`). Money landing in a
-business wallet is a contribution, refused when the business is **archived** (`55000
-business_not_active`, `org.fn_assert_business_not_archived`, checked after the landing check —
-Decision #248 (k)); a draft's still lands. The ledger lines are `transfer_out` / `transfer_in`, each
+business or team wallet is a contribution, refused when its owner is **archived** (`55000
+business_not_active`, `org.fn_assert_business_not_archived`, Decision #248 (k); `55000
+team_not_active`, `org.fn_assert_team_not_archived`, IW-M5), checked after the landing check and
+before `add_funds`, which an archive narrows to `view`; a draft's still lands. The ledger lines are `transfer_out` / `transfer_in`, each
 pointing at the OTHER wallet (`ref_table = 'wallets'`), and a vault on either side gets a
 `finance.ledger_audit` row carrying the note. Returns `{ amount_minor, currency, from_wallet,
 to_wallet, replayed }`.
@@ -2067,14 +2069,17 @@ Opens (or replays) one `finance.inbound_payments` row and registers the attempt 
 `22023`, a key still in flight for another request is `PX409`). A repeat of the same request returns
 the existing row with `replayed: true` — except that a replay a card could still pay (the row is
 `requires_payment` or `failed`, either purpose) into the wallet of a business archived since it began
-is refused `55000 business_not_active:` as a new attempt is (Decision #248 (k)), so a replay charges
-nobody for money the business cannot take in.
+is refused `55000 business_not_active:` as a new attempt is (Decision #248 (k)), and into a team's
+`55000 team_not_active:` (IW-M5), so a replay charges nobody for money its owner cannot take in.
 
 - **`wallet_topup`** — the caller's own wallet or a vault they may `add_funds` to; the currency must be
   the wallet's; the amount is the caller's. A business wallet whose business is **archived** is
   refused `55000 business_not_active: this business is archived — restore it first`
-  (`org.fn_assert_business_not_archived`, after the `add_funds` check — Decision #248 (k)); a draft's
-  is not (#236 (f)). A card checkout's top-up of a business wallet is this branch too.
+  (`org.fn_assert_business_not_archived`, Decision #248 (k)), and an archived team's `55000
+  team_not_active: this team is archived — restore it first` (`org.fn_assert_team_not_archived`,
+  IW-M5), both before the `add_funds` check, which an archive narrows to `view`; a draft's is not
+  (#236 (f)). A team's card captured after it was archived is still credited at settlement (the
+  business's reconciliation below has no team arm yet). A card checkout's top-up of a business wallet is this branch too.
 - **`escrow_lock`** — the caller must pass `projects.fn_can_fund_project`, the funder predicate
   `fund_stage` asks (`PK403 not_funder`, BB2; it replaced a `has_project_access` + payer check); the
   amount is **never the caller's**: it is `projects.fn_stage_funding_need`'s
@@ -2615,7 +2620,7 @@ Proven by `supabase/probes/pending_window.sql`.
   can lead to a charge — a new amount, or resuming a paused rule — is the caller's consent:
   `created_by` becomes the caller and the card is re-checked as at creation (an active Stripe funding
   card of the wallet's owner or of the caller, else `42501` "this deposit charges another member's
-  card", or `55000` when the card is gone; not an archived business, `55000`). Pausing and archiving
+  card", or `55000` when the card is gone; not an archived business or team, `55000`). Pausing and archiving
   stop charges and need no consent: the author is untouched. A resume clears `failure_count` /
   `last_error` and rolls a past-due `next_run_at` to one interval from now (missed periods are never
   charged); archiving sets `active = false`, `archived_at = now()`, final. Every change writes one
@@ -2626,12 +2631,14 @@ Proven by `supabase/probes/pending_window.sql`.
   [Policies.md](Policies.md).
 - `finance.create_deposit_rule(p_wallet_id, p_amount, p_currency, p_interval, p_source_method_id)` (user)
   — `add_funds` on the wallet; not an **archived** business's wallet (`55000 business_not_active`,
-  `org.fn_assert_business_not_archived`, Decision #248 (k) — a draft's is fine); an ACTIVE Stripe
+  `org.fn_assert_business_not_archived`, Decision #248 (k) — a draft's is fine) or team's (`55000
+  team_not_active`, `org.fn_assert_team_not_archived`, IW-M5), asked before `add_funds`; an ACTIVE Stripe
   funding card of the wallet's owner or the caller; the wallet's currency; first charge one interval
   from now; stamps `created_by`.
 - `finance.fn_deposit_charge_target(p_rule)` (internal) — what a due run is charged to, re-authorised
-  now: the author AS THEM, the card still active on a Stripe Customer, and — for a business wallet —
-  the business not archived (`refusal` "Paused: this business is archived — …", Decision #248 (k)), so
+  now: the author AS THEM, the card still active on a Stripe Customer, and — for a business or team
+  wallet, asked before the author's `add_funds` — its owner not archived (`refusal` "Paused: this
+  business is archived — …", Decision #248 (k); "Paused: this team is archived — …", IW-M5), so
   `claim_due_deposit_rules` pauses that rule (or cancels an unbound retry) and charges nothing.
 - `finance.claim_due_deposit_rules(p_limit)` (processor, the scheduler) — `FOR UPDATE SKIP LOCKED`;
   re-authorises the author AS THEM; records the run as an inbound payment (key =

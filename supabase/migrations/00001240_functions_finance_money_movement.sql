@@ -1983,7 +1983,9 @@ $$;
 -- personally; the rule charges in the wallet's own currency. The first charge is one interval from
 -- now — a rule created today is not a charge made today. `created_by` is stamped here and only here.
 -- An archived business's wallet takes no standing top-up (55000 `business_not_active:`, Decision
--- #248 (k)); each run is re-checked when it falls due (finance.fn_deposit_charge_target).
+-- #248 (k)), nor does an archived team's (55000 `team_not_active:`, IW-M5), asked before `add_funds`,
+-- which an archive narrows to `view`; each run is re-checked when it falls due
+-- (finance.fn_deposit_charge_target).
 CREATE OR REPLACE FUNCTION finance.create_deposit_rule(
     p_wallet_id uuid,
     p_amount bigint,
@@ -2017,6 +2019,11 @@ BEGIN
     IF NOT FOUND THEN
         RAISE EXCEPTION 'walletId: that wallet does not exist' USING ERRCODE = 'P0002';
     END IF;
+    IF v_wallet.owner_type = 'business' THEN
+        PERFORM org.fn_assert_business_not_archived(v_wallet.owner_id);
+    ELSIF v_wallet.owner_type = 'team' THEN
+        PERFORM org.fn_assert_team_not_archived(v_wallet.owner_id);
+    END IF;
     IF NOT (
         (v_wallet.owner_type IN ('user', 'freelancer') AND v_wallet.owner_id = v_uid)
         OR (
@@ -2025,9 +2032,6 @@ BEGIN
         )
     ) THEN
         RAISE EXCEPTION 'auth: you can''t add funds to this wallet' USING ERRCODE = '42501';
-    END IF;
-    IF v_wallet.owner_type = 'business' THEN
-        PERFORM org.fn_assert_business_not_archived(v_wallet.owner_id);
     END IF;
     IF pg_catalog.upper(v_wallet.currency) <> v_currency THEN
         RAISE EXCEPTION 'currency: this wallet holds %', pg_catalog.upper(v_wallet.currency) USING ERRCODE = '22023';
@@ -2143,6 +2147,8 @@ BEGIN
     IF v_reprices OR v_resumes THEN
         IF v_wallet.owner_type = 'business' THEN
             PERFORM org.fn_assert_business_not_archived(v_wallet.owner_id);
+        ELSIF v_wallet.owner_type = 'team' THEN
+            PERFORM org.fn_assert_team_not_archived(v_wallet.owner_id);
         END IF;
         SELECT * INTO v_method FROM finance.payment_methods WHERE id = v_rule.source_method_id;
         IF NOT FOUND OR v_method.status <> 'active' OR v_method.provider <> 'stripe'
@@ -2221,9 +2227,10 @@ $$;
 
 -- What a deposit rule's run would be charged to, re-authorised NOW (internal; revoked from every role).
 -- The rule's author is checked AS THEM (they may have lost the right to move this wallet's money), the
--- card must still be active and attached to a Stripe Customer, and a business wallet's business must
--- not be archived (Decision #248 (k) — nobody is charged for money it could not take in). Exactly one
--- of `refusal` or the two refs is set; the refusal is the sentence the rule is paused with.
+-- card must still be active and attached to a Stripe Customer, and a business or team wallet's owner
+-- must not be archived (Decision #248 (k), IW-M5 — nobody is charged for money it could not take in;
+-- asked before the author's `add_funds`, which an archive narrows to `view`). Exactly one of
+-- `refusal` or the two refs is set; the refusal is the sentence the rule is paused with.
 CREATE OR REPLACE FUNCTION finance.fn_deposit_charge_target(
     p_rule finance.deposit_rules,
     OUT customer_ref text,
@@ -2247,6 +2254,18 @@ BEGIN
         refusal := 'Paused: the card or the person who set this up is no longer available.';
         RETURN;
     END IF;
+    IF v_wallet.owner_type = 'business' AND EXISTS (
+        SELECT 1 FROM org.business_profiles b WHERE b.id = v_wallet.owner_id AND b.status = 'archived'
+    ) THEN
+        refusal := 'Paused: this business is archived — restore it before money is added again.';
+        RETURN;
+    END IF;
+    IF v_wallet.owner_type = 'team' AND EXISTS (
+        SELECT 1 FROM org.teams tm WHERE tm.id = v_wallet.owner_id AND tm.status = 'archived'
+    ) THEN
+        refusal := 'Paused: this team is archived — restore it before money is added again.';
+        RETURN;
+    END IF;
 
     v_prev_sub := pg_catalog.current_setting('request.jwt.claim.sub', true);
     PERFORM pg_catalog.set_config('request.jwt.claim.sub', p_rule.created_by::text, true);
@@ -2259,12 +2278,6 @@ BEGIN
     PERFORM pg_catalog.set_config('request.jwt.claim.sub', COALESCE(v_prev_sub, ''), true);
     IF NOT v_allowed THEN
         refusal := 'Paused: the person who set this up can no longer add funds to this wallet.';
-        RETURN;
-    END IF;
-    IF v_wallet.owner_type = 'business' AND EXISTS (
-        SELECT 1 FROM org.business_profiles b WHERE b.id = v_wallet.owner_id AND b.status = 'archived'
-    ) THEN
-        refusal := 'Paused: this business is archived — restore it before money is added again.';
         RETURN;
     END IF;
 

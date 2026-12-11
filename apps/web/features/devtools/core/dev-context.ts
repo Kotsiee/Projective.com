@@ -1355,8 +1355,9 @@ export const DEV_BUSINESS_KYBS: ReadonlyArray<DevOption<DevBusinessKyb>> = [
 ];
 
 /**
- * Team Settings lifecycle options (Teams C6). `Escrow held` and `Live work` are the values worth
- * having: the archive control replaced by its blockers, which no seeded team sits at.
+ * Team Settings lifecycle options (Teams C6). `Escrow held`, `Live work` and `Money clearing` are the
+ * values worth having: the archive control replaced by its blockers, which no seeded team sits at
+ * (a seeded team's wallet holds money, so `Money in wallet` is also what Auto shows, IW-M5).
  */
 export const DEV_TEAM_SETTINGS: ReadonlyArray<DevOption<DevTeamSettings>> = [
 	{ value: "auto", label: "Auto" },
@@ -1364,6 +1365,8 @@ export const DEV_TEAM_SETTINGS: ReadonlyArray<DevOption<DevTeamSettings>> = [
 	{ value: "active", label: "Active" },
 	{ value: "escrow_held", label: "Escrow held" },
 	{ value: "live_assignments", label: "Live work" },
+	{ value: "wallet_balance", label: "Money in wallet" },
+	{ value: "pending_funds", label: "Money clearing" },
 	{ value: "archived_published", label: "Archived (was live)" },
 	{ value: "archived_draft", label: "Archived (never live)" },
 ];
