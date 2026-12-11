@@ -564,6 +564,17 @@ INSERT INTO security.platform_params (key, value, description) VALUES
 ON CONFLICT (key) DO NOTHING;
 -- #endregion
 
+-- #region [org] The adult-proxy model for contributors aged 13 to 17 (IDENTITY MIN2; Decision #336, ruling I4 ⚖️)
+-- OFF in every seed and every environment until counsel signs the model off: while it is off the
+-- database refuses every minor as a member of a team, business or enterprise. Probes switch it on
+-- inside rolled-back transactions.
+INSERT INTO security.feature_flags (key, enabled, payload)
+VALUES ('org.minor_workspace_proxy', false, jsonb_build_object(
+    'description', 'When enabled, a person aged 13 to 17 may hold a member''s seat on a business whose adult owner holds a verified vault (org.trg_workspace_member_adult), with no money right (org.fn_member_capabilities) and view-only vault access; a team''s and an enterprise''s seat stay refused (Decision #611 (A)). Off until counsel approves the proxy model (Decision #336, ruling I4).'
+))
+ON CONFLICT (key) DO NOTHING;
+-- #endregion
+
 -- #region [moderation] Content-report penalties (T&S R4, Decision #625)
 -- What an actioned report costs its author, per reason, in Standing points off the 0-100 score (rungs at
 -- 55 / 70 / 82 / 92), and the days before it lapses; days null never lapses. The reviewer may change

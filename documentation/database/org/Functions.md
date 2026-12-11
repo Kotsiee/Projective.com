@@ -295,6 +295,7 @@ with `fn_age_years(dob, timezone) < 18`, `fn_is_minor`'s rule spelled out.
 | `org.trg_users_public_dob_guard() → trigger` | `trg_users_public_dob_guard`, BEFORE INSERT / UPDATE OF `dob` on `org.users_public`: runs `fn_check_dob(NEW.dob, NEW.timezone)` on every write path.                |
 | `org.fn_is_minor(p_user uuid) → boolean`     | Whether the person is **not provably 18** today: 13–17 in their own zone, or an identity (`auth.users` row) with no profile row and so no date of birth. It **fails closed** (IW-H2, 2026-10-30, whatever FOUNDER_QUESTIONNAIRE F4 rules): it used to answer `false` without a profile row, so a profile-less enterprise owner passed every `fn_assert_adult` door. An id naming no identity (a team or business id passed polymorphically, e.g. `trg_project_joiner_adult`'s participant) and `NULL` (the service role) stay `false`. F4 is ruled (Decision #336, ruling I2): `public.create_enterprise` provisions the owner's profile with a date of birth before it seats them, and a profile-less owner is still refused at the seat (`trg_workspace_member_adult`, `PM403`). `SECURITY DEFINER`. Read by `public.custom_access_token_hook` (`isRestricted`), the seller-persona rule in `provision_user_profile` (a minor who chose "freelancer" starts as a client) and `fn_compute_profile_setup_progress` (never suggests `become_partner` to a minor). |
 | `org.fn_assert_adult(p_user uuid) → void`    | The one buy/sell gate: raises `PM403` for a minor; a `NULL` user (the service role) passes. `SECURITY DEFINER`.                              |
+| `org.fn_minor_proxy_enabled() → boolean`     | Whether the adult-proxy model for 13–17 is on: the `security.feature_flags` row `org.minor_workspace_proxy`, seeded **off** (`00005001`) in every environment until counsel approves it (Decision #336, ruling I4 ⚖️; IDENTITY MIN2). Anything but an enabled row reads off. `SECURITY DEFINER`, internal; read by `trg_workspace_member_adult`. |
 
 `org.fn_assert_adult` is called with the acting person by every door that spends, earns, sells or
 takes paid work: `org.enable_freelancer_profile`, `projects.apply_to_project`,
@@ -311,8 +312,18 @@ assignment) and `projects.assign_from_application`; and with the listing's owner
 CALLER's `auth.users` row — only while it has no `users_public` row and only for a date of birth
 under 13 in `p_zone` (a future or 13+ date answers `false`); `/api/auth/join` calls it when an OAuth
 sign-up gives an under-13 date. `org.trg_workspace_member_adult(column)` (BEFORE INSERT / UPDATE of
-the person column on `team_members`, `business_members`, `enterprise_members` and
-`org_invitations`) refuses a minor (`PM403`); `create_workspace` and accepting through
+the person column on `team_members`, `business_members`, `enterprise_members`, `org_invitations`
+and `org_join_requests`, and of `role_id` and `granted_capabilities` on `business_members`)
+refuses a minor (`PM403`). While `org.fn_minor_proxy_enabled()` is on (the minors' proxy, seeded
+**off** until counsel approves it; Decision #336, ruling I4 ⚖️; IDENTITY MIN2), it admits a minor
+to one kind of seat only, a business's: a team's and an enterprise's stay `PM403` (#611 (A)). The
+business's owner must be an adult and its `kyb_status` `verified`; the role must rank as a member
+(`fn_preset_rank` = 1); no right in `org.fn_money_capabilities()` may be granted. An invitation's
+and a join request's offered role meet the same rule, and so does a role edit or a grant on the
+seat. Whatever the seat says, `fn_member_capabilities` strips its money rights and
+`fn_vault_capabilities_for` projects it to `view`. With the switch on, the two doors that assert an
+adult before a seat or a request, `fn_admit_workspace_member` and `redeem_workspace_invite_link`,
+leave a business seat's age rule to this trigger. `create_workspace` and accepting through
 `respond_to_workspace_invitation` assert an adult first. `org.trg_users_public_minor_visibility`
 refuses a minor's profile going `public` (`PM403`). `fn_compute_profile_setup_progress` returns
 `not_applicable_keys` (`["working_hours"]` for a minor, who publishes no hours), takes the score over
@@ -1225,7 +1236,8 @@ would be a capability oracle.
 | `fn_preset_capabilities(preset, kind)`                 | `IMMUTABLE`. A preset's bundle, kind-filtered. `owner` = everything the kind renders; `admin` = everything but `withdraw_funds` · `manage_billing` · `archive_entity` (a business's owner-reserved rights, §7b); `lead` = invite · bind seat · projects · listings · purchase · contribute · spend · analytics; `member` = contribute · analytics. |
 | `fn_preset_rank(preset)`                               | `IMMUTABLE`. owner 4 · admin 3 · lead 2 · member 1 · else 0. A custom role ranks as its `base_preset`.                                                                                                    |
 | `fn_role_capabilities(kind, preset, caps)`             | `IMMUTABLE`. A role row's resolved set — the preset bundle, or the custom list kind-filtered, so a stale capability on a custom row cannot leak into a kind that does not render it.                       |
-| `fn_member_capabilities(kind, entity, user)`           | A member's EFFECTIVE set: `role ∪ granted − revoked`, kind-filtered, **revocation wins**. Empty for anybody who is not an ACTIVE member.                                                                     |
+| `fn_money_capabilities()`                              | `IMMUTABLE`. The rights that move, commit or bill money: `purchase` · `hire` · `contribute_funds` · `spend_funds` · `withdraw_funds` · `manage_finances` · `approve_spend` · `manage_billing`. A seat of a person under 18 never carries them (IDENTITY MIN2). |
+| `fn_member_capabilities(kind, entity, user)`           | A member's EFFECTIVE set: `role ∪ granted − revoked`, kind-filtered, **revocation wins**. A person under 18 (`fn_is_minor`; a seat only the minors' proxy admits) has every `fn_money_capabilities()` right revoked. Empty for anybody who is not an ACTIVE member. |
 | `fn_member_can(kind, entity, cap)`                     | Does the CALLER hold `cap`? The one predicate every write RPC gates on.                                                                                                                                         |
 | `fn_member_seat(kind, entity, user)`                   | The active membership row as `(member_id, preset, rank)`; no row when not a member.                                                                                                                             |
 | `fn_assert_role_below(actor_rank, role_base, field)`   | `IMMUTABLE`. **The rank rule** (SA "only someone you outrank"; IW-H4, IW-M4, 2026-10-30): raises `42501 <field>: that role does not rank below yours` unless `fn_preset_rank(role_base) < actor_rank`. Equal is refused as well as higher, and so is no seat (`NULL`). Asked by `invite_workspace_member`, `respond_to_join_request`, `update_workspace_member` (`roleId`) and `upsert_workspace_role` (`basePreset`, and `role` on an edit). Internal: no client `EXECUTE`. TS twin: `grantableRoles` / `baseOptions` / `roleLock` (`apps/web/features/workspaces/core/`), pinned by `workspace.contract.test.ts`. |
@@ -1253,7 +1265,8 @@ spend and a removed member kept `withdraw`. It is now a **projection** of the wo
   an active member (their row is KEPT, inert, never deleted). An **archived** entity projects every
   active member to `view` alone (IW-M5, ARC1): its history stays readable and no money moves.
   `set_workspace_status` re-syncs the whole entity on an archive and on a restore, which projects
-  from the capabilities again; the backstop triggers below keep it so while it stays archived.
+  from the capabilities again; the backstop triggers below keep it so while it stays archived. A
+  person under 18 (a seat the minors' proxy admits; IDENTITY MIN2) projects to `view` alone too.
 - **`fn_sync_vault_permissions(kind, entity, user = NULL)`** — rewrites the projection for one
   member (or, with `NULL`, every member) across every wallet the entity holds; an upsert that only
   touches a row whose capabilities changed. Called by every RPC below that changes who holds what,

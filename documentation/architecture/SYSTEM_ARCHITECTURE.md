@@ -3900,7 +3900,9 @@ PostgreSQL RLS.
   only) and `/api/auth/join` clears its session cookies; nothing about the attempt is logged; the
   browser session is locked (`SessionKeys.JOIN_AGE_LOCK` client-side, the data-less HttpOnly
   `pj_join_age_lock` cookie server-side). **13–17**: `trg_workspace_member_adult` refuses a minor on
-  `team_members` / `business_members` / `enterprise_members` / `org_invitations` / `org_join_requests`, and
+  `team_members` / `business_members` / `enterprise_members` / `org_invitations` / `org_join_requests`
+  (the minors' proxy behind `org.minor_workspace_proxy`, off until counsel approves it, would admit a
+  business member's seat with no money right; IDENTITY MIN2), and
   `create_workspace`, `respond_to_workspace_invitation` and `finance.record_payout_account` assert an
   adult; `scheduling.trg_schedule_age_gate` refuses published hours and accepted calls, and
   `request_discovery_call` / `reserve_seat` assert an adult; `comms.trg_dm_shield` (on

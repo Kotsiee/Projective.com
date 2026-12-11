@@ -1098,9 +1098,35 @@ BEGIN
 END;
 $$;
 
+-- Whether the adult-proxy model for contributors aged 13 to 17 is switched on
+-- (`security.feature_flags` `org.minor_workspace_proxy`; Decision #336, ruling I4 ⚖️). Built, and OFF in
+-- every seed and every environment until counsel signs it off: never switch it on without that.
+-- Anything but an enabled row is off. Internal.
+CREATE OR REPLACE FUNCTION org.fn_minor_proxy_enabled()
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+    SELECT COALESCE(
+        (SELECT f.enabled FROM security.feature_flags f WHERE f.key = 'org.minor_workspace_proxy'),
+        false
+    );
+$$;
+
 -- Refuses a row that would put a minor in a team, business or enterprise, or address an invitation
--- to one (Decision #208) — every path in, the definers' upserts included. TG_ARGV[0] names the column
--- holding the person.
+-- or a join request to one (Decision #208) — every path in, the definers' upserts included. TG_ARGV[0]
+-- names the column holding the person.
+--
+-- While org.fn_minor_proxy_enabled() is on (the proxy model, PRODUCT_SPEC §Age guardrails; Decision
+-- #336, ruling I4 ⚖️), a minor may hold ONE kind of seat: a business's (#611 (A): a team's and an
+-- enterprise's stay refused), on a business whose owner is an adult and whose vault is verified
+-- (`kyb_status = 'verified'`), at a role that ranks as a member, granted no money right
+-- (org.fn_money_capabilities). The same holds for an invitation's offered role and a join request.
+-- A business seat is re-checked when its role or its grants change (00001810), so a role edit cannot
+-- raise a minor past member either. Whatever the role says, a minor's seat carries no money right
+-- (org.fn_member_capabilities) and projects to `view` (org.fn_vault_capabilities_for).
 CREATE OR REPLACE FUNCTION org.trg_workspace_member_adult()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -1108,10 +1134,48 @@ SECURITY DEFINER
 SET search_path = ''
 AS $$
 DECLARE
-    v_person uuid := (pg_catalog.to_jsonb(NEW) ->> TG_ARGV[0])::uuid;
+    v_row jsonb := pg_catalog.to_jsonb(NEW);
+    v_person uuid := (v_row ->> TG_ARGV[0])::uuid;
+    v_business uuid;
+    v_role uuid;
 BEGIN
-    IF v_person IS NOT NULL AND org.fn_is_minor(v_person) THEN
+    IF v_person IS NULL OR NOT org.fn_is_minor(v_person) THEN
+        RETURN NEW;
+    END IF;
+    IF NOT org.fn_minor_proxy_enabled() THEN
         RAISE EXCEPTION 'workspace: people under 18 cannot join a team, business or enterprise'
+            USING ERRCODE = 'PM403';
+    END IF;
+
+    -- The proxy is on. A business seat, invitation or request only: never a team's or an enterprise's.
+    IF TG_TABLE_NAME IN ('business_members', 'org_invitations', 'org_join_requests')
+       AND v_row ->> 'team_id' IS NULL THEN
+        v_business := (v_row ->> 'business_id')::uuid;
+    END IF;
+    IF v_business IS NULL THEN
+        RAISE EXCEPTION 'workspace: people under 18 can join a business only, never a team or an enterprise'
+            USING ERRCODE = 'PM403';
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM org.business_profiles b
+         WHERE b.id = v_business AND b.kyb_status = 'verified' AND NOT org.fn_is_minor(b.owner_user_id)
+    ) THEN
+        RAISE EXCEPTION 'workspace: a person under 18 joins only a business whose adult owner holds a verified vault'
+            USING ERRCODE = 'PM403';
+    END IF;
+
+    v_role := (v_row ->> CASE TG_TABLE_NAME WHEN 'business_members' THEN 'role_id' ELSE 'business_role_id' END)::uuid;
+    IF v_role IS NOT NULL AND (
+        SELECT org.fn_preset_rank(r.base_preset) FROM org.business_roles r WHERE r.id = v_role
+    ) IS DISTINCT FROM 1 THEN
+        RAISE EXCEPTION 'role: a person under 18 holds a member''s seat, never an admin''s or the owner''s'
+            USING ERRCODE = 'PM403';
+    END IF;
+    IF EXISTS (
+        SELECT 1 FROM pg_catalog.jsonb_array_elements_text(COALESCE(v_row -> 'granted_capabilities', '[]'::jsonb)) g
+         WHERE g.value::org.workspace_capability = ANY (org.fn_money_capabilities())
+    ) THEN
+        RAISE EXCEPTION 'granted: a person under 18 is never granted a money right'
             USING ERRCODE = 'PM403';
     END IF;
     RETURN NEW;

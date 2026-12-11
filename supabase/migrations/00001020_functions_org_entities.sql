@@ -505,6 +505,19 @@ AS $$
     );
 $$;
 
+-- The capabilities that move, commit or bill money: what a seat of a person under 18 never carries,
+-- whatever its role or grants say (the minors' proxy, Decision #336 ruling I4 ⚖️; IDENTITY MIN2).
+-- `manage_finances` is one: it projects to the vault's `distribute`.
+CREATE OR REPLACE FUNCTION org.fn_money_capabilities()
+RETURNS org.workspace_capability[]
+LANGUAGE sql
+IMMUTABLE
+SET search_path = ''
+AS $$
+    SELECT ARRAY['purchase', 'hire', 'contribute_funds', 'spend_funds', 'withdraw_funds', 'manage_finances',
+                 'approve_spend', 'manage_billing']::org.workspace_capability[];
+$$;
+
 -- The bundle a preset role grants, scoped to the kind. Presets are a DEFINITION, not a default: a
 -- preset role row stores no capabilities of its own and always resolves through here.
 CREATE OR REPLACE FUNCTION org.fn_preset_capabilities(p_preset text, p_kind text)
@@ -559,7 +572,8 @@ AS $$
 $$;
 
 -- A member's EFFECTIVE capabilities on an entity: `role ∪ granted − revoked`, kind-filtered, with
--- revocation winning. Empty for anybody who is not an active member. Internal (REVOKEd from every
+-- revocation winning. A person under 18 (a seat the minors' proxy admits; IDENTITY MIN2) has every
+-- money capability revoked. Empty for anybody who is not an active member. Internal (REVOKEd from every
 -- client role): it answers for an arbitrary user, so exposing it would be a capability oracle.
 CREATE OR REPLACE FUNCTION org.fn_member_capabilities(p_kind text, p_entity uuid, p_user uuid)
 RETURNS org.workspace_capability[]
@@ -598,6 +612,9 @@ BEGIN
     END IF;
 
     v_base := org.fn_role_capabilities(p_kind, v_preset, v_caps);
+    IF org.fn_is_minor(p_user) THEN
+        v_revoked := COALESCE(v_revoked, '{}') || org.fn_money_capabilities();
+    END IF;
     RETURN ARRAY(
         SELECT e.c
         FROM unnest(org.fn_kind_capabilities(p_kind)) WITH ORDINALITY AS e(c, n)
@@ -693,7 +710,8 @@ $$;
 -- Anybody who is not an active member projects to the empty set (their row is kept, inert). An
 -- ARCHIVED entity moves no money (IW-M5, SA "vault rights follow membership and the entity's state"):
 -- every active member projects to `view` alone, so its history stays readable, and a restore
--- re-projects from the capabilities. org.set_workspace_status re-syncs on both.
+-- re-projects from the capabilities. org.set_workspace_status re-syncs on both. A person under 18 (the
+-- minors' proxy, IDENTITY MIN2) projects to `view` alone, whatever their seat says.
 CREATE OR REPLACE FUNCTION org.fn_vault_capabilities_for(p_kind text, p_entity uuid, p_user uuid)
 RETURNS finance.vault_capability[]
 LANGUAGE plpgsql
@@ -718,7 +736,7 @@ BEGIN
     END IF;
 
     v_out := ARRAY['view']::finance.vault_capability[];
-    IF v_status = 'archived' THEN
+    IF v_status = 'archived' OR org.fn_is_minor(p_user) THEN
         RETURN v_out;
     END IF;
     IF 'contribute_funds' = ANY (v_caps) THEN v_out := v_out || 'add_funds'::finance.vault_capability; END IF;
@@ -2165,7 +2183,8 @@ $$;
 
 -- The ONE way somebody becomes an active member: an accepted invitation and an approved join request
 -- (§12b) both seat through here, so the two can never apply different guards. In order: an adult
--- (Decision #208), an entity that is not archived, a finished account, a team's freelancer persona
+-- (Decision #208; with the minors' proxy on, a business seat leaves a minor to its trigger, IDENTITY
+-- MIN2), an entity that is not archived, a finished account, a team's freelancer persona
 -- and payout readiness (Decision #228 (A) / #196), a live role, the seat cap and a business's manager
 -- cap. `p_extra` is how many seats the admission ADDS: 0 when a pending invitation already holds one,
 -- 1 for a join request, which holds none. `p_subject` words the refusals for the door that called.
@@ -2189,7 +2208,12 @@ DECLARE
     v_member uuid;
     v_self boolean := p_user = auth.uid();
 BEGIN
-    PERFORM org.fn_assert_adult(p_user);
+    -- A person under 18 reaches a business seat only through the minors' proxy, whose rules the seat's
+    -- trigger holds (org.trg_workspace_member_adult; IDENTITY MIN2). Everyone else, and every team
+    -- seat, must be an adult.
+    IF NOT (p_kind = 'business' AND org.fn_minor_proxy_enabled()) THEN
+        PERFORM org.fn_assert_adult(p_user);
+    END IF;
     SELECT x.status INTO v_status FROM (
         SELECT t.status FROM org.teams t WHERE p_kind = 'team' AND t.id = p_entity
         UNION ALL
@@ -2790,7 +2814,11 @@ BEGIN
                              THEN 'unique_violation' ELSE 'check_violation' END,
               DETAIL = 'state=' || v_state;
     END IF;
-    PERFORM org.fn_assert_adult(v_uid);
+    -- A person under 18 may ask to join a business while the minors' proxy is on: the request's
+    -- trigger holds them to its rules (IDENTITY MIN2).
+    IF NOT (v_kind = 'business' AND org.fn_minor_proxy_enabled()) THEN
+        PERFORM org.fn_assert_adult(v_uid);
+    END IF;
     IF v_kind = 'team' THEN
         PERFORM finance.fn_assert_payout_ready('freelancer', v_uid);
     END IF;

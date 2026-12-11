@@ -46,7 +46,9 @@ CREATE TRIGGER trg_listings_publish_payout_gate
 
 CREATE TRIGGER trg_workspace_member_adult BEFORE INSERT OR UPDATE OF user_id ON org.team_members
     FOR EACH ROW EXECUTE FUNCTION org.trg_workspace_member_adult('user_id');
-CREATE TRIGGER trg_workspace_member_adult BEFORE INSERT OR UPDATE OF user_id ON org.business_members
+-- A business seat is also re-checked when its role or grants change: with the minors' proxy on, a
+-- minor's seat stays a member's with no money right (org.trg_workspace_member_adult).
+CREATE TRIGGER trg_workspace_member_adult BEFORE INSERT OR UPDATE OF user_id, role_id, granted_capabilities ON org.business_members
     FOR EACH ROW EXECUTE FUNCTION org.trg_workspace_member_adult('user_id');
 CREATE TRIGGER trg_workspace_member_adult BEFORE INSERT OR UPDATE OF user_id ON org.enterprise_members
     FOR EACH ROW EXECUTE FUNCTION org.trg_workspace_member_adult('user_id');
