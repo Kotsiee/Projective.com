@@ -34,8 +34,8 @@ signed-in person).
 | Tier             |   Score | Flows counted | ✅ |  🟡 | ❌ | Critical not ✅ |
 | :--------------- | ------: | ------------: | -: | --: | -: | --------------: |
 | **Investor MVP** | **93%** |            61 | 53 |   8 |  0 |               6 |
-| **UAT**          | **88%** |           194 | 147 |  45 |  2 |              11 |
-| **Production**   | **82%** |           257 | 170 |  73 | 14 |              18 |
+| **UAT**          | **88%** |           194 | 148 |  44 |  2 |              11 |
+| **Production**   | **82%** |           257 | 171 |  72 | 14 |              18 |
 
 Seven ⏸ flows are excluded. The flow scores run higher than PRODUCTION_READINESS.md's because most
 flows complete end to end today; what they lack sits mostly in the platform layer that file tracks
@@ -45,7 +45,7 @@ flows complete end to end today; what they lack sits mostly in the platform laye
 | :----------------------------------------------- | ----: | -: | -: | -: | -: | ----: |
 | ID — Identity, account, profile & public site    |    56 | 36 | 18 |  0 |  2 |   83% |
 | MK — Discovery, marketplace, checkout & sessions |    66 | 40 | 21 |  4 |  1 |   81% |
-| PJ — Projects, collaboration, files & calendar   |    78 | 60 | 15 |  1 |  2 |   90% |
+| PJ — Projects, collaboration, files & calendar   |    78 | 61 | 14 |  1 |  2 |   91% |
 | MW — Money, workspaces, legal & operator         |    64 | 34 | 19 |  9 |  2 |   72% |
 
 **Critical flows not yet ✅, by the tier they gate:**
@@ -366,7 +366,7 @@ Notification preferences are ID-42.
 | PJ-63 | Files hub: upload, folders, move, soft delete, dedup, history | Any                | `/files/*`, `/api/files/*`                                   | 🟡     | High   | MVP  | Every upload is scanned for malware (T&S SN1, #621; a hosted node is PRD-D3's); quota fails open until you flip it (#58; on in UAT, ruled #564; every stored byte, WebP tiers included, is metered since #564); an upload that never finishes is swept hourly and a person may have 20 waiting (T&S SN2, #637; F15); a deleted file's bytes are purged after 30 days and its row kept (#564, FL1) |
 | PJ-64 | Link assets                                                   | Any                | `/api/files/link`                                            | ✅     | Normal | UAT  | A filed link is `safe` only after a clean Web Risk lookup, else "not checked" behind `/exit`; a stored "not checked" verdict is rescanned after 30 minutes (LK1, #624, `c0840d7f`) |
 | PJ-65 | Storage connectors                                            | Any                | Settings → Integrations, `/api/integrations/{browse,import}` | 🟡     | Normal | UAT  | Steps 1–4 of FL2 landed (#568): a Drive file is added to the library as a reference, the tree pages and a drive's search is Drive's own, and S3 connects on its credential form; Dropbox, OneDrive and Frame.io are ruled Planned (#568). Left: the live Drive round trip (FL2 step 5, with you); no folder choice when adding from the hub; a mounted file cannot be removed from the library (#568 (b), (c)) |
-| PJ-66 | File Inspector                                                | Any                | `/inspect/:fileSlug`, `/api/media/proxy/:id`                 | 🟡     | High   | UAT  | FL3 done (#563): the page routes by `fil-` and a uuid 404s, the inspector CSP is its own viewer base (F26), a raw PDF is a sandboxed attachment (F20). Left: the Access tab's Link settings dialog paints blurred under its scrim in Playwright Chromium, from open, before any edit (seen in FL4's walk, #570; cause not found, nothing changed) |
+| PJ-66 | File Inspector                                                | Any                | `/inspect/:fileSlug`, `/api/media/proxy/:id`                 | ✅     | High   | UAT  | FL3 done (#563): the page routes by `fil-` and a uuid 404s, the inspector CSP is its own viewer base (F26), a raw PDF is a sandboxed attachment (F20). The Access tab's Link settings dialog paints sharp above its scrim (`0a862f88`, #570 (d)): its panel was `position: static`, so once the enter transition settled the absolutely positioned scrim painted over it in every browser, blurring it and catching every press (a press on a choice closed the dialog); the panel is positioned now, like every other app modal's |
 | PJ-67 | Preview modal; project Files tab                              | Client, Freelancer | `/projects/:slug/files`                                      | ✅     | High   | MVP  | —                                                                                                                               |
 | PJ-68 | Share links and access grants                                 | Any                | `/api/files/{share-*,access}`, `/files?source=shared`        | ✅     | High   | UAT  | — (a person grant tells that person and every grant is listed in Shared with me; a tier drop below Anyone with the link revokes the file's links after a confirm naming how many: FL4, #570; the block check is PJ-78) |
 | PJ-78 | A person grant respects a block between two people           | Any                | `/api/files/access`                                          | ❌     | Normal | PROD | The platform has no blocking, so a file can be shared with anyone on Projective; #402 (e) deferred until blocking exists (FL4, #570) |
@@ -682,3 +682,4 @@ editing (MK-48), session cancel and attendance (MK-52, MK-53) and the operator's
 | 2026-12-11 | FBP SV8 step 3 (`6e44f059`): MW-16 narrowed (the wallet overview and the console Finance tab say a bank payout failed, with the payout details link, until a later one re-pays it); no row flips, still 🟡 on the in-app-only notice (PRD-E4–E6) and M9's counsel | 93% | 88% | 82% |
 | 2026-12-11 | FBP UI5 (`6c7269c3`): no row flips; MW-01, MW-11 and MK-28 narrowed (every converted figure reads as an estimate with its rates' date and says when a rate is stale, and a wallet total names the currencies it excludes); MW-01 stays 🟡 for FA's UI gate D7 (UI3), MW-11 and MK-28 for the FX App ID (a human step) | 93% | 88% | 82% |
 | 2026-12-11 | ID-45 screen sharing switch (#297 ST5, `5a089f18`): ID-45 ❌ → 🟡 (the Settings section, account-menu switch, chord and top-bar mark ship once the sweep passes with JavaScript on and off; open: the chord's browser check by a person, and toast amounts) | 93% | 88% | 82% |
+| 2026-12-11 | PJ-66 Link settings dialog (`0a862f88`, #570 (d)): PJ-66 🟡 → ✅ (the share dialog's panel was static, so the absolutely positioned scrim painted over it once its enter transition settled, blurring it and catching every press, in every browser and not only headless Chromium; the panel is positioned now, and the Drive browser, which shares the rule, with it) | 93% | 88% | 82% |

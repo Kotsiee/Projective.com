@@ -163,7 +163,7 @@ The operator's ruling is MW-59; it is not this file's row.
 | PJ-63 | 🟡 · High · MVP   | T&S SN1 ✅ (#621) + SN2 ✅ (#637) (FL1 ✅, #564) → you | Uploads are scanned; stale uploads and quarantine objects leave the bucket (every byte metered and deleted files' bytes purged, #564) |
 | PJ-64 | ✅ · Normal · UAT | T&S LK1 ✅ (#624)              | Flipped: offline or with no key, a link reads "unchecked" and goes through `/exit`                         |
 | PJ-65 | 🟡 · Normal · UAT | **FL2** step 5 (with you) | The live Drive round trip is recorded: consent, browse, Add to Library, open (steps 1–4 landed, #568) |
-| PJ-66 | 🟡 · High · UAT   | FL3 ✅ (#563); none for the note | The Access tab's Link settings dialog stops painting blurred under its scrim (#570's note)              |
+| PJ-66 | ✅ · High · UAT   | FL3 ✅ (#563); the dialog fix (`0a862f88`) | Flipped: the Link settings dialog paints sharp above its scrim and takes its own presses (#570 (d)) |
 | PJ-68 | ✅ · High · UAT   | FL4 ✅ (#570)                 | A grant tells its grantee, and a share link cannot outlive its tier                                        |
 | PJ-78 | ❌ · Normal · PROD | — (no blocking exists; #402 (e) deferred, #570) | A person grant to someone in a block pair is refused, once blocking exists                  |
 
@@ -192,7 +192,7 @@ after PM-WP1. The paths follow §0.2's order:
 | Disputes                       |   75% | WP4a ✅ (#602) 81% → EX4 88% → LP1 100% (EX2 ✅, #548; EX3 ✅, #558)                                               |
 | Messaging                      |   61% | MS5 ✅ (#595) → P2d ✅ (#630) 67% (CH1 ✅, #562; CH3 ✅, #560) → CH2 ✅ (#561) → LK1 ✅ (#624) 74% → CH4 ✅ (#559) + SN1 ✅ (#621) + SN2 ✅ (#637) + SN3 ✅ (#645) 78% → a hosted node (PRD-D10) 85% → T&S P-chain + SN6 91% → R2 100% |
 | Notifications                  |   75% | CD2 94% → NT5 100% (MS4 ✅, #590; NO2 ✅, #565; NO3 ✅, #567)                                                                    |
-| Files & assets                 |   64% | LK1 ✅ (#624) 68% → PJ-66's dialog note 77% (FL3 ✅, #563) → FL2 + you 82% → SN1 ✅ (#621) + SN2 91% → blocking (PJ-78, no work order) 100% (FL4 ✅, #570; FL1 ✅, #564)   |
+| Files & assets                 |   64% | LK1 ✅ (#624) 68% → PJ-66's dialog note ✅ (`0a862f88`) 77% (FL3 ✅, #563) → FL2 + you 82% → SN1 ✅ (#621) + SN2 91% → blocking (PJ-78, no work order) 100% (FL4 ✅, #570; FL1 ✅, #564)   |
 | Calendar, integrations & rooms |   68% | CFG2 75% → CD2 86% → LP1 100% (NO4 ✅, #571)                                                                    |
 
 **What MVP needs from this cluster:** the eight Critical · MVP rows not yet ✅, which are PJ-17,
@@ -202,7 +202,7 @@ after PM-WP1. The paths follow §0.2's order:
 
 **What UAT adds:** PJ-60 (CD2; NO2 ✅, #565) (PJ-21 ✅, WP4b, #605; PJ-31 ✅, GH1, #599; PJ-39 ✅, WP4a, #602; PJ-43 ✅, EX2 + EX3).
 Those are the Critical · UAT rows. Below them come the High · UAT rows:
-CFG2 and LP1 (WP5a ✅, #606; FL4 ✅, #570; FL3 ✅, #563, PJ-66 waits on #570's dialog note).
+CFG2 and LP1 (WP5a ✅, #606; FL4 ✅, #570; FL3 ✅, #563; PJ-66 ✅, `0a862f88`).
 
 ### 0.2 Run order
 
