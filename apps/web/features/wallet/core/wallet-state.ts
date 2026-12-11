@@ -114,6 +114,12 @@ export type WalletDialog =
 		 * editor for a new pot.
 		 */
 		| { kind: "pots"; start?: "new" }
+		/**
+		 * A wallet section opened large from its Expand (Decision #337, ruling E3 FA (h)): the ledger's
+		 * lines on hand as a sortable table. It opens through this signal like every other wallet dialog,
+		 * so it can never stack on another (§B.10.9).
+		 */
+		| { kind: "expand"; view: "ledger"; lines: readonly LedgerLine[] }
 	)
 	& { from?: WalletDialogOrigin };
 

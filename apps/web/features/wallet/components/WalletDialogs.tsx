@@ -85,6 +85,7 @@ import { useStepUp } from "@features/auth/hooks/useStepUp.ts";
 import { runWithStepUp } from "@features/auth/core/two-step-client.ts";
 import { MONEY_FIELD, moneyDigits } from "@web/utils/money-field.ts";
 import { ActionIcon, CategoryIcon, WalletGlyph } from "./wallet-glyphs.tsx";
+import { LedgerTable } from "./LedgerTable.tsx";
 
 /** The data every wallet dialog draws from. */
 export interface WalletDialogData {
@@ -1364,6 +1365,37 @@ async function settleStripeReturn(back: StripeReturn, props: WalletDialogsProps)
 }
 // #endregion
 
+// #region Expand
+/**
+ * A wallet section at full width, opened from its Expand (Decision #337, ruling E3 FA (h)): the same
+ * table the page draws, never a different document. It is a bottom sheet on a phone and centred at
+ * `--overlay-w-xl` from `--bp-md` (wallet-analytics.css), with no footer, as nothing in it commits.
+ * It opens only from its Expand, which takes focus back when it closes.
+ */
+function ExpandLedgerDialog(
+	{ id, lines, position }: { id: number; lines: readonly LedgerLine[]; position: Position },
+): JSX.Element {
+	const closing = useClosing(id);
+	return (
+		<Dialog
+			visible={closing.shown}
+			header="Recent transactions"
+			position={position}
+			width="var(--overlay-w-xl)"
+			class="wlt-expand-dlg"
+			onVisibleChange={closing.onVisibleChange}
+		>
+			<LedgerTable
+				lines={lines}
+				label={lines.length === 1
+					? "The newest transaction"
+					: `The newest ${lines.length} transactions`}
+			/>
+		</Dialog>
+	);
+}
+// #endregion
+
 // #region Transaction detail
 function LineDialog(
 	{ id, line, position }: { id: number; line: LedgerLine; position: Position },
@@ -2324,6 +2356,10 @@ export function WalletDialogs(props: WalletDialogsProps): JSX.Element | null {
 				: null;
 		case "line":
 			return <LineDialog key={open.id} id={open.id} line={open.line} position={position} />;
+		case "expand":
+			return (
+				<ExpandLedgerDialog key={open.id} id={open.id} lines={open.lines} position={position} />
+			);
 		case "approval": {
 			const approval = props.approvals.find((a) => a.id === open.approvalId && a.decidable);
 			return approval

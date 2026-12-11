@@ -1,6 +1,5 @@
 import type { JSX } from "preact";
 import { useCallback, useEffect, useMemo, useRef } from "preact/hooks";
-import { useSignal } from "@preact/signals";
 import { InlineNotice, SkeletonRegion } from "@projective/ui/feedback";
 import { Button } from "@projective/ui/fields";
 import { Icon } from "@projective/ui/icons";
@@ -9,11 +8,11 @@ import { styleVars } from "@ui/core/style.ts";
 import { OFFLINE_NOTICE_TEXT } from "@web/utils/offline.ts";
 import type { LedgerLine } from "../types/wallet-types.ts";
 import { ledgerFeed, type LedgerFeedItem } from "../core/wallet-home.ts";
+import { openWalletDialog } from "../core/wallet-state.ts";
 import type { DocumentDownload } from "../hooks/useDocumentDownload.ts";
 import { DocumentNotice } from "./DocumentNotice.tsx";
 import { LedgerRow } from "./LedgerRow.tsx";
-import { LedgerTable } from "./LedgerTable.tsx";
-import { ExpandButton, ExpandDialog } from "./WalletExpand.tsx";
+import { ExpandButton } from "./WalletExpand.tsx";
 import { LedgerGroupSkeleton, LedgerRowSkeleton } from "./WalletSkeletons.tsx";
 
 // #region Preview (the overview's section)
@@ -48,7 +47,6 @@ export interface LedgerPreviewProps {
 export function LedgerPreview(props: LedgerPreviewProps): JSX.Element {
 	const items = ledgerFeed(props.lines.slice(0, props.limit));
 	const pending = !props.settled && !props.error && props.lines.length === 0;
-	const expanded = useSignal(false);
 	const count = props.lines.length;
 	return (
 		<section class="wlt-section wlt-ledger" id="transactions" aria-labelledby="wlt-ledger-title">
@@ -56,7 +54,11 @@ export function LedgerPreview(props: LedgerPreviewProps): JSX.Element {
 				<h2 id="wlt-ledger-title" class="wlt-section__title">Recent transactions</h2>
 				{count > 0 && (
 					<span class="wlt-section__tools">
-						<ExpandButton what="recent transactions" onExpand={() => (expanded.value = true)} />
+						<ExpandButton
+							what="recent transactions"
+							onExpand={() =>
+								openWalletDialog({ kind: "expand", view: "ledger", lines: props.lines })}
+						/>
 						<a class="wlt-textlink" href={props.href} f-client-nav>
 							View all
 							<Icon name="chevron-right" size="xs" class="wlt-mirror" />
@@ -64,14 +66,6 @@ export function LedgerPreview(props: LedgerPreviewProps): JSX.Element {
 					</span>
 				)}
 			</header>
-			{count > 0 && (
-				<ExpandDialog visible={expanded} title="Recent transactions">
-					<LedgerTable
-						lines={props.lines}
-						label={count === 1 ? "The newest transaction" : `The newest ${count} transactions`}
-					/>
-				</ExpandDialog>
-			)}
 			{pending && (
 				<SkeletonRegion label="Loading recent transactions">
 					<ol class="wlt-feed wlt-feed--static">
