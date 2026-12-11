@@ -41,7 +41,7 @@ proof ([COMMS_BUILD_PROMPTS.md](../architecture/COMMS_BUILD_PROMPTS.md)) and SAC
 | LD3                      | `MocksForcedError` under `USE_MOCKS`; the registry pinned by a test; `PROFILE_BACKEND_LIVE` retired (#505)    | `322c4dc9`, `b496f1df` | `f2e25929` (`LIVE_DATA_BUILD_PROMPTS.md`) |
 | LD4                      | Production never serves fixtures: one rule, a 503 per refusing domain, a boot report (#738)                   | `e4b48571`               | `f72030d2`                                 |
 | CFG2                     | The vault key rotates: a two-key ring, a re-seal job under the refresh's own lease, a per-key census, the runbook; drilled (#754) | `fcd2c504` | `d11790c9` |
-| OPS6                     | Host ruled (#512): `Dockerfile`, `deploy/server.ts` + `/api/healthz`, `deploy:spec`, `DEPLOYMENT_RUNBOOK.md`  | `f3ba4c3b`, `OPS6SHA`  | `19fc7356`                                |
+| OPS6                     | Host ruled (#512): `Dockerfile`, `deploy/server.ts` + `/api/healthz`, `deploy:spec`, `DEPLOYMENT_RUNBOOK.md`  | `f3ba4c3b`, `51415704` | `19fc7356`                                |
 
 ### 0.1 Row → work order
 
@@ -56,7 +56,7 @@ PRD-B1–B4, G1–G5, H1 and H3 are ✅. The open rows:
 | PRD-B9  | PROD | Normal   | — (🧑 #734 (b))                                                                   | The owner rules whether the money switch also stops the board's escrow side effects, and how, and that ruling is built            |
 | PRD-G6  | UAT  | Critical | OPS1 → 🟡 · **OPS7** → ✅                                                         | `cron:vault --check` is green against the hosted project                                                                          |
 | PRD-G7  | PROD | High     | MR4 + OPS5 → 🟡 · **OPS7** → ✅                                                   | A hosted test alert reaches every chosen channel, and the heartbeat drill trips the monitor                                       |
-| PRD-G8  | PROD | Critical | ✅ OPS6 → 🟡 (#512, `OPS6SHA`) · **OPS7** → ✅                                    | The runbook has been executed once on staging, rollback and restore drills included                                               |
+| PRD-G8  | PROD | Critical | ✅ OPS6 → 🟡 (#512, `51415704`) · **OPS7** → ✅                                    | The runbook has been executed once on staging, rollback and restore drills included                                               |
 | PRD-G9  | UAT  | Critical | **OPS7** · **OPS8** before testers                                                | Testers reach staging at `https://staging.<domain>`, and each one's address is their own (OPS8)                                   |
 | PRD-G10 | PROD | Normal   | — (found by OPS5, #518 (a); no work order)                                        | A channel says when an alert's condition has cleared                                                                              |
 | PRD-G11 | UAT  | Normal   | ✅ PM-WP5a (PM, #606) — an unfunded suspended ticket resumes to `todo`             | A report's way out resumes an unfunded ticket too                                                                                 |
@@ -240,7 +240,7 @@ commit as the work:
 
 Closes PRD-G6, G7, G8 and G9. It runs with you at the keyboard.
 
-> **Status 2026-12-11:** open, and runnable with you: OPS6 is on main (`OPS6SHA`) and #512 is
+> **Status 2026-12-11:** open, and runnable with you: OPS6 is on main (`51415704`) and #512 is
 > ruled. It needs the accounts in DEPLOYMENT_RUNBOOK.md §1. OPS8 lands before testers are invited,
 > OPS10 before the first release that changes the schema after bring-up.
 
