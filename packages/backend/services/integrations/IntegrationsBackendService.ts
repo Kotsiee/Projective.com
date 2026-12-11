@@ -403,12 +403,16 @@ interface ConsentRow {
 	return_to: string | null;
 }
 
-/** Spend a `state`. One UPDATE, so of two callbacks racing on it exactly one finds the row. */
-async function consumeConsent(state: string): Promise<ConsentRow | null> {
+/**
+ * Spend a `state` that `userId` opened. One UPDATE, so of two callbacks racing on it exactly one finds
+ * the row; and the caller is one of its filters, so a browser signed in as anyone else matches nothing
+ * and spends nothing (PRD-C32): a cross-site `GET` carrying another person's `state` leaves it live.
+ */
+async function consumeConsent(state: string, userId: string): Promise<ConsentRow | null> {
 	const now = new Date().toISOString();
 	const { data, error } = await integrationsDb().from("consent_states")
 		.update({ consumed_at: now })
-		.eq("state", state).is("consumed_at", null).gt("expires_at", now)
+		.eq("state", state).eq("user_id", userId).is("consumed_at", null).gt("expires_at", now)
 		.select("user_id, provider_slug, code_verifier, requested_kinds, return_to").maybeSingle();
 	if (error) throw new Error(`integrations.consent_states update failed: ${error.message}`);
 	return data as ConsentRow | null;
@@ -926,7 +930,9 @@ export class IntegrationsBackendService {
 	 * `code` is `null` when the provider reported a declined consent: its `state` is still spent.
 	 * `state` alone cannot tell whose browser came back, because a consent link can be sent to someone
 	 * else, who would then attach their account to the sender's; so the browser finishing the consent
-	 * must be signed in as the person who started it. A refusal carries `returnTo` in its details.
+	 * must be signed in as the person who started it. That check is part of the spend, not after it
+	 * (PRD-C32, #478 (e)): a signed-out browser, or one signed in as anyone else, spends nothing and
+	 * leaves the starter's `state` live. A refusal carries `returnTo` in its details.
 	 */
 	static async completeConnection(
 		input: { state: string; code: string | null },
@@ -935,10 +941,10 @@ export class IntegrationsBackendService {
 		type Completed = ServiceResult<{ connectionId: string; returnTo: string | null }>;
 		const refused = (returnTo: string | null) =>
 			fail(400, { message: CONSENT_REFUSED, details: { returnTo } }) as Completed;
-		if (!isIntegrationsBackendLive()) return refused(null);
+		if (!isIntegrationsBackendLive() || !actor.userId) return refused(null);
 		let returnTo: string | null = null;
 		try {
-			const consent = await consumeConsent(input.state);
+			const consent = await consumeConsent(input.state, actor.userId);
 			if (!consent || consent.user_id !== actor.userId) return refused(null);
 			returnTo = consent.return_to;
 			if (!input.code) return refused(returnTo);

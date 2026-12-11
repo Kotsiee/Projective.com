@@ -1733,6 +1733,9 @@ screens and the loaders they reach on every render are pinned by `apps/web/utils
 
 - **OAuth callbacks** (`/api/auth/callback`, `/api/integrations/callback`). The provider returns by
   `GET` and they spend a single-use code or state bound to the browser that started the flow.
+  `/api/integrations/callback` spends a consent `state` only for the browser signed in as the
+  person who opened it: the caller is a filter of the one `UPDATE` that spends it, so a signed-out
+  or cross-site `GET` carrying someone else's state spends nothing (PRD-C32, #478 (e)).
 - **Stripe Connect return** (`GET /api/finance/connect/return`, and `GET /api/finance/connect/status`
   with `?sync=1`). Stripe returns by `GET`. `finance.sync_payout_account` copies Stripe's own account
   state (`payout_ready`, KYB), never a value from the request.
@@ -1750,8 +1753,6 @@ screens and the loaders they reach on every render are pinned by `apps/web/utils
 - **FX quotes locked on `GET`.** The checkout pages and `GET /api/checkout/session` reuse a live
   quote. `GET /api/finance/escrow/quote` and the paid-revision quote lock a fresh `escrow_lock` row
   on every request (PRD-C31).
-- **`/api/integrations/callback`** spends the consent `state` before it compares the caller, so a
-  cross-site `GET` carrying someone else's state burns it (PRD-C32).
 
 ## Thin controllers / fat services
 

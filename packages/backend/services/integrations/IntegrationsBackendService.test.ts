@@ -502,6 +502,35 @@ Deno.test("callback: a browser signed in as someone else cannot finish another p
 		assertEquals(named(calls, "/token").length, 0);
 	}));
 
+Deno.test("callback: another person's state is never spent: the caller is part of the spend (PRD-C32)", () =>
+	world({
+		provider: googleAnswers(),
+		// As PostgREST answers it: a row matches only when every filter does.
+		db: {
+			"integrations.consent_states": (call) =>
+				call.url.searchParams.get("user_id") === `eq.${ADA.userId}` ? [consentRow()] : [],
+		},
+	}, async (calls) => {
+		const res = await Service.completeConnection({ state: "s".repeat(43), code: "the-code" }, MALLORY);
+		assertEquals(res.status, 400);
+		assertEquals(res.details?.returnTo, null, "nothing of Ada's consent reaches Mallory");
+		const [spend] = named(calls, "integrations.consent_states");
+		assertEquals(spend.url.searchParams.get("user_id"), `eq.${MALLORY.userId}`);
+		assertEquals(named(calls, "/token").length, 0);
+	}));
+
+Deno.test("callback: a signed-out browser spends nothing", () =>
+	world({
+		db: { "integrations.consent_states": () => [consentRow()] },
+	}, async (calls) => {
+		const res = await Service.completeConnection(
+			{ state: "s".repeat(43), code: "the-code" },
+			{ ...ADA, userId: "", accessToken: undefined } as unknown as ReadActor,
+		);
+		assertEquals(res.status, 400);
+		assertEquals(named(calls, "integrations.consent_states").length, 0);
+	}));
+
 Deno.test("callback: a declined consent spends the state and still returns where it started", () =>
 	world({
 		db: { "integrations.consent_states": () => [consentRow()] },
