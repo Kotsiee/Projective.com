@@ -242,6 +242,10 @@ export const KNOWN_NOTIFICATION_TYPES = [
 	// #region [ops] Alerts to the operators (OPS5)
 	"ops.alert",
 	// #endregion
+
+	// #region [files] A rescan quarantined a stored file (PRD-D16, Decision #732)
+	"file.quarantined",
+	// #endregion
 ] as const;
 
 /** The seeded event keys as a union type. Runtime values are NOT limited to these. */

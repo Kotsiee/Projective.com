@@ -34,9 +34,8 @@ function harness(
 	answers: Record<string, MalwareScanOutcome | "missing">,
 	over: Partial<AvRescanDeps> = {},
 ) {
-	const updates: Array<
-		{ id: string; patch: { metadata: Record<string, unknown>; status?: string } }
-	> = [];
+	const updates: Array<{ id: string; patch: { metadata: Record<string, unknown> } }> = [];
+	const quarantined: Array<{ id: string; record: MalwareScanRecord }> = [];
 	const removed: Array<{ bucket: string; paths: readonly string[] }> = [];
 	const hits: string[] = [];
 	const listed: Array<{ since?: string; dbVersion?: string; afterId?: string }> = [];
@@ -59,6 +58,10 @@ function harness(
 			updates.push({ id, patch });
 			return Promise.resolve();
 		},
+		quarantine: (id, rec) => {
+			quarantined.push({ id, record: rec });
+			return Promise.resolve(true);
+		},
 		tierPaths: (id) => Promise.resolve([`${id}/file.bin.lg.webp`]),
 		remove: (bucket, paths) => {
 			removed.push({ bucket, paths });
@@ -71,7 +74,7 @@ function harness(
 		now: () => NOW,
 		...over,
 	};
-	return { deps, updates, removed, hits, listed };
+	return { deps, updates, quarantined, removed, hits, listed };
 }
 
 Deno.test("rescan — clean refreshes metadata.av; a hit leaves storage, is quarantined and logged", async () => {
@@ -86,14 +89,10 @@ Deno.test("rescan — clean refreshes metadata.av; a hit leaves storage, is quar
 	assertEquals(result.data!, { scanned: 2, clean: 1, infected: 1, skipped: 1, dbVersion: "27900" });
 	assertEquals(h.listed[0], { since: "2026-11-23T12:00:00.000Z", dbVersion: "27900" });
 	assertEquals(
-		h.updates.map((
-			u,
-		) => [u.id, u.patch.status ?? "kept", (u.patch.metadata.av as MalwareScanRecord).verdict]),
-		[
-			["a", "kept", "clean"],
-			["b", "quarantined", "infected"],
-		],
+		h.updates.map((u) => [u.id, (u.patch.metadata.av as MalwareScanRecord).verdict]),
+		[["a", "clean"]],
 	);
+	assertEquals(h.quarantined, [{ id: "b", record: record("infected") }]);
 	assertEquals(
 		h.updates[0].patch.metadata.media,
 		{ kind: "generic" },
@@ -101,6 +100,17 @@ Deno.test("rescan — clean refreshes metadata.av; a hit leaves storage, is quar
 	);
 	assertEquals(h.removed, [{ bucket: "personal", paths: ["b/file.bin", "b/file.bin.lg.webp"] }]);
 	assertEquals(h.hits, ["b"]);
+});
+
+Deno.test("rescan — a file another run already quarantined is not logged or told twice (PRD-D16)", async () => {
+	const h = harness(
+		{ b: { kind: "infected", record: record("infected") } },
+		{ quarantine: () => Promise.resolve(false) },
+	);
+	const result = await rescanRecentOriginals(50, h.deps);
+	assertEquals(result.data?.infected, 1);
+	assertEquals(h.hits, [], "no second log row when the door did not flip the row");
+	assertEquals(h.updates, [], "a hit never writes the row outside the door");
 });
 
 Deno.test("rescan — gate off scans nothing; a node that does not answer is a 503", async () => {

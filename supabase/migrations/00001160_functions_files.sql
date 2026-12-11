@@ -281,6 +281,57 @@ END;
 $$;
 -- #endregion
 
+-- #region 2e. files.quarantine_rescanned_file — a rescan's hit, and its owner told (PRD-D16, #732)
+-- The rescan's one writer for a hit (services/files/av-rescan.ts, as the service role): a stored file the
+-- daily `files-av-rescan` or `deno task files:av-backfill` found infected under newer signatures, whose
+-- object and WebP tiers the app has just removed. In one transaction the row becomes `quarantined`
+-- with the scan's record as `metadata.av`, and the person who uploaded it (`owner_user_id`, the
+-- uploader of a team's or business's file too) gets the mandatory `file.quarantined` notice naming
+-- the file and never the signature, so nothing leaves their files unexplained (Decision #147 (d)).
+-- Only a row still `uploaded` flips, so a file is told about once: a second call answers false and
+-- sends nothing. Refusals: 22023 (the file missing, or a record that is not an object). Service role
+-- only.
+CREATE OR REPLACE FUNCTION files.quarantine_rescanned_file (p_item_id uuid, p_av jsonb)
+RETURNS boolean
+LANGUAGE plpgsql
+VOLATILE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+    v_owner uuid;
+    v_name text;
+BEGIN
+    IF p_item_id IS NULL OR p_av IS NULL OR pg_catalog.jsonb_typeof (p_av) <> 'object' THEN
+        RAISE EXCEPTION USING ERRCODE = '22023',
+            MESSAGE = 'rescan: the file and its scan record are required';
+    END IF;
+    UPDATE files.items i
+       SET status = 'quarantined'::files.file_status,
+           metadata = pg_catalog.jsonb_set (COALESCE (i.metadata, '{}'::jsonb), '{av}', p_av),
+           updated_at = pg_catalog.now()
+     WHERE i.id = p_item_id
+       AND i.status = 'uploaded'::files.file_status
+    RETURNING i.owner_user_id, i.display_name INTO v_owner, v_name;
+    IF NOT FOUND THEN
+        RETURN false;
+    END IF;
+    PERFORM comms.fn_notify (
+        v_owner,
+        'file.quarantined',
+        'A file was removed for malware',
+        pg_catalog.format (
+            'Projective checks stored files again when new malware signatures arrive. "%s" now matches one, so it was removed from your files and can no longer be opened or shared. If you have a copy you know is clean, you can upload it again.',
+            pg_catalog.left (v_name, 120)),
+        'files.items',
+        p_item_id,
+        '{}'::jsonb,
+        NULL);
+    RETURN true;
+END;
+$$;
+-- #endregion
+
 -- #region 3a. files.fn_item_grant_role — the caller's strongest live grant on one file
 -- Decision #402. The role of the strongest LIVE grant that reaches the caller — granted to them by
 -- name, to a team or business they are an active member of, or to a project they have access to — or

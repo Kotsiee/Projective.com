@@ -2329,6 +2329,11 @@ REVOKE ALL ON FUNCTION files.fn_item_bytes_held (uuid) FROM PUBLIC, anon, authen
 REVOKE ALL ON FUNCTION files.hold_known_image (uuid, text) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION files.hold_known_image (uuid, text) TO service_role;
 
+-- A rescan's hit (PRD-D16, Decision #732): the files-av-rescan job and the backfill, as the service
+-- role, only.
+REVOKE ALL ON FUNCTION files.quarantine_rescanned_file (uuid, jsonb) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION files.quarantine_rescanned_file (uuid, jsonb) TO service_role;
+
 -- Who else may open a file (Decision #402). The three doors authorise the caller inside: the Access
 -- tab's read, its one save, and the picker's teams, businesses and projects.
 REVOKE ALL ON FUNCTION files.get_item_access (uuid) FROM public, anon;

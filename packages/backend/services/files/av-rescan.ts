@@ -28,8 +28,10 @@ import { type MalwareScanOutcome, scanForMalware } from "./malware-scan.ts";
  *
  * A hit is handled as at admission: the object and its WebP tiers leave storage, the row becomes
  * `quarantined` with the scan's record, and one `files.malware_scan` warn row names the file's id and
- * the signature (never its name or a byte of it). A clean answer refreshes `metadata.av`. Both runs need
- * the gate on and the node configured; without them they scan nothing.
+ * the signature (never its name or a byte of it). The same database write tells the file's owner, once,
+ * with the mandatory `file.quarantined` notice that names the file and never the signature (PRD-D16,
+ * Decision #732; nothing restricts a person silently, Decision #147 (d)). A clean answer refreshes
+ * `metadata.av`. Both runs need the gate on and the node configured; without them they scan nothing.
  */
 
 // #region Types
@@ -72,11 +74,14 @@ export interface AvRescanDeps {
 	listUnscanned: (limit: number, afterId?: string) => Promise<RescanRow[]>;
 	download: (bucket: string, path: string) => Promise<Uint8Array | null>;
 	scan: (bytes: Uint8Array, id: string) => Promise<MalwareScanOutcome>;
-	/** Write `metadata` (and `status`, for a hit) to the row. */
-	update: (
-		id: string,
-		patch: { metadata: Record<string, unknown>; status?: "quarantined" },
-	) => Promise<void>;
+	/** Write a clean answer's `metadata` to the row. */
+	update: (id: string, patch: { metadata: Record<string, unknown> }) => Promise<void>;
+	/**
+	 * Quarantine a stored file the scan found infected, with `record` as its `metadata.av`, and tell
+	 * its owner (`files.quarantine_rescanned_file`). `false` when the row was no longer `uploaded`, so
+	 * an earlier run or another writer already acted and nobody is told twice.
+	 */
+	quarantine: (id: string, record: MalwareScanRecord) => Promise<boolean>;
 	/** The row's WebP tier objects. */
 	tierPaths: (id: string) => Promise<string[]>;
 	remove: (bucket: string, paths: readonly string[]) => Promise<boolean>;
@@ -153,6 +158,12 @@ const LIVE: AvRescanDeps = {
 			.update({ ...patch, updated_at: new Date().toISOString() }).eq("id", id);
 		if (error) throw new Error(`files.items rescan write failed: ${error.message}`);
 	},
+	quarantine: async (id, record) => {
+		const { data, error } = await getServiceClient().schema("files")
+			.rpc("quarantine_rescanned_file", { p_item_id: id, p_av: record });
+		if (error) throw new Error(`files.items rescan quarantine failed: ${error.message}`);
+		return data === true;
+	},
 	tierPaths: async (id) => {
 		const { data } = await getServiceClient().schema("files").from("item_variants")
 			.select("storage_path").eq("item_id", id);
@@ -209,9 +220,8 @@ async function scanRows(
 			run.skipped++;
 			continue;
 		}
-		const metadata = { ...(row.metadata ?? {}), av: outcome.record };
 		if (outcome.kind === "clean") {
-			await deps.update(row.id, { metadata });
+			await deps.update(row.id, { metadata: { ...(row.metadata ?? {}), av: outcome.record } });
 			run.clean++;
 			continue;
 		}
@@ -219,8 +229,7 @@ async function scanRows(
 		if (!await deps.remove(row.bucket_id, [row.storage_path, ...tiers])) {
 			console.error("[files:av-rescan] Storage refused a removal for", row.id);
 		}
-		await deps.update(row.id, { metadata, status: "quarantined" });
-		await deps.logHit(row, outcome.record);
+		if (await deps.quarantine(row.id, outcome.record)) await deps.logHit(row, outcome.record);
 		run.infected++;
 	}
 	return { run, unavailable: false };

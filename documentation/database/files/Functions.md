@@ -35,6 +35,7 @@ counters (`fn_recompute_usage`, `fn_record_download`).
 | `release_purge(uuid[]) → integer`                    | `VOLATILE` | ✅      | `service_role`                  | Hands back a claimed file whose objects Storage refused.    |
 | `fn_item_bytes_held(uuid) → boolean`                 | `STABLE`   | ✅      | internal (`REVOKE`d)            | Whether anything that must keep a file's bytes names it: the purge's and the erasure's hold list (Decision #616). |
 | `hold_known_image(uuid, text) → boolean`             | `VOLATILE` | ✅      | `service_role`                  | Holds an upload the known-image match flagged, for preservation (T&S H1, Decision #731). |
+| `quarantine_rescanned_file(uuid, jsonb) → boolean`   | `VOLATILE` | ✅      | `service_role`                  | A rescan's hit: quarantines a stored file and tells its owner, once (PRD-D16, Decision #732). |
 | `fn_can_read(uuid) → boolean`                        | `STABLE`   | ✅      | `authenticated` (it **is** the policy) | **The** read predicate for `files.items`.                   |
 | `fn_can_read_privately(files.items) → boolean`       | `STABLE`   | ✅      | definers only (`REVOKE`d)       | Every arm of `fn_can_read` but the public one (T&S SN3).    |
 | `fn_reads_public_copy(uuid) → boolean`               | `STABLE`   | ✅      | `authenticated` · svc           | Does the caller get a Public file's screened copy, not its original? (T3 (a)) |
@@ -204,10 +205,11 @@ anyone can open. Probe `file_purge.sql`.
   them (`packages/backend/services/files/purge.ts`): claim, delete each bucket's objects through the
   Storage API, release what failed.
 - The daily `files-av-rescan` job (`POST /api/files/cron/av-rescan`, `FILES_CRON_SECRET`; T&S SN1,
-  SEC AV-3) needs no function: as the service role, `services/files/av-rescan.ts` reads the
+  SEC AV-3): as the service role, `services/files/av-rescan.ts` reads the
   `uploaded` rows whose `metadata.av.at` is within `av_rescan_days` and whose `metadata.av.db_version`
-  is not the safety node's current one, rescans their bytes, refreshes `metadata.av`, and on a hit
-  removes the object and its tiers and sets the row `quarantined`. `deno task files:av-backfill` does
+  is not the safety node's current one, rescans their bytes, refreshes `metadata.av` on a clean
+  answer, and on a hit removes the object and its tiers and calls
+  `files.quarantine_rescanned_file` (below), which quarantines the row and tells its owner. `deno task files:av-backfill` does
   the same, once, for rows with no `metadata.av`.
 - The hourly `files-upload-sweep` job (`POST /api/files/cron/upload-sweep`, `FILES_CRON_SECRET`; T&S
   SN2, SEC V6, CAS F15) needs no function either: `services/files/upload-sweep.ts` marks `error`
@@ -232,6 +234,21 @@ when the row was not mid-admission in quarantine (nothing changes). Refusals: `2
 missing), `23514` (a matcher name the table refuses). When the call itself fails, the service parks
 the row `quarantined` anyway and the object is still kept. Probe:
 `supabase/probes/known_image_hold.sql`.
+
+## 🦠 `files.quarantine_rescanned_file(p_item_id uuid, p_av jsonb) → boolean`
+
+`VOLATILE` · `SECURITY DEFINER` · `search_path = ''` · `service_role` only (PRD-D16, Decision #732;
+Decision #147 (d): nothing restricts a person silently). The rescan's hit door
+(`services/files/av-rescan.ts`, for `files-av-rescan` and `deno task files:av-backfill`), called
+once the object and its WebP tiers have left storage. In one transaction: a row still `uploaded`
+becomes `quarantined` with `p_av`, the scan's record, as `metadata.av` (the rest of its envelope
+kept); and its `owner_user_id` (the uploader, for a team's or business's file too) gets the
+mandatory `file.quarantined` notice ([comms Tables.md](../comms/Tables.md)), which names the file
+(its display name, at most 120 characters), never the signature, and opens `/files`. Only the flip
+from `uploaded` sends it, so a file is told about once: a second call, or one on a row no longer
+`uploaded`, answers `false` and sends nothing, and the service writes its `files.malware_scan`
+warn row only on `true`. Refusals: `22023` (no file id, or a record that is not an object). Probe:
+`supabase/probes/rescan_quarantine_notice.sql`.
 
 ## 🛡️ `files.fn_guard_macros_private()` → trigger
 

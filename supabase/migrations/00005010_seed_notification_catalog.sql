@@ -298,3 +298,16 @@ VALUES
 ('ops.alert',                '{}',                'system',    'high',     ARRAY['in_app']::comms.notification_channel[],                true,  false, false, true,  '1 day',           '/admin/ledger',                             NULL, 'Operators only: a money error, a failed or stalled job, a failing webhook, a silent nightly check or a drill, from the alert sweep.')
 ON CONFLICT (key) DO NOTHING;
 -- #endregion
+
+-- #region [files] A rescan quarantined a stored file (PRD-D16, Decision #732)
+-- Sent by files.quarantine_rescanned_file (00001160) to the person who uploaded a stored file that the
+-- daily `files-av-rescan`, or `deno task files:av-backfill`, found infected under newer signatures:
+-- its bytes are gone and it left their files, so they are told (Decision #147 (d): nothing restricts a
+-- person silently). Mandatory, so it cannot be muted, and not digestible. Once per file, because only
+-- the row's flip from `uploaded` sends it. The body names the file, never the signature.
+INSERT INTO comms.notification_types
+    (key, aliases, category, urgency, default_channels, mandatory, overrides_quiet_hours, digestible, audit, group_window, action_url_template, default_lead_time, description)
+VALUES
+('file.quarantined',         '{}',                'system',    'high',     ARRAY['in_app','email']::comms.notification_channel[],        true,  false, false, true,  NULL,              '/files',                                    NULL, 'A stored file matched newer malware signatures on a rescan and was removed: to the person who uploaded it, naming the file and never the signature (PRD-D16, Decision #732).')
+ON CONFLICT (key) DO NOTHING;
+-- #endregion

@@ -3,7 +3,8 @@
  * upload malware scan existed (T&S SN1, SEC AV-3): rows `uploaded` in an originals bucket with no
  * `metadata.av`. Each is scanned on the safety node exactly as the daily `files-av-rescan` job scans
  * (`services/files/av-rescan.ts`): clean writes `metadata.av`; infected removes the bytes and their
- * WebP tiers, quarantines the row and writes one `files.malware_scan` warn row.
+ * WebP tiers, quarantines the row, writes one `files.malware_scan` warn row and tells the file's owner
+ * with the mandatory `file.quarantined` notice (PRD-D16, Decision #732).
  *
  * Needs `MALWARE_SCAN_LIVE=true`, a usable `SAFETY_NODE_URL` + `SAFETY_NODE_TOKEN` and the service-role
  * key, read from `.env.local` then `.env`. Idempotent: a second run finds only what the first could not

@@ -252,12 +252,13 @@ ON CONFLICT (name) DO NOTHING;
 -- #region [files] The malware rescan (T&S SN1, SEC AV-3; Decision #621)
 -- Daily, every original scanned within av_rescan_days (00005001) under an older ClamAV signature
 -- database than the safety node's current one is scanned again (services/files/av-rescan.ts): a hit
--- leaves storage and its row is quarantined, as at admission. The node is outside the database, so an
+-- leaves storage and its row is quarantined, as at admission, and its owner gets the mandatory
+-- file.quarantined notice (files.quarantine_rescanned_file; PRD-D16, Decision #732). The node is outside the database, so an
 -- http job, on its own bearer. With MALWARE_SCAN_LIVE off the route scans nothing and answers 200.
 INSERT INTO ops.scheduled_jobs (name, kind, schedule, command, path, secret_name, description) VALUES
     ('files-av-rescan', 'http', '17 5 * * *',
         NULL, '/api/files/cron/av-rescan?limit=200', 'FILES_CRON_SECRET',
-        'Rescans, on the safety node, every original whose metadata.av was written within av_rescan_days under an older ClamAV signature database: a clean answer refreshes metadata.av; a hit removes the bytes and WebP tiers, quarantines the row and writes a files.malware_scan warn row (rescanRecentOriginals).')
+        'Rescans, on the safety node, every original whose metadata.av was written within av_rescan_days under an older ClamAV signature database: a clean answer refreshes metadata.av; a hit removes the bytes and WebP tiers, quarantines the row, tells its owner (file.quarantined) and writes a files.malware_scan warn row (rescanRecentOriginals).')
 ON CONFLICT (name) DO NOTHING;
 -- #endregion
 

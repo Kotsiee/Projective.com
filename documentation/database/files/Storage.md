@@ -729,7 +729,8 @@ an island can classify identically for instant UI.
 - **The malware scan is built and gated.** Every promotion out of quarantine (`live-uploads.ts`,
   `media/library.ts`, `contact/live-attachments.ts`) is scanned by ClamAV on the safety node between
   the sniff and the promote (`services/files/malware-scan.ts`; T&S SN1, Decision #621), and the daily
-  `files-av-rescan` job rescans recent originals. It runs only where `MALWARE_SCAN_LIVE` is on and a
+  `files-av-rescan` job rescans recent originals (a hit is quarantined and its owner told with the
+  mandatory `file.quarantined` notice, PRD-D16). It runs only where `MALWARE_SCAN_LIVE` is on and a
   node answers; until then production refuses every promote with a 503 and development skips it.
   The three hooks are one admission sequence since T&S SN2 (#637). `files.items.target_bucket` is written only as the contact
   pipeline's destination marker (`'contact'` at declare, cleared on promotion —
