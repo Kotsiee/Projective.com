@@ -6,8 +6,8 @@
 > its §4 remediation map, and §2's questions Q1–Q17, formerly ADC) under the owner's rulings on
 > Decision #341 (E1–E3).
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 10 open, 2 partly done, 10 done (§0 ledger).
-> Runnable now: WP5a, WP11 (P0).
+> **Verified against code 2026-11-23 at `f2e25929`.** 9 open, 2 partly done, 11 done (§0 ledger).
+> Runnable now: WP5b, WP2 (step 5), WP11 (P0).
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -40,6 +40,7 @@ these with their `O·` prefix (Decision #412).
 | Q9        | Hook stamps `layoutDirection` and `timezone`; `me` and `setup` read identity, preferences and a personal handle from the token      | `cdda7adb`                    | `cdda7adb^`   |
 | WP13      | `/api/user/me` is the chrome in one read: `chrome()` serves `{user, setup}` from one tenant entry the person's writes re-key        | `3ae0cf84`                    | `3ae0cf84^`   |
 | Q12       | Every catalogue load measured; `CATALOG_BUDGET` (32 MiB of JSON or a 1 s p95 reload, #740) warns the ops log once a day             | `ec0b5f3d`, `be8c80f8`        | `ec0b5f3d^` |
+| WP5a      | Parity-tested homes: pipeline range, IQR floor, even split, work sets, Chain Reaction default, `ticketHref`, money/rate/% text      | `WP5A_SHA`                    | `WP5A_SHA^` |
 | RED WP3   | D-09 keyset paging past `max_rows`, articles without `body`, SWR on expiry, parallel `byIds`, QW-8, QW-9                            | `92c7941f` (merge `b91de658`) | — (Wave 0) |
 | RED WP15  | QW-10's registry glyphs and one brand-marks module; QW-11's dead CSS (its search half went to RED WP14)                             | `e30b4111` (merge `8c825070`) | — (Wave 0) |
 | QW-1–QW-3 | `formatTicketMoney` takes a currency and its exponent; no sheet uses the four undefined tokens; `QuoteRequestModal` on `MoneyInput` | `660c9658`                    | — (Wave 0) |
@@ -51,8 +52,8 @@ Fixed outside any prompt: U-09's shared scope picker (`ScopeSelect`, `21309eeb`)
 
 | Phase                               | Prompts                           | Why this order                                                                                                                                                                                            |
 | :---------------------------------- | :-------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **2 — Read paths**                  | WP2 → WP11; ✅ WP13                | WP2 memoised the wallet context (`e43fab18`); its Q13 check found two shown figures from the 1,000-row window, so WP11 is **P0**. WP2's step 5 waits for WP5a. WP13 landed (`3ae0cf84`); its badge step is COMMS NT6 (#726). |
-| **3 — Shared rules & server flags** | WP5a → WP5b → WP6; Q15            | WP5b and WP6 write the projects function files, so they follow PM-WP6. Q15 follows WP2 (the wallet DTO) and F·UI3/UI4 (the wallet literals).                                                              |
+| **2 — Read paths**                  | WP2 → WP11; ✅ WP13                | WP2 memoised the wallet context (`e43fab18`); its Q13 check found two shown figures from the 1,000-row window, so WP11 is **P0**. WP2's step 5 is runnable: WP5a landed ticketHref() (`WP5A_SHA`). WP13 landed (`3ae0cf84`); its badge step is COMMS NT6 (#726). |
+| **3 — Shared rules & server flags** | WP5b → WP6; Q15                   | WP5b and WP6 write the projects function files, so they follow PM-WP6. Q15 follows WP2 (the wallet DTO) and F·UI3/UI4 (the wallet literals).                                                              |
 | **4 — UI & design system**          | WP4 → WP16; WP7; WP8 → WP9        | WP4 and WP7 follow the finance UI prompts that edit the same files. WP8 lands the stylesheet gate that WP9 drives to zero. WP16's last step follows WP4, which edits both of its modal files.             |
 | **Last**                            | Z1                                | Docs sweep and the audit's status column.                                                                                                                                                                 |
 
@@ -72,7 +73,7 @@ These cannot run in parallel because they edit the same files:
 
 - WP2 / WP11 / Q15 (`live-wallet.ts`, `WalletBackendService.ts`, the wallet DTO) (F·SV5 merged,
   #588)
-- WP5a / WP5b / WP6 (`packages/types/projects/*`; `00001110`, `00001140`)
+- WP5b / WP6 (`packages/types/projects/*`; `00001110`, `00001140`)
 - WP6 / WP7 (`stage-funding.ts`); WP4 / WP7 (`ConsultationModal.tsx`, `ScopeBriefModal.island.tsx`,
   the wallet components); WP4 / WP16 (`TicketView.tsx`,
   `SubmissionReviewModal.tsx`)
@@ -103,7 +104,6 @@ These cannot run in parallel because they edit the same files:
 | :---- | :------------------------------------------------------------------------- | :-------------------------- |
 | WP2   | DB-1, QW-4 (D-01, D-02)                                                    | #341 E1 Q13                 |
 | WP4   | SC-1, SC-2 (U-02, U-03, U-05–U-08, U-13–U-15), plus U-10, U-11, U-16, U-26 | none needed (audit §4.2)    |
-| WP5a  | SC-3 (L-04, L-05, L-07, L-09 TS half, L-10, L-12, L-14, L-16, L-17)        | #338 P5 (e) = #341 flag (n) |
 | WP5b  | SC-3 (L-09 SQL half)                                                       | #338 P5 (e) = #341 flag (n) |
 | WP6   | SC-4 (L-06, L-08, L-20)                                                    | #338 P5 (e) = #341 flag (n) |
 | WP7   | SC-5 (L-11, L-13), FDD N10, L-01's locale half                             | #341 E2                     |
@@ -265,7 +265,7 @@ commit as the work:
 > `/wallet/transactions`, `/wallet/analytics` and `/wallet/invoices`, lane included (before: 6 a
 > page, 7–8 with a vault's access or invoices, and 3 more for the lane). The Q13 check found two
 > shown figures folded from the 1,000-row window, so WP11 is P0 (the table is in that commit's
-> message and the audit's D-03 row). Step 5 waits on WP5a.
+> message and the audit's D-03 row). Step 5's wait is met: WP5a landed ticketHref() in `WP5A_SHA`.
 
 ```text
 PROMPT WP2: /wallet resolves its wallet context once per request, and the Q13 check runs
@@ -277,14 +277,14 @@ CONTEXT: The overview's held amounts build their ticket link by hand (live-walle
 `/projects/${slug}/board?tkv=`). WP5a gives that link one home, ticketHref(), and leaves this hot
 file to WP2.
 
-WAITS: WP5a merged (ticketHref()).
+WAITS: WP5a merged (met, `WP5A_SHA`: ticketHref() in @projective/types/projects).
 
 FILES:
   - packages/backend/services/finance/live-wallet.ts (:1181)
 
 STEPS:
-  5. If WP5a has landed ticketHref(), adopt it at live-wallet.ts:1181 (WP5a leaves this hot file to
-     you).
+  5. Adopt WP5a's ticketHref() (@projective/types/projects) at live-wallet.ts:1181 (WP5a left this
+     hot file to you).
 
 ACCEPTANCE: the held amounts' links are unchanged for a seeded persona.
 ```
@@ -359,78 +359,6 @@ ACCEPTANCE:
 
 ## 5. Phase 3 — Shared rules & server flags
 
-### WP5a — One home for each shared pure rule
-
-> **Status 2026-11-23:** Open and runnable. The peer's intensity edit landed in `44382c08`:
-> `board.ts` exports `INTENSITY_PRICE_MULTIPLIER` (ruling P4), `PIPELINE_LOW` / `PIPELINE_HIGH`
-> moved to `packages/types/catalogue/catalogue.ts` (:553) over it, and `explore/pricing.ts` no
-> longer holds a range. Unverified: which L-04 copies remain (`catalogue/core/pricing-model.ts` :103
-> still rounds its own); re-find them, and every line number below, before step 1.
-
-```text
-PROMPT WP5a: One home for each shared pure rule, each with a parity test
-
-ROLE: Types engineer. Code only (TypeScript).
-
-CONTEXT: Pure rules exist in two to four copies that already drift: the pipeline price range
-(L-04; the copies round differently, and the "exactly once" comment is untrue), the IQR-fenced
-lowestActivePrice (L-05), the even split (L-07), the ?tkv= param and its three exclusion lists
-(L-16), the Chain Reaction default restated about nine times (L-10), the "in work" and
-"work-locked" sets (L-09, TS half), two identical formatMoney implementations (L-12), the FX rate
-at 4 dp in the wallet and 6 dp in MoneyView (L-14), and about ten bp→% formatters (L-17). Ruled:
-pure rules mirrored in TS with a parity test (Decision #338, ruling P5 (e) = Decision #341 flag
-(n); ADC Q14 A). PM-WP6 owns the ticket-move matrix (L-03); this prompt does not touch it.
-
-WAITS: none. The projects service files below are P-track files: one-line edits, but do not run
-while a P step is open on the same file (git status, git log).
-
-FILES (each helper lands with a unit test asserting parity with every copy it replaces):
-  - packages/types/projects/board.ts: pipelineRange() beside stageCostCents, on
-    INTENSITY_PRICE_MULTIPLIER; CHAIN_REACTION_DEFAULT; TICKET_PARAM, ticketHref() and one exclusion set, re-exported
-    by apps/web/features/projects/core/ticket-link.ts (:76-89) and used by
-    apps/web/routes/(public)/_layout.tsx (:16, :22)
-  - packages/types/explore/*: lowestActivePrice, from apps/web/features/explore/core/pricing.ts
-    (:23) and packages/backend/services/explore/query.ts (:23)
-  - packages/types/workspace/*: evenSplit, from packages/backend/services/workspace/mappers.ts
-    (:1146) and apps/web/features/workspaces/core/payout-model.ts (:510, evenStakes)
-  - formatMoney: keep packages/types/finance/wallet.ts (:1407); packages/ui/display/core/
-    currency-store.ts (:188) re-exports it. Export fxRateLabel from currency-store.ts; MoneyView's
-    spokenLabel (MoneyView.tsx :103) and apps/web/features/shell/core/currency-state.ts (:84) use it
-  - one formatPercentBp (or formatSplitPercent from @projective/ui/fields where it already fits)
-  - callers: the pipeline range in apps/web/features/catalogue/core/pricing-model.ts (:103-104)
-    and packages/types/catalogue/catalogue.ts (:553-598), against pipelineTicketSpan
-    (@projective/types/explore), which explore's pricing.ts and live-view.ts already share; the WORK_STATUSES and
-    ticketWorkLocked sites (types/projects/board.ts :352, :355; workspace.ts :334, :750;
-    packages/backend/services/finance/funding-state.ts :95; ProjectBackendService.ts :596, :2979;
-    live-members.ts :585); the `chain_reaction ?? true` sites (live-writes.ts :450, live-board.ts
-    :753, write-store.ts :1234, ProjectBackendService.ts :711, types/projects/{board.ts :825,
-    setup.ts :457}, services/explore/stored.ts :52, apps/web/features/catalogue/core/offer-model.ts
-    :120)
-  - NOT here, because other prompts own those files: live-wallet.ts :1181 (WP2); the wallet and
-    checkout formatter sites (WP7 adopts fxRateLabel and formatPercentBp there); the landing demos
-    (Q15). packages/backend/services/scheduling/live-calendar.ts (:1046, :1382) only if no C step is
-    open on it.
-  - DESIGN_SYSTEM.md §C.1 display row, since currency-store's export list changes
-
-STEPS:
-  1. For each rule, write the parity test first, against every existing copy. Fixture rows cover
-     the edges: 0, 1, odd splits, the IQR fence with fewer than 4 prices, a 0-exponent currency
-     (JPY), a 3-exponent one (KWD).
-  2. Where copies disagree, the server's behaviour wins (it is what is charged); record each
-     client-visible change in the commit message.
-  3. Move, re-export, delete the copies; the parity test then asserts the helper against the
-     fixture.
-  4. CHAIN_REACTION_DEFAULT is tested against the column DEFAULT in
-     supabase/migrations/00000015_tables_projects.sql (:370, `NOT NULL DEFAULT true`; read the file
-     in the test). Remove the `?? true` fallbacks, since the column is NOT NULL.
-
-ACCEPTANCE:
-  - grep -rn "PIPELINE_LOW\|PIPELINE_HIGH\|evenStakes\|chain_reaction ?? true" apps packages, with
-    apps/web/features/landing excluded (Q15 pins the demos) → only the canonical definitions remain.
-  - No TS file outside @projective/types restates the in-work or work-locked status list.
-  - Every new helper has its parity test; `deno task test` passes.
-```
-
 ### WP5b — One SQL definition of each status set
 
 ```text
@@ -443,7 +371,9 @@ lists in 00001140 and at F1110 :372; the "work-locked" set at F1110 :154 (L-09, 
 PM-WP2 added a "held" set with reported_hidden for capacity (Zod HELD_TICKET_STATUSES). Ruled: pure
 rules mirrored, with a SQL parity test (Decision #338, ruling P5 (e) = Decision #341 flag (n)).
 
-WAITS: P·WP6 merged (P·WP1, WP4, WP5 and WP6 edit 00001110 and 00001140). WP5a merged.
+WAITS: P·WP6 merged (P·WP1, WP4, WP5 and WP6 edit 00001110 and 00001140). WP5a merged (met,
+`WP5A_SHA`): the TS sets and predicates are packages/types/projects/work-status.ts, and
+work-status.test.ts holds their matrix over every ticket status.
 
 FILES:
   - supabase/migrations/00001110_functions_projects_ticket_guards.sql, edited in place: one
@@ -482,15 +412,15 @@ PROMPT WP6: State-dependent rules arrive as server flags on the DTO
 ROLE: Full-stack engineer (fat services + Zod + islands). SQL prompt (one read function).
 
 CONTEXT: The client re-derives state-dependent rules the server owns. claimableOf re-checks the
-$W_i$ cap with its own HOLDING set (L-06). The board-header funding rollup adopts the first
+$W_i$ cap on the client (L-06). The board-header funding rollup adopts the first
 currency it sees (L-08). The stage-funding dialog decides "the wallet covers it" by comparing the
 balance with the amount (L-20). Ruled: state-dependent rules come from the server as DTO flags,
 and a permissive client is never acceptable on a money path (Decision #338, ruling P5 (e) =
 Decision #341 flag (n); ADC Q14 B). The move matrix (L-03, canMove / canDrag) is PM-WP6's.
 
 WAITS: P·WP6 merged (it owns the move matrix and edits live-board.ts, types/projects/{board,
-workspace}.ts and 00001140). WP5a and WP5b merged. Not beside WP7 (stage-funding.ts) or another
-00002510 writer.
+workspace}.ts and 00001140). WP5a merged (met, `WP5A_SHA`) and WP5b merged. Not beside WP7
+(stage-funding.ts) or another 00002510 writer.
 
 FILES:
   - supabase/migrations/00001140_functions_projects_automation_workload.sql, edited in place: a
@@ -498,7 +428,7 @@ FILES:
     stage/global cap predicates as claim_ticket and check_ticket_capacity (call their helpers; do
     not copy the arithmetic) + 00002510 grant + documentation/database/projects/Functions.md + a
     probe
-  - packages/types/projects/workspace.ts (:750-775, claimableOf and HOLDING → a server field)
+  - packages/types/projects/workspace.ts (claimableOf → a server field)
   - packages/backend/services/projects/live-board.ts (the board DTO: claimable; the server rollup
     from rollupFundingState) and the workspace overview mapper
   - apps/web/features/projects/core/funding-ui.ts (:296, fundingRollup → read the DTO)
@@ -515,7 +445,7 @@ STEPS:
      it (a stage cap); a mixed-currency rollup; a balance that covers in the display currency but
      not in the charge currency.
   2. The read returns the ticket ids the viewer may claim now; the board and workspace DTOs carry
-     claimable per card; claimableOf and HOLDING are deleted.
+     claimable per card; claimableOf is deleted.
   3. The board DTO carries the server rollup; the client rollup is deleted.
   4. The quote carries walletCovers, computed by the funding service in the charge currency.
   5. The island offers Claim and the wallet method only when the flag says so, and the door still
@@ -542,8 +472,9 @@ team split (L-19). Ruled: a runtime DTO for product constants (pendingReleaseDay
 parity test on the landing (Decision #341, ruling E1 Q15; ADC Q15: A for product surfaces, B for
 the landing, whose performance budget is #280's).
 
-WAITS: WP2's home() merged (met, `e43fab18`; hot file live-wallet.ts); WP5a merged (evenSplit);
-F·UI3 and F·UI4 merged (they edit wallet-home.ts and AnalyticsView.tsx).
+WAITS: WP2's home() merged (met, `e43fab18`; hot file live-wallet.ts); WP5a merged (met,
+`WP5A_SHA`: evenSplit in @projective/types/workspace); F·UI3 and F·UI4 merged (they edit
+wallet-home.ts and AnalyticsView.tsx).
 
 FILES:
   - packages/types/finance/wallet.ts (pendingReleaseDays on the wallet DTO) + the wallet read
@@ -693,7 +624,9 @@ FILES:
     ticket/tabs/{TicketFinanceTab,TicketDetailsTab}.tsx,
     projects/core/{ticket-model,ticket-view}.ts, projects/islands/ProjectBoard.island.tsx; then
     packages/types/projects/board.ts (:157) keeps formatTicketMoney for aria only, or deletes it
-  - WP5a's fxRateLabel and formatPercentBp, adopted in the wallet and checkout files
+  - WP5a's fxRateLabel (@projective/ui/display/money) and formatPercentBp
+    (@projective/types/finance/format), landed in `WP5A_SHA`: adopt them in the wallet and checkout
+    files
   - apps/web/utils/money-strings.gate.test.ts (new; the house *.gate.test.ts pattern)
   - DESIGN_SYSTEM.md: the money-string policy where MoneyView is specified, and its §C.1 row
 

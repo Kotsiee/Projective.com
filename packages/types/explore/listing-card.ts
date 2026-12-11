@@ -2,7 +2,8 @@ import type { ListingMetrics, ListingPricing } from "../catalogue/catalogue.ts";
 import { coverOf, type ListingMediaSlot } from "../catalogue/media.ts";
 import type { ListingOffer } from "../catalogue/offer.ts";
 import { aspectRatioOf } from "../files/aspect.ts";
-import { currencyExponent, toMajorUnits, toMinorUnits } from "../finance/wallet.ts";
+import { displayPrice } from "../finance/format.ts";
+import { toMinorUnits } from "../finance/wallet.ts";
 import type { ExploreOwner, ProductItem, ServiceItem, ServiceType, SkillRef } from "./items.ts";
 
 /**
@@ -61,25 +62,8 @@ export interface ListingCardSource {
 // #endregion
 
 // #region Money
-/**
- * Minor units as the card's display string (`$4,800`, `$99.50`). Whole amounts drop the decimals and
- * fractional ones keep them, through the currency's own exponent, so a JPY `5000` is ¥5,000.
- */
-export function displayPrice(minor: number, currency: string): string {
-	const exponent = currencyExponent(currency);
-	const whole = minor % 10 ** exponent === 0;
-	const amount = toMajorUnits(minor, currency) ?? 0;
-	try {
-		return new Intl.NumberFormat("en-US", {
-			style: "currency",
-			currency,
-			minimumFractionDigits: whole ? 0 : exponent,
-			maximumFractionDigits: whole ? 0 : exponent,
-		}).format(amount);
-	} catch {
-		return `${amount.toFixed(whole ? 0 : exponent)} ${currency}`;
-	}
-}
+/** Minor units as the card's display string: the one formatter, `finance/format.ts`. */
+export { displayPrice };
 
 /** The string a card shows when the listing has no fixed price yet. */
 export const UNPRICED_LABEL = "Set a price";

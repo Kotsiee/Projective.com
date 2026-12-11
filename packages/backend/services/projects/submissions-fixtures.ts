@@ -30,6 +30,7 @@ import {
 	submissionAutoApproveAt,
 	submissionNumberSegment,
 	submissionVisibleTo,
+	ticketWorkLocked,
 } from "@projective/types/projects";
 
 /**
@@ -922,9 +923,7 @@ export function findSubmissionPage(params: SubmissionListParams): SubmissionList
 		singleFreelancer,
 		// The claimed, still-open tickets of the same scope's fixture board — the corpus's own tickets.
 		tickets: (findBoardPage({ projectId: params.projectId, channelId })?.cards ?? [])
-			.filter((card) =>
-				card.claimed && (card.status === "claimed" || card.status === "in_progress")
-			)
+			.filter(ticketWorkLocked)
 			.slice(0, 200)
 			.map((card) => ({ id: card.id, title: card.title, kind: "ticket" as const })),
 	};

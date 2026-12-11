@@ -20,7 +20,6 @@ import {
 	bpToPercent,
 	defaultPreviewMinor,
 	draftFrom,
-	evenStakes,
 	isEvenSplit,
 	lockedNotice,
 	payoutDirty,
@@ -39,6 +38,7 @@ import {
 	type SaveNotice,
 	selectTemplate,
 	templateChoices,
+	withEvenSplit,
 	withHeld,
 	withSegments,
 } from "../core/payout-model.ts";
@@ -347,7 +347,7 @@ export default function PayoutPolicyScreen(props: PayoutPolicyScreenProps): JSX.
 													touched();
 												}}
 												onEven={isEvenSplit(d.stakes, ownerId) ? null : () => {
-													stakes.value = evenStakes(stakes.peek(), ownerId);
+													stakes.value = withEvenSplit(stakes.peek(), ownerId);
 													touched();
 												}}
 											/>

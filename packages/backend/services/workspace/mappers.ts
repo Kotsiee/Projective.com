@@ -1159,24 +1159,8 @@ export function deriveSplitModel(
 	return Math.max(...unheld) - Math.min(...unheld) <= 1 ? "equal" : "custom";
 }
 
-/**
- * An even split over the given members: `floor(10 000 / n)` each, with the integer remainder on the
- * owner so the total is exactly 10 000 (the owner absorbs dust everywhere else in the split model too).
- * When the owner is not among them the remainder lands on the first member.
- */
-export function evenSplit(
-	memberIds: readonly string[],
-	ownerMemberId: string | null,
-): { memberId: string; shareBp: number }[] {
-	if (memberIds.length === 0) return [];
-	const base = Math.floor(10_000 / memberIds.length);
-	const remainder = 10_000 - base * memberIds.length;
-	const target = ownerMemberId && memberIds.includes(ownerMemberId) ? ownerMemberId : memberIds[0];
-	return memberIds.map((memberId) => ({
-		memberId,
-		shareBp: memberId === target ? base + remainder : base,
-	}));
-}
+/** The even split, from its one home in `@projective/types/workspace`. */
+export { evenSplit } from "@projective/types/workspace";
 
 /**
  * What one stake receives from a members' pool — floored, exactly as `finance.fn_team_split_plan`

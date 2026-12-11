@@ -1,5 +1,5 @@
 import { toMinorUnits } from "@projective/types/finance";
-import { pipelineTicketSpan } from "@projective/types/explore";
+import { lowestActivePrice, pipelineTicketSpan } from "@projective/types/explore";
 import type { ProfileItem, ProjectItem, ServiceItem } from "../types/explore-types.ts";
 
 /**
@@ -11,31 +11,9 @@ import type { ProfileItem, ProjectItem, ServiceItem } from "../types/explore-typ
  * is two prices for one thing.
  *
  * A freelancer has no stored rate: their floor is derived from their active linked-service prices,
- * with statistical outliers trimmed. The backend has its own numeric copy for sorting/filtering; both
- * derive the same fenced floor.
+ * with statistical outliers trimmed by `lowestActivePrice` (`@projective/types/explore`), the same
+ * fenced floor the backend sorts and filters on.
  */
-
-/**
- * Lowest active linked-service price with statistical outliers trimmed via the IQR fence
- * (below `Q1 − 1.5·IQR`). Returns `null` when there are no prices; with fewer than four samples the
- * spread is unreliable, so the raw minimum is used.
- */
-export function lowestActivePrice(prices: number[]): number | null {
-	if (prices.length === 0) return null;
-	if (prices.length < 4) return Math.min(...prices);
-	const s = [...prices].sort((a, b) => a - b);
-	const quantile = (p: number): number => {
-		const i = (s.length - 1) * p;
-		const lo = Math.floor(i);
-		const hi = Math.ceil(i);
-		return s[lo] + (s[hi] - s[lo]) * (i - lo);
-	};
-	const q1 = quantile(0.25);
-	const q3 = quantile(0.75);
-	const fence = q1 - 1.5 * (q3 - q1);
-	const kept = s.filter((v) => v >= fence);
-	return kept.length ? kept[0] : s[0];
-}
 
 /** One structured money figure — integer minor units plus the currency it is quoted in. */
 export interface PriceAmount {

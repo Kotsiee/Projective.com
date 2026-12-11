@@ -1,4 +1,5 @@
 import { PLATFORM_FEE_BP, platformFeeFor } from "@projective/types/finance/fee";
+import { formatPercentBp } from "@projective/types/finance/format";
 import {
 	executionBands,
 	hasStages,
@@ -179,10 +180,9 @@ export function escrowPreviewOf(
 // #endregion
 
 // #region Copy
-/** How the fee rate reads in a sentence: 500 → "5%", 450 → "4.5%". */
+/** How the fee rate reads in a sentence: 500 → "5%", 450 → "4.5%" ({@link formatPercentBp}). */
 export function feeRateLabel(feeBp: number): string {
-	const pct = feeBp / 100;
-	return `${Number.isInteger(pct) ? pct : pct.toFixed(2).replace(/0+$/, "")}%`;
+	return formatPercentBp(feeBp);
 }
 
 /** Where the engagement sits, as one meta-line fragment. */

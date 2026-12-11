@@ -1,5 +1,6 @@
 import type { JSX } from "preact";
 import type { ProjectSaleRequests, SaleRequestView } from "@projective/types/catalogue";
+import { formatPercentBp } from "@projective/types/finance/format";
 import { Block, MetaFacts } from "../dashboard/DashboardBlocks.tsx";
 
 /**
@@ -20,11 +21,9 @@ interface Row {
 	label: string;
 }
 
-const pct = (bp: number) => `${(bp / 100).toLocaleString("en-GB", { maximumFractionDigits: 2 })} %`;
-
 /** A request's state, as the viewer reads it in one Meta line. */
 function factsOf(r: SaleRequestView): string[] {
-	const royalty = r.royaltyBp > 0 ? `${pct(r.royaltyBp)} royalty` : "No royalty";
+	const royalty = r.royaltyBp > 0 ? `${formatPercentBp(r.royaltyBp)} royalty` : "No royalty";
 	switch (r.status) {
 		case "requested":
 			return r.role === "client"

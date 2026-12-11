@@ -5,6 +5,7 @@ import {
 	workspaceHref,
 } from "@projective/types/workspace";
 import type { MoneyView as MoneyFigure } from "@projective/types/finance";
+import { formatPercentBp } from "@projective/types/finance/format";
 import type { HomeDiscovery } from "@projective/types/home";
 import { businessMoney } from "./overview-model.ts";
 import { readinessStrip, type ReadinessStripModel } from "./readiness-model.ts";
@@ -161,10 +162,9 @@ export interface RosterPanel {
 	splitHref: string | null;
 }
 
-/** A share in basis points as a percentage: 4000 → "40%", 3333 → "33.33%". */
+/** A share in basis points as a percentage: 4000 → "40%", 3333 → "33.33%" ({@link formatPercentBp}). */
 export function shareLabel(bp: number): string {
-	const pct = bp / 100;
-	return `${Number.isInteger(pct) ? pct : pct.toFixed(2).replace(/0+$/, "")}%`;
+	return formatPercentBp(bp);
 }
 
 /**

@@ -24,6 +24,9 @@ import { fetchProjectBySlug, fetchProjectRows, scopesFromRows } from "./live-que
 import { fetchBoardPage, fetchTicketLocation } from "./live-board.ts";
 import { fetchLinkSources, fetchProvenance } from "./live-links.ts";
 import {
+	CHAIN_REACTION_DEFAULT,
+	isWorkLockedStatus,
+	isWorkStatus,
 	type LinkSources,
 	NO_LINK_SOURCES,
 	type ProjectProvenance,
@@ -815,8 +818,6 @@ function timelineAbsent<T>(): ServiceResult<T> {
 	});
 }
 
-const WORK_STATUSES: ReadonlySet<string> = new Set(["claimed", "in_progress", "in_review"]);
-
 // #region Delete or archive (PM-WP4b)
 /**
  * A stub card stamped with the server's Delete / Archive answer: `projects.fn_ticket_has_history`'s TS
@@ -930,7 +931,7 @@ function stubDeleteResult(ticketId: string, card: BoardCard): DeleteTicketResult
 		settlement: deleted
 			? null
 			: card.escrowHeld
-			? (WORK_STATUSES.has(card.status) && card.status !== "claimed" ? "fair_exit" : "refund")
+			? (isWorkStatus(card.status) && card.status !== "claimed" ? "fair_exit" : "refund")
 			: "nothing_held",
 		refundedMinor: 0,
 		paidMinor: 0,
@@ -956,7 +957,7 @@ function deleteTicketMessage(result: DeleteTicketResult): string {
  * what the database refuses: entering work from outside it needs a held escrow.
  */
 function needsFunding<T>(from: string | null, to: string, escrowHeld: boolean): ServiceResult<T> | null {
-	if (escrowHeld || !WORK_STATUSES.has(to) || (from !== null && WORK_STATUSES.has(from))) return null;
+	if (escrowHeld || !isWorkStatus(to) || (from !== null && isWorkStatus(from))) return null;
 	return fail<T>(402, {
 		message: "Needs funding — work can't start on this ticket until its escrow is held.",
 		errors: { status: "needs_funding" },
@@ -975,7 +976,7 @@ function unclaimedWork<T>(
 	claimed: boolean,
 	personal: boolean,
 ): ServiceResult<T> | null {
-	if (claimed || personal || !WORK_STATUSES.has(to) || (from !== null && WORK_STATUSES.has(from))) {
+	if (claimed || personal || !isWorkStatus(to) || (from !== null && isWorkStatus(from))) {
 		return null;
 	}
 	return fail<T>(422, { message: UNCLAIMED_WORK_MESSAGE, errors: { status: "not_allowed" } });
@@ -1084,7 +1085,7 @@ function draftStageRef(id: string, input: CreateStageInput, order: number): Boar
 		funding: null,
 		assignmentMode: "open_pull",
 		maxConcurrentIntensity: null,
-		chainReaction: true,
+		chainReaction: CHAIN_REACTION_DEFAULT,
 		defaultIntensity: "standard",
 		intensityLocked: false,
 		lowPriceCents: null,
@@ -3628,7 +3629,7 @@ export class ProjectBackendService {
 		// `fn_enforce_ticket_checkout_desc` RAISES on entering `claimed`/`in_progress` with an empty
 		// description — the purchasing gate (PRODUCT_SPEC §Creation & Purchasing Gate), enforced in the
 		// database as well as in the composer.
-		const claiming = input.status === "claimed" || input.status === "in_progress";
+		const claiming = isWorkLockedStatus(input.status);
 		if (claiming && input.description.trim().length === 0) {
 			return fail(422, {
 				message: "Describe the work before it can be claimed.",

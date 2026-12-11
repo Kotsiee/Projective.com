@@ -9,6 +9,7 @@
 		"./org": "./org/mod.ts",
 		"./finance": "./finance/mod.ts",
 		"./finance/fee": "./finance/fee.ts",
+		"./finance/format": "./finance/format.ts",
 		"./explore": "./explore/mod.ts",
 		"./explore/limits": "./explore/limits.ts",
 		"./files": "./files/mod.ts",

@@ -18,6 +18,7 @@ import {
 } from "@projective/types/catalogue";
 import { formatMoney } from "@projective/types/finance";
 import {
+	CHAIN_REACTION_DEFAULT,
 	INTENSITY_PRICE_MULTIPLIER,
 	stageCostCents,
 	TICKET_INTENSITY_LABEL,
@@ -127,7 +128,7 @@ export function newMilestone(position: number, noun: "Milestone" | "Stage"): Mil
 		skills: [],
 		startTrigger: "after_previous",
 		lagDays: 0,
-		chainReaction: true,
+		chainReaction: CHAIN_REACTION_DEFAULT,
 		intensity: "standard",
 	};
 }

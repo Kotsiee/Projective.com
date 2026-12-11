@@ -4,7 +4,8 @@ import { ExploreOwnerSchema, ServiceType, SkillRefSchema } from "../explore/item
 import { EntityPricingSchema } from "../explore/view.ts";
 import { INTAKE_FIELDS_MAX, IntakeFieldSchema, intakeListRefusal } from "../services/intake.ts";
 import { CreateCategory } from "../org/standing.ts";
-import { INTENSITY_PRICE_MULTIPLIER } from "../projects/board.ts";
+import { pipelineRange } from "../projects/board.ts";
+import { displayPrice } from "../finance/format.ts";
 import { toMajorUnits, toMinorUnits } from "../finance/wallet.ts";
 import { isSettlementCurrency, SETTLEMENT_CURRENCIES } from "../finance/fx.ts";
 import { type FormArchetype, formArchetypeOf } from "./archetype.ts";
@@ -566,9 +567,6 @@ export type DuplicateListingInput = z.infer<typeof DuplicateListingInputSchema>;
 // #endregion
 
 // #region Pure helpers (shared client + server — no fork)
-const PIPELINE_LOW = INTENSITY_PRICE_MULTIPLIER.low;
-const PIPELINE_HIGH = INTENSITY_PRICE_MULTIPLIER.high;
-
 /**
  * `$1,240` / `£1,240` — a whole-unit price in its own currency. A fixed `en-US` locale, so the server
  * render and the client refetch print the same string; an unknown code falls back to `GBP 1,240` rather
@@ -591,8 +589,9 @@ export function money(n: number, currency = "USD"): string {
 /**
  * Resolve a listing's display price projection from its editable pricing config. Mirrors the Entity
  * View `servicePricing` helper (Decision #41/#45) so a catalogue card and the public `/view/[id]` show
- * the SAME figure: a **Pipeline** renders a Low–High per-ticket range when it sells tiered intensity
- * and its one price when it sells a fixed one, a **Session** `$X / session`, a **Group Session**
+ * the SAME figure: a **Pipeline** renders its Low–High per-ticket range ({@link pipelineRange}, the
+ * figures each ticket is charged, cents and all) when it sells tiered intensity and its one price when
+ * it sells a fixed one, a **Session** `$X / session`, a **Group Session**
  * `$X / seat`, everything else the fixed `amount` — each in the listing's currency.
  * Pure — used by the console list and the manage-page preview.
  */
@@ -611,15 +610,17 @@ export function resolveListingPricing(
 	const { kind, serviceType, pricing } = input;
 	const currency = input.currency ?? "USD";
 	if (kind === "service" && serviceType === "Pipeline" && pricing.ticketPrice) {
-		const tiered = input.tieredIntensity === true;
-		const lo = Math.round(pricing.ticketPrice * (tiered ? PIPELINE_LOW : 1));
-		const hi = Math.round(pricing.ticketPrice * (tiered ? PIPELINE_HIGH : 1));
+		const range = pipelineRange(
+			toMinorUnits(pricing.ticketPrice, currency) ?? 0,
+			input.tieredIntensity === true,
+		);
+		const low = displayPrice(range.low, currency);
 		return {
 			mode: "pipeline",
-			display: lo === hi ? money(lo, currency) : `${money(lo, currency)} – ${money(hi, currency)}`,
+			display: range.low === range.high ? low : `${low} – ${displayPrice(range.high, currency)}`,
 			caption: "per ticket",
-			min: lo,
-			max: hi,
+			min: toMajorUnits(range.low, currency) ?? 0,
+			max: toMajorUnits(range.high, currency) ?? 0,
 		};
 	}
 	if (kind === "service" && serviceType === "Session" && pricing.sessionPrice) {

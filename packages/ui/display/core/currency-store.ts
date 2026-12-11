@@ -1,4 +1,5 @@
 import { computed, type ReadonlySignal, signal } from "@preact/signals";
+import { currencyExponent, formatMoney } from "@projective/types/finance/format";
 import { createContext } from "preact";
 import { useContext } from "preact/hooks";
 
@@ -13,14 +14,14 @@ import { useContext } from "preact/hooks";
  *
  * ## Portability (the `packages/ui` contract)
  *
- * This module imports **only** `@preact/signals`. It deliberately does NOT import
- * `@projective/types/finance`, even though that package owns the same vocabulary — the UI package is
- * copy-paste-portable by contract (root CLAUDE.md §3). So the money shape here is STRUCTURAL
- * ({@link MoneyValue}), assignable from the Zod `MoneyView` without an adapter, exactly as
- * `PaymentCardData` is assignable from `SavedCard` (Decision #68). The duplication is one small,
- * well-tested arithmetic function and one exponent table; it is the price of the boundary, and both
- * sides are deterministic so a divergence would show up as a failing conversion test, not as drift
- * nobody notices.
+ * This module imports `@preact/signals` and ONE dependency-free leaf,
+ * `@projective/types/finance/format`: the minor-unit exponent and {@link formatMoney} have a single
+ * home (Decision #338, ruling P5 (e)), and this store re-exports both, so a server-formatted figure
+ * and its hydrated twin go through the same function. It deliberately does NOT import the
+ * `@projective/types/finance` barrel, which would carry Zod and every finance schema into each page's
+ * client bundle. The money shape here stays STRUCTURAL ({@link MoneyValue}), assignable from the Zod
+ * `MoneyView` without an adapter, exactly as `PaymentCardData` is assignable from `SavedCard`
+ * (Decision #68).
  *
  * ## What this does NOT do
  *
@@ -92,45 +93,11 @@ export interface ProjectedMoney {
 
 // #region Exponents + formatting
 /**
- * Minor-unit exponents that are NOT 2. Kept as an explicit list rather than asked of `Intl`: the
- * exponent decides where the decimal point goes, so it must be identical on the server and in the
- * browser, and ICU data can differ between runtimes. The default of 2 covers everything else.
- *
- * A MIRROR of `@projective/types/finance` `currencyExponent` (FA C10), not an import: this package
- * depends on no app package. `packages/types/finance/currency.contract.test.ts` pins this list, that
- * one and SQL's `finance.fn_currency_exponent` to each other over every three-letter code.
+ * The minor-unit exponent for a currency (default 2) and the one minor-units → text formatter, from
+ * their home in `@projective/types/finance/format`. `formatMoney` is deterministic given
+ * `(minor, currency, locale)`, which is what lets SSR and a hydrated island paint the same bytes.
  */
-const EXPONENTS: Readonly<Record<string, number>> = Object.freeze({
-	BIF: 0,
-	CLP: 0,
-	DJF: 0,
-	GNF: 0,
-	ISK: 0,
-	JPY: 0,
-	KMF: 0,
-	KRW: 0,
-	PYG: 0,
-	RWF: 0,
-	UGX: 0,
-	UYI: 0,
-	VND: 0,
-	VUV: 0,
-	XAF: 0,
-	XOF: 0,
-	XPF: 0,
-	BHD: 3,
-	IQD: 3,
-	JOD: 3,
-	KWD: 3,
-	LYD: 3,
-	OMR: 3,
-	TND: 3,
-});
-
-/** The minor-unit exponent for a currency (default 2). */
-export function currencyExponent(code: string): number {
-	return EXPONENTS[(code ?? "").trim().toUpperCase()] ?? 2;
-}
+export { currencyExponent, formatMoney };
 
 /** The parts of a formatted amount, so minor units can be de-emphasised without re-composing it. */
 export interface MoneyParts {
@@ -182,29 +149,6 @@ export function splitMoney(display: string, code: string): MoneyParts {
 }
 
 /**
- * Format an integer minor-unit amount as a currency string via `Intl.NumberFormat`.
- *
- * Deterministic given `(minor, currency, locale)`, which is what lets SSR and a hydrated island paint
- * the same bytes. An unknown code falls back to a plain grouped number with the code appended, rather
- * than throwing — a figure that renders as "1,234.00 XYZ" is readable; one that throws takes the page
- * down.
- */
-export function formatMoney(minor: number, code: string, locale: string): string {
-	const exp = currencyExponent(code);
-	const major = minor / 10 ** exp;
-	try {
-		return new Intl.NumberFormat(locale, {
-			style: "currency",
-			currency: code.toUpperCase(),
-			minimumFractionDigits: exp,
-			maximumFractionDigits: exp,
-		}).format(major);
-	} catch {
-		return `${major.toFixed(exp)} ${(code ?? "").toUpperCase()}`;
-	}
-}
-
-/**
  * A converted figure's origin as its estimate note names it: the formatted amount and its ISO code,
  * so a bare symbol is never ambiguous (`$90.00 USD`). Where the locale already writes the code
  * (`54 000,00 USD` in `fr-FR`), the code is not repeated.
@@ -212,6 +156,32 @@ export function formatMoney(minor: number, code: string, locale: string): string
 export function originText(origin: { display: string; currency: string }): string {
 	const code = origin.currency.toUpperCase();
 	return origin.display.includes(code) ? origin.display : `${origin.display} ${code}`;
+}
+
+/**
+ * An FX rate as a figure's estimate names it: up to six decimals, trailing zeros dropped, `en-GB`
+ * grouping (`1.17`, `0.853412`, `182.4`). The one rate label (Decision #338, ruling P5 (e)), so a
+ * re-rendered `MoneyView` and a figure the DOM sweep rewrote read the same rate.
+ */
+export function fxRateLabel(rate: number): string {
+	return rate.toLocaleString("en-GB", { maximumFractionDigits: 6 });
+}
+
+/**
+ * The spoken form of a figure. Names which figure is the estimate and which is exact, in that order,
+ * because the compact visual cannot: a screen-reader user hears "approximately £78.50, converted from
+ * €90.00 EUR at a rate of 0.872222" and knows the euro amount is the agreed one. With no origin it is
+ * the display text alone. `MoneyView` and the app's DOM sweep both speak through it.
+ */
+export function spokenMoneyLabel(
+	display: string,
+	origin: { display: string; currency: string } | null,
+	rate: number,
+): string {
+	if (!origin) return display;
+	return `approximately ${display}, converted from ${originText(origin)} at a rate of ${
+		fxRateLabel(rate)
+	}`;
 }
 // #endregion
 

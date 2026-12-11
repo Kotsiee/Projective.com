@@ -7,7 +7,10 @@ import {
 	type BoardPage,
 	type BoardStageRef,
 	isSelfClaimable,
+	isWorkLockedStatus,
+	isWorkStatus,
 	TICKET_INTENSITY_LABEL,
+	ticketHref,
 } from "./board.ts";
 import { DEADLINE_BONUS_FUNDED, DEADLINE_BONUS_RATE } from "./create.ts";
 import type { MemberRosterPage } from "./members.ts";
@@ -345,9 +348,6 @@ export interface WorkspaceSources {
 /** Tickets that are no longer part of the work: withdrawn, or hidden after a report. */
 const OUT_OF_RUN: ReadonlySet<BoardCard["status"]> = new Set(["cancelled", "reported_hidden"]);
 
-/** Tickets a participant is actively working: claimed, or under way. */
-const WORKING: ReadonlySet<string> = new Set(["claimed", "in_progress"]);
-
 function stateOf(status: ProjectStatus): WorkspaceStageState {
 	switch (status) {
 		case "draft":
@@ -586,7 +586,7 @@ function participantActions(
 	}
 
 	const working = base.assignments.filter((a) =>
-		WORKING.has(a.status) && !returnedIds.has(a.ticketId)
+		isWorkLockedStatus(a.status) && !returnedIds.has(a.ticketId)
 	);
 	if (working.length > 0) {
 		out.push({
@@ -788,9 +788,6 @@ function submissionsOf(slug: string, page: SubmissionListPage | null | undefined
 		.slice(0, MAX_WORK_SIGNALS);
 }
 
-/** Ticket states that occupy a freelancer's workload capacity. */
-const HOLDING: ReadonlySet<string> = new Set(["claimed", "in_progress", "in_review"]);
-
 /**
  * Tickets the viewer could claim now: ready (`todo`), unclaimed, described (the purchasing gate), on a
  * stage they are seated on whose routing is an open pull — and that fit under the stage's cap on
@@ -804,7 +801,7 @@ function claimableOf(slug: string, base: ProjectOverview, board: BoardPage | nul
 	const stages = new Map(board.stages.map((stage) => [stage.id, stage]));
 	const held = new Map<string, number>();
 	for (const card of board.cards) {
-		if (!card.stageId || !mine.has(card.id) || !HOLDING.has(card.status)) continue;
+		if (!card.stageId || !mine.has(card.id) || !isWorkStatus(card.status)) continue;
 		held.set(card.stageId, (held.get(card.stageId) ?? 0) + card.workload);
 	}
 	const out: WorkspaceClaimable[] = [];
@@ -821,9 +818,7 @@ function claimableOf(slug: string, base: ProjectOverview, board: BoardPage | nul
 			stageName: clampText(stage.name, 120),
 			loadLabel: clampText(`${TICKET_INTENSITY_LABEL[card.intensity]} · ${units} of capacity`, 60),
 			dueLabel: card.dueLabel,
-			href: card.slug
-				? `/projects/${slug}/board?tkv=${encodeURIComponent(card.slug)}`
-				: `/projects/${slug}/board`,
+			href: ticketHref(slug, card.slug || null),
 		});
 		if (out.length >= MAX_WORK_SIGNALS) break;
 	}

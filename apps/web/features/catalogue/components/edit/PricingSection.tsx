@@ -17,6 +17,7 @@ import {
 	hasVariableSessionLengths,
 	sellsRevisions,
 } from "@projective/types/catalogue";
+import { pipelineRange } from "@projective/types/projects";
 import { commitOffer } from "../../core/offer-commit.ts";
 import { MONEY_FIELD, moneyDigits } from "@web/utils/money-field.ts";
 import type { ListingDetail } from "../../types/catalogue-types.ts";
@@ -27,7 +28,6 @@ import {
 	currencyOf,
 	minorOf,
 	priceAsk,
-	ticketRange,
 	withAskedPrice,
 	withRevisionCap,
 } from "../../core/pricing-model.ts";
@@ -62,7 +62,9 @@ export function PricingSection(props: { listing: ListingDetail }): JSX.Element {
 	const asked = askedPrice(listing.pricing, ask.field);
 	const minor = minorOf(asked, listing.currency);
 	const tiered = listing.offer.archetype === "pipeline" && listing.offer.allowTieredIntensity;
-	const range = tiered && ask.field === "ticketPrice" && minor !== null ? ticketRange(minor) : null;
+	const range = tiered && ask.field === "ticketPrice" && minor !== null
+		? pipelineRange(minor, true)
+		: null;
 	const currencyFixed = hasBeenPublished(listing);
 	const extraField = useSignal<number | null>(listing.pricing.extraRevisionPrice);
 

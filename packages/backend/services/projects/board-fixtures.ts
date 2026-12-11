@@ -11,6 +11,7 @@ import {
 	formatTicketMoney,
 	HELD_TICKET_STATUSES,
 	isTaskProject,
+	isWorkStatus,
 	type PinCandidate,
 	type ProjectDetail,
 	type ProjectParty,
@@ -32,7 +33,7 @@ import {
 	workloadIntensity,
 } from "@projective/types/projects";
 import { messageAttachmentFacets } from "@projective/types/files";
-import { PLATFORM_FEE_BP, platformFeeFor } from "@projective/types/finance";
+import { formatPercentBp, PLATFORM_FEE_BP, platformFeeFor } from "@projective/types/finance";
 import type { ContextType } from "@projective/types/auth";
 import { findProjectDetail, fixtureStageSettlement } from "./detail-fixtures.ts";
 import { allProjects } from "./fixtures.ts";
@@ -666,8 +667,7 @@ function makePayments(
 	totalCents: number | null,
 ): TicketPaymentEntry[] {
 	if (totalCents === null || !assignee) return [];
-	const claimed = status === "claimed" || status === "in_progress" || status === "in_review" ||
-		status === "completed";
+	const claimed = isWorkStatus(status) || status === "completed";
 	if (!claimed) return [];
 
 	const rows: Omit<TicketPaymentEntry, "id" | "at" | "dateLabel">[] = [];
@@ -697,7 +697,7 @@ function makePayments(
 		rows.push({
 			kind: "fee",
 			state: "settled",
-			label: `Platform fee (${PLATFORM_FEE_BP / 100}%)`,
+			label: `Platform fee (${formatPercentBp(PLATFORM_FEE_BP)})`,
 			amountCents: -fee,
 			stageId: null,
 			party: null,
@@ -826,8 +826,7 @@ function fundingOf(c: CardSeed, claimed: boolean): TicketFunding {
 }
 
 function makeCard(c: CardSeed): BoardCard {
-	const claimed = c.status === "claimed" || c.status === "in_progress" ||
-		c.status === "in_review" || c.status === "completed";
+	const claimed = isWorkStatus(c.status) || c.status === "completed";
 	const escrowHeld = claimed && c.status !== "completed";
 	const funding = fundingOf(c, claimed);
 	const checklistTotal = 3 + (c.seed % 4);

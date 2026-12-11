@@ -361,8 +361,8 @@ interface StageRow extends StageTermRow {
 	unit_price_cents: number | string | null;
 	assignment_mode: string | null;
 	max_concurrent_intensity: number | string | null;
-	/** Optional so a test double written before the column still reads as the column default. */
-	chain_reaction?: boolean | null;
+	/** `NOT NULL DEFAULT true`: every row states it, so a read never supplies a default of its own. */
+	chain_reaction: boolean;
 	fixed_start_date: string | null;
 	start_dependency_stage_id: string | null;
 	start_dependency_lag_days: number | string | null;
@@ -785,7 +785,7 @@ function toStageRef(stage: StageRow, ctx: StageContext): BoardStageRef {
 		assignmentMode: toAssignmentMode(stage.assignment_mode),
 		maxConcurrentIntensity: toCapacityCap(stage.max_concurrent_intensity),
 		// The column's own default when a row says nothing: the stage chains.
-		chainReaction: stage.chain_reaction ?? true,
+		chainReaction: stage.chain_reaction,
 		...stageTermsOf(stage),
 		startAt: ctx.windows.get(stage.id)?.startAt ?? null,
 		endAt: ctx.windows.get(stage.id)?.endAt ?? null,

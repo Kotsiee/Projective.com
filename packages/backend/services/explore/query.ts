@@ -7,6 +7,7 @@ import {
 	type ExploreEntity,
 	type ExploreItem,
 	type ExploreParams,
+	lowestActivePrice,
 	naturalExploreSortDir,
 	pipelineTicketSpan,
 	resolveExploreSortDir,
@@ -21,26 +22,6 @@ import {
  * list itself is the live catalogue (`./live-catalog.ts`), loaded once per TTL and shared by every
  * discovery surface. Deterministic (no RNG, SSR/resume-safe).
  */
-
-// #region Derived pricing (numeric — for sorting/filtering)
-/** Lowest active linked-service price with statistical outliers trimmed via the IQR fence. */
-export function lowestActivePrice(prices: number[]): number | null {
-	if (prices.length === 0) return null;
-	if (prices.length < 4) return Math.min(...prices);
-	const s = [...prices].sort((a, b) => a - b);
-	const quantile = (p: number): number => {
-		const i = (s.length - 1) * p;
-		const lo = Math.floor(i);
-		const hi = Math.ceil(i);
-		return s[lo] + (s[hi] - s[lo]) * (i - lo);
-	};
-	const q1 = quantile(0.25);
-	const q3 = quantile(0.75);
-	const fence = q1 - 1.5 * (q3 - q1);
-	const kept = s.filter((v) => v >= fence);
-	return kept.length ? kept[0] : s[0];
-}
-// #endregion
 
 // #region Ranking
 /** The best rating track available on an item (helper preferred) — used by the "Top rated" sort. */

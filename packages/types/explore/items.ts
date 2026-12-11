@@ -3,7 +3,8 @@ import { ImagePlaceholderSchema } from "../files/metadata.ts";
 import { MediaDimensionsSchema, showcaseAspectOf } from "../files/aspect.ts";
 import type { ShowcaseAspect } from "../files/aspect.ts";
 import { VerificationStampSchema } from "../org/standing.ts";
-import { INTENSITY_PRICE_MULTIPLIER } from "../projects/board.ts";
+import { toMajorUnits, toMinorUnits } from "../finance/wallet.ts";
+import { pipelineRange } from "../projects/board.ts";
 
 /**
  * explore.items — the Zod SSOT for the discovery domain shapes (freelancers, teams, users,
@@ -285,19 +286,45 @@ export const ServiceItemSchema = z.object({
 export type ServiceItem = z.infer<typeof ServiceItemSchema>;
 
 /**
- * A Pipeline listing's per-ticket price as buyers see it, in the item's major units, unrounded: the
- * Low–High span at the platform's price multipliers when it sells tiered intensity, else its one
- * price. `null` when the listing carries no ticket price.
+ * A Pipeline listing's per-ticket price as buyers see it, in the item's major units: the charged
+ * range ({@link pipelineRange}, in minor units of the item's currency, USD when absent) read back
+ * into major units, so a $99 ticket quotes $74.25–$148.50, the figures its escrow holds. `null` when
+ * the listing carries no ticket price.
  */
 export function pipelineTicketSpan(
-	item: Pick<ServiceItem, "ticketPrice" | "tieredIntensity">,
+	item: Pick<ServiceItem, "ticketPrice" | "tieredIntensity" | "currency">,
 ): { low: number; high: number } | null {
-	if (item.ticketPrice === undefined) return null;
-	if (item.tieredIntensity !== true) return { low: item.ticketPrice, high: item.ticketPrice };
+	const currency = item.currency ?? "USD";
+	const standard = toMinorUnits(item.ticketPrice ?? null, currency);
+	if (standard === null) return null;
+	const span = pipelineRange(standard, item.tieredIntensity === true);
 	return {
-		low: item.ticketPrice * INTENSITY_PRICE_MULTIPLIER.low,
-		high: item.ticketPrice * INTENSITY_PRICE_MULTIPLIER.high,
+		low: toMajorUnits(span.low, currency) ?? 0,
+		high: toMajorUnits(span.high, currency) ?? 0,
 	};
+}
+
+/**
+ * The lowest active linked-service price with statistical outliers trimmed by the IQR fence (below
+ * `Q1 − 1.5·IQR`): a freelancer's or a team's "From" floor, for the card's figure and for the
+ * price sort and filter alike. `null` with no prices; with fewer than four the spread is unreliable,
+ * so the raw minimum answers. The ONE floor (Decision #338, ruling P5 (e)).
+ */
+export function lowestActivePrice(prices: readonly number[]): number | null {
+	if (prices.length === 0) return null;
+	if (prices.length < 4) return Math.min(...prices);
+	const s = [...prices].sort((a, b) => a - b);
+	const quantile = (p: number): number => {
+		const i = (s.length - 1) * p;
+		const lo = Math.floor(i);
+		const hi = Math.ceil(i);
+		return s[lo] + (s[hi] - s[lo]) * (i - lo);
+	};
+	const q1 = quantile(0.25);
+	const q3 = quantile(0.75);
+	const fence = q1 - 1.5 * (q3 - q1);
+	const kept = s.filter((v) => v >= fence);
+	return kept.length ? kept[0] : s[0];
 }
 
 /**

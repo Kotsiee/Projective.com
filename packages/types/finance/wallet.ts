@@ -10,7 +10,8 @@ import {
 	uuid,
 } from "./common.ts";
 import { TransactionDirection, WalletBalancesSchema } from "./ledger.ts";
-import { type ConvertedAmount, DEFAULT_LOCALE, DISPLAY_CURRENCIES } from "./fx.ts";
+import { type ConvertedAmount, DISPLAY_CURRENCIES } from "./fx.ts";
+import { currencyExponent, DEFAULT_LOCALE, formatMoney } from "./format.ts";
 import { KycStatus, VerificationTier } from "./verification.ts";
 import { DepositInterval, MethodRole, PayoutMode, PotMovementDirection, PotPurpose } from "./methods.ts";
 import {
@@ -1653,42 +1654,11 @@ export type WalletActionResult = z.infer<typeof WalletActionResultSchema>;
 
 // #region Pure helpers (shared client + server — presentation only, no money math)
 /**
- * Minor-unit exponent per currency (ISO 4217), every code not at 2: THE list (FA C10, Decision #435).
- * `finance.fn_currency_exponent` (`00001200`) and `@projective/ui`'s currency store hold the same one;
- * the store mirrors it rather than importing it because `packages/ui` depends on no app package.
- * `currency.contract.test.ts` pins all three to each other over every three-letter code.
+ * The minor-unit exponent and the one money formatter live in the dependency-free `format.ts` leaf,
+ * so a client surface can import them without this module's schemas; re-exported here for every
+ * importer of `wallet.ts`.
  */
-const CURRENCY_EXPONENT: Record<string, number> = {
-	BIF: 0,
-	CLP: 0,
-	DJF: 0,
-	GNF: 0,
-	ISK: 0,
-	JPY: 0,
-	KMF: 0,
-	KRW: 0,
-	PYG: 0,
-	RWF: 0,
-	UGX: 0,
-	UYI: 0,
-	VND: 0,
-	VUV: 0,
-	XAF: 0,
-	XOF: 0,
-	XPF: 0,
-	BHD: 3,
-	IQD: 3,
-	JOD: 3,
-	KWD: 3,
-	LYD: 3,
-	OMR: 3,
-	TND: 3,
-};
-
-/** The minor-unit exponent for a currency (default 2). */
-export function currencyExponent(code: string): number {
-	return CURRENCY_EXPONENT[code.trim().toUpperCase()] ?? 2;
-}
+export { currencyExponent, formatMoney };
 
 /**
  * Convert a MAJOR-unit figure a person typed into the MINOR units every schema and column stores.
@@ -1714,27 +1684,6 @@ export function toMinorUnits(major: number | null, code: string): number | null 
 export function toMajorUnits(minor: number | null, code: string): number | null {
 	if (minor === null || !Number.isFinite(minor)) return null;
 	return minor / 10 ** currencyExponent(code);
-}
-
-/**
- * Format a minor-unit amount in a currency for the viewer's locale via `Intl.NumberFormat`. Deterministic
- * given `(minor, currency, locale)`, so SSR and the client render identically (mirrors the catalogue
- * `money()` determinism guarantee). Presentation ONLY — never used to compute a balance/split/fee.
- */
-export function formatMoney(minor: number, code: string, locale = DEFAULT_LOCALE): string {
-	const exp = currencyExponent(code);
-	const major = minor / 10 ** exp;
-	try {
-		return new Intl.NumberFormat(locale, {
-			style: "currency",
-			currency: code.toUpperCase(),
-			minimumFractionDigits: exp,
-			maximumFractionDigits: exp,
-		}).format(major);
-	} catch {
-		// Unknown currency code — fall back to a plain grouped number with the code suffix.
-		return `${major.toFixed(exp)} ${code.toUpperCase()}`;
-	}
 }
 
 /**

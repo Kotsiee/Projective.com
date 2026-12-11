@@ -8,7 +8,7 @@ import {
 	type InboundPaymentStatus,
 	isSettledPaymentStatus,
 } from "@projective/types/finance";
-import { TicketStatus } from "@projective/types/projects";
+import { isWorkStatus, TicketStatus } from "@projective/types/projects";
 
 /**
  * funding-state — THE derivation of a ticket's payment & work-start state (`PRODUCT_MANAGEMENT.md`
@@ -94,9 +94,6 @@ export interface FundingPaymentInput {
 // #endregion
 
 // #region Derivation
-/** The statuses in which somebody is working — entering one needs a held escrow (the DB gate). */
-const WORK: ReadonlySet<TicketStatus> = new Set(["claimed", "in_progress", "in_review"]);
-
 /** A dispute is a hold on the funds, not a state of this machine (§3.6 rule 4). */
 const HELD_ESCROW: ReadonlySet<string> = new Set(["held", "disputed"]);
 
@@ -167,7 +164,7 @@ export function deriveFundingState(
 	if (ticket.status === "completed" || ticket.status === "cancelled") return status("draft", "none");
 	const fundAction: FundingNextAction = amountMinor === null ? "set_price" : "fund";
 	// Work without a hold predates the gate; it is owed exactly what a refused hold is.
-	if (ticket.paymentStatus === "needs_funding" || WORK.has(ticket.status)) {
+	if (ticket.paymentStatus === "needs_funding" || isWorkStatus(ticket.status)) {
 		return status(
 			"needs_funding",
 			fundAction,

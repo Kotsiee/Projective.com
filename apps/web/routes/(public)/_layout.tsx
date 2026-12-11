@@ -1,5 +1,9 @@
 import { define } from "@web/utils/state.ts";
 import { asAuthenticatedContext } from "@projective/types/auth";
+import {
+	AUTH_ROUTES as AUTH_PATHS,
+	LANDING_ROUTES as LANDING_PATHS,
+} from "@projective/types/projects";
 import { GuestShell } from "@web/features/shell/components/GuestShell.tsx";
 import { UserShell } from "@web/features/shell/components/UserShell.tsx";
 import { resolveShellIdentity } from "@web/features/shell/core/shell-identity-ssr.ts";
@@ -14,16 +18,6 @@ import { publicFooterFor } from "@features/marketing/core/footer-slot.tsx";
 import { LandingShell } from "@features/landing/components/LandingShell.tsx";
 import LazyChatHost from "@features/landing/islands/LazyChatHost.island.tsx";
 
-/** Auth surfaces render their own full-window chrome (AuthShell) — no marketing header/footer. */
-const AUTH_PATHS = new Set(["/join", "/login", "/forgot-password", "/verify", "/verify/confirm"]);
-
-/**
- * The off-system marketing page (Decision #280) renders in its own LandingShell for guests AND
- * signed-in visitors — never a redirect (Decision #284 (8)). `/` is the Explore Home now, in the
- * guest shell like `/explore`; a signed-in visitor never renders it (Decision #349).
- */
-const LANDING_PATHS = new Set(["/features"]);
-
 /**
  * Public surface shell — resolves to one of two navigation profiles by auth state (DESIGN_SYSTEM.md
  * Part D). Guests get the unified floating {@link GuestShell} (the pill {@link SiteHeader} with
@@ -31,9 +25,12 @@ const LANDING_PATHS = new Set(["/features"]);
  * the unified {@link UserShell} L-shell so Home & Explore match the authenticated app exactly
  * (site-wide auth is resolved in the global middleware).
  *
- * The `(auth)` group (join/login/forgot-password/verify, verify/confirm) is exempted: those pages
- * own a full-window split-screen shell, so both shells are suppressed for them. The landing page
- * (`/features`) is exempted too: it renders in {@link LandingShell} whatever the auth state.
+ * The `(auth)` group (`AUTH_ROUTES`: join/login/forgot-password/verify, verify/confirm) is exempted:
+ * those pages own a full-window split-screen shell (AuthShell), so both shells are suppressed for
+ * them. The landing page (`LANDING_ROUTES`: `/features`, Decision #280) is exempted too: it renders
+ * in {@link LandingShell} for guests AND signed-in visitors, never a redirect (Decision #284 (8)).
+ * `/` is the Explore Home, in the guest shell like `/explore` (Decision #349). Both sets live with
+ * the ticket deep link's exclusion set (`@projective/types/projects`), which refuses `?tkv=` on them.
  */
 export default define.page(async function PublicLayout(ctx) {
 	if (AUTH_PATHS.has(ctx.url.pathname)) {

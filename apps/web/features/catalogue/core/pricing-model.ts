@@ -6,7 +6,6 @@ import {
 	revisionsUnlimited,
 	sellsRevisions,
 } from "@projective/types/catalogue";
-import { INTENSITY_PRICE_MULTIPLIER } from "@projective/types/projects";
 
 /**
  * pricing-model — the pure rules under the Pricing section and the revision fields. A listing's
@@ -124,13 +123,6 @@ export function withAskedPrice(
 	return { ...pricing, [field]: whole };
 }
 
-/** The Pipeline range buyers see around a ticket price, in minor units: the Low to High multiplier. */
-export function ticketRange(minor: number): { low: number; high: number } {
-	return {
-		low: Math.round(minor * INTENSITY_PRICE_MULTIPLIER.low),
-		high: Math.round(minor * INTENSITY_PRICE_MULTIPLIER.high),
-	};
-}
 // #endregion
 
 // #region Revisions

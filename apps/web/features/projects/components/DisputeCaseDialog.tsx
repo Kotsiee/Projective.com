@@ -24,6 +24,7 @@ import {
 	ticketDisputeSideOf,
 	type TicketDisputeWindow,
 } from "@projective/types/finance";
+import { formatPercentBp } from "@projective/types/finance/format";
 import { mediaProxyHref } from "@projective/types/files";
 import { termsReference } from "@projective/types/services";
 import type { SessionWorkspace } from "@projective/types/projects";
@@ -91,11 +92,6 @@ const PARTY_NAMES: Record<DisputeParty, string> = {
 function partyName(d: DisputeCase, party: DisputeParty): string {
 	if (d.kind !== "ticket" || !d.ticket || party === "operator") return PARTY_NAMES[party];
 	return ticketDisputeSideLabel(ticketDisputeSideOf(party, d.ticket.claimantSide));
-}
-
-/** A share in basis points as the percentage a reader says. */
-function sharePct(bp: number): string {
-	return `${Math.round(bp) / 100} %`;
 }
 
 export function DisputeCaseDialog(props: DisputeCaseDialogProps): JSX.Element {
@@ -618,7 +614,7 @@ export function DisputeCaseDialog(props: DisputeCaseDialogProps): JSX.Element {
 														<li key={o.id} class="dispute-dlg__msg">
 															<span class="dispute-dlg__who">
 																{o.mine ? "You" : partyName(d, o.party)} offered{" "}
-																{sharePct(o.payeeShareBp)} to the freelancer ·{" "}
+																{formatPercentBp(o.payeeShareBp)} to the freelancer ·{" "}
 																{disputeTimeLabel(o.createdAt)}
 																{o.acceptedAt
 																	? ` · accepted ${disputeTimeLabel(o.acceptedAt)}`

@@ -204,6 +204,7 @@ function stage(id: string, over: Record<string, unknown> = {}) {
 		unit_price_cents: null,
 		assignment_mode: null,
 		max_concurrent_intensity: null,
+		chain_reaction: true,
 		fixed_start_date: null,
 		start_dependency_stage_id: null,
 		start_dependency_lag_days: null,
@@ -513,7 +514,7 @@ Deno.test("fetchBoardPage stage refs: order, price coercion, lock rule, roster, 
 		assertEquals(
 			[s1.chainReaction, s2.chainReaction],
 			[true, false],
-			"a row without the column chains, as the column default does",
+			"each stage reads its own chain_reaction column",
 		);
 	});
 });

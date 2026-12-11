@@ -5,6 +5,7 @@ import {
 	type DisputeStatus,
 	type DisputeVaultRead,
 	formatMoney,
+	formatPercentBp,
 	ticketDisputeSideLabel,
 	ticketDisputeSideOf,
 } from "@projective/types/finance";
@@ -131,7 +132,7 @@ export function disputeSummaryDocument(
 	for (const o of d.offers ?? []) {
 		events.push({
 			at: o.createdAt,
-			text: `${party(d, o.party)} offered ${o.payeeShareBp / 100}% to the freelancer`,
+			text: `${party(d, o.party)} offered ${formatPercentBp(o.payeeShareBp)} to the freelancer`,
 		});
 		if (o.acceptedAt) events.push({ at: o.acceptedAt, text: "The offer was accepted" });
 	}
@@ -165,7 +166,7 @@ export function disputeSummaryDocument(
 				{
 					kind: "row",
 					left: {
-						text: `${party(d, o.party)}: ${o.payeeShareBp / 100}% to the freelancer`,
+						text: `${party(d, o.party)}: ${formatPercentBp(o.payeeShareBp)} to the freelancer`,
 						size: BODY,
 						bold: true,
 					},

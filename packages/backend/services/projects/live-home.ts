@@ -4,6 +4,7 @@ import {
 	type StageDisplay,
 	SUBMISSION_AUTO_APPROVE_DAYS,
 	submissionAutoApproveAt,
+	ticketHref,
 } from "@projective/types/projects";
 import type { HomeAttentionItem } from "@projective/types/home";
 import { platformParams } from "../reference-data.ts";
@@ -99,10 +100,6 @@ function addMinutes(iso: string | null, minutes: number): string | null {
 	if (!iso) return null;
 	const at = Date.parse(iso);
 	return Number.isFinite(at) ? new Date(at + minutes * 60_000).toISOString() : null;
-}
-
-function boardHref(slug: string, ticketSlug: string | null): string {
-	return ticketSlug ? `/projects/${slug}/board?tkv=${ticketSlug}` : `/projects/${slug}/board`;
 }
 
 interface StageRow {
@@ -304,7 +301,7 @@ export async function fetchHomeAttention(
 			side: "buyer",
 			title: `Fund ${quoted(t.title)}`,
 			context: [project.title],
-			href: boardHref(project.slug, t.slug),
+			href: ticketHref(project.slug, t.slug),
 			dueAt: null,
 			since: t.updated_at,
 			amount: null,
@@ -344,7 +341,7 @@ export async function fetchHomeAttention(
 				id: `claim_expiring:${t.id}`,
 				kind: "claim_expiring",
 				title: `Start ${quoted(t.title)} before the claim lapses`,
-				href: boardHref(project.slug, t.slug),
+				href: ticketHref(project.slug, t.slug),
 				dueAt: addMinutes(t.claimed_at, ttlMinutes),
 				since: t.claimed_at,
 			});
@@ -354,7 +351,7 @@ export async function fetchHomeAttention(
 				id: `workload_report:${t.id}`,
 				kind: "workload_report",
 				title: `Workload report open on ${quoted(t.title)}`,
-				href: boardHref(project.slug, t.slug),
+				href: ticketHref(project.slug, t.slug),
 				dueAt: t.hidden_until,
 				since: t.updated_at,
 			});
@@ -374,7 +371,7 @@ export async function fetchHomeAttention(
 				id: `ticket_in_progress:${t.id}`,
 				kind: "ticket_in_progress",
 				title: `Deliver ${quoted(t.title)}`,
-				href: boardHref(project.slug, t.slug),
+				href: ticketHref(project.slug, t.slug),
 				dueAt: t.due_date,
 				since: t.updated_at,
 			});

@@ -110,6 +110,14 @@ export type ProjectSessionKind = z.infer<typeof ProjectSessionKind>;
 
 // #region Stage + role configuration
 /**
+ * Whether a stage runs the Chain Reaction when nobody chose: on. The column DEFAULT of
+ * `projects.project_stages.chain_reaction` (`00000015`), which `chain-reaction.parity.test.ts` reads
+ * and pins this to, and the ONE TypeScript statement of it (Decision #338, ruling P5 (e)): a blank
+ * stage, a stored offer's stage and a written stage that said nothing all take it.
+ */
+export const CHAIN_REACTION_DEFAULT = true;
+
+/**
  * How far a stage's own configuration has got.
  *
  * `unitPriceCents` is nullable rather than defaulted to zero because "unpriced" and "free" are
@@ -314,7 +322,7 @@ export const StageSetupSchema = z.object({
 	 * The Chain Reaction (`project_stages.chain_reaction`, `PRODUCT_MANAGEMENT.md` §3.6): when a
 	 * ticket's previous stage is approved, hold THIS stage's escrow for it at once from the paying
 	 * wallet. Off, the ticket arrives here unfunded and waits for the client to fund it. On by default
-	 * ({@link blankStage}, the column default).
+	 * ({@link CHAIN_REACTION_DEFAULT}, the column default, which {@link blankStage} takes).
 	 *
 	 * Deliberately NOT `.default(true)`: {@link UpdateProjectSchema} is this schema `.partial()`, and
 	 * Zod 4 applies a default through `.partial()`, so a save that did not mention the toggle would
@@ -549,7 +557,7 @@ export function blankStage(id: string, name: string, order: number): StageSetup 
 		roles: [],
 		allowedFileKinds: [],
 		ndaRequired: null,
-		chainReaction: true,
+		chainReaction: CHAIN_REACTION_DEFAULT,
 		// Nobody can have joined a stage that did not exist a moment ago. Stated rather than left to
 		// the schema default, because {@link DEFAULT_STAGE_SETUP} is derived from this literal and a
 		// missing key there would spread `undefined` over a real count.

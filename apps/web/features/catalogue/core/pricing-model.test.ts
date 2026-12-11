@@ -8,7 +8,6 @@ import {
 	priceAsk,
 	signedMajorOf,
 	signedMinorOf,
-	ticketRange,
 	withAskedPrice,
 	withRevisionCap,
 	withUnlimitedRevisions,
@@ -59,10 +58,6 @@ Deno.test("the fixed fee reads 0 as unpriced and clears back to 0", () => {
 	assertEquals(askedPrice(PRICING, "ticketPrice"), 400);
 	assertEquals(withAskedPrice(PRICING, "amount", null).amount, 0);
 	assertEquals(withAskedPrice(PRICING, "sessionPrice", 80).sessionPrice, 80);
-});
-
-Deno.test("the pipeline range runs from the Low to the High price multiplier of the ticket", () => {
-	assertEquals(ticketRange(40_000), { low: 30_000, high: 60_000 });
 });
 
 Deno.test("a picked currency is stored as its upper-case ISO code, or refused", () => {

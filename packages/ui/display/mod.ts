@@ -327,6 +327,7 @@ export {
 	displayCurrency,
 	displayLocale,
 	formatMoney,
+	fxRateLabel,
 	fxTable,
 	hydrateFromDom,
 	projectMoney,
@@ -335,6 +336,7 @@ export {
 	setDisplayCurrency,
 	setDisplayLocale,
 	setRateTable,
+	spokenMoneyLabel,
 	useCurrencyView,
 } from "./core/currency-store.ts";
 export type {

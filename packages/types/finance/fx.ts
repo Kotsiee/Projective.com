@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { currency, minorUnits, timestamp } from "./common.ts";
+import { DEFAULT_LOCALE } from "./format.ts";
 
 /**
  * finance/fx — the Zod SSOT for **presentational currency conversion**: the rate table the FX engine
@@ -25,16 +26,17 @@ import { currency, minorUnits, timestamp } from "./common.ts";
  * than one that is merely stale.
  *
  * Only regex/min/max/enum/number/string primitives are used, so the schemas stay stable across Zod
- * majors (matching `common.ts`). A leaf module: it imports `common.ts` and nothing else, so the
- * `finance` domain graph stays acyclic and this file is safe to import from anywhere.
+ * majors (matching `common.ts`). A leaf module: it imports `common.ts` and the dependency-free
+ * `format.ts`, nothing else, so the `finance` domain graph stays acyclic and this file is safe to
+ * import from anywhere.
  */
 
 // #region Rate table
 /** The platform's base currency — the pivot every seeded pair is quoted against. */
 export const PLATFORM_BASE_CURRENCY = "GBP";
 
-/** The fallback locale when a viewer has no resolved `org.user_preferences.locale`. */
-export const DEFAULT_LOCALE = "en-GB";
+/** The fallback locale when a viewer has no resolved `org.user_preferences.locale` (`format.ts`). */
+export { DEFAULT_LOCALE };
 
 /**
  * One quote's own newest observation (FA C6, C13): when it was observed, who published it, and

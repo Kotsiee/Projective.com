@@ -1,6 +1,6 @@
-import { toMajorUnits } from "@projective/types/finance";
+import { displayPrice, toMajorUnits } from "@projective/types/finance";
 import type { ProjectStage } from "@projective/types/explore";
-import { type Milestone, money, stagePriceSpan } from "@projective/types/catalogue";
+import { type Milestone, stagePriceSpan } from "@projective/types/catalogue";
 import { cleanLines } from "./offer-model.ts";
 
 /**
@@ -8,7 +8,8 @@ import { cleanLines } from "./offer-model.ts";
  * read-only preview renders through the buyer page's own component. A stage is quoted as one ticket
  * price when the listing sells each stage at a fixed intensity, and as its Low–High span when it is
  * tiered (`stagePriceSpan`, Decision #417); a stage priced at nothing falls back to the listing's
- * baseline ticket. Figures are whole major units, as the buyer page rounds them.
+ * baseline ticket. Figures are major units, never rounded: each is what a ticket is charged, as the
+ * buyer page prints it.
  */
 
 function slug(text: string): string {
@@ -24,8 +25,8 @@ export function stagePreviewOf(
 ): ProjectStage[] {
 	return stages.map((stage, i) => {
 		const span = stagePriceSpan(stage, tiered, baselineMinor);
-		const low = span === null ? 0 : Math.round(toMajorUnits(span.low, currency) ?? 0);
-		const high = span === null ? 0 : Math.round(toMajorUnits(span.high, currency) ?? 0);
+		const low = span === null ? 0 : toMajorUnits(span.low, currency) ?? 0;
+		const high = span === null ? 0 : toMajorUnits(span.high, currency) ?? 0;
 		return {
 			id: `stage-${i + 1}-${slug(stage.name)}`,
 			index: i + 1,
@@ -42,9 +43,9 @@ export function stagePreviewOf(
 				max: high,
 				label: span === null
 					? "Priced on scope"
-					: low === high
-					? `${money(low, currency)} / ticket`
-					: `${money(low, currency)} – ${money(high, currency)} / ticket`,
+					: span.low === span.high
+					? `${displayPrice(span.low, currency)} / ticket`
+					: `${displayPrice(span.low, currency)} – ${displayPrice(span.high, currency)} / ticket`,
 			},
 			skills: cleanLines(stage.skills).map((label) => ({ label, category: "technical" as const })),
 			deliverables: cleanLines(stage.deliverables),

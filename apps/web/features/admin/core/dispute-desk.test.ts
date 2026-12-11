@@ -72,7 +72,7 @@ Deno.test("the ruling form refuses what the route's schema refuses", () => {
 Deno.test("the confirm says what the ruling does", () => {
 	assertEquals(
 		confirmSentence("split", 25, "£120.00"),
-		"Give the provider 25 % of the £120.00 held and refund the rest. This is final.",
+		"Give the provider 25% of the £120.00 held and refund the rest. This is final.",
 	);
 	assertEquals(confirmSentence("refund", null, "£120.00").startsWith("Refund the £120.00"), true);
 });

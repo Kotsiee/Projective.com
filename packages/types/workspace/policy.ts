@@ -272,6 +272,29 @@ export function rebalanceSplit(
 	}
 	return next;
 }
+
+/**
+ * An even split of `totalBp` (the whole bar, 10 000, by default) over the given members:
+ * `floor(totalBp / n)` each, with the integer remainder on the owner, or on the first member when the
+ * owner is not among them, so the shares total exactly `totalBp` (the owner absorbs dust everywhere in
+ * the split model). The ONE even split (Decision #338, ruling P5 (e)): the server's even template
+ * calls it over the active members, and the editor's "Split evenly" over the unheld stakes with the
+ * held stakes' points taken out of the total.
+ */
+export function evenSplit(
+	memberIds: readonly string[],
+	ownerMemberId: string | null,
+	totalBp = 10_000,
+): { memberId: string; shareBp: number }[] {
+	if (memberIds.length === 0) return [];
+	const base = Math.floor(totalBp / memberIds.length);
+	const remainder = totalBp - base * memberIds.length;
+	const target = ownerMemberId && memberIds.includes(ownerMemberId) ? ownerMemberId : memberIds[0];
+	return memberIds.map((memberId) => ({
+		memberId,
+		shareBp: memberId === target ? base + remainder : base,
+	}));
+}
 // #endregion
 
 // #region Business — money in from members, out as purchases

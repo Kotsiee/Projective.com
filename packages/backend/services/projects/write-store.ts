@@ -4,6 +4,7 @@ import {
 	type BoardPage,
 	type BoardStageRef,
 	buildBoardColumns,
+	CHAIN_REACTION_DEFAULT,
 	type ChatMessage,
 	type CommitTicket,
 	type CreateSubmission,
@@ -1292,7 +1293,7 @@ function overlayStages(
 			funding: null,
 			assignmentMode: "open_pull",
 			maxConcurrentIntensity: null,
-			chainReaction: stage.chainReaction ?? true,
+			chainReaction: stage.chainReaction ?? CHAIN_REACTION_DEFAULT,
 			...CLIENT_STAGE_TERMS,
 			// A stage minted from a setup save has no schedule yet; the timeline draws it as an
 			// unscheduled lane rather than guessing a week for it.

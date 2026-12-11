@@ -1,10 +1,12 @@
 import { assert, assertEquals, assertStrictEquals } from "@std/assert";
 import {
+	evenSplit,
 	splitDriftBp,
 	type SplitStake,
 	type TeamSplitRule,
 	type VaultAccess,
 } from "@projective/types/workspace";
+import { evenSplit as serverEvenSplit } from "@server/services/workspace/mappers.ts";
 import { handleValueText, keyToSplit, SPLIT_TOTAL_BP } from "@ui/fields/core/split-bar-model.ts";
 import { type RawSplitPreview, toSplitPreview } from "@server/services/workspace/live-money.ts";
 import {
@@ -14,7 +16,6 @@ import {
 	defaultPreviewMinor,
 	draftFrom,
 	driftSentence,
-	evenStakes,
 	formatBp,
 	formatBpIn,
 	isEvenSplit,
@@ -44,6 +45,7 @@ import {
 	TEMPLATE_SENTENCE,
 	templateChoices,
 	vaultAccessItems,
+	withEvenSplit,
 	withHeld,
 	withSegments,
 } from "./payout-model.ts";
@@ -411,13 +413,24 @@ Deno.test("restoreWhole: back to exactly 100%, held stakes untouched, the remain
 	);
 });
 
-Deno.test("evenStakes: equal unheld stakes, the remainder on the owner", () => {
-	const even = evenStakes(STAKES, "ben");
+Deno.test("withEvenSplit: equal unheld stakes, the remainder on the owner", () => {
+	const even = withEvenSplit(STAKES, "ben");
 	assertEquals(even.map((s) => s.shareBp), [3333, 3334, 3333]);
 	assert(isEvenSplit(even, "ben"));
 	assert(!isEvenSplit(STAKES, "ben"));
-	const held = evenStakes(withHeld(STAKES, "ana", true), null);
+	const held = withEvenSplit(withHeld(STAKES, "ana", true), null);
 	assertEquals(held.map((s) => s.shareBp), [5000, 2500, 2500]);
+});
+
+Deno.test("withEvenSplit places every point where the server's even template does", () => {
+	assertStrictEquals(serverEvenSplit, evenSplit, "mappers.ts re-exports the one even split");
+	for (const owner of ["ben", "cy", null, "not-a-member"]) {
+		const client = withEvenSplit(STAKES, owner).map((s) => ({
+			memberId: s.memberId,
+			shareBp: s.shareBp,
+		}));
+		assertEquals(client, evenSplit(STAKES.map((s) => s.memberId), owner), String(owner));
+	}
 });
 
 Deno.test("the drift notice offers Rebalance only when it would change the split", () => {

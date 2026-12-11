@@ -10,6 +10,7 @@ import type {
 	OperatorDeskOverride,
 } from "@projective/types/finance";
 import { formatMoney } from "@projective/types/finance";
+import { formatPercentBp } from "@projective/types/finance/format";
 import { disputeTimeLabel } from "@features/projects/core/dispute-view.ts";
 
 /**
@@ -291,8 +292,8 @@ export function confirmSentence(
 		case "split": {
 			const bp = shareToBp(sharePercent) ?? 0;
 			return `Give the ${payee} ${
-				bp / 100
-			} % of the ${amountLabel} held and refund the rest. This is final.`;
+				formatPercentBp(bp)
+			} of the ${amountLabel} held and refund the rest. This is final.`;
 		}
 	}
 }

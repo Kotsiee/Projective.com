@@ -12,6 +12,7 @@ import {
 	setDisplayCurrency,
 	setRateTable,
 	splitMoney,
+	spokenMoneyLabel,
 } from "@projective/ui/display/money";
 import { toDisplayCurrency } from "@projective/types/finance";
 import { LocalKeys, writeStored } from "@web/utils/storage-keys.ts";
@@ -112,21 +113,6 @@ export function bootstrapCurrencyFromSsr(
 
 // #region The DOM sweep
 /**
- * The spoken form — kept identical to `MoneyView`'s, so swept and rendered nodes read the same. The
- * origin goes through `originText`, which adds the code only when the locale's own text lacks it
- * ("US$1,200 USD", never "USD 1,200 USD"; Decision #677 (e)).
- */
-function spokenLabel(
-	display: string,
-	origin: { display: string; currency: string } | null,
-	rate: number,
-): string {
-	if (!origin) return display;
-	const formatted = rate.toLocaleString("en-GB", { maximumFractionDigits: 6 });
-	return `approximately ${display}, converted from ${originText(origin)} at a rate of ${formatted}`;
-}
-
-/**
  * Re-project every server-rendered money figure in the document into `code`.
  *
  * Reads each node's IMMUTABLE origin off its own `data-money-*` attributes rather than parsing the
@@ -215,7 +201,7 @@ export function reprojectServerMoney(
 			originEl?.remove();
 		}
 
-		const label = spokenLabel(
+		const label = spokenMoneyLabel(
 			projected.display,
 			wantOrigin ? projected.origin : null,
 			projected.rate,

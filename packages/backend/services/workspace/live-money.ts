@@ -5,11 +5,13 @@ import {
 	SplitRuleType,
 	VaultCapability,
 } from "@projective/types/finance";
+import { TICKET_PARAM } from "@projective/types/projects";
 import {
 	type BusinessKyb,
 	type BusinessMoneyTile,
 	type BusinessSpendPolicy,
 	type BusinessViewerCan,
+	evenSplit,
 	KybRequirement,
 	type PayoutPreviewQuery,
 	type PoolEntry,
@@ -42,7 +44,6 @@ import {
 	avatarOf,
 	dateLabel,
 	deriveSplitModel,
-	evenSplit,
 	isoOf,
 	moneyOf,
 	type Person,
@@ -678,7 +679,7 @@ function projectHref(
 ): string {
 	const base = `/projects/${encodeURIComponent(projectSlug)}`;
 	if (at.stageSlug) return `${base}/${encodeURIComponent(at.stageSlug)}`;
-	if (at.ticketSlug) return `${base}?${new URLSearchParams({ tkv: at.ticketSlug })}`;
+	if (at.ticketSlug) return `${base}?${new URLSearchParams({ [TICKET_PARAM]: at.ticketSlug })}`;
 	return base;
 }
 

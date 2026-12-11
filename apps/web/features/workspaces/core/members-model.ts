@@ -3,6 +3,7 @@ import type { MenuItem } from "@ui/types/mod.ts";
 import { composeMenu, linkActionItems, linkOpenItem } from "@ui/navigation/core/link-actions.ts";
 import type { ButtonNeutralTone, ButtonSemanticTone } from "@ui/fields/types/button.ts";
 import { readPayoutGateDetails, readPlanGateDetails } from "@projective/types/finance";
+import { formatPercentBp } from "@projective/types/finance/format";
 import {
 	type BusinessManagers,
 	canOpenSpend,
@@ -402,9 +403,9 @@ export function showsStake(kind: WorkspaceKind, caps: readonly WorkspaceCapabili
 	return kind === "team" && caps.includes("manage_finances");
 }
 
-/** A stake in basis points as a percentage — share arithmetic, which is exact: 1250 → "12.5%". */
+/** A stake in basis points as a percentage, exact: 1250 → "12.5%" ({@link formatPercentBp}). */
 export function stakePercent(shareBp: number): string {
-	return `${(shareBp / 100).toFixed(2).replace(/\.?0+$/, "")}%`;
+	return formatPercentBp(shareBp);
 }
 
 /** A W_i figure: whole numbers bare, anything else to one decimal. */

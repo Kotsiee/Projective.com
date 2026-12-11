@@ -1,9 +1,10 @@
 /**
- * The minor-unit exponent is ONE list (FA C10, Decision #435): `currencyExponent` here,
- * `finance.fn_currency_exponent` in `00001200`, and the mirror `@projective/ui`'s currency store keeps
- * because that package depends on no app package. They decide where the decimal point goes in every
- * stored amount, every formatted figure and every conversion, so this test holds all three to the same
- * answer for EVERY three-letter code, on a laptop with no database.
+ * The minor-unit exponent is ONE list (FA C10, Decision #435): `currencyExponent` in `format.ts`
+ * (re-exported by `wallet.ts` and by `@projective/ui`'s currency store) and
+ * `finance.fn_currency_exponent` in `00001200`. They decide where the decimal point goes in every
+ * stored amount, every formatted figure and every conversion, so this test holds the TS list, the name
+ * the UI store exports and SQL to the same answer for EVERY three-letter code, on a laptop with no
+ * database.
  */
 import { assertEquals } from "@std/assert";
 import { currencyExponent as uiExponent } from "@ui/display/core/currency-store.ts";

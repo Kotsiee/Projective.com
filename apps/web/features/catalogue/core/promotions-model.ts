@@ -4,6 +4,7 @@ import {
 	type SavePromoCode,
 	type SellerPromoCode,
 } from "@projective/types/finance";
+import { formatPercentBp } from "@projective/types/finance/format";
 
 /**
  * promotions-model — the pure half of the console's Promotions view (MARKETPLACE CK2, Decision #485):
@@ -17,7 +18,7 @@ const DAY = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", y
 /** `20% off` / `12.5% off`; a fixed code's figure is its MoneyView, so `null` here. */
 export function percentLabel(code: Pick<SellerPromoCode, "kind" | "valueBp">): string | null {
 	if (code.kind !== "percent" || code.valueBp === null) return null;
-	return `${Number((code.valueBp / 100).toFixed(2))}% off`;
+	return `${formatPercentBp(code.valueBp)} off`;
 }
 
 /** `3 of 50 redeemed` / `3 redeemed` (no cap). */

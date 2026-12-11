@@ -18,7 +18,7 @@ import type {
 	SessionAttendance,
 	StageAssignment,
 } from "@projective/types/projects";
-import { OVERSIGHT_ROLES, stageAssignmentOf } from "@projective/types/projects";
+import { isWorkLockedStatus, OVERSIGHT_ROLES, stageAssignmentOf } from "@projective/types/projects";
 import {
 	clamp,
 	clampOr,
@@ -584,7 +584,7 @@ async function fetchOpenTicketCounts(
 		if (!id) continue;
 		const tally = counts.get(id) ?? { open: 0, claimed: 0, submitted: 0 };
 		tally.open += 1;
-		if (row.status === "claimed" || row.status === "in_progress") tally.claimed += 1;
+		if (isWorkLockedStatus(row.status)) tally.claimed += 1;
 		if (row.status === "in_review") tally.submitted += 1;
 		counts.set(id, tally);
 	}

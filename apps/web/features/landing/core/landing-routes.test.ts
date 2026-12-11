@@ -3,12 +3,14 @@
  *
  * The public layout mounts no `TicketDeepLinkHost` on its `LANDING_PATHS` (Decision #286 (A)), so the
  * only thing that keeps a pasted `?tkv=` out of the address bar there is each route's own `GET`
- * calling `tkvRedirect` before anything else. This walks the layout's `LANDING_PATHS`, finds each
+ * calling `tkvRedirect` before anything else. This walks the layout's `LANDING_PATHS` (the one
+ * `LANDING_ROUTES` set in `@projective/types/projects`, imported under that name), finds each
  * path's route file under `routes/(public)/`, and fails when a route that exists does not import
  * `tkvRedirect` from `strip-tkv.ts` or does not return its response first. A path whose page has
  * not shipped yet (`/features` until L5) has no route file and nothing to check.
  */
 import { assert, assertEquals } from "@std/assert";
+import { LANDING_ROUTES } from "@projective/types/projects";
 import { blankComments } from "./island-graph.ts";
 import { ISLAND_SOURCES } from "./js-budget.ts";
 
@@ -27,12 +29,14 @@ function read(path: string): string | null {
 	}
 }
 
-/** The paths of the layout's `LANDING_PATHS` set literal. */
+/** The layout's `LANDING_PATHS`: the one `LANDING_ROUTES` set, imported under that name. */
 function landingPaths(): string[] {
 	const layout = read(ISLAND_SOURCES.layout) ?? "";
-	const literal = layout.match(/const LANDING_PATHS = new Set\(\[([^\]]*)\]\)/);
-	assert(literal, `${ISLAND_SOURCES.layout} declares no LANDING_PATHS set literal`);
-	return [...literal[1].matchAll(/"([^"]+)"/g)].map((match) => match[1]);
+	assert(
+		/\bLANDING_ROUTES as LANDING_PATHS\b/.test(layout),
+		`${ISLAND_SOURCES.layout} does not read LANDING_PATHS from LANDING_ROUTES`,
+	);
+	return [...LANDING_ROUTES];
 }
 
 /** The route files a path may be served from, in Fresh's order. */

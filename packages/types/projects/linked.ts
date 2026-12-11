@@ -3,6 +3,7 @@ import { slugPattern } from "../slugs/mod.ts";
 import { ProjectStatus } from "./summary.ts";
 import { ENGAGEMENT_ARCHETYPE_LABEL } from "./archetype.ts";
 import { ProjectLinkSourceSchema } from "./create.ts";
+import { ticketHref } from "./deep-link.ts";
 import { LinkSourceFileSchema, MAX_TICKET_ATTACHMENTS } from "./ticket-files.ts";
 
 /**
@@ -137,9 +138,7 @@ export function provenanceItems(p: ProjectProvenance): string[] {
 
 /** Where the back-link goes: the ticket on its pipeline's board, or the pipeline itself. */
 export function provenanceHref(p: ProjectProvenance): string {
-	return p.ticket
-		? `/projects/${p.pipeline.slug}/board?tkv=${encodeURIComponent(p.ticket.slug)}`
-		: `/projects/${p.pipeline.slug}`;
+	return p.ticket ? ticketHref(p.pipeline.slug, p.ticket.slug) : `/projects/${p.pipeline.slug}`;
 }
 // #endregion
 

@@ -32,6 +32,7 @@ import type {
 	SubmissionTreeNode,
 	SubmissionUnit,
 } from "../types/projects-types.ts";
+import { ticketHref } from "../types/projects-types.ts";
 import { SubmissionsService } from "../core/SubmissionsService.ts";
 import { messageGroup } from "../core/file-model.ts";
 import {
@@ -804,9 +805,7 @@ export default function SubmissionExplorer(props: SubmissionExplorerProps): JSX.
 		const ticket = res.data.ticket;
 		copied.value = {
 			text: res.message ?? "Copied to the ticket.",
-			href: ticket
-				? `/projects/${ticket.projectSlug}/board?tkv=${encodeURIComponent(ticket.ticketSlug)}`
-				: null,
+			href: ticket ? ticketHref(ticket.projectSlug, ticket.ticketSlug) : null,
 		};
 	}
 	// #endregion

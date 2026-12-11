@@ -1,5 +1,6 @@
 import { currencyExponent, SplitRuleType, type VaultCapability } from "@projective/types/finance";
 import {
+	evenSplit,
 	splitDriftBp,
 	type SplitPreviewLine,
 	type SplitRuleInput,
@@ -503,31 +504,31 @@ export function restoreWhole(stakes: readonly SplitStake[]): SplitStake[] {
 }
 
 /**
- * Co-op's own shape (finance-model §5, "(100% − Vault%) / N members"): every unheld stake the same,
- * the integer remainder on the owner — or on the first unheld stake when the owner's is held — exactly
- * as the server's even template places it. Held stakes keep their share.
+ * Co-op's own shape (finance-model §5, "(100% − Vault%) / N members"): the stakes with every unheld
+ * one the same, through the server's own {@link evenSplit} over the unheld members and the points the
+ * held stakes leave, so the remainder lands on the owner, or on the first unheld stake when the owner's
+ * is held. Held stakes keep their share.
  */
-export function evenStakes(
+export function withEvenSplit(
 	stakes: readonly SplitStake[],
 	ownerMemberId: string | null,
 ): SplitStake[] {
 	const open = stakes.filter((s) => !s.held);
 	const target = SPLIT_TOTAL_BP - stakes.reduce((sum, s) => sum + (s.held ? s.shareBp : 0), 0);
 	if (open.length === 0 || target < 0) return [...stakes];
-	const base = Math.floor(target / open.length);
-	const remainderTo = open.some((s) => s.memberId === ownerMemberId)
-		? ownerMemberId
-		: open[0].memberId;
+	const even = new Map(
+		evenSplit(open.map((s) => s.memberId), ownerMemberId, target)
+			.map((s) => [s.memberId, s.shareBp]),
+	);
 	return stakes.map((s) => {
-		if (s.held) return s;
-		const bp = base + (s.memberId === remainderTo ? target - base * open.length : 0);
+		const bp = s.held ? s.shareBp : even.get(s.memberId) ?? s.shareBp;
 		return bp === s.shareBp ? s : { ...s, shareBp: bp };
 	});
 }
 
-/** Whether the split is already even — what {@link evenStakes} would produce. */
+/** Whether the split is already even — what {@link withEvenSplit} would produce. */
 export function isEvenSplit(stakes: readonly SplitStake[], ownerMemberId: string | null): boolean {
-	return !stakesChanged(stakes, evenStakes(stakes, ownerMemberId));
+	return !stakesChanged(stakes, withEvenSplit(stakes, ownerMemberId));
 }
 
 /**

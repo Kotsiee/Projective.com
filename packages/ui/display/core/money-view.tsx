@@ -16,6 +16,7 @@ import {
 	type ProjectedMoney,
 	projectMoney,
 	splitMoney,
+	spokenMoneyLabel,
 	useCurrencyView,
 } from "./currency-store.ts";
 
@@ -129,11 +130,7 @@ function toValue(props: MoneyViewProps, locale: string): MoneyValue {
  * EUR" and knows immediately that the euro amount is the agreed one.
  */
 function spokenLabel(projected: ProjectedMoney): string {
-	if (!projected.origin) return projected.display;
-	const rate = projected.rate.toLocaleString("en-GB", { maximumFractionDigits: 6 });
-	return `approximately ${projected.display}, converted from ${
-		originText(projected.origin)
-	} at a rate of ${rate}`;
+	return spokenMoneyLabel(projected.display, projected.origin, projected.rate);
 }
 
 function referenceText(reference: MoneyReference): string {

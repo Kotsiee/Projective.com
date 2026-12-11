@@ -4,13 +4,19 @@ import { CreateCategory } from "../org/standing.ts";
 import { FundingRollupSchema, FundingStatusSchema } from "../finance/funding.ts";
 import { currencyExponent } from "../finance/wallet.ts";
 import { EngagementKind, ProjectFormat, ProjectPartySchema, ProjectStatus } from "./summary.ts";
-import { ProjectStructure } from "./setup.ts";
+import { CHAIN_REACTION_DEFAULT, ProjectStructure } from "./setup.ts";
 import { StageActivity } from "./detail.ts";
 import { FileItemSchema } from "./files.ts";
 import { LegalCommitStampSchema } from "../legal/acceptance.ts";
 import { SubmissionTreeNodeSchema } from "./submissions.ts";
 import { StageDisplaySchema } from "./stage-status.ts";
 import { BoardWorkloadReportSchema } from "./workload.ts";
+import {
+	isWorkLockedStatus,
+	isWorkStatus,
+	WORK_LOCKED_STATUSES,
+	WORK_STATUSES,
+} from "./work-status.ts";
 import { LinkedProjectRefSchema } from "./linked.ts";
 import { MAX_TICKET_ATTACHMENTS, TicketAttachmentSchema } from "./ticket-files.ts";
 
@@ -196,6 +202,25 @@ export function stageCostCents(
 	if (intensity === "high" && typeof terms?.highPriceCents === "number") return terms.highPriceCents;
 	if (unitPriceCents === null) return null;
 	return Math.round(unitPriceCents * INTENSITY_PRICE_MULTIPLIER[intensity]);
+}
+
+/**
+ * A Pipeline listing's per-ticket price range in minor units, as each ticket is charged: its Low and
+ * High prices ({@link stageCostCents} on the Standard price, so `round(standard × 0.75)` and
+ * `round(standard × 1.5)`, what `projects.fn_ticket_stage_price` holds in escrow) when it sells
+ * tiered intensity, else its one Standard price at both ends. The ONE pipeline range (Decision #338,
+ * ruling P5 (e)): the editor's hint, the console row, the explore card and the `/view` lane all read
+ * it, so none of them quotes a figure the escrow will not hold.
+ */
+export function pipelineRange(
+	standardMinor: number,
+	tiered: boolean,
+): { low: number; high: number } {
+	if (!tiered) return { low: standardMinor, high: standardMinor };
+	return {
+		low: stageCostCents(standardMinor, "low") ?? standardMinor,
+		high: stageCostCents(standardMinor, "high") ?? standardMinor,
+	};
 }
 
 /**
@@ -405,7 +430,7 @@ export function ticketPaidHere(card: TicketFundingInput & { stageId: string | nu
  * warns about. Only the two "somebody is working this right now" states lock.
  */
 export function ticketWorkLocked(card: { claimed: boolean; status: TicketStatus }): boolean {
-	return card.claimed && (card.status === "claimed" || card.status === "in_progress");
+	return card.claimed && WORK_LOCKED_STATUSES.has(card.status);
 }
 
 /**
@@ -642,12 +667,11 @@ export const TicketWorkloadIntensity = z.number().positive().max(99.99);
 /** `projects.tickets.unit_price_cents` — NULL inherits the stage price; never negative. */
 export const TicketUnitPriceCents = z.number().int().min(0).nullable();
 
-/** The ticket statuses that are work: entering one from outside them needs a held escrow (#165). */
-export const WORK_STATUSES: ReadonlySet<TicketStatus> = new Set([
-	"claimed",
-	"in_progress",
-	"in_review",
-]);
+/**
+ * The named work sets, from their dependency-free home (`work-status.ts`, which `workload.ts` reads
+ * without importing this module back): {@link WORK_STATUSES} and {@link WORK_LOCKED_STATUSES}.
+ */
+export { isWorkLockedStatus, isWorkStatus, WORK_LOCKED_STATUSES, WORK_STATUSES };
 
 /** The narrow projection the column lock reads. */
 export interface ColumnLockInput {
@@ -1296,7 +1320,7 @@ export const BoardStageRefSchema = z.object({
 	 * The Chain Reaction (`project_stages.chain_reaction`): a ticket arriving here because its previous
 	 * stage was approved has this stage's escrow held at once. Off, it waits here as Draft.
 	 */
-	chainReaction: z.boolean().default(true),
+	chainReaction: z.boolean().default(CHAIN_REACTION_DEFAULT),
 	/**
 	 * The difficulty a ticket starts at in this stage (`project_stages.default_intensity`). On a stage
 	 * instantiated from a service it is the seller's stated intensity for that stage. Absent reads as
@@ -1551,6 +1575,21 @@ export function boardQuerySearch(value: BoardQuery, base?: URLSearchParams): str
 	}
 	return out.toString();
 }
+// #endregion
+
+// #region Ticket deep link (`?tkv=`, Decision #95)
+/**
+ * The ticket deep link: its key, a ticket's board address and the routes that refuse it, from their
+ * dependency-free home (`deep-link.ts`, which `linked.ts` reads without importing this module back).
+ */
+export {
+	AUTH_ROUTES,
+	LANDING_ROUTES,
+	TICKET_LINK_EXCLUDED,
+	TICKET_PARAM,
+	ticketDeepLinkAllowed,
+	ticketHref,
+} from "./deep-link.ts";
 // #endregion
 
 // #region Request params

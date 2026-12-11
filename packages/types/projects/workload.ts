@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isWorkLockedStatus } from "./work-status.ts";
 
 /**
  * projects.workload — a freelancer's own workload against their caps: the Workload Capacity Gauge
@@ -264,8 +265,7 @@ export function canFileWorkloadReport(input: {
 	status: string;
 	openReport: boolean;
 }): boolean {
-	return input.viewerIsAssignee && !input.openReport &&
-		(input.status === "claimed" || input.status === "in_progress");
+	return input.viewerIsAssignee && !input.openReport && isWorkLockedStatus(input.status);
 }
 
 /**

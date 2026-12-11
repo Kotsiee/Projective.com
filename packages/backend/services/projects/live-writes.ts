@@ -234,7 +234,8 @@ interface SetupStageRow {
 	seat_count?: number | null;
 	allowed_file_kinds?: string[] | null;
 	nda_required?: boolean | null;
-	chain_reaction?: boolean | null;
+	/** `NOT NULL DEFAULT true`: every row states it. */
+	chain_reaction: boolean;
 	slug?: string | null;
 }
 
@@ -482,8 +483,7 @@ function toStageSetup(
 		// not exist yet: "this stage says nothing" is true either way, where `false` would assert a
 		// deliberate exemption nobody granted.
 		ndaRequired: row.nda_required ?? null,
-		// The column's own default: a row that says nothing chains, as the database does.
-		chainReaction: row.chain_reaction ?? true,
+		chainReaction: row.chain_reaction,
 		// Passed in rather than read here, because the count comes from a table this projection does
 		// not otherwise touch and one query answers it for every stage at once (see
 		// {@link fetchOnboardedCounts}).

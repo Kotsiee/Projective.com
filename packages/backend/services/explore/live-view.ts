@@ -1,7 +1,7 @@
 import { getAnonClient } from "../../core/supabase.ts";
 import { publicObjectUrl } from "../../core/storage-url.ts";
 import { sittingMinutes, stagePriceSpan } from "@projective/types/catalogue";
-import { lowestActivePrice } from "./query.ts";
+import { lowestActivePrice } from "@projective/types/explore";
 import { resolveSkill } from "./skills.ts";
 import type {
 	BlueprintRow,
@@ -105,14 +105,15 @@ function majorOf(cents: number | null | undefined, currency: string): number {
 	return toMajorUnits(cents ?? 0, currency) ?? 0;
 }
 
-/** A per-ticket price: fixed when `min === max`, else a range. Major units in, label pre-formatted. */
+/**
+ * A per-ticket price: fixed when `min === max`, else a range. Major units in, label pre-formatted, and
+ * never rounded: a $74.25 ticket reads `$74.25`, the amount it is charged.
+ */
 function ticketPrice(min: number, max: number, currency: string, unit = " / ticket"): TicketPrice {
-	const lo = Math.round(min);
-	const hi = Math.round(max);
-	const label = lo === hi
-		? `${displayMajor(lo, currency)}${unit}`
-		: `${displayMajor(lo, currency)} – ${displayMajor(hi, currency)}${unit}`;
-	return { min: lo, max: hi, label };
+	const label = min === max
+		? `${displayMajor(min, currency)}${unit}`
+		: `${displayMajor(min, currency)} – ${displayMajor(max, currency)}${unit}`;
+	return { min, max, label };
 }
 
 /** A human byte size — MB below a gigabyte, one decimal above. Formatted ONCE, here. */
@@ -173,8 +174,7 @@ function pricingFor(item: ExploreItem): EntityPricing {
 				? pipelineTicketSpan(item)
 				: null;
 			if (span) {
-				const min = Math.round(span.low);
-				const max = Math.round(span.high);
+				const { low: min, high: max } = span;
 				return {
 					mode: "pipeline",
 					display: min === max

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { TicketIntensity } from "../projects/board.ts";
+import { CHAIN_REACTION_DEFAULT } from "../projects/setup.ts";
 
 /**
  * explore.stored — the Zod SSOT for the seller-authored JSON DOCUMENTS the discovery tables carry.
@@ -50,7 +51,7 @@ export const BlueprintStageSchema = z.object({
 	/** Days to wait after the previous stage; meaningful for `fixed_offset` only. */
 	lagDays: z.number().int().min(0).max(90).default(0),
 	/** Whether finishing this stage starts its dependants automatically (`project_stages.chain_reaction`). */
-	chainReaction: z.boolean().default(true),
+	chainReaction: z.boolean().default(CHAIN_REACTION_DEFAULT),
 	/**
 	 * The stage's intensity tier (`project_stages.default_intensity`). Under a fixed-intensity service
 	 * (`service_blueprints.allow_tiered_intensity = false`) every ticket runs at it, priced at

@@ -4,6 +4,7 @@ import "../styles/sale-requests.css";
 import { Dialog, InlineNotice } from "@projective/ui/feedback";
 import { Button, Checkbox, InputText, NumberStepper, Textarea } from "@projective/ui/fields";
 import { Icon } from "@projective/ui/icons";
+import { formatPercentBp } from "@projective/types/finance/format";
 import type {
 	ProjectSaleRequests,
 	SaleRequestFile,
@@ -40,10 +41,6 @@ export interface SaleRequestDialogProps {
 // #endregion
 
 const DATE = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" });
-
-function pct(bp: number): string {
-	return `${(bp / 100).toLocaleString("en-GB", { maximumFractionDigits: 2 })} %`;
-}
 
 function sizeOf(bytes: number | null): string {
 	if (bytes === null) return "";
@@ -143,7 +140,7 @@ export default function SaleRequestDialog(props: SaleRequestDialogProps): JSX.El
 				<p class="sale-dlg__text">
 					{current.royaltyBp > 0
 						? `If you grant it, you earn ${
-							pct(current.royaltyBp)
+							formatPercentBp(current.royaltyBp)
 						} of what your freelancer earns from every sale, after Projective's commission. The rate is the one asked for; to agree another, decline and say so.`
 						: "They ask for no royalty: you would earn nothing from its sales."}
 				</p>
@@ -266,7 +263,7 @@ export default function SaleRequestDialog(props: SaleRequestDialogProps): JSX.El
 							<p class="sale-dlg__lead">{current.title}</p>
 							<p class="sale-dlg__meta">
 								{`Asked ${DATE.format(new Date(current.createdAt))} · ${
-									pct(current.royaltyBp)
+									formatPercentBp(current.royaltyBp)
 								} royalty to the client`}
 							</p>
 							<p class="sale-dlg__text">
@@ -420,7 +417,7 @@ function statusLine(r: SaleRequestView): string {
 	const when = r.decidedAt ? ` ${DATE.format(new Date(r.decidedAt))}` : "";
 	switch (r.status) {
 		case "approved":
-			return `Granted${when} · ${pct(r.royaltyBp)} royalty to the client`;
+			return `Granted${when} · ${formatPercentBp(r.royaltyBp)} royalty to the client`;
 		case "declined":
 			return `Declined${when}`;
 		case "withdrawn":

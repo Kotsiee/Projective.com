@@ -1,9 +1,12 @@
 import { isSlug } from "@projective/types/slugs";
+import { TICKET_PARAM, ticketDeepLinkAllowed } from "@projective/types/projects";
 
 /**
  * ticket-link — the pure half of the `?tkv=` ticket deep link: the parameter's name, how it is read
  * from and written into a URL, which routes it may open a modal on, and the registry through which
- * a page that already holds the ticket (a board, a timeline) volunteers to open it itself.
+ * a page that already holds the ticket (a board, a timeline) volunteers to open it itself. The
+ * parameter's name and the routes that refuse it have one home, `@projective/types/projects`
+ * (`TICKET_PARAM`, `TICKET_LINK_EXCLUDED`), re-exported here.
  *
  * No DOM and no signals here: every rule is a function of strings, so it is unit-testable and the
  * global host island (`TicketDeepLinkHost`) is left with only the browser plumbing.
@@ -17,8 +20,8 @@ import { isSlug } from "@projective/types/slugs";
  */
 
 // #region The parameter
-/** The query-string key. Short on purpose: it is typed by hand and pasted into chat. */
-export const TICKET_PARAM = "tkv";
+/** The query-string key (`@projective/types/projects`). */
+export { TICKET_PARAM };
 
 /**
  * The raw `tkv` value in a query string, or `null` when the key is absent.
@@ -87,39 +90,11 @@ export function ticketShareHref(input: {
 
 // #region Where the link may open
 /**
- * Routes on which a `?tkv=` parameter is NOT honoured: the modal never opens and the parameter is
- * stripped.
- *
- * Marketing and help pages, because a ticket modal over a landing page is a product surface leaking
- * into a public one; the auth screens, which own a full-window shell with nothing behind it to put
- * a modal on; the anonymous share landing; and the two COMMITTING checkout steps, where a modal
- * appearing over a payment form is a distraction at exactly the wrong moment (the basket step before
- * them and the confirmation after are ordinary pages and are not excluded).
- *
- * A prefix entry (`"/help"`) covers the path and everything beneath it; an exact entry covers only
- * itself. The checkout pair is exact by specification.
+ * Whether a `?tkv=` parameter on a pathname may open the ticket modal: the one exclusion set
+ * (`TICKET_LINK_EXCLUDED`, `@projective/types/projects`), which the public layout's auth and
+ * landing branches read too.
  */
-const EXCLUDED_EXACT: ReadonlySet<string> = new Set([
-	"/",
-	"/about",
-	"/checkout/details",
-	"/checkout/payment",
-]);
-const EXCLUDED_PREFIXES: readonly string[] = [
-	"/help",
-	"/share",
-	"/login",
-	"/join",
-	"/forgot-password",
-	"/verify",
-];
-
-/** Whether a `?tkv=` parameter on `pathname` may open the ticket modal. */
-export function ticketDeepLinkAllowed(pathname: string): boolean {
-	const path = pathname.length > 1 && pathname.endsWith("/") ? pathname.slice(0, -1) : pathname;
-	if (EXCLUDED_EXACT.has(path)) return false;
-	return !EXCLUDED_PREFIXES.some((prefix) => path === prefix || path.startsWith(`${prefix}/`));
-}
+export { ticketDeepLinkAllowed };
 // #endregion
 
 // #region Surfaces that can open a ticket themselves
