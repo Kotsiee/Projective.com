@@ -12,8 +12,9 @@ import { useEffect, useRef } from "preact/hooks";
 import "../styles/share-drive.css";
 // #endregion
 
-import { Backdrop, BodyPortal, usePresence } from "@projective/ui/overlay";
-import { useDismiss, useFocusTrap, useId, useOverlayStack } from "@projective/ui/hooks";
+import { Backdrop, useAppModal } from "@projective/ui/overlay";
+import { useId } from "@projective/ui/hooks";
+import { styleVars } from "@ui/core/style.ts";
 import { Button, Checkbox, NumberInput } from "@projective/ui/fields";
 import { Message, Tooltip } from "@projective/ui/feedback";
 import { Icon } from "@projective/ui/icons";
@@ -247,7 +248,6 @@ export default function ShareDialog(props: ShareDialogProps): JSX.Element | null
 	/** Whether the URL reached the clipboard. Announced, then it stops mattering. */
 	const copied = useSignal(false);
 
-	const panelRef = useRef<HTMLDivElement>(null);
 	const urlRef = useRef<HTMLInputElement>(null);
 	const copyTimer = useRef<number | null>(null);
 
@@ -256,23 +256,8 @@ export default function ShareDialog(props: ShareDialogProps): JSX.Element | null
 	// #endregion
 
 	// #region Overlay
-	const { mounted, state } = usePresence(open && subject !== null);
-	/**
-	 * `layer: "modal"` EXPLICITLY. The default is `"popover"` (z 1100), and a modal left on the popover
-	 * layer is outranked by any correctly-declared sibling — including the preview modal, which can be
-	 * open on the surface that opened this.
-	 */
-	const stack = useOverlayStack({ active: mounted, lockScroll: true, layer: "modal" });
-	useFocusTrap({ active: mounted, containerRef: panelRef });
-	useDismiss({
-		open: mounted,
-		enabled: stack.isTop,
-		onDismiss: onClose,
-		panelRef,
-		// The backdrop's own click handler dismisses; an outside-click listener as well would fire
-		// twice for one gesture and, worse, treat a click inside a portalled Tooltip as "outside".
-		closeOnOutside: false,
-	});
+	const modal = useAppModal({ open: open && subject !== null, onClose, labelledBy: titleId });
+	const { state } = modal;
 	// #endregion
 
 	// #region Seed
@@ -431,7 +416,7 @@ export default function ShareDialog(props: ShareDialogProps): JSX.Element | null
 	}
 	// #endregion
 
-	if (!mounted || !subject) return null;
+	if (!modal.mounted || !subject) return null;
 
 	// #region Derived
 	const scope = visibility.value;
@@ -443,16 +428,14 @@ export default function ShareDialog(props: ShareDialogProps): JSX.Element | null
 	// #endregion
 
 	return (
-		<BodyPortal>
-			<div class="fsh" data-state={state} style={`--ovl-z:${stack.zIndex}`}>
-				<Backdrop visible={state === "open"} onClick={onClose} />
-				<div
-					ref={panelRef}
-					class="fsh__panel"
-					role="dialog"
-					aria-modal="true"
-					aria-labelledby={titleId}
-				>
+		<modal.Portal>
+			<div
+				class="fsh"
+				data-state={state}
+				style={styleVars({ "--ovl-z": String(modal.stack.zIndex) })}
+			>
+				<Backdrop {...modal.backdrop} />
+				<div {...modal.panel} class="fsh__panel">
 					<header class="fsh__head">
 						<div class="fsh__heading">
 							<h2 class="fsh__title" id={titleId}>Share</h2>
@@ -775,6 +758,6 @@ export default function ShareDialog(props: ShareDialogProps): JSX.Element | null
 					</footer>
 				</div>
 			</div>
-		</BodyPortal>
+		</modal.Portal>
 	);
 }

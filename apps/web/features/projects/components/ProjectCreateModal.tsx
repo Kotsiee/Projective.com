@@ -2,8 +2,8 @@ import type { JSX } from "preact";
 import "../styles/project-create-modal.css";
 import { useComputed, useSignal } from "@preact/signals";
 import { useEffect, useRef } from "preact/hooks";
-import { Backdrop, BodyPortal, usePresence } from "@projective/ui/overlay";
-import { useDismiss, useFocusTrap, useOverlayStack } from "@projective/ui/hooks";
+import { Backdrop, useAppModal } from "@projective/ui/overlay";
+import { styleVars } from "@ui/core/style.ts";
 import { Button, Checkbox, FormControl, InputText, Textarea } from "@projective/ui/fields";
 import type { FieldStatus } from "@projective/ui/fields";
 import { toDisplayCurrency, toMinorUnits } from "@projective/types/finance";
@@ -66,9 +66,9 @@ import { PROJECT_LEVEL, ProjectCreateLinkSection } from "./ProjectCreateLinkSect
  * refusal handling are identical either way; only the pacing differs, which is what keeps a Task
  * minted from a profile the same row as a Task minted from the lane.
  *
- * Rendered through {@link BodyPortal} so its `position: fixed` chrome never re-bases onto the blurred
- * shell (the glass-blur trap), with a SELF-CLEARING enter transform so any portalled panel a field
- * opens still resolves against the viewport.
+ * Assembled by `useAppModal`: its `BodyPortal` root keeps the `position: fixed` chrome from
+ * re-basing onto the blurred shell (the glass-blur trap), with a SELF-CLEARING enter transform so
+ * any portalled panel a field opens still resolves against the viewport.
  */
 
 // #region Vocabulary
@@ -169,9 +169,6 @@ export function ProjectCreateModal(props: ProjectCreateModalProps): JSX.Element 
 	} = props;
 	const stepped = flow === "stepped";
 
-	const { mounted, state } = usePresence(open);
-	const stack = useOverlayStack({ active: mounted, lockScroll: true, layer: "modal" });
-	const panelRef = useRef<HTMLDivElement>(null);
 	const titleFieldRef = useRef<HTMLDivElement>(null);
 	const cardsRef = useRef<HTMLDivElement>(null);
 	/*
@@ -180,18 +177,13 @@ export function ProjectCreateModal(props: ProjectCreateModalProps): JSX.Element 
 	 * descendant, so pointing at either wrapper is enough — and `stepped` never changes for the life
 	 * of a mount, so the ref this resolves to is stable.
 	 */
-	useFocusTrap({
-		active: mounted,
-		containerRef: panelRef,
-		initialFocusRef: stepped ? cardsRef : titleFieldRef,
+	const modal = useAppModal({
+		open,
+		onClose,
+		label: "New project",
+		initialFocus: stepped ? cardsRef : titleFieldRef,
 	});
-	useDismiss({
-		open: mounted,
-		enabled: stack.isTop,
-		onDismiss: onClose,
-		panelRef,
-		closeOnOutside: false,
-	});
+	const { panelRef, state } = modal;
 
 	// #region Form state
 	/** Which screen `stepped` is on. Pinned at 2 in `single`, where both halves render at once. */
@@ -306,7 +298,7 @@ export function ProjectCreateModal(props: ProjectCreateModalProps): JSX.Element 
 		return len < TITLE_MIN ? "invalid" : "default";
 	});
 
-	if (!mounted) return null;
+	if (!modal.mounted) return null;
 
 	const picked = type.value;
 	/** The type screen — `stepped`'s first step, and never rendered at all in `single`. */
@@ -554,17 +546,17 @@ export function ProjectCreateModal(props: ProjectCreateModalProps): JSX.Element 
 		: "New project";
 
 	return (
-		<BodyPortal>
-			<div class="pjc" data-state={state} style={`--z-portal:${stack.zIndex}`}>
-				<Backdrop visible={state === "open"} onClick={onClose} />
+		<modal.Portal>
+			<div
+				class="pjc"
+				data-state={state}
+				style={styleVars({ "--z-portal": String(modal.stack.zIndex) })}
+			>
+				<Backdrop {...modal.backdrop} />
 				<div
-					ref={panelRef}
+					{...modal.panel}
 					class="pjc__panel"
 					data-state={state}
-					role="dialog"
-					aria-modal="true"
-					aria-label="New project"
-					tabIndex={-1}
 					/*
 					 * The keyboard rule, delegated once from the panel (`core/form-keys.ts`) exactly as the
 					 * Stage-2 workspace delegates it from the form root — so Enter, Ctrl+Enter and the
@@ -771,6 +763,6 @@ export function ProjectCreateModal(props: ProjectCreateModalProps): JSX.Element 
 					</footer>
 				</div>
 			</div>
-		</BodyPortal>
+		</modal.Portal>
 	);
 }

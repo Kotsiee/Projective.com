@@ -20,8 +20,8 @@ import "../styles/media-crop.css";
 import "../styles/quota-ring.css";
 // #endregion
 
-import { Backdrop, BodyPortal } from "@projective/ui/overlay";
-import { useDismiss, useFocusTrap, useOverlayStack } from "@projective/ui/hooks";
+import { Backdrop, useAppModal } from "@projective/ui/overlay";
+import { styleVars } from "@ui/core/style.ts";
 import { Splitter, SplitterPanel } from "@projective/ui/layout";
 import { Button, InputText } from "@projective/ui/fields";
 import { Tooltip } from "@projective/ui/feedback";
@@ -144,11 +144,9 @@ import { offlineOr } from "@web/utils/use-offline-stall.ts";
  * `Dialog` is a bounded, single-column reading surface: `overflow: hidden`, a `--overlay-w-*` cap and
  * a padded body. A two-pane workspace with a resizable tree, a scrolling grid and a detail pane fights
  * all three, which is why both shipped splitter modals (the submission review, the ticket view) bypass
- * it too. This composes the same primitives `Dialog` does — {@link BodyPortal} + {@link Backdrop} +
- * `useOverlayStack` + `useFocusTrap` + `useDismiss` — at the size this surface actually needs.
- *
- * `layer: "modal"` is passed EXPLICITLY. `useOverlayStack` defaults to the `popover` band (1100), and
- * a modal that takes the default is outranked by any popover opened after it.
+ * it too. `useAppModal` composes the same primitives `Dialog` does — `BodyPortal` +
+ * {@link Backdrop} + `useOverlayStack` on the modal band + `useFocusTrap` + `useDismiss` — at the
+ * size this surface actually needs.
  *
  * ## What it deliberately does NOT share with the hub
  *
@@ -749,7 +747,6 @@ export default function AssetPicker(props: AssetPickerProps): JSX.Element {
 	/** The space whose tree is currently loaded — see {@link loadTree}. `""` forces a refetch. */
 	const treeKeyRef = useRef<string>("");
 
-	const panelRef = useRef<HTMLDivElement>(null);
 	/** The in-place node that ties this portalled picker back to the surface that mounted it. */
 	const hostRef = useRef<HTMLDivElement>(null);
 	const gridRef = useRef<HTMLDivElement>(null);
@@ -758,10 +755,24 @@ export default function AssetPicker(props: AssetPickerProps): JSX.Element {
 	// #endregion
 
 	// #region Overlay plumbing
-	// `layer: "modal"` EXPLICITLY — the hook defaults to the popover band, and a modal on 1100 is
-	// outranked by the next popover that opens over it.
-	const stack = useOverlayStack({ active: isOpen, lockScroll: true, layer: "modal" });
-	useFocusTrap({ active: isOpen, containerRef: panelRef, returnFocusRef: props.returnFocusRef });
+	const modal = useAppModal({
+		open: isOpen,
+		onClose: dismiss,
+		label: title,
+		returnFocus: props.returnFocusRef,
+		// This picker is opened from state, not from one control, so it has no trigger to be located
+		// by. The host node it renders in place is the exact link back to its opener — without it the
+		// registry falls back to open order, and a click in here reads as OUTSIDE the modal that
+		// mounted it, closing both.
+		hostRef,
+		// A stray backdrop click must not throw away deliberate choices, so it only dismisses while
+		// nothing is chosen. Read only while open: a closed picker subscribes to no selection.
+		dismissOnBackdrop: isOpen &&
+			(media ? mediaPick.items.value.length === 0 : pickerSelection.value.length === 0),
+		// The sheet has no enter or exit transition: the picker mounts and leaves with `isOpen`.
+		presence: false,
+	});
+	const { panelRef } = modal;
 
 	function dismiss(): void {
 		if (props.onClose) return props.onClose();
@@ -784,22 +795,6 @@ export default function AssetPicker(props: AssetPickerProps): JSX.Element {
 			if (pickerOpen.peek() && pickerRequest.peek()?.requesterId === requesterId) closePicker();
 		};
 	}, [requesterId]);
-
-	useDismiss({
-		open: isOpen,
-		onDismiss: dismiss,
-		panelRef,
-		// This picker is opened from state, not from one control, so it has no trigger to be located
-		// by. The host node it renders in place is the exact link back to its opener — without it the
-		// registry falls back to open order, and a click in here reads as OUTSIDE the modal that
-		// mounted it, closing both.
-		hostRef,
-		enabled: stack.isTop,
-		// The backdrop below owns outside clicks; a pointerdown channel as well would close this layer
-		// mid-gesture and let the release land on the backdrop of the modal beneath. A stray backdrop
-		// click must not throw away deliberate choices, so it only dismisses while nothing is chosen.
-		closeOnOutside: false,
-	});
 	// #endregion
 
 	// #region Location
@@ -1902,23 +1897,10 @@ export default function AssetPicker(props: AssetPickerProps): JSX.Element {
 	// still null on the first pointerdown after opening.
 	return (
 		<div class="apk-host" ref={hostRef}>
-			{!isOpen ? null : <BodyPortal>
-				<div class="apk" style={`--apk-z:${stack.zIndex}`}>
-					<Backdrop
-						visible
-						onClick={(media ? mediaPick.items.value.length === 0 : pickerSelection.value.length === 0)
-							? dismiss
-							: undefined}
-					/>
-					<div
-						ref={panelRef}
-						class="apk__panel"
-						data-state="open"
-						role="dialog"
-						aria-modal="true"
-						aria-label={title}
-						tabIndex={-1}
-					>
+			{!modal.mounted ? null : <modal.Portal>
+				<div class="apk" style={styleVars({ "--apk-z": String(modal.stack.zIndex) })}>
+					<Backdrop {...modal.backdrop} />
+					<div {...modal.panel} class="apk__panel" data-state="open">
 						{/* #region Header */}
 						<header class="apk__top">
 							<div class="apk__ident">
@@ -2308,7 +2290,7 @@ export default function AssetPicker(props: AssetPickerProps): JSX.Element {
 						}}
 					/>
 				</div>
-			</BodyPortal>}
+			</modal.Portal>}
 		</div>
 	);
 }

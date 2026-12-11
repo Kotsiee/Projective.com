@@ -10,8 +10,7 @@ import { useEffect, useRef } from "preact/hooks";
  * with it and no call site has to know the list. Vite dedupes, so a second import costs nothing.
  */
 import "../styles/event-modal.css";
-import { Backdrop, BodyPortal, useFrameScroll, useFrameState } from "@projective/ui/overlay";
-import { useDismiss, useFocusTrap, useOverlayStack } from "@projective/ui/hooks";
+import { Backdrop, useAppModal, useFrameScroll, useFrameState } from "@projective/ui/overlay";
 import { Splitter, SplitterPanel } from "@projective/ui/layout";
 import { MoneyView } from "@projective/ui/display/money";
 import { MetaLine } from "@projective/ui/display";
@@ -106,9 +105,9 @@ import { calendarPage } from "../core/calendar-state.ts";
  * pressed. RSVP and reschedule are NOT staged: they are writes to a shared negotiation, they go
  * straight to the fat service, and the refreshed event comes back.
  *
- * Mounted through {@link BodyPortal} so its `position: fixed` resolves against the viewport rather
- * than the glass-blurred shell that opened it. Its live UI state — working copy, tab, panel, per-tab
- * scroll — is held in the {@link eventStack} frame's cache.
+ * Assembled by `useAppModal`, whose `BodyPortal` root resolves `position: fixed` against the
+ * viewport rather than the glass-blurred shell that opened it. Its live UI state — working copy,
+ * tab, panel, per-tab scroll — is held in the {@link eventStack} frame's cache.
  */
 export interface EventModalProps {
 	/** The frame's identity in the modal stack — the key its cached state hangs off. */
@@ -259,31 +258,26 @@ export function EventModal(props: EventModalProps): JSX.Element {
 	const { uid, mode, tz, hour12, access, onClose, onMinimise } = props;
 	const creating = mode === "create";
 
-	// `layer: "modal"` is not cosmetic — the default `"popover"` band (1100) would put this below any
-	// sibling that correctly declares itself a modal (1300).
-	const stack = useOverlayStack({ active: true, lockScroll: true, layer: "modal" });
-	const panelRef = useRef<HTMLDivElement>(null);
 	const bodyRef = useRef<HTMLDivElement>(null);
 	// A press aimed at one field opens with focus there rather than on the first control (Decision
-	// #700). The trap resolves this ref when it places focus, so the two never race for it.
+	// #700). The trap resolves this ref when it places focus, so the two never race for it. It reads
+	// the panel through `modal`, which is assigned by then: the trap places focus after the render.
 	const aim = props.initialFocus;
 	const aimRef = useRef<RefObject<HTMLElement>>({
 		get current() {
-			const panel = panelRef.current;
+			const panel = modal.panelRef.current;
 			return panel && aim && !creating ? fieldFor(panel, aim) : null;
 		},
 	}).current;
-	useFocusTrap({ active: true, containerRef: panelRef, initialFocusRef: aimRef });
 	// An entry being composed has unsaved work in it by definition, so a stray backdrop click cannot
-	// dismiss it. Escape and Cancel still do. The backdrop is the only outside-click channel: it sits
-	// beneath anything stacked above, so a click there can only ever belong to this modal.
-	useDismiss({
+	// dismiss it. Escape and Cancel still do.
+	const modal = useAppModal({
 		open: true,
-		enabled: stack.isTop,
-		onDismiss: onClose,
-		panelRef,
-		closeOnOutside: false,
+		onClose,
+		initialFocus: aimRef,
+		dismissOnBackdrop: !creating,
 	});
+	const { panelRef, stack } = modal;
 
 	/*
 	 * Everything below survives the frame being replaced and restored, which is why none of it is a
@@ -636,22 +630,19 @@ export function EventModal(props: EventModalProps): JSX.Element {
 	const canRsvp = canAnswer(event, nowMs);
 
 	return (
-		<BodyPortal>
+		<modal.Portal>
 			<div
 				class="evm"
 				data-state="open"
 				style={styleVars({ "--evm-z": String(stack.zIndex) })}
 			>
-				<Backdrop visible onClick={creating ? undefined : onClose} />
+				<Backdrop {...modal.backdrop} />
 				<div
-					ref={panelRef}
+					{...modal.panel}
 					class="evm__panel"
 					data-state="open"
 					data-mode={mode}
-					role="dialog"
-					aria-modal="true"
 					aria-label={creating ? "New calendar entry" : `Event: ${event.title}`}
-					tabIndex={-1}
 				>
 					{/* #region Header — identity, who is coming, and the two controls */}
 					<header class="evm__top">
@@ -1231,7 +1222,7 @@ export function EventModal(props: EventModalProps): JSX.Element {
 					{/* #endregion */}
 				</div>
 			</div>
-		</BodyPortal>
+		</modal.Portal>
 	);
 }
 

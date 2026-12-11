@@ -1,14 +1,8 @@
 import type { JSX } from "preact";
 import { useEffect, useMemo, useRef } from "preact/hooks";
 import { Splitter, SplitterPanel } from "@projective/ui/layout";
-import {
-	Backdrop,
-	BodyPortal,
-	createModalStack,
-	useFrameState,
-	usePresence,
-} from "@projective/ui/overlay";
-import { useDismiss, useFocusTrap, useOverlayStack } from "@projective/ui/hooks";
+import { Backdrop, createModalStack, useAppModal, useFrameState } from "@projective/ui/overlay";
+import { styleVars } from "@ui/core/style.ts";
 import { ProgressiveImage } from "@projective/ui/display/image";
 import { assetMediaSrc, assetPlaceholder } from "@features/files/core/asset-media.ts";
 import type { AssetItem } from "@web/features/files/types/file-types.ts";
@@ -29,7 +23,8 @@ import { SendGlyph } from "./submission-glyphs.tsx";
  * single primary CTA **Confirm & Submit to Client** transitions the submission from draft to published.
  *
  * The checklist is the SAME state the Tasks panel binds (owned by the explorer island), so ticks agree
- * across both. Mounted through {@link BodyPortal} to beat the glass-blur `position: fixed` trap.
+ * across both. Assembled by `useAppModal`, whose `BodyPortal` root beats the glass-blur
+ * `position: fixed` trap.
  */
 
 /** The focus-return trigger a framed pre-submit review resolves to its "Add from your files" control. */
@@ -80,19 +75,8 @@ export function PreSubmitModal(props: PreSubmitModalProps): JSX.Element | null {
 		frame,
 	} = props;
 
-	const { mounted, state } = usePresence(open);
-	// `layer: "modal"` explicitly: the default is `"popover"` (z 1100), and a modal sitting on the
-	// popover layer is one Tooltip away from being drawn over.
-	const stack = useOverlayStack({ active: mounted, lockScroll: true, layer: "modal" });
-	const panelRef = useRef<HTMLDivElement>(null);
-	useFocusTrap({ active: mounted, containerRef: panelRef });
-	useDismiss({
-		open: mounted,
-		enabled: stack.isTop,
-		onDismiss: onClose,
-		panelRef,
-		closeOnOutside: false,
-	});
+	const modal = useAppModal({ open, onClose, label: `Submit for review: ${submissionName}` });
+	const { state } = modal;
 
 	const local = useMemo(() => createModalStack<string, unknown>(), []);
 	const cache = frame?.stack ?? local;
@@ -118,25 +102,21 @@ export function PreSubmitModal(props: PreSubmitModalProps): JSX.Element | null {
 		(trigger) => trigger === PRESUBMIT_LIBRARY_TRIGGER ? libraryRef.current : null,
 	);
 
-	if (!mounted) return null;
+	if (!modal.mounted) return null;
 
 	const selected = files.find((f) => f.id === selectedFileId.value) ?? files[0] ?? null;
 	const { total, done } = checklistProgress(checklist);
 	const allDone = total > 0 && done === total;
 
 	return (
-		<BodyPortal>
-			<div class="subm-review" data-state={state} style={`--z-portal:${stack.zIndex}`}>
-				<Backdrop visible={state === "open"} onClick={onClose} />
-				<div
-					ref={panelRef}
-					class="subm-review__panel"
-					data-state={state}
-					role="dialog"
-					aria-modal="true"
-					aria-label={`Submit for review: ${submissionName}`}
-					tabIndex={-1}
-				>
+		<modal.Portal>
+			<div
+				class="subm-review"
+				data-state={state}
+				style={styleVars({ "--z-portal": String(modal.stack.zIndex) })}
+			>
+				<Backdrop {...modal.backdrop} />
+				<div {...modal.panel} class="subm-review__panel" data-state={state}>
 					{/* Top bar */}
 					<header class="subm-review__top">
 						<div class="subm-review__ident">
@@ -286,6 +266,6 @@ export function PreSubmitModal(props: PreSubmitModalProps): JSX.Element | null {
 					</footer>
 				</div>
 			</div>
-		</BodyPortal>
+		</modal.Portal>
 	);
 }

@@ -12,8 +12,9 @@ import { useEffect, useRef } from "preact/hooks";
 import "../styles/share-drive.css";
 // #endregion
 
-import { Backdrop, BodyPortal, usePresence } from "@projective/ui/overlay";
-import { useDismiss, useFocusTrap, useId, useOverlayStack } from "@projective/ui/hooks";
+import { Backdrop, useAppModal } from "@projective/ui/overlay";
+import { useId } from "@projective/ui/hooks";
+import { styleVars } from "@ui/core/style.ts";
 import { Button } from "@projective/ui/fields";
 import { Message, Tooltip } from "@projective/ui/feedback";
 import { Icon } from "@projective/ui/icons";
@@ -198,7 +199,6 @@ export default function DriveBrowser(props: DriveBrowserProps): JSX.Element | nu
 		null,
 	);
 
-	const panelRef = useRef<HTMLDivElement>(null);
 	const reqId = useRef(0);
 
 	const rootId = useId(undefined, "drv");
@@ -206,17 +206,8 @@ export default function DriveBrowser(props: DriveBrowserProps): JSX.Element | nu
 	// #endregion
 
 	// #region Overlay
-	const { mounted, state } = usePresence(open);
-	/** `layer: "modal"` EXPLICITLY — the default is `"popover"` (z 1100) and would be outranked. */
-	const stack = useOverlayStack({ active: mounted, lockScroll: true, layer: "modal" });
-	useFocusTrap({ active: mounted, containerRef: panelRef });
-	useDismiss({
-		open: mounted,
-		enabled: stack.isTop,
-		onDismiss: onClose,
-		panelRef,
-		closeOnOutside: false,
-	});
+	const modal = useAppModal({ open, onClose, labelledBy: titleId });
+	const { state } = modal;
 	// #endregion
 
 	// #region Derived
@@ -462,7 +453,7 @@ export default function DriveBrowser(props: DriveBrowserProps): JSX.Element | nu
 	}, [open]);
 	// #endregion
 
-	if (!mounted) return null;
+	if (!modal.mounted) return null;
 
 	// #region Column
 	function column(): JSX.Element {
@@ -677,16 +668,14 @@ export default function DriveBrowser(props: DriveBrowserProps): JSX.Element | nu
 		(mode.value === "attach" || IMPORT_COPY_AVAILABLE);
 
 	return (
-		<BodyPortal>
-			<div class="drv" data-state={state} style={`--ovl-z:${stack.zIndex}`}>
-				<Backdrop visible={state === "open"} onClick={onClose} />
-				<div
-					ref={panelRef}
-					class="drv__panel"
-					role="dialog"
-					aria-modal="true"
-					aria-labelledby={titleId}
-				>
+		<modal.Portal>
+			<div
+				class="drv"
+				data-state={state}
+				style={styleVars({ "--ovl-z": String(modal.stack.zIndex) })}
+			>
+				<Backdrop {...modal.backdrop} />
+				<div {...modal.panel} class="drv__panel">
 					<header class="drv__head">
 						<div class="drv__heading">
 							<h2 class="drv__title" id={titleId}>Add from a connected drive</h2>
@@ -866,6 +855,6 @@ export default function DriveBrowser(props: DriveBrowserProps): JSX.Element | nu
 					</footer>
 				</div>
 			</div>
-		</BodyPortal>
+		</modal.Portal>
 	);
 }

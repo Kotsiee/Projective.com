@@ -6,7 +6,7 @@
 > its §4 remediation map, and §2's questions Q1–Q17, formerly ADC) under the owner's rulings on
 > Decision #341 (E1–E3).
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 13 open, 1 partly done, 8 done (§0 ledger).
+> **Verified against code 2026-11-23 at `f2e25929`.** 12 open, 2 partly done, 8 done (§0 ledger).
 > Runnable now: WP13, WP5a. Q12's 🧑 step 3 is with the owner (§0.2).
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
@@ -51,7 +51,7 @@ Fixed outside any prompt: U-09's shared scope picker (`ScopeSelect`, `21309eeb`)
 | :---------------------------------- | :-------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **2 — Read paths**                  | WP2 → WP11; Q12; WP13             | WP2 memoises the wallet context and runs the Q13 check that sets WP11's priority (**P0** if a shown figure comes from the 1,000-row window). WP13 reads Q9's claims (its badge step is COMMS NT6, #726).  |
 | **3 — Shared rules & server flags** | WP5a → WP5b → WP6; Q15            | WP5b and WP6 write the projects function files, so they follow PM-WP6. Q15 follows WP2 (the wallet DTO) and F·UI3/UI4 (the wallet literals).                                                              |
-| **4 — UI & design system**          | WP4; WP7; WP8 → WP9 → WP16        | WP4 and WP7 follow the finance UI prompts that edit the same files. WP8 lands the stylesheet gate that WP9 drives to zero. WP16 goes last because it touches the ten modal files that track P also edits. |
+| **4 — UI & design system**          | WP4 → WP16; WP7; WP8 → WP9        | WP4 and WP7 follow the finance UI prompts that edit the same files. WP8 lands the stylesheet gate that WP9 drives to zero. WP16's last step follows WP4, which edits both of its modal files.             |
 | **Last**                            | Z1                                | Docs sweep and the audit's status column.                                                                                                                                                                 |
 
 **Cross-track waits.** A prompt waits on the named step because both write the same file.
@@ -73,7 +73,8 @@ These cannot run in parallel because they edit the same files:
   #588)
 - WP5a / WP5b / WP6 (`packages/types/projects/*`; `00001110`, `00001140`)
 - WP6 / WP7 (`stage-funding.ts`); WP4 / WP7 (`ConsultationModal.tsx`, `ScopeBriefModal.island.tsx`,
-  the wallet components); WP4 / WP16 (`TicketView.tsx`)
+  the wallet components); WP4 / WP16 (`TicketView.tsx`,
+  `SubmissionReviewModal.tsx`)
 - WP8 / WP9 (the gate, its baseline, DESIGN_SYSTEM §B); WP9 / WP16 (the modal sheets)
 - SQL: WP11, WP5b and WP6. At most two at once, never two on `00002510`
 
@@ -984,51 +985,36 @@ surface (checkout summary, project sidebar, the ticket and event modals, explore
 
 ### WP16 — Delete `Overlay`; one `useAppModal()` for the ten app modals
 
-> **Status 2026-11-23:** Open; waits on WP4 and WP9 (PM-WP8 landed, #601; PM-WP9, #604). `Overlay` is still exported
-> (`overlay/mod.ts:26-27`) and no `useAppModal` exists.
+> **Status 2026-12-11:** Partly done (`WP16SHA`). `Overlay` is deleted, `useAppModal` and its test
+> are in `packages/ui/overlay/hooks/`, eight of the ten modals use it, and DESIGN_SYSTEM §C.1 and
+> §B.10.1 record both. Step 3 remains for `TicketView` and `SubmissionReviewModal`, which WP4 also
+> edits: on 2026-12-11 the owner ruled to build the rest without them and finish these two after WP4.
 
 ```text
-PROMPT WP16: Delete Overlay; one useAppModal() for the ten app modals
+PROMPT WP16: Move TicketView and SubmissionReviewModal onto useAppModal
 
 ROLE: Design-system engineer (Preact hooks). Code + docs.
 
-CONTEXT: @projective/ui/overlay exports Overlay, which renders through Portal instead of BodyPortal
-(failing §B.10.4) and has 0 consumers. The ten app modals each hand-assemble BodyPortal, Backdrop,
-useFocusTrap, useDismiss and useOverlayStack (G-1). Ruled: delete Overlay and extract useAppModal()
-(Decision #341, ruling E3 Q17; ADC Q17 B; SC-10).
+CONTEXT: useAppModal (packages/ui/overlay/hooks/useAppModal.ts) composes usePresence, BodyPortal,
+the Backdrop props, useFocusTrap, useDismiss and a modal-band useOverlayStack claim, with no
+layout (Decision #341, ruling E3 Q17; ADC Q17 B; SC-10). Overlay is deleted and eight app modals
+use the hook (WP16SHA). Two still assemble the pieces by hand because WP4 edits them: TicketView
+(its TicketMenu) and SubmissionReviewModal (U-16).
 
-WAITS: WP4 and WP9 merged (TicketView's menu; the split-pane sheets). PM-WP9 has landed (#604)
-and holds none of those files.
+WAITS: WP4 merged. WP9 edits only their stylesheets, which this step leaves alone.
 
 FILES:
-  - packages/ui/overlay/islands/Overlay.tsx (delete) and packages/ui/overlay/mod.ts (:26-27)
-  - packages/ui/overlay/hooks/useAppModal.ts (new, beside useBackdropPress.ts and
-    useModalStack.ts) + a test. It composes packages/ui/hooks/{useFocusTrap,useDismiss,
-    useOverlayStack}.ts and packages/ui/overlay/components/BodyPortal.tsx
-  - the ten app modals: calendar/components/EventModal.tsx; files/islands/{AssetPicker,
-    DriveBrowser,ShareDialog}.island.tsx; projects/components/{PreSubmitModal,ProjectCreateModal,
-    SubmissionReviewModal}.tsx; projects/components/preview/PreviewShell.tsx;
-    projects/components/ticket/TicketView.tsx; view/components/lightbox/LightboxDialog.tsx
-  - DESIGN_SYSTEM.md §C.1, the @projective/ui/overlay row (:2478), and §B.10.1 (the app-modal hook
-    tier)
+  - projects/components/ticket/TicketView.tsx; projects/components/SubmissionReviewModal.tsx
+  - DESIGN_SYSTEM.md §B.10.1 (the sentence that names the two as assembled by hand)
 
 STEPS:
-  1. grep -rn "\bOverlay\b" apps packages for any consumer (expect none). Delete the island and its
-     export. §C.1 records the removal: a breaking change to a copy-paste-portable package, with
-     zero consumers.
-  2. useAppModal({ open, onClose, initialFocus?, returnFocus?, label }), where open is a Signal,
-     returns what the modals assemble today: the portal target, the backdrop props, the trap ref,
-     the dismiss handlers and the stack entry. Exactly the five-piece assembly the modals use
-     today (BodyPortal, Backdrop with its useBackdropPress, useFocusTrap, useDismiss,
-     useOverlayStack; LightboxDialog has no Backdrop); no layout.
-  3. Migrate the ten modals one at a time. Each keeps its own layout and CSS, and its behaviour is
-     unchanged: Escape order through the overlay stack, scrim press through useBackdropPress, focus
-     return.
-  4. §C.1 and §B.10.1 in the same change.
+  3. Migrate the two modals one at a time, as the eight were: const modal = useAppModal({...}),
+     <modal.Portal>, <Backdrop {...modal.backdrop} />, <div {...modal.panel}>. Each keeps its own
+     layout and CSS, and its behaviour is unchanged: Escape order through the overlay stack, scrim
+     press through useBackdropPress, focus return. Then drop the two from §B.10.1's sentence.
 
-ACCEPTANCE: no Overlay export or import remains; each modal opens, traps focus, closes on Escape
-and on a scrim press, and returns focus (a Playwright pass over the ten, or each modal's existing
-tests); a Dialog opened inside TicketView still closes innermost first.
+ACCEPTANCE: both modals open, trap focus, close on Escape and on a scrim press, and return focus;
+a Dialog opened inside TicketView still closes innermost first.
 ```
 
 ---

@@ -1,7 +1,7 @@
 import type { ComponentChildren, JSX, RefObject } from "preact";
 import { useEffect, useRef } from "preact/hooks";
-import { Backdrop, BodyPortal, type PresenceState } from "@projective/ui/overlay";
-import { useDismiss, useFocusTrap, useOverlayStack } from "@projective/ui/hooks";
+import { Backdrop, type PresenceState, useAppModal } from "@projective/ui/overlay";
+import { styleVars } from "@ui/core/style.ts";
 import { KEY_SCOPE_ATTRIBUTE } from "@features/inspector/components/embed/mod.ts";
 
 /** Props for {@link PreviewShell}. */
@@ -21,29 +21,22 @@ export interface PreviewShellProps {
 }
 
 /**
- * The preview's overlay: body-portalled root on the modal layer (its z-index through `--fx-z`), one
- * scrim, and the dialog panel with the focus trap and the Escape layer. The panel is the inspector's
- * key scope, so a canvas's Ctrl+F also answers while focus is in the side panel.
+ * The preview's overlay, assembled by `useAppModal`: body-portalled root on the modal layer (its
+ * z-index through `--fx-z`), one scrim, and the dialog panel with the focus trap and the Escape
+ * layer. Its presence is the parent's, so the modal is open for as long as it is mounted. The panel
+ * is the inspector's key scope, so a canvas's Ctrl+F also answers while focus is in the side panel.
  */
 export function PreviewShell(props: PreviewShellProps): JSX.Element {
 	const { state, framed, labelledBy, onDismiss, initialFocusRef, returnFocusTo, children } = props;
-	const panelRef = useRef<HTMLDivElement>(null);
 	const returnTo = useRef<HTMLElement | null>(returnFocusTo ?? null);
 	returnTo.current = returnFocusTo ?? null;
 
-	const stack = useOverlayStack({ active: true, lockScroll: true, layer: "modal" });
-	useFocusTrap({
-		active: true,
-		containerRef: panelRef,
-		initialFocusRef,
-		restoreFocus: returnFocusTo == null,
-	});
-	useDismiss({
+	const modal = useAppModal({
 		open: true,
-		enabled: stack.isTop,
-		onDismiss,
-		panelRef,
-		closeOnOutside: false,
+		onClose: onDismiss,
+		labelledBy,
+		initialFocus: initialFocusRef,
+		restoreFocus: returnFocusTo == null,
 	});
 
 	// #region Focus return
@@ -59,30 +52,26 @@ export function PreviewShell(props: PreviewShellProps): JSX.Element {
 	// #endregion
 
 	return (
-		<BodyPortal>
+		<modal.Portal>
 			<div
 				class="fx-modal"
 				data-state={state}
-				style={{ "--fx-z": String(stack.zIndex) }}
+				style={styleVars({ "--fx-z": String(modal.stack.zIndex) })}
 			>
 				<Backdrop
+					{...modal.backdrop}
 					class="fx-modal__scrim"
 					visible={framed || state === "open"}
-					onClick={onDismiss}
 				/>
 				<div
-					ref={panelRef}
+					{...modal.panel}
 					class="fx-modal__panel"
 					data-state={state}
-					role="dialog"
-					aria-modal="true"
-					aria-labelledby={labelledBy}
-					tabIndex={-1}
 					{...{ [KEY_SCOPE_ATTRIBUTE]: "" }}
 				>
 					{children}
 				</div>
 			</div>
-		</BodyPortal>
+		</modal.Portal>
 	);
 }

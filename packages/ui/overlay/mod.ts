@@ -2,8 +2,9 @@
  * @projective/ui/overlay — layering primitives.
  *
  * The shared substrate every transient surface composes: a fixed full-viewport Portal layer, a
- * dimming Backdrop, a generic controlled Overlay (Portal + Backdrop + focus trap + dismiss +
- * z-stack), and an anchored HoverCard. Full-viewport layers render inline with `position: fixed` +
+ * dimming Backdrop, {@link useAppModal} (the presence + BodyPortal + Backdrop + focus trap +
+ * dismiss + z-stack assembly behind every hand-rolled app modal), and an anchored HoverCard.
+ * Full-viewport layers render inline with `position: fixed` +
  * a z-index token (no `preact/compat`), coordinated by `@projective/ui/hooks/useOverlayStack`. The
  * one exception is {@link BodyPortal} — a real `document.body` DOM portal (still no `preact/compat`,
  * built on Preact core `render`) for anchored micro-popups that must escape a transformed ancestor's
@@ -23,8 +24,13 @@ export { useBackdropPress } from "./hooks/useBackdropPress.ts";
 export type { BackdropPressHandlers } from "./hooks/useBackdropPress.ts";
 export { isDismissPress, PRESS_SLOP } from "./core/backdrop-press.ts";
 export type { PressPoint } from "./core/backdrop-press.ts";
-export { Overlay } from "./islands/Overlay.tsx";
-export type { OverlayProps } from "./islands/Overlay.tsx";
+export { useAppModal } from "./hooks/useAppModal.ts";
+export type {
+	AppModal,
+	AppModalBackdropProps,
+	AppModalOptions,
+	AppModalPanelProps,
+} from "./hooks/useAppModal.ts";
 export { HoverCard } from "./islands/HoverCard.tsx";
 export type { HoverCardProps } from "./islands/HoverCard.tsx";
 export { DraggablePopover } from "./islands/DraggablePopover.tsx";
