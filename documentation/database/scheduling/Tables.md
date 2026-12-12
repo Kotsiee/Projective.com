@@ -54,6 +54,13 @@ One owner-level header. Everything below it is expressed in **this row's timezon
 | `mask_external_events` | boolean                 | When true a synced block shows only its status label, never its title. Default `true`.       |
 | UNIQUE                 | —                       | `(owner_type, owner_id)`.                                                                    |
 
+A **team's or business's** schedule carries the entity's hours **and its own entries** (Decision
+#725): private events and reminders in `scheduling.events` with this `schedule_id` and no
+`project_id`, which only the entity's active members read and only a `manage_calendar` holder writes
+([Policies.md](Policies.md#-shared-authorization-helpers)). Its first entry opens it through
+`scheduling.open_entity_schedule` ([Functions.md](Functions.md)) when it has none yet. An entry
+there that is not `passive` is busy time on the entity's own schedule, as any row on it is.
+
 ### `scheduling.availability_rules`
 
 One weekly-recurring band of **working hours**. Availability is one layer (Decision #408): a

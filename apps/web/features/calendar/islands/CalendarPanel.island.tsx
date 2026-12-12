@@ -13,7 +13,7 @@ import {
 	contextDrawerOpen,
 } from "@web/features/shell/core/context-panel-state.ts";
 import { EventSummary } from "../components/EventSummary.tsx";
-import { PanelAgenda } from "../components/PanelAgenda.tsx";
+import { PanelAgenda, PanelDay } from "../components/PanelAgenda.tsx";
 import { RoutineSummary } from "../components/RoutineSummary.tsx";
 import {
 	answerTargetFor,
@@ -34,6 +34,8 @@ import {
 } from "../core/calendar-state.ts";
 import type { CalendarAddress } from "../core/calendar-address.ts";
 import { useCalendarAddress } from "../hooks/useCalendarAddress.ts";
+import { readDevSeam, subscribeDevSeam } from "../core/event-access.ts";
+import { effectiveAuthoring, type EntityCalendarScope } from "../core/entity-agenda.ts";
 
 const ENTITY_TABS: readonly LaneTabOption<PanelTab>[] = [
 	{ value: "month", label: "Month" },
@@ -56,6 +58,8 @@ export interface CalendarPanelProps {
 	path?: string;
 	/** What the agenda's URL asks to be shown (Decision #413), so the month paints in the first byte. */
 	address?: CalendarAddress;
+	/** A team's or business's calendar: the entity its Events tab sections and row menus read (#725). */
+	scope?: EntityCalendarScope;
 }
 
 /**
@@ -75,7 +79,9 @@ export interface CalendarPanelProps {
  * addressed to the entry's own project ({@link answerTargetFor}).
  *
  * Browsing months here does not move the grid; picking a day does, through {@link calendarFocus},
- * and a pick, a step or a scroll that lands in another month brings the navigator with it.
+ * and a pick, a step or a scroll that lands in another month brings the navigator with it. Below the
+ * navigator, past one hairline, the picked day's entries ({@link PanelDay}), so Month answers "what is
+ * on this day" without a trip to the grid.
  */
 export default function CalendarPanel(props: CalendarPanelProps): JSX.Element {
 	useCalendarAddress(props.address, props.initial?.timezone ?? null);
@@ -94,6 +100,15 @@ export default function CalendarPanel(props: CalendarPanelProps): JSX.Element {
 	const monthMs = useSignal<number>(focusedAt(props.initial, props.address));
 	/** Off until the mount below has moved a linked entry, and the address's narrowing, into state. */
 	const settled = useSignal(false);
+	const authoring = useSignal<"auto" | "manager" | "member" | undefined>(undefined);
+	useEffect(() => {
+		if (!entity) return;
+		const apply = () => (authoring.value = readDevSeam()?.calendarAuthoring);
+		apply();
+		return subscribeDevSeam(apply);
+	}, []);
+	const scope = entity ? props.scope : undefined;
+	const canAuthor = scope ? effectiveAuthoring(scope.canAuthor, authoring.value) : false;
 
 	useEffect(() => {
 		if (calendarFocus.value) monthMs.value = calendarFocus.value;
@@ -146,17 +161,26 @@ export default function CalendarPanel(props: CalendarPanelProps): JSX.Element {
 	}
 
 	const month = () => (
-		<div class="cal-panel__mini">
-			<MiniMonth
-				monthMs={monthMs.value}
-				focusMs={focusedAt(page, props.address)}
-				tz={tz}
-				view={viewAt(props.address)}
-				todayMs={todayMs.value}
-				onPick={(day) => (calendarFocus.value = day)}
-				onMonthStep={(d) => (monthMs.value = calendarTime.addZonedMonths(monthMs.value, d, tz))}
+		<>
+			<div class="cal-panel__mini">
+				<MiniMonth
+					monthMs={monthMs.value}
+					focusMs={focusedAt(page, props.address)}
+					tz={tz}
+					view={viewAt(props.address)}
+					todayMs={todayMs.value}
+					onPick={(day) => (calendarFocus.value = day)}
+					onMonthStep={(d) => (monthMs.value = calendarTime.addZonedMonths(monthMs.value, d, tz))}
+				/>
+			</div>
+			<PanelDay
+				page={page}
+				focus={focusedAt(page, props.address)}
+				invitationsOn={invitesOn}
+				scope={scope}
+				canAuthor={canAuthor}
 			/>
-		</div>
+		</>
 	);
 
 	const inspector = () => (
@@ -210,7 +234,15 @@ export default function CalendarPanel(props: CalendarPanelProps): JSX.Element {
 					tabIndex={-1}
 				>
 					{tab === "events"
-						? <PanelAgenda page={page} invitationsOn={invitesOn} path={props.path ?? "/calendar"} />
+						? (
+							<PanelAgenda
+								page={page}
+								invitationsOn={invitesOn}
+								path={props.path ?? "/calendar"}
+								scope={scope}
+								canAuthor={canAuthor}
+							/>
+						)
 						: month()}
 				</div>
 			</>

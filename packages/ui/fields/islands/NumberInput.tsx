@@ -105,7 +105,11 @@ export interface NumberInputProps extends BaseFieldProps {
 	// #endregion
 
 	// #region Scrub
-	/** Turn the leading adornment into a drag handle (default `false` — opt in). */
+	/**
+	 * Turn the leading adornment into a drag handle (default `true`): the currency symbol or glyph
+	 * slides the value. Pass `false` only where another control on the same value is already the drag
+	 * (a slider beside the box).
+	 */
 	enableIconScrub?: boolean;
 	/** Drag axis (default `x`: right is more). */
 	scrubAxis?: ScrubAxis;
@@ -140,7 +144,10 @@ export interface NumberInputProps extends BaseFieldProps {
 
 	/** Stepper arrangement when steppers are shown (default `adjacent`). */
 	buttonLayout?: StepperLayout;
-	/** Hide the +/− steppers. */
+	/**
+	 * Hide the +/− steppers. Every standalone field keeps them; this is for a composite whose own
+	 * control already moves the value, such as the `RangeSlider` boxes under their track.
+	 */
 	hideSteppers?: boolean;
 	/**
 	 * Whether screen sharing mode masks the value (DESIGN_SYSTEM.md §B.14 tier A), with a
@@ -163,8 +170,8 @@ export interface NumberInputProps extends BaseFieldProps {
  *
  * Everything that decides what a number BECOMES — clamping, snapping, rounding, the scrub curve —
  * lives in `core/number-field.ts`; this component owns only the events. It is the product's one
- * numeric control (Decision #522): a field filled in once hides its steppers (`hideSteppers`), one
- * tuned repeatedly keeps them.
+ * numeric control (Decision #522), and every standalone field has the whole rig: the figure starts
+ * beside its symbol, the symbol slides the value, and the +/− steppers sit in the trailing slot.
  *
  * ### Fine adjustment
  * Holding Ctrl (or Cmd) swaps the unit from `step` to `precisionStep` for EVERY gesture at once —
@@ -201,7 +208,7 @@ export function NumberInput(props: NumberInputProps): JSX.Element {
 		icon,
 		symbol,
 		suffix,
-		enableIconScrub = false,
+		enableIconScrub = true,
 		scrubAxis = "x",
 		scrubPixelsPerStep,
 		scrubAcceleration: acceleration,

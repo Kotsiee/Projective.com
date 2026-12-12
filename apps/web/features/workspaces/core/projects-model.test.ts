@@ -1,15 +1,10 @@
 import { assert, assertEquals, assertStrictEquals } from "@std/assert";
 import type { ProposalAllowanceStatus } from "@projective/types/finance";
 import type { SentApplication } from "@projective/types/projects";
-import type {
-	EngagementAssignee,
-	TeamEngagement,
-	WorkspaceStatus,
-} from "@projective/types/workspace";
+import type { WorkspaceStatus } from "@projective/types/workspace";
 import {
 	ALLOWANCE_UNAVAILABLE,
 	allowanceBand,
-	assigneeReadout,
 	BAND_ARCHIVED_NOTICE,
 	BAND_ASK_A_LEAD,
 	BAND_DRAFT_NOTICE,
@@ -17,15 +12,9 @@ import {
 	bandFilledCount,
 	bandGate,
 	bandGated,
-	ENGAGEMENT_IDLE,
-	ENGAGEMENT_NO_STAGE_CAP,
-	engagementRow,
-	engagementsSummary,
-	engagementStatus,
 	focusAfterWithdraw,
 	formatWi,
 	proposalsSummary,
-	stageHref,
 	teamProposals,
 	utcDayMonth,
 	utcWeekday,
@@ -35,8 +24,8 @@ import {
 /**
  * A team console's Projects module (Teams work order C5): the allowance band's gate — exactly one
  * filled control or none, whatever the team's status, head-count and the viewer's `bind_seat` — its
- * meter, the engagement rows' Wᵢ readouts and soft-cap words, and the team's pending proposals with
- * Withdraw only where the server allows it.
+ * meter, and the team's pending proposals with Withdraw only where the server allows it; then the
+ * Projects screen itself (Decision #724), read as source.
  */
 
 // #region Fixtures
@@ -68,33 +57,6 @@ function status(overrides: Partial<ProposalAllowanceStatus> = {}): ProposalAllow
 		teamMemberCount: 3,
 		canBindSeat: true,
 		serverNow: "2026-10-18T09:00:00.000Z",
-		...overrides,
-	};
-}
-
-function assignee(overrides: Partial<EngagementAssignee> = {}): EngagementAssignee {
-	return {
-		handle: "ana",
-		displayName: "Ana Reyes",
-		avatarUrl: "",
-		wi: 6,
-		wiCap: 10,
-		stageWi: 3,
-		...overrides,
-	};
-}
-
-function engagement(overrides: Partial<TeamEngagement> = {}): TeamEngagement {
-	return {
-		projectSlug: "prj-tm2bjk9mdq",
-		title: "Brand refresh",
-		stageSlug: "stg-q7wz3k1p",
-		stageTitle: "Identity system",
-		assignmentStatus: "accepted",
-		projectStatus: "active",
-		assignees: [assignee(), assignee({ handle: "ben", displayName: "Ben Ito", stageWi: 1.5 })],
-		stageWi: 4.5,
-		stageCap: 10,
 		...overrides,
 	};
 }
@@ -386,108 +348,7 @@ Deno.test("band: no allowance answered — no meter, no gate, a sentence instead
 });
 // #endregion
 
-// #region Engagements
-Deno.test("engagement: the row links the project and the stage by their slugs", () => {
-	const row = engagementRow(engagement());
-	assertStrictEquals(row.key, "prj-tm2bjk9mdq/stg-q7wz3k1p");
-	assertStrictEquals(row.projectHref, "/projects/prj-tm2bjk9mdq");
-	assertStrictEquals(row.stageHref, "/projects/prj-tm2bjk9mdq/stg-q7wz3k1p");
-	assertStrictEquals(stageHref("prj-a", "stg-b"), "/projects/prj-a/stg-b");
-	assertEquals(row.status, { label: "Accepted", severity: "success" });
-	assertEquals(row.faces, [{ name: "Ana Reyes", avatar: null }, { name: "Ben Ito", avatar: null }]);
-	assertEquals(row.meta, ["team Wᵢ 4.5", "cap 10 per person"]);
-	assertStrictEquals(row.idle, null);
-	// No uuid reaches a row — the addresses are slugs only (Decision #88).
-	assert(!/[0-9a-f]{8}-[0-9a-f]{4}-/.test(JSON.stringify(row)));
-});
-
-Deno.test("engagement: each assignee reads '3 / 10' with a bar sized to the stage cap", () => {
-	const ana = assigneeReadout(assignee(), 10);
-	assertStrictEquals(ana.readout, "3 / 10");
-	assertStrictEquals(ana.percent, 30);
-	assertStrictEquals(ana.barLabel, "Ana Reyes: 3 of 10 workload on this stage");
-	assertStrictEquals(ana.capSource, "stage");
-	assertStrictEquals(ana.softCap, null);
-	// The stage cap wins over the member's own, even when it is the larger.
-	assertStrictEquals(assigneeReadout(assignee({ wiCap: 8 }), 12).readout, "3 / 12");
-});
-
-Deno.test("engagement: a stage with no cap sizes each bar to the member's own workload cap", () => {
-	// Every seeded stage leaves `max_concurrent_intensity` NULL; a bare figure beside an empty bar
-	// column is not a readout. The member's own cap is the only ceiling a claim there meets.
-	const uncapped = assigneeReadout(assignee({ stageWi: 2.5, wiCap: 10 }), null);
-	assertStrictEquals(uncapped.readout, "2.5 / 10");
-	assertStrictEquals(uncapped.percent, 25);
-	assertStrictEquals(uncapped.capSource, "own");
-	assertStrictEquals(uncapped.barLabel, "Ana Reyes: 2.5 of their 10 workload cap on this stage");
-	// A non-positive stage cap is no cap.
-	assertStrictEquals(assigneeReadout(assignee({ wiCap: 5 }), 0).capSource, "own");
-	assertStrictEquals(assigneeReadout(assignee({ wiCap: 5 }), 0).percent, 60);
-	// The row says which cap the bars show, so `2.5 / 10` never reads as a stage cap.
-	const row = engagementRow(engagement({ stageCap: null }));
-	assertEquals(row.meta, ["team Wᵢ 4.5", ENGAGEMENT_NO_STAGE_CAP]);
-	assert(row.assignees.every((a) => a.percent !== null && a.capSource === "own"));
-	// Neither cap answered — no bar is sized to a guess.
-	const none = assigneeReadout(assignee({ stageWi: 2, wiCap: 0 }), null);
-	assertStrictEquals(none.readout, "2");
-	assertStrictEquals(none.percent, null);
-	assertStrictEquals(none.capSource, null);
-	assertStrictEquals(none.barLabel, "Ana Reyes: 2 workload on this stage");
-});
-
-Deno.test("engagement: a member at or over the global soft cap is warned in words", () => {
-	const at = assigneeReadout(assignee({ wi: 10, wiCap: 10 }), 10);
-	assertStrictEquals(at.softCap, "At their workload cap — 10 / 10 across all work");
-	const over = assigneeReadout(assignee({ wi: 12.25, wiCap: 10 }), 10);
-	assertStrictEquals(over.softCap, "Over their workload cap — 12.25 / 10 across all work");
-	assertStrictEquals(assigneeReadout(assignee({ wi: 9.99, wiCap: 10 }), 10).softCap, null);
-	// The stage bar never draws an over-cap state — the database refuses one; the fill is clamped.
-	assertStrictEquals(assigneeReadout(assignee({ stageWi: 11 }), 10).percent, 100);
-});
-
-Deno.test("engagement: a stage nobody holds a live ticket on says so instead of an empty stack", () => {
-	const row = engagementRow(engagement({ assignees: [], stageWi: 0 }));
-	assertEquals(row.faces, []);
-	assertEquals(row.assignees, []);
-	assertStrictEquals(row.idle, ENGAGEMENT_IDLE);
-});
-
-Deno.test("engagement: the status is the seat's lifecycle word, a held project wins, unknown is neutral", () => {
-	assertEquals(engagementStatus({ assignmentStatus: "accepted", projectStatus: "active" }), {
-		label: "Accepted",
-		severity: "success",
-	});
-	assertEquals(engagementStatus({ assignmentStatus: "assigned", projectStatus: "active" }), {
-		label: "Assigned",
-		severity: "info",
-	});
-	assertEquals(engagementStatus({ assignmentStatus: "pending_funding", projectStatus: "active" }), {
-		label: "Awaiting funding",
-		severity: "warning",
-	});
-	assertEquals(engagementStatus({ assignmentStatus: "accepted", projectStatus: "on_hold" }), {
-		label: "On hold",
-		severity: "warning",
-	});
-	assertEquals(engagementStatus({ assignmentStatus: "something_new", projectStatus: "active" }), {
-		label: "Seated",
-		severity: "secondary",
-	});
-});
-
-Deno.test("engagements: the summary counts stages and distinct projects; none says nothing", () => {
-	assertEquals(engagementsSummary([]), []);
-	assertEquals(engagementsSummary([engagement()]), ["1 stage", "1 project"]);
-	assertEquals(
-		engagementsSummary([
-			engagement(),
-			engagement({ stageSlug: "stg-second" }),
-			engagement({ projectSlug: "prj-other", stageSlug: "stg-third" }),
-		]),
-		["3 stages", "2 projects"],
-	);
-});
-
+// #region Formatting
 Deno.test("formatting: Wᵢ figures drop trailing zeros; dates are UTC and locale-free", () => {
 	assertStrictEquals(formatWi(3), "3");
 	assertStrictEquals(formatWi(2.5), "2.5");
@@ -583,7 +444,7 @@ function source(file: string): string {
 		.replace(/(^|\s)\/\/.*$/gm, "$1");
 }
 
-const SCREEN = source("../islands/TeamProjectsScreen.island.tsx");
+const SCREEN = source("../islands/EntityProjectsScreen.island.tsx");
 const DISPATCH = source("../components/ModuleScreen.tsx");
 
 /** Every `<Button … />` element in a source, read to its own `/>` (JSX inside `{…}` skipped). */
@@ -604,32 +465,39 @@ function buttonElements(text: string): string[] {
 	return out;
 }
 
-Deno.test("projects module: a team's renders TeamProjectsScreen, never ModulePlaceholder", () => {
+Deno.test("projects module (#724): both kinds render EntityProjectsScreen, never ModulePlaceholder", () => {
 	const at = DISPATCH.indexOf('case "projects":');
 	assert(at >= 0, "the dispatcher has no projects case");
 	const block = DISPATCH.slice(at, DISPATCH.indexOf("case ", at + 10));
-	const team = block.slice(0, block.indexOf("return (\n"));
-	assert(/if \(ws\.kind === "team"\) \{\s*return <TeamProjectsScreen\b/.test(team), block);
-	assert(!/ModulePlaceholder/.test(team), "the team branch still reaches ModulePlaceholder");
+	assert(/return \(\s*<EntityProjectsScreen\b/.test(block), block);
+	assert(!/ModulePlaceholder|ws\.kind === "team"/.test(block), "the case still splits on the kind");
+	assert(!/TeamProjectsScreen/.test(DISPATCH), "the retired screen is still imported");
 });
 
-Deno.test("projects screen: one filled control — the structural Invite member; Withdraw is tier 5", () => {
+Deno.test("projects screen: every fill is a structural create or invite, or the empty state's one link; Withdraw is tier 5", () => {
 	const buttons = buttonElements(SCREEN);
 	const filled = buttons.filter((b) => !/\bvariant="(outlined|text|link)"/.test(b));
-	assertEquals(filled.length, 1, `filled Buttons: ${filled.join("\n")}`);
-	assert(/\bstructural\b/.test(filled[0]), "the fill is not the tier-2 structural tone");
-	assert(/onClick=\{onInvite\}/.test(filled[0]), "the fill is not Invite member");
+	// The gate's Invite member, the empty state's Create a project, and its Browse open projects.
+	assertEquals(filled.length, 3, `filled Buttons: ${filled.join("\n")}`);
+	const invite = filled.filter((b) => /onClick=\{\(\) => openInvite\(\)\}/.test(b));
+	const create = filled.filter((b) => /createOpen\.value = true/.test(b));
+	const browse = filled.filter((b) => /href=\{empty\.action\.href\}/.test(b));
+	assertEquals([invite.length, create.length, browse.length], [1, 1, 1], filled.join("\n"));
+	assert(/\bstructural\b/.test(invite[0]) && /\bstructural\b/.test(create[0]));
+	// While the gate holds a fill, Browse open projects steps down to the outlined tier.
+	assert(/gate && bandFilledCount\(gate\) > 0\s*\?/.test(SCREEN), "Browse is never demoted");
 	const withdraw = buttons.find((b) => /label="Withdraw"/.test(b));
 	assert(withdraw && /variant="text"/.test(withdraw), "Withdraw is not a tier-5 text Button");
 	assert(/\{row\.canWithdraw && \(/.test(SCREEN), "Withdraw is not gated on the server's answer");
 	assert(/<ConfirmDialog\b[\s\S]*?acceptSeverity="danger"/.test(SCREEN), "no danger confirm");
 });
 
-Deno.test("projects screen: it is the header band toolbar's panel and reads the shared sub-view", () => {
+Deno.test("projects screen: it is the band tabs' panel and reads the shared sub-view", () => {
 	assert(/subViewsFor\("projects", ws\.kind, ws\.viewerCapabilities\)/.test(SCREEN));
-	assert(/id: SUB_VIEW_PANEL_ID,\s*role: "region"/.test(SCREEN));
+	assert(/id=\{SUB_VIEW_PANEL_ID\}/.test(SCREEN), "the body is not the sub-view panel");
+	assert(/role: "tabpanel" as const,\s*"aria-labelledby": `\$\{SUB_VIEW_PANEL_ID\}-tab-/.test(SCREEN));
 	assert(/viewOr\(props\.view \?\? null\)/.test(SCREEN));
-	assert(!/selectModuleView|<TabMenu\b/.test(SCREEN), "the body draws or writes its own tabs");
+	assert(!/selectModuleView|<TabMenu\b|<TabStrip\b/.test(SCREEN), "the body draws or writes its own tabs");
 	assert(!/style=/.test(SCREEN), "an inline style");
 });
 
@@ -644,31 +512,36 @@ Deno.test("projects screen: Withdraw is named per row, confirmed owner-neutrally
 	assert(/data-proposal=\{row\.id\}/.test(SCREEN));
 });
 
-Deno.test("engagement row: each row is named by its project AND its stage", () => {
-	const row = source("../components/EngagementRow.tsx");
-	assert(
-		/aria-labelledby=\{`\$\{titleId\} \$\{stageId\}`\}/.test(row),
-		"the row is named by its project only",
-	);
-	assert(/class="wsp-engagement__stage" id=\{stageId\}/.test(row));
+Deno.test("projects screen (#724): money and drafts are the read's, never decided in the browser", () => {
+	assert(/const seesMoney = read\?\.seesMoney \?\? false;/.test(SCREEN));
+	assert(/sortOptions\(seesMoney\)/.test(SCREEN), "Value is offered without the read's word");
+	const table = source("../components/ProjectsTable.tsx");
+	assert(/if \(seesMoney\) \{\s*cols\.push\(\{\s*id: "escrow"/.test(table), "Escrow held is not gated");
+	assert(/sortKey: null/.test(table) && !/sortKey: "/.test(table), "a header sorts beside the toolbar");
+	const card = source("../components/ProjectCard.tsx");
+	assert(/if \(seesMoney && project\.held/.test(card), "the card's escrow is not gated");
 });
 
 Deno.test("projects sheet: no rule styles a class nothing renders", () => {
 	const sheet = Deno.readTextFileSync(
 		new URL("../styles/workspace-projects.css", import.meta.url),
 	).replace(/\/\*[\s\S]*?\*\//g, "");
-	const rendered = SCREEN + source("../components/EngagementRow.tsx");
+	const rendered = [
+		SCREEN,
+		source("../islands/ProjectPeek.island.tsx"),
+		source("../components/ProjectsTable.tsx"),
+		source("../components/ProjectCard.tsx"),
+		source("./entity-projects-model.ts"),
+	].join("\n");
 	const classes = new Set([...sheet.matchAll(/\.(wsp-[a-z0-9_-]+)/g)].map((m) => m[1]));
 	for (const name of classes) {
-		// `wsp-band…` is the console sheet's family, drawn here and on every module.
-		if (name.startsWith("wsp-band")) continue;
 		assert(rendered.includes(name), `.${name} is styled but never rendered`);
 	}
 });
 
 Deno.test("projects screen: its regions are grouped (§7)", () => {
 	const raw = Deno.readTextFileSync(
-		new URL("../islands/TeamProjectsScreen.island.tsx", import.meta.url),
+		new URL("../islands/EntityProjectsScreen.island.tsx", import.meta.url),
 	);
 	const opened = raw.match(/#region\b/g)?.length ?? 0;
 	assert(opened >= 6, `only ${opened} regions`);

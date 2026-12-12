@@ -90,8 +90,8 @@ import { clearPublicCopyWrite, type PublicCopyWriteDeps } from "../moderation/pu
 import { AutoFundMode, PrepaidStageRowSchema } from "@projective/types/finance";
 import { resolveChannelRef, UUID_RE } from "./live-support.ts";
 import { fetchMessageAttachments } from "./message-attachments.ts";
-import { isStaleBearer } from "./stale-bearer.ts";
 import { screenSurface, surfacePorts } from "../messaging/surface-screen.ts";
+import { isStaleBearer } from "./stale-bearer.ts";
 import { linkSourceRefusal, type ResolvedLink, resolveLinkSource } from "./live-links.ts";
 import { prepareLinkShares } from "../files/link-shares.ts";
 import { batchFieldOf, type BatchId, type BatchRef, WriteBatch } from "./write-batch.ts";

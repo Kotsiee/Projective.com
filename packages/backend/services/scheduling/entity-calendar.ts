@@ -1,4 +1,5 @@
-import type { CalendarEvent, CalendarPage } from "@projective/types/scheduling";
+import type { CalendarEvent, CalendarPage, SchedulingViewer } from "@projective/types/scheduling";
+import { redactEventForViewer } from "@projective/types/scheduling";
 
 /**
  * entity-calendar — the PURE half of a team's or business's console Calendar (Decision #308): which
@@ -128,7 +129,9 @@ export function seatEntityEvents(
 	if (seats.size === 0) return [...events];
 	return events.map((event) => {
 		const row = rows.get(event.id);
-		const manages = row && !row.project_id && row.schedule_id ? seats.get(row.schedule_id) : undefined;
+		const manages = row && !row.project_id && row.schedule_id
+			? seats.get(row.schedule_id)
+			: undefined;
 		return manages === undefined ? event : seatEntityEvent(event, manages);
 	});
 }
@@ -193,6 +196,24 @@ export function mergeEntityCalendar(
 		canCreate: meta.canCreate === true,
 		events,
 		now: meta.now,
+	};
+}
+
+/**
+ * The entity page as `viewer` receives it: every event through the privacy projection
+ * (`redactEventForViewer`), keeping the project the union stamped on it. A project deadline, or a
+ * meeting the reader sits outside of, is cut to the public fields, and those do not list
+ * `projectId`. On this page the project is the union's own attribution, of an engagement RLS let the
+ * reader read and already named by the event's `meta` and `href`, so keeping it says nothing new —
+ * and without it the page cannot group the entry under its project or open that project.
+ */
+export function projectEntityPage(page: CalendarPage, viewer: SchedulingViewer): CalendarPage {
+	return {
+		...page,
+		events: page.events.map((event) => {
+			const shown = redactEventForViewer(event, viewer);
+			return event.projectId && !shown.projectId ? { ...shown, projectId: event.projectId } : shown;
+		}),
 	};
 }
 // #endregion

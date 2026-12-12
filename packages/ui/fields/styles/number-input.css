@@ -1,14 +1,19 @@
 /*
  * NumberInput — the direct-manipulation numeric control: a leading adornment that doubles as a drag
- * handle, a centred value, and a pair of ghost steppers.
+ * handle, the value starting right beside it, and a pair of ghost steppers.
  *
  * Token-only (DESIGN_SYSTEM.md §A). A full outline is allowed on the field because an input IS
  * interactive (§B.4); nothing inside it earns a second one, so the steppers and the handle are
  * borderless and separate themselves from the value by spacing and tint alone.
  */
 
+/*
+ * The figure starts beside its symbol, not in the middle of the box: "£ 120.00" reads as one amount,
+ * while a centred figure floats away from the mark that says what it is. `start` rather than `left`,
+ * so a right-to-left field keeps the figure against its (mirrored) lead.
+ */
 .ui-number-input__input {
-	text-align: center;
+	text-align: start;
 	/* A figure that changes under a drag must not reflow while it does. */
 	font-variant-numeric: tabular-nums;
 	min-inline-size: 0;
@@ -58,7 +63,9 @@
 	content: "";
 	position: absolute;
 	inset-block-start: 50%;
-	inset-inline-start: 50%;
+	/* Physical `left`, matching the physical `translate`: a logical start would anchor on the right
+	   in RTL, and the box would sit off-centre and spill past the field's edge. */
+	left: 50%;
 	inline-size: max(100%, var(--fld-hit));
 	block-size: max(100%, var(--fld-hit));
 	transform: translate(-50%, -50%);
@@ -163,7 +170,9 @@
 	content: "";
 	position: absolute;
 	inset-block-start: 50%;
-	inset-inline-start: 50%;
+	/* Physical `left`, matching the physical `translate`: a logical start would anchor on the right
+	   in RTL, and the box would sit off-centre and spill past the field's edge. */
+	left: 50%;
 	inline-size: max(100%, var(--fld-hit));
 	block-size: max(100%, var(--fld-hit));
 	transform: translate(-50%, -50%);

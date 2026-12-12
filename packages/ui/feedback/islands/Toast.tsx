@@ -5,6 +5,7 @@
  * `life` ms (default 3000, `sticky` disables it) behind a visible countdown bar, pauses on
  * pointer-hover, and can be swiped horizontally past a threshold to dismiss early. The region is
  * `aria-live="polite"`; individual items escalate to `role="alert"`/assertive for `warning`/`danger`.
+ * While screen sharing mode is on, every row's text is masked where it is drawn ({@link ToastBody}).
  */
 import type { JSX } from "preact";
 import { useEffect, useRef } from "preact/hooks";
@@ -13,6 +14,7 @@ import "../styles/toast.css";
 import { cx } from "../../core/cx.ts";
 import { styleVars } from "../../core/style.ts";
 import { nextId } from "../../fields/core/ids.ts";
+import { ToastBody } from "../components/ToastBody.tsx";
 import { closeIcon, severityIcon } from "../core/icons.tsx";
 import { resolveToastAnchor } from "../core/toast-position.ts";
 import type { ToastPosition } from "../core/toast-position.ts";
@@ -199,10 +201,7 @@ function ToastRow({ item }: RowProps): JSX.Element {
 			onPointerCancel={endDrag}
 		>
 			{icon && <span class="ui-toast__icon" aria-hidden="true">{icon}</span>}
-			<span key={`body-${renewals.value}`} class="ui-toast__body">
-				{item.summary && <span class="ui-toast__summary">{item.summary}</span>}
-				{item.detail && <span class="ui-toast__detail">{item.detail}</span>}
-			</span>
+			<ToastBody key={`body-${renewals.value}`} summary={item.summary} detail={item.detail} />
 			{item.closable !== false && (
 				<button
 					type="button"

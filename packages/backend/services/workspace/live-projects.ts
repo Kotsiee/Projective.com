@@ -130,7 +130,9 @@ function moneyOrNull(raw: number | string | null | undefined, currency: string):
 /** A face's public avatar URL, or `""`. */
 function avatarFor(raw: Pick<RawProjectFace, "avatar_bucket" | "avatar_path">): string {
 	return avatarOf(
-		raw.avatar_bucket && raw.avatar_path ? publicObjectUrl(raw.avatar_bucket, raw.avatar_path) : null,
+		raw.avatar_bucket && raw.avatar_path
+			? publicObjectUrl(raw.avatar_bucket, raw.avatar_path)
+			: null,
 	);
 }
 

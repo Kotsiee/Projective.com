@@ -38,12 +38,13 @@ All `SECURITY DEFINER` (so a policy reads membership tables without RLS recursio
   `org.is_active_business_member` / `org.is_enterprise_member` for the shared kinds; or
   `security.is_admin()`.
 - **`scheduling.fn_owner_manages(owner_type, owner_id)`** — may the caller **mutate** it?
-  Deliberately narrower: an individual owns their schedule outright, a team's is edited by
-  `org.is_team_lead` (since 2026-09-28: a member holding the `bind_seat` workspace capability).
-  > ⚠️ **Flagged (root `CLAUDE.md` §8):** tightening the shared-entity write gate to a specific
-  > `org.workspace_capability` (rather than "any active member" for a business / enterprise) is
-  > left for human sign-off rather than guessed at. (The `org.team_permission` /
-  > `org.business_permission` enums this note once named were retired 2026-09-28.)
+  Deliberately narrower: an individual owns their schedule outright; a team's or a business's is
+  managed by a member holding the **`manage_calendar`** workspace capability
+  (`org.fn_member_can(kind, id, 'manage_calendar')`; the owner, admin and lead presets carry it, and a
+  custom role or a per-member override may grant it); an enterprise's by any enterprise member.
+  Owner ruling, Decision #725, which settled the flag this note carried: until then a team's was
+  managed by a `bind_seat` holder (`org.is_team_lead`) and a business's by **any** active member.
+  Managing covers the schedule's hours and the entity's own private entries alike.
 - **`scheduling.fn_can_view_schedule(schedule_id)`** / **`fn_can_manage_schedule(schedule_id)`** —
   resolve a schedule to its owner then defer to the two above. Reused by every child table's policy.
 - **`scheduling.fn_schedule_is_public(schedule_id)`** — `is_published` **and**
@@ -150,6 +151,14 @@ columns. `live-calendar.ts` selects an explicit list and merges the room in from
 schedule_id IS NOT NULL AND project_id IS NULL AND scheduling.fn_can_manage_schedule (schedule_id)
 ```
 
+**A team's or business's own entries** (Decision #725) take the same three policies and no new one:
+a row on the entity's schedule with no `project_id` is read by its **active members alone**
+(`fn_can_view_schedule` → `fn_owner_visible`; publishing the schedule for bookings publishes no
+event row — a visitor sees its occupancy only through `get_free_busy`), and added, edited or removed
+by a member holding **`manage_calendar`** (`fn_can_manage_schedule` → `fn_owner_manages`), whoever
+first made it. The schedule a first entry needs is opened by `scheduling.open_entity_schedule`
+([Functions.md](Functions.md) §5b2), because a client reads no business row to resolve its handle.
+
 **No DELETE** (Decision #338 ruling P2 (b); Decision #605): a calendar event is never destroyed. The
 owner removes one by cancelling and archiving it (`status = 'cancelled'`, `archived_at`, #328 (a);
 `live-entries.ts` `removeEntry`), which the UPDATE admits; a direct DELETE matches no row. The three were
@@ -165,7 +174,7 @@ The `project_id IS NULL` guard sits on **both** halves so a schedule owner canno
 own entry onto somebody else's engagement.
 
 **A rostered schedule event is guarded by a trigger, not by this policy** (2026-09-28). The policy
-still let a schedule's manager — its owner, or a team lead on a team schedule — `PATCH` a group
+still let a schedule's manager — its owner, or a `manage_calendar` holder on a team's — `PATCH` a group
 session's `starts_at` inside the 12-hour lockout while a vote was open, or `DELETE` it and cascade
 away its roster, rounds, votes and log. A policy cannot compare a row's old values with its new
 ones, so the rule lives in `trg_guard_rostered_event`

@@ -22,6 +22,7 @@
 | [vision.md](vision.md)                     | Problem framing, long-term strategic positioning, platform philosophy           | Narrative content `brain.md` doesn't cover; mechanics have been trimmed out                                                                                                                                    |
 | [investor-summary.md](investor-summary.md) | Investor-facing pitch narrative, financial snapshot                             | Entirely absent from `brain.md` — pitch material, not a technical spec                                                                                                                                         |
 | [market-analysis.md](market-analysis.md)   | Market sizing, competitive analysis (Fiverr/Upwork comparison)                  | Entirely absent from `brain.md` — external market data                                                                                                                                                         |
+| [MARKETING_PLAN.md](MARKETING_PLAN.md)     | Go-to-market plan: positioning, founder narrative, content engine, phased roadmap, KPIs | Proposal, sets no rule — every product claim links to `PRODUCT_SPEC.md` / `finance-model.md` and passes the landing claims gate (Decisions #281, #283); its owner decisions are listed in its §9 |
 
 ## For Future Agents
 

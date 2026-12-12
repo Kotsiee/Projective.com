@@ -189,7 +189,6 @@ export function PayoutRuleSection(props: PayoutRuleSectionProps): JSX.Element {
 									max={100}
 									maxFractionDigits={2}
 									suffix="%"
-									hideSteppers
 									disabled={!props.editable}
 									readOnly={readOnly}
 									fluid
@@ -213,7 +212,6 @@ export function PayoutRuleSection(props: PayoutRuleSectionProps): JSX.Element {
 								max={100}
 								maxFractionDigits={2}
 								suffix="%"
-								hideSteppers
 								disabled={!props.editable}
 								readOnly={readOnly}
 								fluid

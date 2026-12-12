@@ -1048,6 +1048,27 @@ series never lays its first date again. Answers `{"anchor": the series' master a
 [ids]}`. The service then sets the room and the caller's own alerts on every row the edit reached
 (`live-entries.updateEntry`). Probe: `supabase/probes/series_edit.sql`.
 
+### `scheduling.open_entity_schedule(p_kind text, p_handle text)` → uuid
+
+Added 2026-12-11 (Decision #725), `00001510` §5b2. The schedule a team's or business's **own**
+entries go on — private events and reminders tied to no project — addressed by the handle the
+entity's calendar URL names (`org.teams.slug` / `org.business_profiles.slug`, case-insensitive), and
+opened on the entity's first entry as an individual's is (`live-entries.openSchedule`): unpublished,
+in the business's own `timezone`, else the caller's (`org.users_public.timezone`; a team keeps none),
+else the column default. An existing schedule is answered as it is; a concurrent first open is
+absorbed by `ON CONFLICT ON CONSTRAINT uq_schedule_owner` and a re-read.
+
+Answers only a member holding **`manage_calendar`** on the entity (`fn_owner_manages`, the predicate
+the schedule's own write policy asks). Anyone else — a plain member, an outsider, a handle that names
+nothing — is refused alike with `42501` "calendar: not yours to manage", so the door never says
+whether a handle exists; `p_kind` other than `team` / `business` is `22023`; no session is `42501`.
+**SECURITY DEFINER** (`search_path = ''`) for one reason: a client reads no business row (Decision
+#150), so neither the handle nor the zone resolves under RLS. It writes nothing but the schedule; the
+entries are then inserted **as the caller** under `Add scheduling events`
+([Policies.md](Policies.md#-events-20260724102000)), and edited or archived under `Edit scheduling
+events`. `EXECUTE` to `authenticated` and `service_role` (`00002510`). Caller:
+`live-entries.createEntries` with an `owner`.
+
 ### `scheduling.fn_guard_event_recurrence()` → trigger (`trg_guard_event_recurrence`)
 
 Added 2026-11-03 (Decision #375); trigger in `00001860`. Keeps a recurring series one level deep

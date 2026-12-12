@@ -2319,8 +2319,9 @@ $$;
 -- #region 16c. files.list_entity_projects — the engagements a console drive mounts
 -- Decision #723: the console drive's "Project files" mount. The projects a team DELIVERS (a stage
 -- assignment held by the team, not declined or cancelled) or a business COMMISSIONS (its
--- client_business_id, past draft and not archived): the same two rules as the console's own project
--- list (org.get_workspace_detail's `projects`, 00001020), so the drive mounts exactly the engagements
+-- client_business_id, past draft), archived ones left out for both kinds (the user's ruling under
+-- #723): the same two rules as the console's own project lists (org.get_workspace_detail's
+-- `projects` and org.get_workspace_projects, 00001020), so the drive mounts exactly the engagements
 -- the console lists. For an active member of the entity only; anyone else gets no rows. Ids, slugs and
 -- titles only: the files under each project are read by the service under the caller's own session,
 -- so a member who cannot open a project's files sees its folder empty, never its contents.
@@ -2345,6 +2346,7 @@ AS $$
     FROM projects.projects pr
     WHERE (p_kind = 'team'
             AND org.is_active_team_member (p_entity_id)
+            AND pr.status <> 'archived'
             AND EXISTS (
                 SELECT 1
                 FROM projects.stage_assignments sa

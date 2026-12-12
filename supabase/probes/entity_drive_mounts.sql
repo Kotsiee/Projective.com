@@ -4,8 +4,9 @@
 --
 -- What is asserted:
 --   1. files.list_entity_projects answers a team's member with exactly the projects the team holds a
---      live stage assignment on (the console's own rule, org.get_workspace_detail), and a business's
---      member with exactly the projects it commissions past draft and not archived.
+--      live stage assignment on, and a business's member with exactly the projects it commissions
+--      past draft; an archived project is left out for both kinds (the user's ruling under #723), and
+--      the team's set is the one its console lists (org.get_workspace_detail's `projects`).
 --   2. It answers nobody else: a stranger, an entity of the other kind under the same id, a departed
 --      seat (no rows, never an error that would say the entity exists).
 --   3. files.list_shared_with_entity lists a file granted to the team itself to its member, once, with
@@ -92,12 +93,23 @@ UPDATE files.items SET visibility = 'restricted' WHERE id = pg_temp.u('file');
 INSERT INTO files.item_grants (item_id, grantee_kind, grantee_id, role, granted_by)
 SELECT i.id, 'team', pg_temp.u('team'), 'viewer', i.owner_user_id FROM files.items i WHERE i.id = pg_temp.u('file');
 
+-- One of the team's projects archived: neither the console nor the drive lists it any more.
+SELECT pg_catalog.set_config('probe.archived', ps.project_id::text, true)
+FROM projects.stage_assignments sa
+JOIN projects.project_stages ps ON ps.id = sa.project_stage_id
+WHERE sa.team_id = pg_temp.u('team') AND sa.status NOT IN ('declined', 'cancelled')
+ORDER BY ps.project_id
+LIMIT 1;
+UPDATE projects.projects SET status = 'archived', archived_at = now() WHERE id = pg_temp.u('archived');
+
 -- What the console's own project list names, for comparison.
 CREATE TEMP TABLE probe_team_projects ON COMMIT DROP AS
 SELECT DISTINCT ps.project_id
 FROM projects.stage_assignments sa
 JOIN projects.project_stages ps ON ps.id = sa.project_stage_id
-WHERE sa.team_id = pg_temp.u('team') AND sa.status NOT IN ('declined', 'cancelled');
+JOIN projects.projects pr ON pr.id = ps.project_id
+WHERE sa.team_id = pg_temp.u('team') AND sa.status NOT IN ('declined', 'cancelled')
+  AND pr.status <> 'archived';
 
 CREATE TEMP TABLE probe_business_projects ON COMMIT DROP AS
 SELECT p.id AS project_id FROM projects.projects p
@@ -114,6 +126,12 @@ SET LOCAL ROLE authenticated;
 
 SELECT pg_temp.act(pg_temp.u('member'));
 INSERT INTO probe_seen SELECT 'team', project_id FROM files.list_entity_projects('team', pg_temp.u('team'));
+INSERT INTO probe_seen
+SELECT 'console', pr.id
+FROM jsonb_array_elements(
+    org.get_workspace_detail('team', pg_temp.u('team')::text) -> 'projects'
+) AS e(project)
+JOIN projects.projects pr ON pr.slug = e.project ->> 'slug';
 INSERT INTO probe_seen SELECT 'mismatch', project_id FROM files.list_entity_projects('business', pg_temp.u('team'));
 
 SELECT pg_temp.act(pg_temp.u('buyer'));
@@ -136,6 +154,14 @@ SELECT pg_temp.ok(
     (SELECT count(*) FROM probe_seen WHERE label = 'team') = (SELECT count(*) FROM probe_team_projects)
     AND NOT EXISTS (SELECT id FROM probe_seen WHERE label = 'team' EXCEPT SELECT project_id FROM probe_team_projects),
     'a team member gets exactly the projects the team delivers');
+SELECT pg_temp.ok(
+    NOT EXISTS (SELECT 1 FROM probe_seen WHERE label IN ('team', 'console') AND id = pg_temp.u('archived')),
+    'an archived project of the team is neither mounted nor listed by its console');
+SELECT pg_temp.ok(
+    NOT EXISTS (SELECT id FROM probe_seen WHERE label = 'team' EXCEPT SELECT id FROM probe_seen WHERE label = 'console')
+    AND NOT EXISTS (SELECT id FROM probe_seen WHERE label = 'console' EXCEPT SELECT id FROM probe_seen WHERE label = 'team')
+    AND EXISTS (SELECT 1 FROM probe_seen WHERE label = 'console'),
+    'the drive mounts exactly the projects the team console lists');
 SELECT pg_temp.ok(
     (SELECT count(*) FROM probe_seen WHERE label = 'business') = (SELECT count(*) FROM probe_business_projects)
     AND NOT EXISTS (SELECT id FROM probe_seen WHERE label = 'business' EXCEPT SELECT project_id FROM probe_business_projects),

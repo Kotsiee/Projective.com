@@ -1,10 +1,17 @@
 /*
- * MoneyInput — composes `.ui-field` + `.ui-input` (field.css, input.css). Figures align as they
- * change, and the currency mark reads as meta beside them.
+ * MoneyInput — composes `.ui-field` + `.ui-input` (field.css, input.css) and NumberInput's gesture
+ * rig (number-input.css: the sliding lead and the stepper pair), so a money field looks and moves the
+ * same whichever control it is. Figures align as they change, and the currency mark reads as meta
+ * beside them.
  */
 
 .ui-money-input__input {
 	font-variant-numeric: tabular-nums;
+}
+
+/* A locale that trails its mark ("12,00 €") keeps the figure against it, at the end of the box. */
+.ui-money-input--trailing .ui-money-input__input {
+	text-align: end;
 }
 
 .ui-money-input__show {
@@ -16,5 +23,22 @@
 
 .ui-money-input__currency {
 	gap: 0;
-	color: var(--text-secondary);
+}
+
+/*
+ * The lead's spacing is written for the start side; a trailing mark takes it on its other side. Two
+ * classes, so this wins whichever sheet a production build happens to load last.
+ */
+.ui-number-input__lead.ui-money-input__currency--end {
+	margin-inline-end: 0;
+	margin-inline-start: calc(-1 * var(--space-1));
+}
+
+/*
+ * The status mark sits collapsed between the figure and the steppers, and the field's own gap on each
+ * side of it already spaces the pair as far from the figure as a `NumberInput`'s; the pair's own start
+ * margin would double that.
+ */
+.ui-money-input > .ui-field__mark + .ui-number-input__steppers {
+	margin-inline-start: 0;
 }

@@ -9,7 +9,7 @@ import {
 import { mayViewModule, moduleFor, type ModuleKey } from "../core/module-registry.tsx";
 import { ModulePlaceholder } from "./ModulePlaceholder.tsx";
 import TalentScreen from "../islands/TalentScreen.island.tsx";
-import TeamProjectsScreen from "../islands/TeamProjectsScreen.island.tsx";
+import EntityProjectsScreen from "../islands/EntityProjectsScreen.island.tsx";
 import MembersScreen from "../islands/MembersScreen.island.tsx";
 import WorkspaceRolesMasterDetail from "../islands/WorkspaceRoles.island.tsx";
 import PayoutPolicyScreen from "../islands/PayoutPolicyScreen.island.tsx";
@@ -20,7 +20,7 @@ import EntityFilesScreen, { type EntityDriveBoot } from "../islands/EntityFilesS
 import EntityCalendarScreen from "../islands/EntityCalendarScreen.island.tsx";
 import type { BusinessBillingView } from "@projective/types/finance";
 import type { WalletHomeData, WalletRead } from "@features/wallet/core/wallet-ssr.ts";
-import type { EntityCalendarRead } from "../core/workspace-ssr.ts";
+import type { EntityCalendarRead, EntityProjectsServerRead } from "../core/workspace-ssr.ts";
 import { entityCalendarScope } from "../core/calendar-module-model.ts";
 import type { HomeViewModel } from "@projective/types/home";
 import { ConsoleHomeTab } from "./overview/ConsoleHomeTab.tsx";
@@ -39,9 +39,8 @@ import { resolveSettingsSection } from "../core/console-settings.ts";
  * kinds share one body table rather than two parallel switch statements that drift. A module with a
  * real screen gets it — Calendar embeds the calendar engine over the entity's own read (Decision
  * #308); a team's Catalogue never reaches here, its static `/teams/[teamHandle]/catalogue` routes
- * being the catalogue console itself (Decision #312); a module that DELEGATES to an existing surface
- * (a business's `/projects`) gets a placeholder that hands off rather than a second implementation
- * of that surface; Finance draws the entity's wallet through the wallet's own reads, components and
+ * being the catalogue console itself (Decision #312); Projects is one screen over the entity's own
+ * read for both kinds (Decision #724); Finance draws the entity's wallet through the wallet's own reads, components and
  * dialogs (Decision #722), never a second wallet. Every module has a body — the switch is
  * exhaustive, so none can ship as a "next" panel (PRD-A3) — and a read that failed says so.
  *
@@ -65,6 +64,11 @@ export interface ModuleScreenProps {
 	calendar?: EntityCalendarRead | null;
 	/** The Files module's first drive location, read server-side (Decision #315). */
 	drive?: EntityDriveBoot | null;
+	/**
+	 * The Projects module's read (Decision #724), with the request's query string — the toolbar's and
+	 * the peek's first state. Absent or `null` off the Projects module.
+	 */
+	projects?: (EntityProjectsServerRead & { search?: string }) | null;
 	/**
 	 * The entity's command-center view model, read for the Overview, Analytics and Activity tabs —
 	 * `/home`'s own views over the entity (`consoleHome`, Decision #713).
@@ -249,20 +253,18 @@ export function ModuleScreen(props: ModuleScreenProps): JSX.Element {
 				/>
 			);
 
-		// --- Modules that DELEGATE to a surface that already exists -----------------------------------
 		case "projects":
-			// A team's engagements, Wᵢ and proposal allowance are its own screen (Teams C5); a business's
-			// commissions still live in the projects surface.
-			if (ws.kind === "team") {
-				return <TeamProjectsScreen workspace={ws} view={props.view ?? null} />;
-			}
+			// What a team delivers and a business has commissioned, on one screen (Decision #724): the
+			// portfolio table ⇄ cards, a team's proposals, the peek in the middle-nav panel.
 			return (
-				<ModulePlaceholder
-					kind={ws.kind}
-					module={mod!}
-					href="/projects"
-					linkLabel="Open projects"
-					note={`Engagements ${ws.name} has commissioned, in the projects surface.`}
+				<EntityProjectsScreen
+					workspace={ws}
+					view={props.view ?? null}
+					projects={props.projects ?? {
+						read: null,
+						error: `${ws.name}'s projects couldn't be read just now. Try again in a moment.`,
+					}}
+					search={props.projects?.search ?? ""}
 				/>
 			);
 		case "calendar":

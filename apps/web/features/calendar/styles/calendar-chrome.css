@@ -713,6 +713,34 @@
     flex: none;
 }
 
+/*
+ * A team's or business's row (Decision #725): its one status, who is in it, then its menu. The kebab
+ * surfaces with the row as the grip does, and stays for touch, where there is no hover to find it by.
+ */
+.cal-up__trail {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: var(--space-1);
+}
+
+.cal-up__more {
+    opacity: 0;
+    transition: opacity var(--dur-fast) var(--ease-standard);
+}
+
+.cal-up:hover .cal-up__more,
+.cal-up:has(:focus-visible) .cal-up__more,
+.cal-up__more[aria-expanded="true"] {
+    opacity: 1;
+}
+
+@media (hover: none) {
+    .cal-up__more {
+        opacity: 1;
+    }
+}
+
 .cal-up__source+.cal-up__source {
     margin-inline-start: calc(var(--icon-sm) * -0.35);
 }
@@ -1057,6 +1085,48 @@
     flex: none;
     margin-block-end: var(--space-2);
     margin-inline-start: calc(var(--space-2) * -1);
+}
+
+/* An entity's Milestones & deadlines, headed project by project (Decision #725): a label, not a box. */
+.cal-panel__group + .cal-panel__group {
+    margin-block-start: var(--space-2);
+}
+
+.cal-panel__group-head,
+.cal-panel__day-head {
+    display: block;
+    margin: 0;
+    padding-inline: var(--space-2);
+    padding-block: var(--space-1);
+    font-size: var(--cal-hub-fs-micro);
+    font-weight: var(--fw-semibold);
+    letter-spacing: var(--cal-hub-label-track);
+    text-transform: uppercase;
+    color: var(--text-secondary);
+}
+
+/* The Month tab's picked day, parted from the navigator by the one hairline. */
+.cal-panel__day {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    margin-block-start: var(--space-3);
+    padding-block-start: var(--space-3);
+    border-block-start: var(--hairline);
+}
+
+.cal-panel__day-head {
+    padding-inline: 0;
+}
+
+.cal-panel__day-empty {
+    margin: 0;
+    font-size: var(--text-sm);
+    color: var(--text-secondary);
+}
+
+.cal-panel__day .ui-lane-list {
+    margin-inline: calc(var(--space-2) * -1);
 }
 
 /* The picked event, read. Spacing and type registers only — nothing here is boxed (§B.4). */

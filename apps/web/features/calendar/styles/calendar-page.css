@@ -56,6 +56,12 @@
 	flex: none;
 	margin-block-end: var(--space-3);
 }
+
+/* An unboxed line above the grid: an empty entity calendar, or a refused write (Decision #725). */
+.cal-surface__inline {
+	flex: none;
+	margin-block-end: var(--space-2);
+}
 /*
  * The one variant that is NOT a filled app region: the public `/view/[entity]/schedule` surface embeds
  * in an ordinary scrolling marketing page, where there is no region to fill and the page — not the

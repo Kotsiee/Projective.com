@@ -4366,6 +4366,8 @@ BEGIN
                       JOIN projects.project_stages ps ON ps.id = sa.project_stage_id
                       JOIN projects.projects pr ON pr.id = ps.project_id
                      WHERE sa.team_id = v_e.id AND sa.status NOT IN ('declined', 'cancelled')
+                       -- An archived project leaves a team's list as it leaves a business's (#723).
+                       AND pr.status <> 'archived'
                      ORDER BY pr.id, sa.created_at DESC
                 ) p)
             ELSE (SELECT COALESCE(jsonb_agg(jsonb_build_object(

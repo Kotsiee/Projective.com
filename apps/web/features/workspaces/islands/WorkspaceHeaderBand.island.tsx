@@ -25,6 +25,8 @@ import {
 	selectModuleView,
 	viewOr,
 } from "../core/workspace-state.ts";
+import { allowanceCompact } from "../core/entity-projects-model.ts";
+import { projectsAllowance } from "../core/project-peek-state.ts";
 import { EntityMenu } from "../components/EntityMenu.tsx";
 import { ModuleCommitButton } from "../components/ModuleCommitButton.tsx";
 
@@ -40,9 +42,12 @@ import { ModuleCommitButton } from "../components/ModuleCommitButton.tsx";
  *     address, an anchor, never a picker that navigates by script. The Members tab points at the
  *     reading the reader last had (`peopleReading`), so leaving the org chart for Roles and coming
  *     back lands on the org chart. Without a hub strip, a module that leaves its in-place sub-views to
- *     the band (`bandSubViewsFor` — a team's Projects) gets the shared `.fx-toolbar` holding one bare
- *     `Select` (Decision #307), whose pick writes the ONE sub-view state (`selectModuleView`). Members
- *     draws its own: its sections in the body, its org chart in the footer rig.
+ *     the band (`bandSubViewsFor`) gets them here, and every pick writes the ONE sub-view state
+ *     (`selectModuleView`): Projects (both kinds — Active · Proposals, Commissioned · Drafts) as the
+ *     strip's in-place tabs over its canvas (`TabStrip` with `onSelect`, Decision #724); any other as
+ *     the shared `.fx-toolbar` holding one bare `Select` (Decision #307). Members draws its own: its
+ *     sections in the body, its org chart in the footer rig. A team's Projects adds its proposal
+ *     allowance to the meta line, compact (`allowanceCompact`).
  *   - **Actions, end** — at most ONE filled control (the module's commit, published through
  *     `workspace-state`), then the entity kebab ({@link EntityMenu}) — drawn here only where the lane
  *     that owns it is off screen (collapsed to its rail, or hidden below `--bp-md`); the stylesheet
@@ -136,7 +141,12 @@ export default function WorkspaceHeaderBand(props: WorkspaceHeaderBandProps): JS
 						as="p"
 						size="xs"
 						class="wsp-headerband__meta"
-						items={room?.topic ? [room.topic, ...model.meta.slice(0, 1)] : model.meta}
+						items={room?.topic
+							? [room.topic, ...model.meta.slice(0, 1)]
+							: kind === "team" && module === "projects"
+							// A team's proposal allowance, compact, as Projects' trailing meta (Decision #724).
+							? [...model.meta, ...allowanceCompact(projectsAllowance.value ?? ws.allowance)]
+							: model.meta}
 					/>
 				</div>
 			</div>
@@ -154,6 +164,19 @@ export default function WorkspaceHeaderBand(props: WorkspaceHeaderBandProps): JS
 						}))}
 						activeKey={strip.tabs[strip.active]?.key ?? ""}
 						label={`${strip.title} pages`}
+					/>
+				)
+				: options.length > 1 && module === "projects"
+				? (
+					// Projects' views are in-place tabs over the canvas (Decision #724): a `role="tablist"`
+					// whose pick writes the ONE sub-view state, the body its `tabpanel`.
+					<TabStrip
+						tone="header"
+						items={options.map((v) => ({ key: v.value, label: v.label }))}
+						activeKey={picked.value}
+						label={`${model.title} views`}
+						panelId={SUB_VIEW_PANEL_ID}
+						onSelect={(value) => selectModuleView(value, views)}
 					/>
 				)
 				: options.length > 1 && (

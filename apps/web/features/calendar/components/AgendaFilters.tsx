@@ -15,6 +15,7 @@ import {
 	type EntryClass,
 } from "@projective/types/scheduling";
 import { CalendarFilterFacets } from "./CalendarFilterFacets.tsx";
+import type { EntityCalendarScope } from "../core/entity-agenda.ts";
 import { withInvitationsFilter } from "../core/event-deep-link.ts";
 import {
 	activeFilterCount,
@@ -46,6 +47,11 @@ export interface AgendaFiltersProps {
 	searchLabel?: string;
 	/** What the URL asks to be shown (Decision #413), so `?kind=` presses its row in the first byte. */
 	address?: CalendarAddress;
+	/**
+	 * A team's or business's calendar (Decision #725): the filter reads its Type and Project facets, and
+	 * the Event type row is not drawn, because the list's own two sections already split it by kind.
+	 */
+	scope?: EntityCalendarScope;
 }
 
 /**
@@ -90,11 +96,11 @@ export function AgendaFilters(props: AgendaFiltersProps): JSX.Element {
 					icon={<Icon name="filter" />}
 					onReset={resetFilters}
 				>
-					<CalendarFilterFacets events={props.events} tz={props.tz} />
+					<CalendarFilterFacets events={props.events} tz={props.tz} scope={props.scope} />
 				</LaneFilterPopover>
 			</LaneBar>
 
-			{classToggles.length > 1
+			{classToggles.length > 1 && !props.scope
 				? (
 					<LaneToggleRow
 						label="Event type"

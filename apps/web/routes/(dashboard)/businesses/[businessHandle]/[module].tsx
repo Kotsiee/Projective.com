@@ -47,7 +47,10 @@ export const handler = define.handlers({
 			: null;
 		// Projects reads what the business has commissioned, in one definer read (Decision #724).
 		const projects = outcome.data.module === "projects"
-			? await resolveEntityProjects(outcome.data.workspace, actor, ctx.url)
+			? {
+				...(await resolveEntityProjects(outcome.data.workspace, actor, ctx.url)),
+				search: ctx.url.search,
+			}
 			: null;
 
 		// Overview, Analytics and Activity are `/home`'s tabs over the business (Decision #713).

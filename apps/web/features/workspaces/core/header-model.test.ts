@@ -242,11 +242,19 @@ Deno.test("header: identity is the module title over name · @handle (· acting)
 });
 
 Deno.test("header: the centred view toolbar appears only when the module leaves its views to it", () => {
-	// A team's Projects partitions its body (Teams C5); a business's hands off and draws none.
+	// Projects partitions its body on both kinds (Decision #724): a team's Active · Proposals, a
+	// business's Commissioned · Drafts — Drafts only for a manage_projects holder, so a business member
+	// offered one view gets no tabs.
 	const projects = headerBand(input({ module: "projects", view: "proposals" }));
 	assertEquals(projects.tabs?.views.map((v) => v.value), ["active", "proposals"]);
 	assertEquals(projects.tabs?.active, 1);
-	assertEquals(headerBand(input({ module: "projects", kind: "business" })).tabs, null);
+	const business = headerBand(input({ module: "projects", kind: "business", view: "drafts" }));
+	assertEquals(business.tabs?.views.map((v) => v.value), ["commissioned", "drafts"]);
+	assertEquals(business.tabs?.active, 1);
+	assertEquals(
+		headerBand(input({ module: "projects", kind: "business", capabilities: MEMBER })).tabs,
+		null,
+	);
 	for (const module of MODULES.filter((m) => m !== "projects")) {
 		assertEquals(headerBand(input({ module })).tabs, null, `${module} drew tabs`);
 	}
@@ -287,8 +295,15 @@ Deno.test("header band (#319): a hub is link tabs; only in-place sub-views are a
 	// The hub's pages are addresses, so they are the channel header's link tabs — real anchors, never a
 	// picker that navigates (#307 (d)). The Select is left to a module's in-place sub-views, and the
 	// band offers none for a module that draws its own (Members).
-	assertEquals(BAND.match(/<TabStrip\b/g)?.length, 1);
+	// Projects is the one module whose in-place views are tabs instead (Decision #724, amending
+	// #307 (E)): a second TabStrip, in its `onSelect` form, that never carries an href.
+	assertEquals(BAND.match(/<TabStrip\b/g)?.length, 2);
 	assert(/strip\s*\?\s*\(?\s*<TabStrip\b/.test(BAND), "the hub strip is not the tab strip");
+	const viewTabs = BAND.slice(BAND.lastIndexOf("<TabStrip"));
+	assert(/module === "projects"/.test(BAND), "the view tabs are not Projects' alone");
+	assert(/onSelect=\{\(value\) => selectModuleView\(value, views\)\}/.test(viewTabs));
+	assert(/panelId=\{SUB_VIEW_PANEL_ID\}/.test(viewTabs), "the tabs control no panel");
+	assert(!/href:/.test(viewTabs.slice(0, viewTabs.indexOf("/>"))), "an in-place tab carries an href");
 	assertEquals(BAND.match(/<Select\b/g)?.length, 1);
 	assert(!/location\.assign\(/.test(BAND), "a band control navigates by script");
 	assert(/selectModuleView\(value, views\)/.test(BAND));

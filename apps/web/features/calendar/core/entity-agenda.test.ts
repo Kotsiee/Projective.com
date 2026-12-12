@@ -57,7 +57,11 @@ Deno.test("groupByProject leads with the entity's own entries and keeps row orde
 });
 
 Deno.test("projectsOnPage lists what is on the page, own first, then the scope's order", () => {
-	const events = [entry("1", { projectId: "prj-b" }), entry("2", { projectId: "prj-x" }), entry("3")];
+	const events = [
+		entry("1", { projectId: "prj-b" }),
+		entry("2", { projectId: "prj-x" }),
+		entry("3"),
+	];
 	assertEquals(projectsOnPage(events, SCOPE), [
 		{ value: OWN_GROUP, label: "Atelier Nova" },
 		{ value: "prj-b", label: "Halcyon" },
@@ -71,9 +75,15 @@ Deno.test("entryStatusOf: overdue deadlines, tentative dates, cancelled anything
 		label: "Overdue",
 		severity: "danger",
 	});
-	assertEquals(entryStatusOf(entry("d", { kind: "deadline", start: 13 * H, end: 13 * H }), now), null);
 	assertEquals(
-		entryStatusOf(entry("m", { kind: "milestone", start: 13 * H, end: 13 * H, status: "tentative" }), now),
+		entryStatusOf(entry("d", { kind: "deadline", start: 13 * H, end: 13 * H }), now),
+		null,
+	);
+	assertEquals(
+		entryStatusOf(
+			entry("m", { kind: "milestone", start: 13 * H, end: 13 * H, status: "tentative" }),
+			now,
+		),
 		{ label: "Tentative", severity: "warning" },
 	);
 	assertEquals(entryStatusOf(entry("s", { status: "cancelled" }), now)?.label, "Cancelled");

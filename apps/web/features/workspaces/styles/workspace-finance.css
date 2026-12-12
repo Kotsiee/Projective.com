@@ -64,9 +64,10 @@
 }
 
 /*
- * The fund-state mark leads its figure in the wallet's own glyph and hue (`wallet-tokens.css`), as on
- * the hero and the allocation meter: escrow is `--wlt-fund-escrow`, and the violet
- * `--wlt-fund-reserved` marks Reserved alone (Decision #337), never escrow.
+ * The fund-state mark leads its figure in the wallet's own glyph and hue (`wallet-tokens.css`). On this
+ * strip In escrow wears the violet `--wlt-fund-reserved` (Decision #722 (a), the owner's ruling), so
+ * Reserved, shown only while something is reserved, takes escrow's amber `--wlt-fund-escrow` here and
+ * the strip keeps four distinct marks. `/wallet` keeps Decision #337's pairing.
  */
 .wsp-finance__mark {
 	display: inline-flex;
@@ -83,11 +84,11 @@
 }
 
 .wsp-finance__mark[data-state="locked"] {
-	color: var(--wlt-fund-escrow);
+	color: var(--wlt-fund-reserved);
 }
 
 .wsp-finance__mark[data-state="on_hold"] {
-	color: var(--wlt-fund-reserved);
+	color: var(--wlt-fund-escrow);
 }
 
 /* Available wears the hero's pip rather than a glyph. */

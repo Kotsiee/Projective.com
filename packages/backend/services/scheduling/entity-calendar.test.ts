@@ -5,6 +5,7 @@ import {
 	entityProjectIds,
 	mapPooled,
 	mergeEntityCalendar,
+	projectEntityPage,
 	seatEntityEvent,
 	seatEntityEvents,
 } from "./entity-calendar.ts";
@@ -193,5 +194,37 @@ Deno.test("seatEntityEvents: only a row with no engagement on a seated schedule 
 		["work", null, null],
 	]);
 	assertEquals(seatEntityEvents([ev("own", NOW)], rows, new Map()), [ev("own", NOW)]);
+});
+// #endregion
+
+// #region projectEntityPage
+Deno.test("projectEntityPage: a deadline the reader is no party to keeps its project, nothing more", () => {
+	const deadline = ev("due-1", NOW, {
+		kind: "deadline",
+		meta: "Stage deadline",
+		href: "/projects/p1/stg-1",
+		organiser: { name: "Priya", avatar: null, handle: "priya" },
+	});
+	const merged = mergeEntityCalendar([page("p1", [deadline])], META);
+	const out = projectEntityPage(merged, { authenticated: true, handle: "ines" });
+	assertEquals(out.events[0].projectId, "p1");
+	assertEquals(out.events[0].href, "/projects/p1/stg-1");
+	assertEquals(out.events[0].organiser, undefined);
+});
+
+Deno.test("projectEntityPage: a party's event and the entity's own entries pass as they are", () => {
+	const mine = ev("m", NOW, { viewerIsHost: true, description: "Agenda" });
+	const own = seatEntityEvent(ev("own", NOW + 1), true);
+	const merged = mergeEntityCalendar([page("p1", [mine])], META, [own]);
+	const out = projectEntityPage(merged, { authenticated: true, handle: "ines" });
+	assertEquals(out.events.map((e) => [e.id, e.projectId ?? null]), [["m", "p1"], ["own", null]]);
+	assertEquals(out.events[0].description, "Agenda");
+});
+
+Deno.test("projectEntityPage: a guest is cut to the public fields, the project still named", () => {
+	const merged = mergeEntityCalendar([page("p1", [ev("m", NOW, { viewerIsHost: true })])], META);
+	const out = projectEntityPage(merged, { authenticated: false, handle: null });
+	assertEquals(out.events[0].projectId, "p1");
+	assertEquals(out.events[0].viewerIsHost, undefined);
 });
 // #endregion

@@ -5,9 +5,11 @@ import RolesFooterRig from "../islands/RolesFooterRig.island.tsx";
 import {
 	resolveEntityCalendar,
 	resolveEntityDrive,
+	resolveEntityProjects,
 	resolveRoster,
 	resolveWorkspaceConsole,
 } from "./workspace-ssr.ts";
+import { emptyProjectViews, mayCreateProject } from "./entity-projects-model.ts";
 import { entityAgendaPage, entityCalendarScope } from "./calendar-module-model.ts";
 import {
 	activeModuleOf,
@@ -138,6 +140,12 @@ export async function workspaceFooterFor(url: URL, actor: ReadActor): Promise<Co
 	// save line with Auto-save, and the selected role's actions. Anyone else keeps the console's rig.
 	if (bootstrap.activeModule === "roles" && held.has("manage_roles")) return <RolesFooterRig />;
 
+	// On Projects the rig reads the screen's own read from the request memo (Decision #724): an empty
+	// view's empty state carries the one CTA, so the rig drops its own and its zoom there.
+	const projectsRead = bootstrap.activeModule === "projects"
+		? await resolveEntityProjects(bootstrap.workspace, actor, url)
+		: null;
+
 	return (
 		<WorkspaceFooterRig
 			kind={kind}
@@ -155,6 +163,12 @@ export async function workspaceFooterFor(url: URL, actor: ReadActor): Promise<Co
 			canManageSettings={held.has("manage_settings")}
 			canEditProfile={held.has("edit_profile")}
 			canManageRoles={held.has("manage_roles")}
+			projects={projectsRead?.read
+				? {
+					emptyViews: emptyProjectViews(kind, projectsRead.read),
+					canCreateProject: mayCreateProject(kind, capabilities, bootstrap.workspace.status),
+				}
+				: null}
 		/>
 	);
 }

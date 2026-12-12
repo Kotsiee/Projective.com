@@ -462,8 +462,9 @@ cannot be granted, so the mount lists files. A definer for `list_shared_with_me`
 created_at, updated_at)` ·
 `STABLE` · `SECURITY DEFINER` · `authenticated` only (Decision #723). The console drive's **Project
 files** mount: the projects a team delivers (a stage assignment the team holds, not declined or
-cancelled) or a business commissions (`client_business_id`, past draft and not archived), the same two
-rules as `org.get_workspace_detail`'s `projects`, for an active member only; at most 100, live before
+cancelled) or a business commissions (`client_business_id`, past draft), never an archived one for
+either kind: the same rules as `org.get_workspace_detail`'s `projects` and
+`org.get_workspace_projects`, for an active member only; at most 100, live before
 completed, most recently updated first. The files under each are read by the service under the
 caller's session, so a member who cannot open a project's files sees its folder empty. A definer
 because `projects.stage_assignments` shows a seat to the project's people, not to the team's members.
@@ -862,8 +863,6 @@ whether the creator belonged to the library they filed it into. Verified by exec
 closed: any signed-in user could plant a link or a folder in another team's library, where every
 member would see it as their own team's file. Not definer: the membership helpers already are.
 
-## 📏 `files.get_storage_quota(p_owner_type files.owner_kind, p_owner_id uuid) → jsonb`
-
 ## 🧹 `files.fn_manages_library(p_owner_type files.owner_kind, p_owner_entity_id uuid) → boolean`
 
 `STABLE` · `SECURITY DEFINER` · `EXECUTE` to `authenticated` (**not** `anon`). True when the library
@@ -890,6 +889,8 @@ one; the conditions above are all it may do (the guard `fn_guard_pipeline_column
 definer's write, so the door re-checks the archived gate itself). `removeAssets`
 (`services/files/live-library-writes.ts`) hands it the named files its own sweep did not take.
 Refusals: `42501` signed out; `22023` over 1,000 ids. Probe `mount_unmount.sql` region 6.
+
+## 📏 `files.get_storage_quota(p_owner_type files.owner_kind, p_owner_id uuid) → jsonb`
 
 `STABLE` · `SECURITY DEFINER` · `EXECUTE` to `authenticated`, `service_role` (**not** `anon`).
 

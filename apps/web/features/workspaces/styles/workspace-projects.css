@@ -1,259 +1,300 @@
 /*
- * workspace-projects.css — a team console's Projects module (Teams work order C5): the allowance band
- * (`.wsp-allowance`), the Active view's engagement rows (`.wsp-engagements`, `.wsp-engagement`), the
- * Proposals view (`.wsp-proposals`) and either view's empty line (`.wsp-projects-empty`).
+ * workspace-projects.css — the console's Projects module for both kinds (Decision #724): the body's
+ * gate row (`.wsp-projects__gate`, a team only), the toolbar's bar group, the table's cells
+ * (`.wsp-ptable`), the card (`.wsp-pcard`), the empty and no-match states, a team's Proposals view
+ * (`.wsp-proposals-view`, `.wsp-proposals`) and the selection peek in the middle-nav panel
+ * (`.wsp-peek`). It replaces Teams C5's allowance band and engagement rows.
  *
- * Token-only, strict BEM, CSS LOGICAL PROPERTIES ONLY. Separation is spacing → the band's SOLID tonal
- * step (`--surface-1` on the canvas's `--surface`) → type → ONE hairline between rows (§B.4): nothing
- * here is boxed, and no row is a card. Both lists lay out by their OWN width (`@container`), because the
- * console's body narrows with the docked lane whatever the viewport.
- *
- * The figures — the weekly meter, each Wᵢ readout, the stage's facts — are tabular. The bars are the ui
- * `ProgressBar`, which owns its fill; nothing here sizes a fill. Only their empty track is re-toned
- * (see "The bars' track").
+ * Token-only, strict BEM, CSS LOGICAL PROPERTIES ONLY. Separation is spacing → a SOLID tonal step
+ * (`--surface-1`) → type → ONE hairline between rows (§B.4): the card is the only box, sits on the
+ * canvas and never inside another; the peek's sections are separated by space and a section-header
+ * register. Every figure that changes — the stage burn, Wᵢ, money, the allowance meta — is tabular.
+ * The card and the peek lay themselves out by their OWN width (`@container`): the body narrows with
+ * the docked lane and the docked peek whatever the viewport.
  */
 
 /* #region The bars' track */
 /*
- * The ui ProgressBar lays its track on `--surface-2`, a step meant for the `--surface` ground. On the
- * band's `--surface-1` that step measured 1.06:1 in light, dark and both high-contrast states, so an
- * unspent week — every seeded team sits at 0 — drew no meter at all, and on the body ground the Wᵢ
- * tracks measured 1.17:1. Both bars take the console's recessed track, the tone every workspace meter
- * is drawn on, which the global layer widens under `data-contrast="high"`. (0,2,0) against the
- * package's (0,1,0), so the override never depends on bundle order.
+ * The ui ProgressBar lays its track on `--surface-2`, a step meant for the `--surface` ground; on a
+ * `--surface-1` card or panel it measures near 1:1, so an unstarted project would draw no meter. Both
+ * bars take the console's recessed track, which the global layer widens under `data-contrast="high"`.
+ * (0,2,0) against the package's (0,1,0), so the override never depends on bundle order.
  */
-.wsp-allowance__bar .ui-progressbar__track,
-.wsp-engagement__bar .ui-progressbar__track {
+.wsp-pcard__bar .ui-progressbar__track,
+.wsp-peek__bar .ui-progressbar__track {
 	background: var(--wsp-track-bg);
 }
 /* #endregion */
 
-/* #region The allowance band */
-/*
- * The band is the module's one tonal step: a solid `--surface-1` ramp tone, full-bleed like every band,
- * never a card. With no gate the meter takes the full width; a gated band (`--gated`) sets the meter and
- * the gate side by side, stacked when the band is narrow.
- */
-.wsp-band--allowance {
-	container: wsp-allowance / inline-size;
-	background: var(--surface-1);
-}
-
-.wsp-allowance {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr);
-	align-items: start;
-	gap: var(--space-4) var(--space-7);
+/* #region The body */
+.wsp-projects {
+	--fx-chrome: var(--shell-frame-inset-block, var(--shell-topbar-h));
 }
 
 /*
- * Side by side, the two columns share their FIRST baseline: the gate's first sentence sits on the line
- * of the band title and the weekly figure, rather than wherever its own box happens to start.
+ * A team's gate: one row above the toolbar, each item its sentence and the fix beside it (Settings, or
+ * Invite member — the region's one filled control), wrapping under each other on a narrow body.
  */
-.wsp-allowance--gated {
-	grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-	align-items: baseline;
-}
-
-.wsp-allowance__meter {
-	display: grid;
-	gap: var(--space-2);
-	min-inline-size: 0;
-}
-
-.wsp-allowance__head {
+.wsp-projects__gate {
 	display: flex;
-	align-items: baseline;
-	justify-content: space-between;
 	flex-wrap: wrap;
-	gap: var(--space-2) var(--space-4);
+	align-items: center;
+	gap: var(--space-3) var(--space-6);
+	padding-block: var(--space-2) var(--space-3);
+	padding-inline: var(--space-4);
 }
 
-/* The head's title is `.wsp-band__title` (the section-header register); the figure is the key number. */
-.wsp-allowance__figure {
-	margin: 0;
-	font-size: var(--wsp-fs-key);
-	font-weight: var(--fw-medium);
-	letter-spacing: var(--wsp-num-track);
-	font-variant-numeric: tabular-nums;
-	color: var(--on-surface);
-}
-
-/* Every gate that applies, one under the next, then the viewer's note. */
-.wsp-allowance__gate {
-	display: flex;
-	flex-direction: column;
-	align-items: flex-start;
-	gap: var(--space-3);
-	min-inline-size: 0;
-}
-
-/* One gate: its sentence, and under it the fix the viewer may make. */
-.wsp-allowance__item {
-	display: flex;
-	flex-direction: column;
-	align-items: flex-start;
-	gap: var(--space-2);
+.wsp-projects__gateitem {
+	display: inline-flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-2) var(--space-3);
 	min-inline-size: 0;
 }
 
 /*
- * A gate's sentence — and the meter's "couldn't be read" — is an InlineNotice, which pads itself for the
- * foot of a list. Here it stands on the band's own column, so it drops that padding: the sentence starts
- * on the same edge as the fix under it. Doubled class so the override never depends on bundle order.
+ * A gate's sentence is an InlineNotice, which pads itself for the foot of a list; here it stands on the
+ * row's own edge. Doubled class so the override never depends on bundle order.
  */
-.ui-inline-notice.wsp-allowance__notice {
+.ui-inline-notice.wsp-projects__notice {
 	padding: 0;
 }
 
-/* The tier-4 Settings link is an anchor drawn as an outlined Button: a button carries no underline. */
-.wsp-allowance__link {
-	text-decoration: none;
+/* A search or a filter that keeps nothing: one Meta sentence on the body's edge. */
+.wsp-projects__nomatch {
+	margin: 0;
+	padding-block: var(--space-5);
+	font-size: var(--text-sm);
+	line-height: var(--leading-snug);
+	color: var(--text-secondary);
 }
 
-@container wsp-allowance (max-width: 39.9375rem) {
-	.wsp-allowance--gated {
-		grid-template-columns: minmax(0, 1fr);
-	}
+/*
+ * The page's empty state (the ui `EmptyState`, as `/projects` draws it): the glyph, a heading in the
+ * title register, a sentence held to 40ch, and the one CTA. Centred in the body with room above it.
+ */
+.wsp-projects__empty {
+	padding-block: var(--space-8) var(--space-7);
+}
+
+.wsp-projects__empty .ui-empty-state__description {
+	max-inline-size: 40ch;
 }
 /* #endregion */
 
-/* #region Engagements */
-.wsp-engagements {
-	container: wsp-engagements / inline-size;
-	list-style: none;
-	margin: 0;
-	padding: 0;
-	inline-size: 100%;
-	min-inline-size: 0;
-}
-
-/* A row: what and where on the leading half, who and how loaded on the trailing half. */
-.wsp-engagement {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-	align-items: start;
-	gap: var(--space-4) var(--space-7);
-	padding-block: var(--space-5);
-}
-
-.wsp-engagement:first-child {
-	padding-block-start: 0;
-}
-
-.wsp-engagement + .wsp-engagement {
-	border-block-start: var(--hairline);
-}
-
-.wsp-engagement__main {
+/* #region The table's cells */
+.wsp-ptable__project {
 	display: flex;
-	align-items: flex-start;
+	align-items: center;
 	justify-content: space-between;
-	gap: var(--space-4);
+	gap: var(--space-3);
 	min-inline-size: 0;
+	inline-size: 100%;
 }
 
-.wsp-engagement__titles {
+.wsp-ptable__titles {
 	display: grid;
 	gap: var(--space-1);
 	min-inline-size: 0;
 }
 
-.wsp-engagement__project {
+.wsp-ptable__title {
 	font-size: var(--wsp-fs-body);
 	font-weight: var(--fw-medium);
 	color: var(--on-surface);
-	text-decoration: none;
-	overflow-wrap: anywhere;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
-/* The stage steps down a register and takes the kind's ink, so the second link reads as one. */
-.wsp-engagement__stage {
-	font-size: var(--text-sm);
-	color: var(--wsp-kind-ink);
-	text-decoration: none;
-	overflow-wrap: anywhere;
-}
-
-.wsp-engagement__project:hover,
-.wsp-engagement__stage:hover {
-	text-decoration: underline;
-}
-
-.wsp-engagement__meta {
-	margin: 0;
-}
-
-.wsp-engagement__status {
+.wsp-ptable__faces {
 	flex: none;
 }
 
-.wsp-engagement__people {
+.wsp-ptable__figure {
 	display: grid;
-	align-content: start;
-	gap: var(--space-3);
-	min-inline-size: 0;
+	justify-items: end;
+	gap: var(--space-1);
 }
 
-.wsp-engagement__load {
-	display: grid;
-	gap: var(--space-3);
-	margin: 0;
-	padding: 0;
-	list-style: none;
-}
-
-/* Name · readout · bar on one line; the soft-cap sentence, when there is one, on the line under it. */
-.wsp-engagement__assignee {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr) auto minmax(0, 10rem);
-	grid-template-areas:
-		"who wi bar"
-		"warn warn warn";
-	align-items: center;
-	gap: var(--space-1) var(--space-3);
-}
-
-.wsp-engagement__who {
-	grid-area: who;
-	min-inline-size: 0;
-	font-size: var(--text-sm);
-	color: var(--on-surface);
-	overflow-wrap: anywhere;
-}
-
-.wsp-engagement__wi {
-	grid-area: wi;
+.wsp-ptable__value,
+.wsp-ptable__money {
 	font-size: var(--text-sm);
 	font-variant-numeric: tabular-nums;
 	color: var(--on-surface);
 	white-space: nowrap;
 }
 
-.wsp-engagement__bar {
-	grid-area: bar;
+.wsp-ptable__none {
+	color: var(--text-secondary);
+}
+/* #endregion */
+
+/* #region The card */
+/*
+ * One project at card density: a `--surface-1` card on the canvas (§B.4.2 — the grid gets no container),
+ * the title its one press target stretched over the card, so a press anywhere opens the peek while the
+ * kebab stays its own control above it.
+ */
+.wsp-pcard {
+	container: wsp-pcard / inline-size;
+	position: relative;
+	display: grid;
+	gap: var(--space-3);
+	min-inline-size: 0;
+	padding: var(--card-pad);
+	border-radius: var(--card-radius);
+	background: var(--surface-1);
+	box-shadow: var(--elevation-low);
+	transition:
+		background-color var(--dur-slow) var(--ease-standard),
+		box-shadow var(--dur-slow) var(--ease-standard),
+		transform var(--dur-press) var(--ease-standard);
+}
+
+.wsp-pcard:hover {
+	background: var(--surface-2);
+}
+
+.wsp-pcard:active {
+	transform: scale(var(--btn-press-scale));
+}
+
+/*
+ * The peek stands open on it: the card (and the table's row) takes the table's own selected tint — a
+ * tonal step toward `--primary`, never a ring or a heavier weight.
+ */
+.wsp-pcard[data-selected],
+.wsp-pcard[data-selected]:hover {
+	background: color-mix(in srgb, var(--primary) var(--tint-soft), var(--surface-1));
+}
+
+.wsp-ptable .ui-dt__sizer > .ui-dt__row[data-state="peek"] {
+	background: var(--dt-selected);
+}
+
+.wsp-ptable .ui-dt__sizer > .ui-dt__row[data-state="peek"]:hover {
+	background: var(--dt-selected-hover);
+}
+
+.wsp-pcard__head {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: var(--space-2);
 	min-inline-size: 0;
 }
 
-.wsp-engagement__warn {
-	grid-area: warn;
+.wsp-pcard__open {
+	all: unset;
+	min-inline-size: 0;
+	cursor: pointer;
+}
+
+.wsp-pcard__open::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	border-radius: inherit;
+}
+
+.wsp-pcard__title {
+	display: -webkit-box;
+	overflow: hidden;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	font-size: var(--wsp-fs-body);
+	font-weight: var(--fw-medium);
+	line-height: var(--leading-snug);
+	color: var(--on-surface);
+	overflow-wrap: anywhere;
+}
+
+.wsp-pcard__actions {
+	position: relative;
+	z-index: 1;
+	flex: none;
+	margin-block: calc(var(--space-1) * -1);
+	margin-inline-end: calc(var(--space-2) * -1);
+}
+
+.wsp-pcard__meta {
 	margin: 0;
 }
 
-.wsp-engagement__idle {
-	margin: 0;
+.wsp-pcard__progress {
+	display: flex;
+	align-items: center;
+	gap: var(--space-3);
+}
+
+.wsp-pcard__bar {
+	flex: 1 1 auto;
+	min-inline-size: 0;
+}
+
+.wsp-pcard__figure {
+	flex: none;
 	font-size: var(--text-sm);
-	color: var(--text-secondary);
+	font-variant-numeric: tabular-nums;
+	color: var(--on-surface);
 }
 
-@container wsp-engagements (max-width: 47.9375rem) {
-	.wsp-engagement {
-		grid-template-columns: minmax(0, 1fr);
+.wsp-pcard__foot {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--space-2) var(--space-3);
+	min-inline-size: 0;
+}
+
+.wsp-pcard__facts {
+	flex: 1 1 auto;
+	min-inline-size: 0;
+}
+
+.wsp-pcard__money {
+	font-variant-numeric: tabular-nums;
+}
+
+.wsp-pcard__faces {
+	flex: none;
+	margin-inline-start: auto;
+}
+
+@container wsp-pcard (max-width: 15.9375rem) {
+	.wsp-pcard__faces {
+		display: none;
 	}
 }
 /* #endregion */
 
 /* #region Proposals */
+.wsp-proposals-view {
+	display: grid;
+	gap: var(--space-3);
+	padding-block-start: var(--space-2);
+	min-inline-size: 0;
+}
+
+.wsp-proposals-view__head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: var(--space-2) var(--space-4);
+}
+
+/* The section-header register (§A.4). */
+.wsp-proposals-view__title {
+	margin: 0;
+	font-size: var(--text-xs);
+	font-weight: var(--fw-semibold);
+	letter-spacing: var(--tracking-wide);
+	text-transform: uppercase;
+	color: var(--text-secondary);
+}
+
 .wsp-proposals {
 	list-style: none;
 	margin: 0;
@@ -306,8 +347,8 @@
 
 /*
  * The read's busy line, its refusal and a withdrawal's result are InlineNotices on the rows' own edge:
- * the notice's self-padding is dropped so the sentence starts where the row titles do. A result under
- * the list keeps one row-gap of air. Doubled class so the override never depends on bundle order.
+ * the notice's self-padding is dropped so the sentence starts where the row titles do. Doubled class
+ * so the override never depends on bundle order.
  */
 .ui-inline-notice.wsp-proposals__notice {
 	padding: 0;
@@ -318,30 +359,193 @@
 }
 /* #endregion */
 
-/* #region An empty view */
+/* #region The peek */
 /*
- * A view with nothing in it says so in one Meta sentence with its way out under it — unboxed, on the
- * band's own ground (§B.4) — the ui EmptyState's centred glyph and title-register heading are a
- * page's empty state, too loud for one view inside a band.
+ * The peek is the member inspector's frame (`.wsp-inspector`, its sticky bar and ground); its body is
+ * sections separated by `--space-7` above each section header and `--space-3` under it (§B.4), never
+ * boxed. Docked it pads itself; in the slide-over the drawer's body pads it.
  */
-.wsp-projects-empty {
+.wsp-peek {
+	container: wsp-peek / inline-size;
+}
+
+.ui-drawer.wsp-peek-sheet {
+	--wsp-inspector-bg: var(--surface);
+}
+
+.wsp-peek__body {
 	display: flex;
+	flex: 1 1 auto;
 	flex-direction: column;
-	align-items: flex-start;
+	gap: var(--space-7);
+	min-inline-size: 0;
+	padding-block: var(--space-2) var(--space-5);
+	padding-inline: var(--space-4);
+}
+
+.ui-drawer.wsp-peek-sheet .wsp-peek__body {
+	padding: 0;
+}
+
+.wsp-peek__head {
+	display: grid;
+	gap: var(--space-2);
+	justify-items: start;
+}
+
+.wsp-peek__title {
+	margin: 0;
+	font-size: var(--text-lg);
+	font-weight: var(--fw-medium);
+	line-height: var(--leading-snug);
+	color: var(--on-surface);
+	overflow-wrap: anywhere;
+}
+
+.wsp-peek__meta {
+	margin: 0;
+}
+
+.wsp-peek__section {
+	display: grid;
 	gap: var(--space-3);
 	min-inline-size: 0;
 }
 
-.wsp-projects-empty__text {
+.wsp-peek__sectionhead {
+	display: flex;
+	align-items: baseline;
+	justify-content: space-between;
+	gap: var(--space-3);
+}
+
+/* The section-header register (§A.4). */
+.wsp-peek__label {
 	margin: 0;
-	font-size: var(--text-sm);
-	line-height: var(--leading-snug);
+	font-size: var(--text-xs);
+	font-weight: var(--fw-semibold);
+	letter-spacing: var(--tracking-wide);
+	text-transform: uppercase;
 	color: var(--text-secondary);
+}
+
+.wsp-peek__figure {
+	font-size: var(--text-sm);
+	font-variant-numeric: tabular-nums;
+	color: var(--on-surface);
+}
+
+.wsp-peek__stages,
+.wsp-peek__people {
+	display: grid;
+	gap: var(--space-3);
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.wsp-peek__stage {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr) auto;
+	align-items: start;
+	gap: var(--space-2) var(--space-3);
+}
+
+/* The marker says done in its glyph (a check, else a ring) — never in colour alone. */
+.wsp-peek__marker {
+	display: inline-flex;
+	padding-block-start: var(--space-1);
+	color: var(--text-secondary);
+}
+
+.wsp-peek__stage[data-done] .wsp-peek__marker {
+	color: var(--success);
+}
+
+.wsp-peek__stagetext,
+.wsp-peek__persontext {
+	display: grid;
+	gap: var(--space-1);
+	min-inline-size: 0;
+}
+
+.wsp-peek__stagename,
+.wsp-peek__personname {
+	font-size: var(--text-sm);
+	color: var(--on-surface);
 	overflow-wrap: anywhere;
 }
 
-/* The way out is an anchor drawn as an outlined Button: no underline. */
-.wsp-projects-empty__action {
+.wsp-peek__personname {
 	text-decoration: none;
+}
+
+.wsp-peek__personname:hover {
+	text-decoration: underline;
+}
+
+.wsp-peek__money,
+.wsp-peek__total {
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
+.wsp-peek__total {
+	margin: 0;
+	font-size: var(--wsp-fs-key);
+	font-weight: var(--fw-medium);
+	color: var(--on-surface);
+}
+
+.wsp-peek__none {
+	color: var(--text-secondary);
+}
+
+.wsp-peek__person {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr);
+	align-items: center;
+	gap: var(--space-3);
+}
+
+.wsp-peek__empty {
+	margin: 0;
+	font-size: var(--text-sm);
+	color: var(--text-secondary);
+}
+
+.wsp-peek__foot {
+	display: flex;
+	justify-content: flex-start;
+}
+
+@container wsp-peek (max-width: 17.9375rem) {
+	.wsp-peek__stage {
+		grid-template-columns: auto minmax(0, 1fr);
+	}
+
+	.wsp-peek__money {
+		grid-column: 2;
+	}
+}
+/* #endregion */
+
+/* #region Reduced motion */
+@media (prefers-reduced-motion: reduce) {
+	.wsp-pcard {
+		transition: none;
+	}
+
+	.wsp-pcard:active {
+		transform: none;
+	}
+}
+
+:root[data-motion="reduced"] .wsp-pcard {
+	transition: none;
+}
+
+:root[data-motion="reduced"] .wsp-pcard:active {
+	transform: none;
 }
 /* #endregion */

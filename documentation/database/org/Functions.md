@@ -1254,7 +1254,7 @@ would be a capability oracle.
 | Function                                               | Answers                                                                                                                                                                                                         |
 | :----------------------------------------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `fn_kind_capabilities(kind)`                           | `IMMUTABLE`. The capabilities a kind renders, in enum order. A team never has `purchase` · `hire` · `contribute_funds` · `approve_spend` (its `manage_billing` is its plan's, #618 (5)); a business never has `bind_seat` · `publish_listings`. |
-| `fn_preset_capabilities(preset, kind)`                 | `IMMUTABLE`. A preset's bundle, kind-filtered. `owner` = everything the kind renders; `admin` = everything but `withdraw_funds` · `manage_billing` · `archive_entity` (a business's owner-reserved rights, §7b); `lead` = invite · bind seat · projects · listings · purchase · contribute · spend · analytics; `member` = contribute · analytics. |
+| `fn_preset_capabilities(preset, kind)`                 | `IMMUTABLE`. A preset's bundle, kind-filtered. `owner` = everything the kind renders; `admin` = everything but `withdraw_funds` · `manage_billing` · `archive_entity` (a business's owner-reserved rights, §7b); `lead` = invite · calendar (`manage_calendar`, Decision #725) · bind seat · projects · listings · purchase · contribute · spend · analytics; `member` = contribute · analytics. |
 | `fn_preset_rank(preset)`                               | `IMMUTABLE`. owner 4 · admin 3 · lead 2 · member 1 · else 0. A custom role ranks as its `base_preset`.                                                                                                    |
 | `fn_role_capabilities(kind, preset, caps)`             | `IMMUTABLE`. A role row's resolved set — the preset bundle, or the custom list kind-filtered, so a stale capability on a custom row cannot leak into a kind that does not render it.                       |
 | `fn_money_capabilities()`                              | `IMMUTABLE`. The rights that move, commit or bill money: `purchase` · `hire` · `contribute_funds` · `spend_funds` · `withdraw_funds` · `manage_finances` · `approve_spend` · `manage_billing`. A seat of a person under 18 never carries them (IDENTITY MIN2). |
@@ -1821,8 +1821,8 @@ opens the week) and return RAW facts (ids, file refs, codes, instants); the fat
   active ask-to-join link (`invite_link`, `fn_invite_link_json`) and the pending join requests
   (`join_requests`, oldest first: `id` · `requester_user_id` · `role_id` · `message` · `via_link` ·
   `created_at`; Decision #318) **only when the viewer holds `invite_members`**, a team's Standing label, the projects (team: via its stage
-  assignments, each with its client business's `client` face; business: as client, excluding
-  `draft`/`archived`, each with `provider_user_ids` and `provider_teams` faces — faces are
+  assignments not `declined` / `cancelled`, excluding `archived` (Decision #723's ruling), each with
+  its client business's `client` face; business: as client, excluding `draft`/`archived`, each with `provider_user_ids` and `provider_teams` faces — faces are
   `org.profiles_index` name + avatar bucket/path), the 30 most recent activity events (joins and
   `finance.ledger_audit` money movements), and the setup facts (`logo` · `bio` · `invite` · `money`,
   plus for a business — `false` for a team — `funded`: any `add_funds` `finance.ledger_audit` row on

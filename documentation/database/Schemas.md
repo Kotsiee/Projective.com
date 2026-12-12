@@ -105,6 +105,7 @@ CREATE TYPE org.layout_direction    AS ENUM ('ltr', 'rtl', 'auto');
 CREATE TYPE org.workspace_capability AS ENUM (
     'invite_members', 'remove_members', 'manage_roles',
     'edit_profile', 'manage_settings',
+    'manage_calendar',  -- the entity's own schedule and its private entries (Decision #725)
     'bind_seat', 'manage_projects', 'publish_listings',
     'purchase', 'hire',
     'contribute_funds', 'spend_funds', 'withdraw_funds', 'manage_finances', 'approve_spend',

@@ -1,4 +1,4 @@
-import type { JSX, VNode } from "preact";
+import type { ComponentChildren, JSX, Ref, VNode } from "preact";
 import { calendarTime } from "@projective/ui/calendar";
 import { MetaLine } from "@projective/ui/display";
 import { Icon } from "@projective/ui/icons";
@@ -53,6 +53,10 @@ export interface AgendaRowProps {
 	leaving: boolean;
 	/** Present when the row drags into a routine: by its whole row, and from the keyboard by its grip. */
 	drag?: AgendaRowDrag;
+	/** The row element, for a menu bound to a right-click on it. A row that drags binds `drag` instead. */
+	rowRef?: Ref<HTMLDivElement>;
+	/** What follows the row's marks: a team's or business's status, faces and menu (Decision #725). */
+	trailing?: ComponentChildren;
 }
 
 /**
@@ -116,7 +120,7 @@ export function AgendaRow(props: AgendaRowProps): JSX.Element {
 			data-flash={flashing ? "true" : undefined}
 			data-dragging={drag?.dragging ? "true" : undefined}
 			data-leaving={leaving ? "true" : undefined}
-			ref={drag?.setNodeRef}
+			ref={drag ? drag.setNodeRef : props.rowRef}
 			onPointerDown={drag?.onPointerDown}
 		>
 			<button
@@ -173,6 +177,7 @@ export function AgendaRow(props: AgendaRowProps): JSX.Element {
 					</button>
 				)
 				: null}
+			{props.trailing}
 		</div>
 	);
 }

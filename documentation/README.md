@@ -31,7 +31,8 @@ instead. See [CLAUDE.md](CLAUDE.md) for the full documentation guardrails.
 
 Business logic authority (`PRODUCT_SPEC.md`), plus supplementary docs: the financial model
 (`finance-model.md`), phased feature rollout (`features.md`), positioning/philosophy (`vision.md`),
-and investor/market material (`investor-summary.md`, `market-analysis.md`).
+investor/market material (`investor-summary.md`, `market-analysis.md`), and the go-to-market plan
+(`MARKETING_PLAN.md`).
 
 ### [architecture/](architecture/README.md)
 

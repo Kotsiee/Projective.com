@@ -1,0 +1,73 @@
+import { assert, assertEquals, assertFalse } from "@std/assert";
+import { renderToString } from "npm:preact-render-to-string@^6.7.0";
+import { ToastBody } from "./ToastBody.tsx";
+import {
+	SCREEN_SHARE_EMAIL_STAND_IN,
+	SCREEN_SHARE_MASK,
+	setScreenShareActive,
+} from "../../utils/core/screen-share.ts";
+
+/**
+ * Every toast's text is drawn by `ToastBody`, so masking there covers every caller of `useToast`
+ * (Decision #297 flag (f)): a pre-formatted amount or a contact detail in `summary` or `detail` is
+ * masked while screen sharing mode is on and shown as written when it is off.
+ */
+
+const SUMMARY = "US$1,200.00 released";
+const DETAIL = "A receipt went to pat@example.com.";
+
+function render(active: boolean, summary = SUMMARY, detail = DETAIL): string {
+	setScreenShareActive(active);
+	try {
+		return renderToString(<ToastBody summary={summary} detail={detail} />);
+	} finally {
+		setScreenShareActive(false);
+	}
+}
+
+Deno.test("ToastBody — off, the summary and detail read as written", () => {
+	assertEquals(
+		render(false),
+		'<span class="ui-toast__body">' +
+			'<span class="ui-toast__summary">US$1,200.00 released</span>' +
+			'<span class="ui-toast__detail">A receipt went to pat@example.com.</span>' +
+			"</span>",
+	);
+});
+
+Deno.test("ToastBody — on, the amount and the email address are masked", () => {
+	const html = render(true);
+	assertFalse(html.includes("1,200.00"));
+	assertFalse(html.includes("pat@example.com"));
+	assertEquals(
+		html,
+		'<span class="ui-toast__body">' +
+			`<span class="ui-toast__summary">US$${SCREEN_SHARE_MASK} released</span>` +
+			`<span class="ui-toast__detail">A receipt went to ${SCREEN_SHARE_EMAIL_STAND_IN}.</span>` +
+			"</span>",
+	);
+});
+
+Deno.test("ToastBody — on, a phone number in either line is replaced", () => {
+	const html = render(true, "Call +44 20 7946 0958", "Or +1 (555) 010-0199");
+	assertFalse(html.includes("7946"));
+	assertFalse(html.includes("010-0199"));
+});
+
+Deno.test("ToastBody — on, text with no figure or contact reads the same", () => {
+	const summary = "Some details stay hidden";
+	const detail =
+		"They were hidden before this page loaded, so they show again the next time you open it.";
+	assertEquals(render(true, summary, detail), render(false, summary, detail));
+});
+
+Deno.test("ToastBody — a missing line renders no element", () => {
+	setScreenShareActive(true);
+	try {
+		const html = renderToString(<ToastBody summary="Saved" />);
+		assert(html.includes("ui-toast__summary"));
+		assertFalse(html.includes("ui-toast__detail"));
+	} finally {
+		setScreenShareActive(false);
+	}
+});

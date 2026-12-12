@@ -16,7 +16,15 @@ import {
 	saveStatus,
 	screenHostsInvite,
 } from "./rig-model.ts";
-import { MEMBERS_CHART, MEMBERS_PEOPLE, MEMBERS_QUEUE } from "./sub-views.ts";
+import {
+	MEMBERS_CHART,
+	MEMBERS_PEOPLE,
+	MEMBERS_QUEUE,
+	PROJECTS_ACTIVE,
+	PROJECTS_COMMISSIONED,
+	PROJECTS_DRAFTS,
+	PROJECTS_PROPOSALS,
+} from "./sub-views.ts";
 
 /**
  * The workspace footer rig (Teams work order L2): every control at its Button Interaction Matrix tier,
@@ -287,7 +295,7 @@ Deno.test("rig: exactly one host mounts the invite modal on every module — the
 		}
 	}
 	// The screens that answer `true` really mount it, and the lane mounts it only where they do not.
-	assert(/<InviteModal\b/.test(source("../islands/TeamProjectsScreen.island.tsx")));
+	assert(/<InviteModal\b/.test(source("../islands/EntityProjectsScreen.island.tsx")));
 	assert(/<InviteModal\b/.test(source("../islands/MembersScreen.island.tsx")));
 	const lane = source("../islands/WorkspaceLane.island.tsx");
 	assert(
@@ -444,6 +452,79 @@ Deno.test("rig: the zoom and the Org chart toggle ride the Members people readin
 });
 // #endregion
 
+// #region Projects (Decision #724)
+/** A Projects console's rig input: the read's empty views and whether the viewer may create. */
+function onProjects(
+	kind: WorkspaceKind,
+	view: string | null,
+	emptyViews: string[] = [],
+	canCreateProject = true,
+): RigInput {
+	return inConsole({ kind, module: "projects", view, projects: { emptyViews, canCreateProject } });
+}
+
+Deno.test("rig (#724): a team's Projects carries the zoom and Browse projects — a link, never a fill", () => {
+	const active = rigModel(onProjects("team", PROJECTS_ACTIVE));
+	assertEquals(active.zoom, { label: "Projects view zoom" });
+	const browse = active.actions.find((a) => a.key === "browse");
+	assert(browse?.control === "link" && browse.href === "/explore?category=projects");
+	assertEquals(rigFilledCount(active), 0);
+	// The default view (no `?view=`) reads as Active.
+	assertEquals(rigModel(onProjects("team", null)).zoom, { label: "Projects view zoom" });
+	// Proposals has no density, and keeps Browse: its empty line carries no CTA of its own.
+	const proposals = rigModel(onProjects("team", PROJECTS_PROPOSALS, [PROJECTS_ACTIVE]));
+	assertEquals(proposals.zoom, null);
+	assert(proposals.actions.some((a) => a.key === "browse"));
+	// An empty Active: the empty state holds the one CTA and nothing to zoom, so the rig drops both.
+	const empty = rigModel(onProjects("team", PROJECTS_ACTIVE, [PROJECTS_ACTIVE]));
+	assertEquals(empty.zoom, null);
+	assert(!empty.actions.some((a) => a.key === "browse"));
+});
+
+Deno.test("rig (#724): a business's Create project is the tier-2 create, only for whoever may, and only once there is a portfolio", () => {
+	const model = rigModel(onProjects("business", PROJECTS_COMMISSIONED));
+	const create = model.actions.find((a) => a.key === "createProject");
+	assert(create?.control === "button" && create.tier === 2, "Create project is not tier 2");
+	assertEquals(rigFilledCount(model), 1);
+	assert(!model.actions.some((a) => a.key === "browse"), "a business browses no projects");
+	const refused = rigModel(onProjects("business", PROJECTS_COMMISSIONED, [], false));
+	assert(!refused.actions.some((a) => a.key === "createProject"));
+	assertEquals(rigFilledCount(refused), 0);
+	// An empty view's empty state carries the create; the rig does not repeat it.
+	const empty = rigModel(onProjects("business", PROJECTS_DRAFTS, [PROJECTS_DRAFTS]));
+	assert(!empty.actions.some((a) => a.key === "createProject"));
+	assertEquals(empty.zoom, null);
+	// Off Projects, or without a read, neither action exists.
+	for (const kind of ["team", "business"] as WorkspaceKind[]) {
+		const off = rigModel(inConsole({ kind, module: "members", view: MEMBERS_PEOPLE }));
+		assert(!off.actions.some((a) => a.key === "browse" || a.key === "createProject"), kind);
+		const unread = rigModel(inConsole({ kind, module: "projects", view: null, projects: null }));
+		assert(!unread.actions.some((a) => a.key === "browse" || a.key === "createProject"), kind);
+	}
+});
+
+Deno.test("rig (#724): at most one fill on Projects, in every view, layout and permission", () => {
+	const views = [PROJECTS_ACTIVE, PROJECTS_PROPOSALS, PROJECTS_COMMISSIONED, PROJECTS_DRAFTS, null];
+	for (const kind of ["team", "business"] as WorkspaceKind[]) {
+		for (const view of views) {
+			for (const lane of LANES) {
+				for (const allowed of [true, false]) {
+					for (const emptyViews of [[], [PROJECTS_ACTIVE, PROJECTS_COMMISSIONED, PROJECTS_DRAFTS]]) {
+						const model = rigModel({
+							...onProjects(kind, view, emptyViews, allowed),
+							lane,
+							canInvite: allowed,
+							canManageSettings: allowed,
+						});
+						assert(rigFilledCount(model) <= 1, `${kind}/${view}/${lane}`);
+					}
+				}
+			}
+		}
+	}
+});
+// #endregion
+
 // #region Rendered rig — source scan
 /*
  * The island cannot be rendered under `deno test` (every `@projective/ui` component imports CSS), so
@@ -488,12 +569,15 @@ Deno.test("footer rig: no raw <button>, no raw or action-styled <a> — Buttons 
 Deno.test("footer rig: the filled Buttons are Save and the roster's promoted New; Discard and the toggle are text, utilities outlined", () => {
 	const buttons = buttonElements(RIG);
 	const filled = buttons.filter((b) => !/\bvariant="(outlined|text)"/.test(b));
-	assertEquals(filled.length, 2, `filled: ${filled.join(" | ")}`);
-	// Save (tier 3) lives in a console's editor and the promoted New (tier 2) on the roster without
-	// the lane, so no model draws both (the fill sweep above).
+	assertEquals(filled.length, 3, `filled: ${filled.join(" | ")}`);
+	// Save (tier 3) lives in a console's editor, the promoted New (tier 2) on the roster without the
+	// lane, and a business's Create project (tier 2) on its Projects module, so no model draws two
+	// (the fill sweeps above).
 	const save = filled.filter((b) => /onClick=\{props\.onSave\}/.test(b));
-	const create = filled.filter((b) => /\bstructural\b/.test(b));
-	assertEquals([save.length, create.length], [1, 1], `filled: ${filled.join(" | ")}`);
+	const create = filled.filter((b) => /\bstructural\b/.test(b) && /props\.onCreate\b/.test(b));
+	const project = filled.filter((b) => /requestProjectCreate\(\)/.test(b));
+	assertEquals([save.length, create.length, project.length], [1, 1, 1], `filled: ${filled.join(" | ")}`);
+	assert(/\bstructural\b/.test(project[0]), "Create project is not the tier-2 structural tone");
 	assert(!/\bstructural\b/.test(save[0]), "Save is tier 3, not structural");
 	assert(
 		/onClick=\{props\.onCreate\}/.test(create[0]),

@@ -31,6 +31,7 @@ import {
 	zoomStoreFor,
 } from "../core/view-state.ts";
 import { type RigAction, rigBandEmpty, rigLayouts, type RigModel } from "../core/rig-model.ts";
+import { requestProjectCreate } from "../core/project-peek-state.ts";
 import { subViewsFor } from "../core/sub-views.ts";
 import { CardsViewIcon, ChartViewIcon, TableViewIcon } from "../components/MemberCard.tsx";
 import { cloneGlyph, InviteGlyph, PlusGlyph, SettingsGlyph } from "../core/workspace-glyphs.tsx";
@@ -123,6 +124,12 @@ export interface WorkspaceFooterRigProps {
 	 * (`rosterFirstRun` — a retried read or an answered invitation can change it), that wins.
 	 */
 	firstRun?: boolean;
+	/**
+	 * The Projects module's facts (Decision #724): the views whose collection is empty and whether the
+	 * viewer may create a project billed to this business — read by the footer slot from the screen's own
+	 * request memo. Absent off Projects.
+	 */
+	projects?: { emptyViews: readonly string[]; canCreateProject: boolean } | null;
 }
 
 export default function WorkspaceFooterRig(props: WorkspaceFooterRigProps): JSX.Element {
@@ -144,6 +151,7 @@ export default function WorkspaceFooterRig(props: WorkspaceFooterRigProps): JSX.
 		canManageRoles: props.canManageRoles ?? false,
 		dirty: policyDirty.value,
 		saveState: saveState.value,
+		projects: props.projects ?? null,
 	});
 	const rig = layouts.withLane;
 	const withRail = layouts.withRail;
@@ -348,6 +356,22 @@ function RigControl(
 			return <Utility label={action.label} glyph={InviteGlyph} onClick={() => openInvite()} />;
 		case "settings":
 			return <RigLink label={action.label} href={action.href} glyph={cloneGlyph(SettingsGlyph)} />;
+		case "browse":
+			// A navigation is a link (the rig's rule), with Explore's own glyph.
+			return <RigLink label={action.label} href={action.href} glyph={<Icon name="explore" />} />;
+		case "createProject":
+			// The module's one filled control: the create modal the Projects body mounts (Decision #724).
+			return (
+				<Button
+					class="wsp-footerrig__create"
+					structural
+					rounded
+					size="sm"
+					icon={cloneGlyph(PlusGlyph)}
+					label={action.label}
+					onClick={() => requestProjectCreate()}
+				/>
+			);
 		case "discard":
 			return (
 				<Button

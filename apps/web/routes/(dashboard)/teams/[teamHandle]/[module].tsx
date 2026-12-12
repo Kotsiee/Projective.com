@@ -51,7 +51,7 @@ export const handler = define.handlers({
 		const drive = module === "files" ? await resolveEntityDrive(workspace, actor, ctx.url) : null;
 		// Projects reads the team's deliveries, stages and Wᵢ in one definer read (Decision #724).
 		const projects = module === "projects"
-			? await resolveEntityProjects(workspace, actor, ctx.url)
+			? { ...(await resolveEntityProjects(workspace, actor, ctx.url)), search: ctx.url.search }
 			: null;
 
 		// Overview, Analytics and Activity are `/home`'s tabs over the team (Decision #713).

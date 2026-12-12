@@ -17,7 +17,10 @@ import {
 	withClashCounts,
 } from "@projective/types/scheduling";
 import type { WorkspaceKind } from "@projective/types/workspace";
-import { EntityEntryMenu, entityToastHost } from "@features/calendar/components/EntityEntryMenu.tsx";
+import {
+	EntityEntryMenu,
+	entityToastHost,
+} from "@features/calendar/components/EntityEntryMenu.tsx";
 import { renderInspectActions } from "@features/calendar/components/EventPopoverActions.tsx";
 import { EventModal } from "@features/calendar/components/EventModal.tsx";
 import { renderCalendarSource } from "@features/calendar/components/provider-marks.tsx";
@@ -32,7 +35,10 @@ import {
 import { deepLinkedEvent, invitationsFiltered } from "@features/calendar/core/event-deep-link.ts";
 import { gridEvents } from "@features/calendar/core/grid-marks.ts";
 import { timesMovable } from "@features/calendar/core/calendar-authoring.ts";
-import { effectiveAuthoring, type EntityCalendarScope } from "@features/calendar/core/entity-agenda.ts";
+import {
+	effectiveAuthoring,
+	type EntityCalendarScope,
+} from "@features/calendar/core/entity-agenda.ts";
 import { useCalendarComposer } from "@features/calendar/hooks/useCalendarComposer.ts";
 import { useCalendarViewMemory } from "@features/calendar/hooks/useCalendarViewMemory.ts";
 import {

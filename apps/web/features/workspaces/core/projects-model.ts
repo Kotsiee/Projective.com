@@ -1,27 +1,22 @@
 import { type ProposalAllowanceStatus, TEAM_PROPOSAL_MIN_MEMBERS } from "@projective/types/finance";
 import type { SentApplication } from "@projective/types/projects";
-import type {
-	EngagementAssignee,
-	TeamEngagement,
-	WorkspaceStatus,
-} from "@projective/types/workspace";
+import type { WorkspaceStatus } from "@projective/types/workspace";
 
 /**
- * projects-model — every rule a team console's Projects module composes (Teams work order C5), as pure
- * functions over the server's read: the allowance band and its gate, one engagement row per live stage
- * assignment with each assignee's Wᵢ readout, and the team's pending proposals.
+ * projects-model — the team rules a console's Projects module composes (Teams work order C5), as pure
+ * functions over the server's read: the allowance and its gate, and the team's pending proposals. The
+ * portfolio itself — both kinds' table, cards and peek — is `entity-projects-model.ts` (Decision #724).
  *
- * The island only paints what this returns, so the rules the module is judged by — the band carries at
- * most ONE filled control, a gate names the fix the viewer can actually make, a Wᵢ warning is words and
- * never colour alone, only a filer or a `bind_seat` holder is offered Withdraw — are unit-tested here
+ * The island only paints what this returns, so the rules the module is judged by — the gate carries at
+ * most ONE filled control, a gate names the fix the viewer can actually make, only a filer or a
+ * `bind_seat` holder is offered Withdraw — are unit-tested here
  * (`projects-model.test.ts`). Nothing here guesses a fact: the team's status, head-count and the
  * viewer's `bind_seat` are the allowance read's (`finance.get_proposal_allowance`, folded into
- * `org.get_workspace_detail` by B7, Decision #233), every Wᵢ figure is the read's live sum, and a
- * figure the read did not answer renders as absent.
+ * `org.get_workspace_detail` by B7, Decision #233), and a figure the read did not answer renders as
+ * absent.
  *
  * CSS-free and DOM-free (no `@projective/ui` barrel, no dev seam), so `deno test` loads it directly.
- * Teams only: a business's Projects still hands off to `/projects` (Decision #61 — one implementation,
- * team-only rules gated on the kind by the dispatcher).
+ * Team-only rules, gated on the kind by `EntityProjectsScreen` (Decision #61 — one implementation).
  */
 
 // #region Shared
@@ -78,11 +73,6 @@ export function utcDayMonth(iso: string): string | null {
 	if (!Number.isFinite(at)) return null;
 	const day = new Date(at);
 	return `${day.getUTCDate()} ${MONTHS[day.getUTCMonth()]}`;
-}
-
-/** `1 stage` · `3 stages`. */
-function counted(n: number, one: string, many: string): string {
-	return `${n} ${n === 1 ? one : many}`;
 }
 // #endregion
 
@@ -309,162 +299,6 @@ export function allowanceBand(input: AllowanceBandInput): AllowanceBandModel {
 		}),
 		unavailable: null,
 	};
-}
-// #endregion
-
-// #region Engagements
-/** A `Tag` tone the row's lifecycle status may take. */
-export type EngagementTone = "success" | "info" | "warning" | "secondary";
-
-/** The row's lifecycle status as a `Tag`'s words and tone. */
-export interface EngagementStatus {
-	label: string;
-	severity: EngagementTone;
-}
-
-/**
- * The row's lifecycle status. A project on hold pauses every seat on it, so that wins; otherwise the
- * seat's own `stage_assignments.status` (PRODUCT_MANAGEMENT — Stage assignment: `pending_funding` →
- * `assigned` → `accepted`). The column is free text, so an unrecognised value falls to a neutral word
- * rather than claiming a state.
- */
-export function engagementStatus(
-	engagement: Pick<TeamEngagement, "assignmentStatus" | "projectStatus">,
-): EngagementStatus {
-	if (engagement.projectStatus === "on_hold") return { label: "On hold", severity: "warning" };
-	switch (engagement.assignmentStatus) {
-		case "accepted":
-			return { label: "Accepted", severity: "success" };
-		case "assigned":
-			return { label: "Assigned", severity: "info" };
-		case "pending_funding":
-			return { label: "Awaiting funding", severity: "warning" };
-		default:
-			return { label: "Seated", severity: "secondary" };
-	}
-}
-
-/**
- * What an assignee's bar is sized to: the stage's per-person cap, or — on a stage that sets none —
- * the member's own workload cap.
- */
-export type WiCapSource = "stage" | "own";
-
-/** One assignee's Wᵢ on the stage. */
-export interface AssigneeReadout {
-	handle: string;
-	name: string;
-	avatar: string | null;
-	/** `3 / 10` — the Wᵢ on the stage over the cap the bar is sized to; `3` with no cap at all. */
-	readout: string;
-	/** The ProgressBar's fill, 0–100, against {@link capSource}'s cap; `null` with no cap to size it to. */
-	percent: number | null;
-	/** Which cap sizes the bar; `null` when neither the stage nor the member answered a positive one. */
-	capSource: WiCapSource | null;
-	/** The bar's accessible name — words, not the `Wᵢ` glyph — naming which cap it is measured against. */
-	barLabel: string;
-	/**
-	 * The warning for a member at or over their GLOBAL cap (the soft cap a claim is measured against),
-	 * as words — the bar's colour never changes, so this sentence is the whole signal.
-	 */
-	softCap: string | null;
-}
-
-/**
- * One assignee's readout. The bar is sized to the stage's per-person hard cap when the stage sets one;
- * a stage cannot be over it (the database refuses the claim), so no over-cap state is drawn — the fill
- * is clamped all the same. A stage with NO cap is measured against the member's own workload cap
- * (`wiCap`): it is then the only ceiling a claim on that stage meets (`projects.check_ticket_capacity`
- * checks the global cap first and the stage cap only when one is set), so every assignee has a bar
- * with a real whole to fill — and the bar's name says which cap it is. The soft-cap warning reads the
- * member's global load (`wi` over `wiCap`).
- */
-export function assigneeReadout(
-	assignee: EngagementAssignee,
-	stageCap: number | null,
-): AssigneeReadout {
-	const name = assignee.displayName || `@${assignee.handle}`;
-	const stage = formatWi(assignee.stageWi);
-	const stageLimit = stageCap !== null && stageCap > 0 ? stageCap : null;
-	const ownLimit = assignee.wiCap > 0 ? assignee.wiCap : null;
-	const cap = stageLimit ?? ownLimit;
-	const capSource: WiCapSource | null = stageLimit !== null
-		? "stage"
-		: ownLimit !== null
-		? "own"
-		: null;
-	const of = cap !== null ? formatWi(cap) : "";
-	const global = `${formatWi(assignee.wi)} / ${formatWi(assignee.wiCap)}`;
-	return {
-		handle: assignee.handle,
-		name,
-		avatar: assignee.avatarUrl || null,
-		readout: cap !== null ? `${stage} / ${of}` : stage,
-		percent: cap !== null ? Math.min(100, (Math.max(0, assignee.stageWi) / cap) * 100) : null,
-		capSource,
-		barLabel: capSource === "stage"
-			? `${name}: ${stage} of ${of} workload on this stage`
-			: capSource === "own"
-			? `${name}: ${stage} of their ${of} workload cap on this stage`
-			: `${name}: ${stage} workload on this stage`,
-		softCap: assignee.wi > assignee.wiCap
-			? `Over their workload cap — ${global} across all work`
-			: assignee.wi === assignee.wiCap
-			? `At their workload cap — ${global} across all work`
-			: null,
-	};
-}
-
-/** One engagement row. */
-export interface EngagementRowModel {
-	/** Stable key — one live seat per team per stage. */
-	key: string;
-	projectTitle: string;
-	projectHref: string;
-	stageTitle: string;
-	stageHref: string;
-	status: EngagementStatus;
-	/** The AvatarStack's people, heaviest first (the read's order). */
-	faces: { name: string; avatar: string | null }[];
-	/** The stage's facts: the team's Wᵢ on it and the per-person cap (or what stands in for one). */
-	meta: string[];
-	assignees: AssigneeReadout[];
-	/** Said instead of readouts when nobody on the team holds a live ticket on the stage. */
-	idle: string | null;
-}
-
-/** What a row with no live tickets says. */
-export const ENGAGEMENT_IDLE = "Nobody on the team holds a live ticket on this stage yet.";
-
-/** The fact a stage with no per-person cap states — so a `2 / 10` there reads as the member's cap. */
-export const ENGAGEMENT_NO_STAGE_CAP = "no stage cap — bars show each member's own cap";
-
-/** One live stage assignment as its row. */
-export function engagementRow(engagement: TeamEngagement): EngagementRowModel {
-	const cap = engagement.stageCap !== null && engagement.stageCap > 0 ? engagement.stageCap : null;
-	const assignees = engagement.assignees.map((a) => assigneeReadout(a, cap));
-	return {
-		key: `${engagement.projectSlug}/${engagement.stageSlug}`,
-		projectTitle: engagement.title,
-		projectHref: projectHref(engagement.projectSlug),
-		stageTitle: engagement.stageTitle,
-		stageHref: stageHref(engagement.projectSlug, engagement.stageSlug),
-		status: engagementStatus(engagement),
-		faces: assignees.map((a) => ({ name: a.name, avatar: a.avatar })),
-		meta: [
-			`team Wᵢ ${formatWi(engagement.stageWi)}`,
-			cap !== null ? `cap ${formatWi(cap)} per person` : ENGAGEMENT_NO_STAGE_CAP,
-		],
-		assignees,
-		idle: assignees.length === 0 ? ENGAGEMENT_IDLE : null,
-	};
-}
-
-/** The Active view's facts — how many live stages, across how many projects. Empty with none. */
-export function engagementsSummary(engagements: readonly TeamEngagement[]): string[] {
-	if (engagements.length === 0) return [];
-	const projects = new Set(engagements.map((e) => e.projectSlug)).size;
-	return [counted(engagements.length, "stage", "stages"), counted(projects, "project", "projects")];
 }
 // #endregion
 

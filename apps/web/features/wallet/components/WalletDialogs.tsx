@@ -822,10 +822,8 @@ function MoveDialog(
 										aria-describedby={describedBy}
 										status={status}
 										value={amount.value}
-										min={0}
-										mode="currency"
-										currency={currency}
-										hideSteppers
+										{...MONEY_FIELD}
+										{...moneyDigits(currency)}
 										fluid
 										onValueChange={(v) => {
 											amount.value = v;
@@ -966,7 +964,10 @@ function MoveDialog(
 
 			{step.value === "done" && <Done amount={amountFigure} message={outcome.value} />}
 			{action === "fund_escrow" && (
-				<CommitAcceptanceDialog request={escrowAsk} onAccept={(stamp) => void commit(stamp)} />
+				<CommitAcceptanceDialog
+					request={escrowAsk}
+					onAccept={(stamp) => void commit(stamp)}
+				/>
 			)}
 			{action === "withdraw" && <StepUpDialog controller={stepUp} action="withdraw money" />}
 		</Frame>
@@ -1193,10 +1194,8 @@ function ConfigDialog(
 										aria-describedby={describedBy}
 										status={status}
 										value={amount.value}
-										min={0}
-										mode="currency"
-										currency={currency}
-										hideSteppers
+										{...MONEY_FIELD}
+										{...moneyDigits(currency)}
 										fluid
 										onValueChange={(v) => {
 											amount.value = v;

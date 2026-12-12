@@ -52,7 +52,7 @@ import {
 	readPersonalCalendar,
 	readProjectCalendar,
 } from "./live-calendar.ts";
-import type { EntityCalendarParams } from "./entity-calendar.ts";
+import { type EntityCalendarParams, projectEntityPage } from "./entity-calendar.ts";
 import { type PlanRefusal, planReschedule, planRsvp } from "./coordination-plan.ts";
 import { writeReschedule, writeRsvp } from "./live-coordination-writes.ts";
 import {
@@ -295,7 +295,7 @@ export class ScheduleBackendService {
 		if (!canReadLive(actor)) return signInRequired("view this calendar");
 		try {
 			const page = await readEntityCalendar(actor, params, now);
-			return ok({ page: projectPage(page, viewerOf(actor)) });
+			return ok({ page: projectEntityPage(page, viewerOf(actor)) });
 		} catch (err) {
 			return calendarUnavailable(err);
 		}

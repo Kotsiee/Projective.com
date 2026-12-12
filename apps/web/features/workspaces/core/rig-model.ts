@@ -1,17 +1,27 @@
 import { kindCopy, workspaceHref, type WorkspaceKind } from "@projective/types/workspace";
 import { type ButtonTier, isFilledTier } from "./header-model.ts";
-import { isPeopleReading, MEMBERS_CHART, MEMBERS_PEOPLE } from "./sub-views.ts";
+import {
+	isPeopleReading,
+	MEMBERS_CHART,
+	MEMBERS_PEOPLE,
+	PROJECTS_ACTIVE,
+	PROJECTS_COMMISSIONED,
+	PROJECTS_PROPOSALS,
+} from "./sub-views.ts";
+import { FIND_PROJECTS_HREF } from "./projects-model.ts";
 
 /**
  * rig-model — the workspace footer rig as a pure function of what the viewer is looking at (Teams
  * work order L2).
  *
  * The rig's division of labour: **view switching on the leading side, actions on the trailing side.**
- * The leading side is the shared zoom (the roster, and the Members People reading) with the Org chart
+ * The leading side is the shared zoom (the roster, the Members People reading, and a populated Projects
+ * view — the table ⇄ cards, Decision #724) with the Org chart
  * toggle riding beside it — and, on the chart, which has no density to zoom, the chart's own viewport
  * zoom in its place (Decision #319). The
  * trailing side is the Button Interaction Matrix (§B.8.1) in one row:
- * tier-4 utilities (New, Invite, Settings), then the open editor's Discard (tier 5) and Save
+ * tier-4 utilities (New, Invite, Settings), then a module's own trailing control — Projects' Browse
+ * projects link (a team) or tier-2 Create project (a business) — then the open editor's Discard (tier 5) and Save
  * (tier 3) — both present ONLY while the editor holds unsaved changes, so the rig never shows a
  * Save that has nothing to save, and Save is the rig's one filled control. The editors are the money
  * policies (Payouts, Spend, Billing), a team's Settings name and visibility (Teams C6) and the Roles
@@ -97,6 +107,14 @@ export interface RigInput {
 	/** Whether the open policy editor holds unsaved changes (`policyDirty`). */
 	dirty: boolean;
 	saveState: SaveState;
+	/**
+	 * The Projects module's facts (Decision #724), read by the footer slot from the request memo the
+	 * screen reads; `null` off Projects or when the read failed (the body then says so, and a zoom over
+	 * nothing would be a dead control). `emptyViews` names the views whose collection is empty — there
+	 * the canvas's empty state carries the module's one CTA, so the rig offers neither its duplicate nor a
+	 * zoom. `canCreateProject` is `mayCreateProject` (a published business, `manage_projects`).
+	 */
+	projects?: { emptyViews: readonly string[]; canCreateProject: boolean } | null;
 }
 
 /**
@@ -107,6 +125,8 @@ export type RigAction =
 	| { key: "create"; control: "button"; tier: 2 | 4; label: string }
 	| { key: "invite"; control: "button"; tier: 4; label: string }
 	| { key: "settings"; control: "link"; label: string; href: string }
+	| { key: "browse"; control: "link"; label: string; href: string }
+	| { key: "createProject"; control: "button"; tier: 2; label: string }
 	| { key: "discard"; control: "button"; tier: 5; label: string; disabled: boolean }
 	| { key: "save"; control: "button"; tier: 3; label: string; busy: boolean };
 
@@ -258,6 +278,22 @@ export function rigModel(input: RigInput): RigModel {
 			href: workspaceHref(input.kind, input.handle, "settings"),
 		});
 	}
+	// Projects (Decision #724): a team finds work through Explore — a navigation, so a link; a business
+	// creates a project billed to it — the module's tier-2 structural create. Neither while the view is
+	// empty, whose empty state carries the one CTA. A team's Proposals keeps Browse: its list is read in
+	// the browser and its empty line carries no CTA of its own.
+	const facts = projectsFacts(input);
+	if (facts && input.kind === "team" && (!facts.empty || facts.proposals)) {
+		actions.push({
+			key: "browse",
+			control: "link",
+			label: "Browse projects",
+			href: FIND_PROJECTS_HREF,
+		});
+	}
+	if (facts && input.kind === "business" && facts.canCreate && !facts.empty) {
+		actions.push({ key: "createProject", control: "button", tier: 2, label: "Create project" });
+	}
 	if (pending) {
 		const saving = input.saveState === "saving";
 		// "Save", not "Save changes": the status line beside it already says "Unsaved changes", and the
@@ -269,7 +305,11 @@ export function rigModel(input: RigInput): RigModel {
 	}
 
 	return {
-		zoom: people && !charted ? { label: "People view zoom" } : null,
+		zoom: people && !charted
+			? { label: "People view zoom" }
+			: facts && !facts.proposals && !facts.empty
+			? { label: "Projects view zoom" }
+			: null,
 		chartZoom: charted ? { label: "Org chart zoom" } : null,
 		chart: people
 			? {
@@ -283,6 +323,23 @@ export function rigModel(input: RigInput): RigModel {
 		actions,
 		note: null,
 		holds: pending ? "commit" : editing ? "editor" : "utilities",
+	};
+}
+
+/**
+ * The Projects module's facts for the current view, or `null` off Projects or without a read. A viewer
+ * offered no sub-views reads the kind's default view (`view` is then `null`).
+ */
+function projectsFacts(
+	input: RigInput,
+): { empty: boolean; proposals: boolean; canCreate: boolean } | null {
+	if (input.module !== "projects" || !input.handle || !input.projects) return null;
+	const view = input.view ?? (input.kind === "team" ? PROJECTS_ACTIVE : PROJECTS_COMMISSIONED);
+	const proposals = input.kind === "team" && view === PROJECTS_PROPOSALS;
+	return {
+		empty: !proposals && input.projects.emptyViews.includes(view),
+		proposals,
+		canCreate: input.projects.canCreateProject,
 	};
 }
 

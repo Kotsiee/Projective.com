@@ -45,6 +45,7 @@ import {
 	workspaceFilesPanelFor,
 	workspaceMembersPanelFor,
 	workspacePanelDockFor,
+	workspaceProjectsPanelFor,
 } from "@web/features/workspaces/core/workspace-panel-slot.tsx";
 import { workspaceFooterFor } from "@web/features/workspaces/core/workspace-footer-slot.tsx";
 import { basketLaneFor } from "@web/features/checkout/core/basket-lane-slot.tsx";
@@ -207,6 +208,7 @@ async function middleNavPanelFor(
 		(await cataloguePanelFor(url, context, actor)) ??
 		(await workspaceChannelPanelFor(url, actor)) ??
 		(await workspaceMembersPanelFor(url, actor)) ??
+		(await workspaceProjectsPanelFor(url, actor)) ??
 		(await workspaceCalendarPanelFor(url, actor)) ??
 		workspaceFilesPanelFor(url) ??
 		filesPanelFor(url) ??

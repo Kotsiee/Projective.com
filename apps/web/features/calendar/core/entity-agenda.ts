@@ -73,7 +73,9 @@ export const ENTITY_KIND_LABEL: Readonly<Record<EntityKindGroup, string>> = {
  * Which kind an entry is: a deadline or milestone, or any point in time (a reminder), is a date;
  * everything that occupies time — a sync, a session, a booking, a general event — is a session.
  */
-export function entityKindOf(event: Pick<CalendarEvent, "kind" | "start" | "end">): EntityKindGroup {
+export function entityKindOf(
+	event: Pick<CalendarEvent, "kind" | "start" | "end">,
+): EntityKindGroup {
 	if (event.kind === "deadline" || event.kind === "milestone") return "dates";
 	return entryClassOf(event) === "reminder" ? "dates" : "sessions";
 }
@@ -99,7 +101,10 @@ export interface ProjectGroup<T> {
 }
 
 /** The label a group is headed by: the entity's name for its own, else the project's title. */
-export function projectLabel(key: string, scope: Pick<EntityCalendarScope, "name" | "projects">): string {
+export function projectLabel(
+	key: string,
+	scope: Pick<EntityCalendarScope, "name" | "projects">,
+): string {
 	if (key === OWN_GROUP) return scope.name;
 	return scope.projects.find((p) => p.id === key)?.title ?? "Project";
 }
@@ -220,7 +225,9 @@ export function entriesOnDay<T extends Pick<CalendarEvent, "start" | "end">>(
 	dayEnd: number,
 ): T[] {
 	return events
-		.filter((e) => e.start < dayEnd && (e.end > dayStart || (e.end === e.start && e.start >= dayStart)))
+		.filter((e) =>
+			e.start < dayEnd && (e.end > dayStart || (e.end === e.start && e.start >= dayStart))
+		)
 		.sort((a, b) => a.start - b.start);
 }
 // #endregion

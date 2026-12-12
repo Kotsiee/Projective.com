@@ -4,12 +4,11 @@ import type { CalendarContextTarget, CalendarRange } from "@projective/ui/calend
 import { Tooltip, useToast } from "@projective/ui/feedback";
 import { Button } from "@projective/ui/fields";
 import { Icon } from "@projective/ui/icons";
-import { ActionMenu, copyLink } from "@projective/ui/navigation";
-import type { MenuItem } from "@projective/ui/types";
+import { ActionMenu, copyLink, type MenuItem } from "@projective/ui/navigation";
 import type { CalendarEvent } from "@projective/types/scheduling";
 import {
-	entityRowActions,
 	type EntityCalendarScope,
+	entityRowActions,
 	entryLinkOf,
 	projectHrefOf,
 } from "../core/entity-agenda.ts";
@@ -86,7 +85,7 @@ export function EntityEntryMenu(props: EntityEntryMenuProps): JSX.Element | null
 	const say = (ok: boolean) => {
 		if (!document.querySelector(".ui-toast")) entityToastHost.value = true;
 		toast.show({
-			severity: ok ? "success" : "warn",
+			severity: ok ? "success" : "warning",
 			summary: ok ? "Link copied" : "Couldn't copy the link",
 			life: 3000,
 		});

@@ -317,7 +317,9 @@ export interface StageProgress {
 }
 
 /** A project's stage burn. A project with no stage yet reads "No stages", never `0/0`. */
-export function stageProgress(project: Pick<EntityProject, "stagesDone" | "stagesTotal">): StageProgress {
+export function stageProgress(
+	project: Pick<EntityProject, "stagesDone" | "stagesTotal">,
+): StageProgress {
 	const total = Math.max(0, project.stagesTotal);
 	const done = Math.min(Math.max(0, project.stagesDone), total);
 	return {
@@ -372,7 +374,13 @@ export function projectMenu(
 	const opens: MenuItem[] = [];
 	if (project.format === "pipeline") {
 		opens.push(
-			linkOpenItem({ href: `${href}/board`, key: "board", label: "Open board", icon: "board", copy: false }),
+			linkOpenItem({
+				href: `${href}/board`,
+				key: "board",
+				label: "Open board",
+				icon: "board",
+				copy: false,
+			}),
 		);
 	}
 	opens.push(
@@ -438,14 +446,20 @@ function peekPerson(person: EntityProjectPerson): PeekPerson {
 		avatar: person.avatar,
 		here: `${formatWi(person.wi)} Wᵢ here`,
 		overall: person.globalWi !== null && person.wiCap !== null
-			? `${formatWi(person.globalWi)}/${formatWi(person.wiCap)} Wᵢ overall${over ? " · over cap" : ""}`
+			? `${formatWi(person.globalWi)}/${formatWi(person.wiCap)} Wᵢ overall${
+				over ? " · over cap" : ""
+			}`
 			: null,
 		over,
 	};
 }
 
 /** The peek for one project. */
-export function peekModel(project: EntityProject, kind: WorkspaceKind, seesMoney: boolean): PeekModel {
+export function peekModel(
+	project: EntityProject,
+	kind: WorkspaceKind,
+	seesMoney: boolean,
+): PeekModel {
 	const stages: PeekStage[] = project.stages.map((stage) => {
 		const facts: MetaLineEntry[] = [];
 		if (stage.blocked) facts.push("Blocked");
@@ -525,7 +539,9 @@ export function projectsEmpty(
 			action: { kind: "link", label: "Browse open projects", href: FIND_PROJECTS_HREF },
 		};
 	}
-	const create: EmptyAction | null = canCreate ? { kind: "create", label: "Create a project" } : null;
+	const create: EmptyAction | null = canCreate
+		? { kind: "create", label: "Create a project" }
+		: null;
 	if (view === PROJECTS_DRAFTS) {
 		return {
 			title: "No drafts",
