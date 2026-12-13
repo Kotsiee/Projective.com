@@ -775,7 +775,12 @@ export function TicketView(props: TicketViewProps): JSX.Element {
 			: null;
 		// No hold, no work (#165): a submission comes after Start work, never instead of it. Nor while a
 		// workload report suspends the work (PM-WP5a): sending it would move the ticket out of Hidden.
+		// Nor before a claim: a submission files against its assignee's ticket, so an unclaimed one
+		// offers Claim instead (#751 (c): a bought One-Off's master ticket offered both, and the
+		// composer, which lists only the viewer's own tickets, refused it `ticket_required`). A personal
+		// project's ticket is its owner's without a claim.
 		const submit = isFreelancer && !creating && !dirty && active.length > 0 && !startPending &&
+				(server.claimed || server.personal === true) &&
 				reportCard.status !== "reported_hidden"
 			? (
 				<Button

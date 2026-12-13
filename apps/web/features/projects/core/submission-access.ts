@@ -8,6 +8,7 @@ import type {
 	ProjectFormat,
 	SubmissionRevisions,
 	SubmissionStatus,
+	SubmissionTicketOption,
 } from "../types/projects-types.ts";
 import { formatMoney } from "@projective/types/finance";
 import { autoApproveText, formatAutoApproveDate } from "@projective/types/projects";
@@ -71,6 +72,39 @@ export function effectiveFormat(format: ProjectFormat, seam: DevSeamState | null
 export function fulfilsTickets(format: ProjectFormat): boolean {
 	return format !== "one_off";
 }
+
+/** What the Create Submission modal offers: the dropdown's tickets, or the one it files against. */
+export interface ComposerTickets {
+	/** The dropdown's options; empty hides the dropdown. */
+	picker: SubmissionTicketOption[];
+	/** The ticket a submission files against when no dropdown is shown, or `null`. */
+	implied: string | null;
+}
+
+/**
+ * The ticket a new submission delivers against. Every submission row names one (PM-WP9:
+ * `stage_submissions.ticket_id` is NOT NULL, and its policy wants the viewer's own ticket on that
+ * stage). A ticket-fulfilling engagement offers the viewer's open tickets as a dropdown. A One-Off
+ * shows none: it is one master ticket over every milestone, so its submission files against the one
+ * ticket the viewer holds on the stage it is open on — theirs once they claim it (Decision #751 flag
+ * (c); before this, a One-Off's composer sent no ticket and was always refused `ticket_required`).
+ * Should a One-Off's stage hold more than one of the viewer's tickets, the dropdown comes back for
+ * them; with none (nothing claimed yet), there is nothing to file against.
+ */
+export function composerTickets(
+	format: ProjectFormat,
+	tickets: readonly SubmissionTicketOption[],
+	stageId: string | null,
+): ComposerTickets {
+	if (fulfilsTickets(format)) return { picker: [...tickets], implied: null };
+	const onStage = tickets.filter((t) => !t.stageId || !stageId || t.stageId === stageId);
+	if (onStage.length > 1) return { picker: onStage, implied: null };
+	return { picker: [], implied: onStage[0]?.id ?? null };
+}
+
+/** The sentence for a One-Off submission with no ticket of the viewer's to file against. */
+export const UNCLAIMED_SUBMISSION_MESSAGE =
+	"Claim this stage's ticket before you submit: a submission delivers against the ticket you hold.";
 
 /** Whether the client has defined stage/ticket tasks — the override wins, else the SSR baseline. */
 export function effectiveHasTasks(baseHasTasks: boolean, seam: DevSeamState | null): boolean {

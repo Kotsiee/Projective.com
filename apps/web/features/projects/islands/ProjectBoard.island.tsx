@@ -47,7 +47,6 @@ import {
 	moveRuleRefusal,
 	PRIORITY_OPTIONS,
 	sortCards,
-	viewerCanClaim,
 } from "../core/board-model.ts";
 import { withStageStarts } from "../core/stage-opening.ts";
 import {
@@ -68,8 +67,9 @@ import { BoardService } from "../core/BoardService.ts";
 import { ProjectSkeleton } from "../components/ProjectSkeletons.tsx";
 import { SearchIcon } from "../components/file-glyphs.tsx";
 import { TICKET_ASSIGNEE_PX, TicketCard } from "../components/TicketCard.tsx";
-import { claimCapacityLine } from "../core/workload-copy.ts";
-import { effectiveWorkload, ensureWorkload, refreshWorkload } from "../core/workload-state.ts";
+import { effectiveWorkload, ensureWorkload } from "../core/workload-state.ts";
+import { type ClaimOffer, claimOfferOf, providerSeatIds } from "../core/ticket-claim.ts";
+import { useTicketClaim } from "../hooks/useTicketClaim.tsx";
 import { BoardColumnHeader } from "../components/BoardColumnHeader.tsx";
 import { BoardEmptyColumn } from "../components/BoardEmptyColumn.tsx";
 import { DeleteTicketDialog } from "../components/DeleteTicketDialog.tsx";
@@ -77,7 +77,6 @@ import { ticketDeleteMode } from "../core/ticket-delete-model.ts";
 import { AssignTicketDialog } from "../components/AssignTicketDialog.tsx";
 import { ProjectCreateModal } from "../components/ProjectCreateModal.tsx";
 import { useRestricted } from "@web/features/shell/hooks/useRestricted.ts";
-import { ClaimTicketDialog } from "../components/ClaimTicketDialog.tsx";
 import { columnMenuModel, ticketMenuModel } from "../core/board-menus.ts";
 import { channelHref } from "../core/chat-context.ts";
 import { TicketListView } from "../components/TicketListView.tsx";
@@ -137,17 +136,7 @@ import { useMaskFigures } from "@projective/ui/utils/screen-share";
 import { fundingAskSentence, prepaidRefundNotice, previewFunding } from "../core/funding-ui.ts";
 import { PaymentsService } from "@web/features/payments/core/PaymentsService.ts";
 import { FundStageDialog } from "@web/features/payments/components/FundStageDialog.tsx";
-import {
-	type FundingAsk,
-	PAYOUT_SETUP_ACTION,
-	readPayoutGateDetails,
-} from "@projective/types/finance";
-import {
-	type LegalAcceptanceRequired,
-	type LegalCommitStamp,
-	readLegalAcceptanceRequired,
-} from "@projective/types/legal";
-import { CommitAcceptanceDialog } from "@web/features/legal/components/CommitAcceptanceDialog.tsx";
+import { type FundingAsk, PAYOUT_SETUP_ACTION } from "@projective/types/finance";
 import { useSearchTarget } from "@features/shortcuts/hooks/useSearchTarget.ts";
 import { useNewTicketShortcut } from "../hooks/useTicketShortcuts.ts";
 
@@ -313,25 +302,23 @@ export default function ProjectBoard(props: ProjectBoardProps): JSX.Element {
 	 */
 	const composing = useSignal<BoardCard | null>(null);
 	const savingId = useSignal<string | null>(null);
-	/** A Start work write is in flight — the funding line's control shows its spinner. */
-	const starting = useSignal(false);
 	/** The prepaid stage whose refund is in flight — its Refund control shows the spinner. */
 	const refundingStage = useSignal<string | null>(null);
-	/** The ticket a Claim write is in flight for — its control shows the spinner, the others wait. */
-	const claimingId = useSignal<string | null>(null);
-	/** A claim the earning gate refused: the sentence and the viewer's own fix link. */
-	const claimGate = useSignal<{ message: string; href: string } | null>(null);
-	/** A first paid claim asked for the IP Transfer Deed (LG3): what the door asked, and for which card. */
-	const deedAsk = useSignal<LegalAcceptanceRequired | null>(null);
-	const claimAsked = useSignal<BoardCard | null>(null);
 	/**
-	 * The claim dialog (PM-WP5b, Decision #597 (B)): the ticket being claimed, the optional delivery
-	 * estimate it carries (kept for the deed's second claim) and the claim's refusal, shown beside it.
+	 * Claim and Start work, the provider's two steps (`useTicketClaim`): the claim dialog with its
+	 * optional delivery estimate (PM-WP5b), the IP Transfer Deed (LG3), the earning gate's banner and
+	 * the in-flight controls. Not optimistic: a card changes when the server's card comes back. The
+	 * Timeline and the standalone ticket mount the same flow.
 	 */
-	const claimOpen = useSignal(false);
-	const claimTarget = useSignal<BoardCard | null>(null);
-	const claimEstimate = useSignal<string | undefined>(undefined);
-	const claimError = useSignal<string | null>(null);
+	const pickup = useTicketClaim({
+		projectId: props.projectId,
+		onCard: (saved) => (cards.value = cards.value.map((c) => (c.id === saved.id ? saved : c))),
+		onReread: (card) => void reread(card),
+		toast: (message) => toast(message),
+		gateBanner: true,
+	});
+	const claimingId = pickup.claimingId;
+	const requestClaim = pickup.request;
 	/** The Create stage popover a column menu's Add stage opens, and where it stands. */
 	const stageOpen = useSignal(false);
 	const stageAnchor = useSignal<StageAnchor | null>(null);
@@ -517,11 +504,11 @@ export default function ProjectBoard(props: ProjectBoardProps): JSX.Element {
 	 * is a client surface the server never sees (assigned → every stage, unassigned → none). The
 	 * client side is never filtered: a client sees every ticket, paid or not.
 	 */
-	const providerStageIds: readonly string[] = access.value.isClient
-		? []
-		: access.value.simulated
-		? (access.value.stageAssigned ? stages.value.map((s) => s.id) : [])
-		: initial?.viewerStageIds ?? [];
+	const providerStageIds = providerSeatIds(
+		access.value,
+		stages.value,
+		initial?.viewerStageIds ?? [],
+	);
 	const scoped = access.value.isClient
 		? cards.value
 		: providerVisibleCards(cards.value, providerStageIds);
@@ -834,95 +821,6 @@ export default function ProjectBoard(props: ProjectBoardProps): JSX.Element {
 			cards.value = cards.value.map((c) => (c.id === fresh.id ? fresh : c));
 		}
 	}
-
-	/**
-	 * The payee starts work on a funded ticket — the `funded → in_progress` step, written as the same
-	 * status move a stage board's drag makes. The server refuses an unheld ticket (#165), and says why.
-	 */
-	async function startWork(card: BoardCard): Promise<void> {
-		starting.value = true;
-		const res = await BoardService.move({
-			projectId: props.projectId,
-			ticketId: card.id,
-			status: "in_progress",
-			stageId: card.stageId,
-			sortOrder: null,
-			expectedUpdatedAt: card.updatedAt,
-		});
-		starting.value = false;
-		if (res.ok && res.data) {
-			const saved = res.data.card;
-			cards.value = cards.value.map((c) => (c.id === saved.id ? saved : c));
-			return;
-		}
-		toast(res.message ?? "Work couldn't be started.");
-	}
-
-	/**
-	 * A freelancer self-claims an `open_pull` ticket through `claim_ticket` — never `move_ticket`, which
-	 * cannot set the assignee the escrow hold needs. Not optimistic: the claim takes an escrow hold, so
-	 * the card moves only when the server's claimed card comes back. A refusal is said in the server's
-	 * words; the earning gate's keeps its fix link on screen, and a needs-funding answer re-reads the
-	 * card, whose funding state the refused hold has just changed. A first paid claim is asked for the
-	 * IP Transfer Deed (LG3): the dialog's Accept claims again carrying the version it showed, and the
-	 * same delivery estimate (PM-WP5b). While the claim dialog is open, a refusal stays beside its
-	 * control rather than in a toast.
-	 */
-	async function claimTicket(
-		card: BoardCard,
-		legalAcceptance?: LegalCommitStamp,
-		estimatedDeliveryAt?: string,
-	): Promise<void> {
-		if (claimingId.value) return;
-		claimingId.value = card.id;
-		claimGate.value = null;
-		claimError.value = null;
-		claimEstimate.value = estimatedDeliveryAt;
-		const res = await BoardService.claim({
-			projectId: props.projectId,
-			ticketId: card.id,
-			legalAcceptance,
-			estimatedDeliveryAt,
-		});
-		claimingId.value = null;
-		if (res.ok && res.data) {
-			claimOpen.value = false;
-			const saved = res.data.card;
-			cards.value = cards.value.map((c) => (c.id === saved.id ? saved : c));
-			void refreshWorkload();
-			toast(res.message ?? "Ticket claimed.");
-			return;
-		}
-		const ask = readLegalAcceptanceRequired(res.details);
-		if (ask) {
-			claimOpen.value = false;
-			claimAsked.value = card;
-			deedAsk.value = ask;
-			return;
-		}
-		const gate = readPayoutGateDetails(res.details);
-		if (gate?.href) {
-			const message = res.message ?? "Set up payouts to claim paid work.";
-			// The gate's sentence and fix link are the board's banner, so the dialog steps aside for it.
-			claimOpen.value = false;
-			claimGate.value = { message, href: gate.href };
-			if (ticketStack.top.peek()) toast(message);
-			return;
-		}
-		if (res.errors?.ticket === "needs_funding") void reread(card);
-		if (claimOpen.peek()) {
-			claimError.value = res.message ?? "That ticket couldn't be claimed.";
-			return;
-		}
-		toast(res.message ?? "That ticket couldn't be claimed.");
-	}
-
-	/** Every Claim opens the claim dialog, which asks for the optional delivery estimate first. */
-	function requestClaim(card: BoardCard): void {
-		claimTarget.value = card;
-		claimError.value = null;
-		claimOpen.value = true;
-	}
 	// #endregion
 
 	// #region Manual assignment (Decision #547)
@@ -1005,20 +903,13 @@ export default function ProjectBoard(props: ProjectBoardProps): JSX.Element {
 	 * withdrawn by the server's `claimable` flag (O·WP6) unless the load line explains the refusal
 	 * beside it (PROJECTS ST4, #550). `claim_ticket` answers the claim itself either way.
 	 */
-	function claimOffer(
-		c: BoardCard,
-	): { offered: boolean; load: ReturnType<typeof claimCapacityLine> } {
-		const load = access.value.isClient ? null : claimCapacityLine(
-			effectiveWorkload.value,
-			c.workload,
-			c.stageId,
-			stageOfCard(c)?.maxConcurrentIntensity ?? null,
-		);
-		const offered = viewerCanClaim(c, claimStages.value, providerStageIds, access.value.isClient, {
-			simulated: access.value.simulated,
-			overCap: load?.verdict.allowed === false,
+	function claimOffer(c: BoardCard): ClaimOffer {
+		return claimOfferOf(c, {
+			...access.value,
+			stages: claimStages.value,
+			seatedStageIds: providerStageIds,
+			workload: effectiveWorkload.value,
 		});
-		return { offered, load };
 	}
 
 	/**
@@ -1369,7 +1260,7 @@ export default function ProjectBoard(props: ProjectBoardProps): JSX.Element {
 		}, {
 			open: () => openDetail(c),
 			claim: () => requestClaim(c),
-			startWork: () => void startWork(c),
+			startWork: () => void pickup.start(c),
 			submitWork: onCreateSubmission,
 			fund: () => buyTicket(c),
 			moveTo: (columnId) => moveToColumn(c, columnId),
@@ -1567,15 +1458,15 @@ export default function ProjectBoard(props: ProjectBoardProps): JSX.Element {
 	return (
 		<div class="brd" data-scope={scope}>
 			{toolbar()}
-			{claimGate.value
+			{pickup.gate.value
 				? (
 					<InlineNotice
 						class="brd-funding"
 						align="start"
 						assertive
-						text={claimGate.value.message}
+						text={pickup.gate.value.message}
 						actionLabel={PAYOUT_SETUP_ACTION}
-						onAction={() => globalThis.location.assign(claimGate.value?.href ?? "")}
+						onAction={() => globalThis.location.assign(pickup.gate.value?.href ?? "")}
 					/>
 				)
 				: null}
@@ -1710,8 +1601,8 @@ export default function ProjectBoard(props: ProjectBoardProps): JSX.Element {
 						inBasket={basketTicketIds.value.has(viewing.slug ?? viewing.id) ||
 							basketTicketIds.value.has(viewing.id)}
 						onOpenBasket={openBasket}
-						onStartWork={(c) => void startWork(c)}
-						fundingBusy={starting.value}
+						onStartWork={(c) => void pickup.start(c)}
+						fundingBusy={pickup.starting.value}
 						onRefundPrepaid={(c, stageId) => void refundPrepaid(c, stageId)}
 						refundingStageId={refundingStage.value}
 						onClaim={claimOffer(viewing).offered ? (c) => requestClaim(c) : undefined}
@@ -1794,25 +1685,7 @@ export default function ProjectBoard(props: ProjectBoardProps): JSX.Element {
 
 			<BuyNowModal host="body" />
 
-			<ClaimTicketDialog
-				open={claimOpen}
-				title={claimTarget.value?.title ?? null}
-				busy={claimingId.value !== null}
-				error={claimError.value}
-				onClaim={(estimate) => {
-					const card = claimTarget.peek();
-					if (card) void claimTicket(card, undefined, estimate);
-				}}
-			/>
-
-			<CommitAcceptanceDialog
-				request={deedAsk}
-				onAccept={(stamp) => {
-					const card = claimAsked.peek();
-					claimAsked.value = null;
-					if (card) void claimTicket(card, stamp, claimEstimate.peek());
-				}}
-			/>
+			{pickup.dialogs()}
 
 			{boardStageId && access.value.isClient
 				? (

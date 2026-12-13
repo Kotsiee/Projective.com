@@ -60,6 +60,7 @@ import {
 	submissionsBase,
 } from "../core/submission-model.ts";
 import {
+	composerTickets,
 	type DevSeamState,
 	effectiveFormat,
 	effectiveHasTasks,
@@ -71,6 +72,7 @@ import {
 	readDevSeam,
 	resolveViewer,
 	resolveWorkflowActions,
+	UNCLAIMED_SUBMISSION_MESSAGE,
 	watchDevSeam,
 } from "../core/submission-access.ts";
 import {
@@ -395,9 +397,13 @@ export default function SubmissionExplorer(props: SubmissionExplorerProps): JSX.
 	 * create round-trips. Once the server answers, its id is held here, because "send this for review"
 	 * has to name the draft it is sending: without an id the endpoint can only insert, and the same
 	 * delivery is filed twice.
+	 *
+	 * `ticketId` is the ticket the draft was filed against. Sending names it again, because the send
+	 * door refuses a submission with no ticket, and the draft just created is sent from its stage,
+	 * where no unit is open to say which ticket it delivers (Decision #751 (c)).
 	 */
 	const localDraft = useSignal<
-		{ id: string | null; name: string; status: SubmissionStatus } | null
+		{ id: string | null; name: string; status: SubmissionStatus; ticketId: string | null } | null
 	>(null);
 	// The shared stage/ticket task checklist (bound by both the Tasks panel and the Pre-Submit modal).
 	const checklist = useSignal<TaskChecklist>(buildTaskChecklist(base, { hasTickets: true }));
@@ -468,7 +474,7 @@ export default function SubmissionExplorer(props: SubmissionExplorerProps): JSX.
 	// but a zero-length path, so it must be excluded).
 	const currentStageName =
 		breadcrumbs.value.find((c) => c.kind === "stage" && c.path.length > 0)?.label ?? null;
-	const tickets = fulfilsTickets(format) ? pageTickets.value : [];
+	const tickets = composerTickets(format, pageTickets.value, activeStageId()).picker;
 	const revisions = effectiveRevisions(review.value?.revisions ?? null, seam.value);
 	// The freelancer's side of a paid round (Decision #167): its escrow is held, so the work can start.
 	const paidRoundOpen = viewer.isFreelancer && effStatus === "revision_requested" &&
@@ -849,6 +855,7 @@ export default function SubmissionExplorer(props: SubmissionExplorerProps): JSX.
 			id: unit.id,
 			name: unit.name,
 			status: unit.status,
+			ticketId: unit.ticketId,
 		};
 		void reload(path.value);
 	}
@@ -868,14 +875,21 @@ export default function SubmissionExplorer(props: SubmissionExplorerProps): JSX.
 			workflowError.value = "Open a stage before creating a submission.";
 			return;
 		}
-		localDraft.value = { id: null, name: payload.name, status: "draft" };
+		// A One-Off shows no dropdown: its submission files against the viewer's ticket on this stage.
+		const ticketId = payload.ticketId ??
+			composerTickets(format, pageTickets.peek(), stageId).implied;
+		if (!ticketId && !fulfilsTickets(format)) {
+			workflowError.value = UNCLAIMED_SUBMISSION_MESSAGE;
+			return;
+		}
+		localDraft.value = { id: null, name: payload.name, status: "draft", ticketId };
 		workflowError.value = null;
 		workflowBusy.value = true;
 		const res = await SubmissionsService.create({
 			projectId,
 			channelId: scope === "channel" ? channelId ?? null : null,
 			stageId,
-			ticketId: payload.ticketId,
+			ticketId,
 			title: payload.name,
 			description: "",
 			submissionId: null,
@@ -925,7 +939,9 @@ export default function SubmissionExplorer(props: SubmissionExplorerProps): JSX.
 		if (workflowBusy.value) return;
 		const unit = activeUnit.value;
 		const draft = localDraft.value ??
-			(unit?.status === "draft" ? { id: unit.id, name: unit.name, status: unit.status } : null);
+			(unit?.status === "draft"
+				? { id: unit.id, name: unit.name, status: unit.status, ticketId: unit.ticketId }
+				: null);
 		if (!draft) {
 			workflowError.value = "Open your draft before submitting it.";
 			return;
@@ -947,7 +963,7 @@ export default function SubmissionExplorer(props: SubmissionExplorerProps): JSX.
 			projectId,
 			channelId: scope === "channel" ? channelId ?? null : null,
 			stageId,
-			ticketId: activeUnit.value?.ticketId ?? null,
+			ticketId: draft.ticketId ?? activeUnit.value?.ticketId ?? null,
 			// Present once the draft exists server-side, which turns this into a transition. Null only for
 			// a placeholder whose create never landed, where inserting is the correct thing to do.
 			submissionId: draft.id,

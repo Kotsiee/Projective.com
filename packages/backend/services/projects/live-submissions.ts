@@ -1089,7 +1089,7 @@ async function fetchViewerTickets(
 	if (stageIds.length === 0) return [];
 	const { data, error } = await db
 		.from("tickets")
-		.select("id, title")
+		.select("id, title, current_stage_id")
 		.in("current_stage_id", stageIds as string[])
 		.eq("current_assignee_id", viewerId)
 		.is("archived_at", null)
@@ -1097,10 +1097,15 @@ async function fetchViewerTickets(
 		.order("created_at", { ascending: true })
 		.limit(200);
 	if (error) return [];
-	return ((data ?? []) as unknown as { id: string; title: string | null }[]).map((row) => ({
+	return ((data ?? []) as unknown as {
+		id: string;
+		title: string | null;
+		current_stage_id: string | null;
+	}[]).map((row) => ({
 		id: row.id,
 		title: clampOr(row.title, 200, "Untitled ticket"),
 		kind: revisionTickets.has(row.id) ? "revision" : "ticket",
+		...(row.current_stage_id ? { stageId: row.current_stage_id } : {}),
 	}));
 }
 

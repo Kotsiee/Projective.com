@@ -348,6 +348,12 @@ export const SubmissionTicketOptionSchema = z.object({
 	id: z.string().min(1).max(80),
 	title: z.string().min(1).max(200),
 	kind: z.enum(["ticket", "revision"]),
+	/**
+	 * The stage the ticket sits on now (`projects.tickets.current_stage_id`): a submission files on that
+	 * stage only. Absent on an older read; a One-Off's composer reads it to find the master ticket on
+	 * the stage it is open on (Decision #751 flag (c)).
+	 */
+	stageId: z.string().max(80).optional(),
 });
 export type SubmissionTicketOption = z.infer<typeof SubmissionTicketOptionSchema>;
 // #endregion

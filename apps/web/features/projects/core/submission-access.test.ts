@@ -53,6 +53,7 @@ const SA: typeof import("./submission-access.ts") = await import(
 	await seamFreeUrl(new URL("./submission-access.ts", import.meta.url))
 );
 const {
+	composerTickets,
 	effectiveFormat,
 	effectiveHasTasks,
 	effectiveUnitStatus,
@@ -173,6 +174,36 @@ Deno.test("fails OPEN (pinned, reported): an unrecognised persona or team role r
 Deno.test("only a one-off fulfils no tickets", () => {
 	const formats: ProjectFormat[] = ["one_off", "pipeline", "session"];
 	assertEquals(formats.map(fulfilsTickets), [false, true, true]);
+});
+
+Deno.test("#751 (c): a One-Off files against the viewer's own ticket on the open stage, with no dropdown", () => {
+	const master = {
+		id: "t-master",
+		kind: "ticket" as const,
+		stageId: "m1",
+		title: "Product launch film",
+	};
+	// Claimed: the master ticket is implied, and the composer shows no dropdown.
+	assertEquals(composerTickets("one_off", [master], "m1"), { picker: [], implied: "t-master" });
+	// Nothing claimed yet: nothing to file against (the explorer says to claim first).
+	assertEquals(composerTickets("one_off", [], "m1"), { picker: [], implied: null });
+	// On another milestone than the one the ticket sits on, it is not the one this stage files.
+	assertEquals(composerTickets("one_off", [master], "m2"), { picker: [], implied: null });
+	// An older read without the stage still files against the one ticket.
+	const { stageId: _s, ...unstaged } = master;
+	assertEquals(composerTickets("one_off", [unstaged], "m1").implied, "t-master");
+	// Two of the viewer's tickets on one milestone bring the dropdown back.
+	const extra = { ...master, id: "t-extra", title: "Extra cut" };
+	assertEquals(composerTickets("one_off", [master, extra], "m1"), {
+		picker: [master, extra],
+		implied: null,
+	});
+});
+
+Deno.test("a ticket-fulfilling engagement keeps its dropdown and implies nothing", () => {
+	const t = { id: "t1", title: "Icons", kind: "ticket" as const, stageId: "s1" };
+	assertEquals(composerTickets("pipeline", [t], "s1"), { picker: [t], implied: null });
+	assertEquals(composerTickets("pipeline", [], "s1"), { picker: [], implied: null });
 });
 
 Deno.test("the simulated project type and task flag win; without an override the server's stand", () => {

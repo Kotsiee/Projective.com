@@ -21,6 +21,11 @@
 	color: var(--text-secondary);
 }
 
+/* The refusal's fix sits under it, at the body's start edge, never stretched across the column. */
+.claim-dialog__fix {
+	align-self: flex-start;
+}
+
 .claim-dialog__actions {
 	display: contents;
 }

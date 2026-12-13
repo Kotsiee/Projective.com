@@ -66,6 +66,9 @@ import {
 } from "../core/board-access.ts";
 import { resolveSessionKind } from "../core/session-model.ts";
 import { withStageStarts } from "../core/stage-opening.ts";
+import { claimOfferOf, providerSeatIds } from "../core/ticket-claim.ts";
+import { effectiveWorkload, ensureWorkload } from "../core/workload-state.ts";
+import { useTicketClaim } from "../hooks/useTicketClaim.tsx";
 import type { DevStageStart } from "@web/utils/dev-seam.ts";
 import { tierWord, timelineItemOf, toGanttItem, toGanttLane } from "../core/timeline-model.ts";
 import {
@@ -165,6 +168,19 @@ export default function ProjectTimeline(props: ProjectTimelineProps): JSX.Elemen
 		ssrBaseline.viewerSeated,
 	]);
 
+	/**
+	 * Claim and Start work on a ticket opened here (`useTicketClaim`, the board's own flow). A One-Off
+	 * has no board — its board IS this timeline — so without it a bought One-Off's master ticket could
+	 * never be claimed, nor submitted against (Decision #751 flag (c)).
+	 */
+	const pickup = useTicketClaim({
+		projectId: props.projectId,
+		onCard: (saved) =>
+			patchBoard((b) => ({ ...b, cards: b.cards.map((c) => (c.id === saved.id ? saved : c)) })),
+		onReread: (card) => void reread(card),
+		toast: (message) => toast(message),
+	});
+
 	useEffect(() => {
 		restoreTimelineZoom();
 		if (!initial) void loadFallback();
@@ -260,6 +276,22 @@ export default function ProjectTimeline(props: ProjectTimelineProps): JSX.Elemen
 	/** The stage a lane resolves to (`null` for the backlog lane). */
 	function stageOfLane(laneId: string): string | null {
 		return page.value?.lanes.find((l) => l.id === laneId)?.stageId ?? null;
+	}
+	// The provider side's own load, read once, so a Claim the server withholds for a cap can still be
+	// offered with the cap's sentence rather than vanishing (the board's rule, PROJECTS ST4).
+	useSignalEffect(() => {
+		if (!access.value.isClient) ensureWorkload();
+	});
+	/** Whether Claim is offered on a ticket here: the board's one rule (`claimOfferOf`). */
+	function claimOffered(card: BoardCard): boolean {
+		const a = access.value;
+		const stages = withStageStarts(stagesOf(), forcedStageStart.value, nowMs.value);
+		return claimOfferOf(card, {
+			...a,
+			stages,
+			seatedStageIds: providerSeatIds(a, stages, board.value?.viewerStageIds ?? []),
+			workload: effectiveWorkload.value,
+		}).offered;
 	}
 	function toast(msg: string): void {
 		notice.value = msg;
@@ -618,6 +650,10 @@ export default function ProjectTimeline(props: ProjectTimelineProps): JSX.Elemen
 						onOpenBasket={openBasket}
 						onRefundPrepaid={(c, stageId) => void refundPrepaid(c, stageId)}
 						refundingStageId={refundingStage.value}
+						onStartWork={(c) => void pickup.start(c)}
+						fundingBusy={pickup.starting.value}
+						onClaim={claimOffered(viewing) ? (c) => pickup.request(c) : undefined}
+						claimBusy={pickup.claimingId.value === viewing.id}
 						onSettled={(c, message) => {
 							if (message) toast(message);
 							void reread(c);
@@ -627,6 +663,8 @@ export default function ProjectTimeline(props: ProjectTimelineProps): JSX.Elemen
 				: null}
 
 			<BuyNowModal host="body" />
+
+			{pickup.dialogs()}
 
 			{frame?.kind === "file" && !frame.input?.standalone
 				? (

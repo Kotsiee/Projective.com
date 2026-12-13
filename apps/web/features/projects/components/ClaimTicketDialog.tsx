@@ -27,6 +27,11 @@ export interface ClaimTicketDialogProps {
 	busy: boolean;
 	/** The last claim's refusal, or `null`. */
 	error: string | null;
+	/**
+	 * The refusal's own fix, beside it: the earning gate's "Verify and set up payouts" on a surface
+	 * with no banner of its own to carry it (`useTicketClaim`).
+	 */
+	errorAction?: { label: string; onAction: () => void };
 	/** Claim, carrying the estimate as an ISO instant, or `undefined` for none. */
 	onClaim: (estimatedDeliveryAt: string | undefined) => void;
 }
@@ -116,6 +121,17 @@ export function ClaimTicketDialog(props: ClaimTicketDialogProps): JSX.Element {
 						>
 							{error}
 						</Message>
+					)
+					: null}
+				{error && props.errorAction
+					? (
+						<Button
+							class="claim-dialog__fix"
+							label={props.errorAction.label}
+							variant="text"
+							size="sm"
+							onClick={props.errorAction.onAction}
+						/>
 					)
 					: null}
 			</div>
