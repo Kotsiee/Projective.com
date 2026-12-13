@@ -54,7 +54,7 @@
 		"pdfjs-dist": "npm:pdfjs-dist@6.3.289",
 		"pdfjs-dist/": "npm:/pdfjs-dist@6.3.289/",
 		"pixi.js": "npm:pixi.js@^8.17.1",
-		"preact": "npm:preact@^10.29.0",
+		"preact": "npm:preact@^10.29.8",
 		"quill": "npm:quill@^2.0.3",
 		"quill/": "npm:/quill@^2.0.3/",
 		"quill-delta-to-html": "npm:quill-delta-to-html@^0.12.1",
