@@ -32,7 +32,7 @@ import { type Bitmap, decodeImage, encodeWebp, placeholderOf, renderCrop, resize
  *
  * Ingest and render return the placeholder facts (BlurHash + colour summary) computed from the
  * smallest tier.
- * Run inside the Worker by `image-worker.ts`; importable directly by tests.
+ * Run inside the decoder sandbox by `image-worker.ts`; importable directly by tests.
  */
 
 // #region Types
@@ -86,6 +86,17 @@ export interface StillsResult {
 /** What a job resolves with: a `stills` job its stills, the others their tiers. */
 export type ImageJobOutput<J extends ImageJob> = J extends StillsJob ? StillsResult
 	: ImageJobResult;
+
+/** The pipeline's one message to a decoder: run `job`, and answer with the same `id`. */
+export interface ImageJobRequest {
+	id: number;
+	job: ImageJob;
+}
+
+/** A decoder's one reply per request. `rejection` marks a refusal of the INPUT, not a fault. */
+export type ImageJobReply =
+	| { id: number; ok: true; result: ImageJobResult | StillsResult }
+	| { id: number; ok: false; rejection: boolean; message: string };
 
 /** The buffers a worker reply transfers rather than copies. */
 export function transferablesOf(result: ImageJobResult | StillsResult): ArrayBuffer[] {

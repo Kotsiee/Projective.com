@@ -6,8 +6,8 @@
 > keeps rendering pages, pinned at the version `deno.lock` holds, until RT10 removes it. It is
 > replaced, never copied into the repo whole.
 >
-> **Verified against code 2026-12-13 at `30759819`.** 8 open, 2 partly done, 2 done (RT1, RT2,
-> §0.0). Runnable now: RT3 (alone, §0.2), RT5 (step 3), RT6, RT7.
+> **Verified against code 2026-12-13 at `30759819`.** 7 open, 2 partly done, 3 done (RT1, RT2,
+> RT7, §0.0). Runnable now: RT3 (alone, §0.2), RT5 (step 3), RT6.
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -28,6 +28,7 @@ so each can be rolled back on its own.
 | :- | :---------- | :----- | :------ |
 | RT1 | Runtime code calls Web-standard and `node:` APIs, never `Deno.*`: the link scanner's pinned socket on `node:dns` + `node:tls` (`link-fetch.test.ts`), `runtime-neutral.contract.test.ts` with an allowlist each later prompt shrinks, PRD-G12 opened (#756) | `698eed83` | `068cb7ca` |
 | RT2 | The shared cache tier is one `SharedStore` interface (`core/shared-store.ts`) over Deno KV (moved unchanged), an in-process store and Valkey, picked by `SHARED_STORE_URL`; one conformance suite on every adapter (#757) | `fd4159b0` | `10ec81c2` |
+| RT7 | The media decoder's sandbox works on both runtimes: one `spawnDecoder` seam (`services/media/decoder-sandbox.ts`) over the Deno Worker (unchanged) and, on Node, a child process under `--permission` with read scoped to its own code, `packages/types` and the installed npm packages, an empty environment, a self-check before its first job, and no start below Node 25; each refusal proven on each runtime (`decoder-sandbox.test.ts`), variants byte-identical across both (#756 (E)(d)) | `RT7SHA` | `e0dcc362` |
 
 ### 0.1 What moves, and which prompt moves it
 
@@ -43,7 +44,6 @@ Measured at `30759819` (Decision #756 (B)).
 | The Fresh build plugin and the `vite.config.ts` workarounds that exist only for it                                               | `@fresh/plugin-vite`; `pinDenoRegistrySpecifiers`, `dedupeFreshStaticAssets`                                  | RT9, RT10       |
 | Client navigation: Partials and `f-client-nav`                                                                                   | 17 files; `apps/web/utils/client-nav.ts` and `partial-swap.ts` already ours                                  | RT10            |
 | The 108 files that import `fresh` / `fresh/runtime`                                                                              | 108 files                                                                                                    | RT10            |
-| The media decoder Worker's `deno.permissions` sandbox                                                                            | `packages/backend/services/media/pipeline.ts`                                                                | RT7             |
 | Scripts and tasks                                                                                                                | 18 scripts (123 `Deno.*` uses), every `deno task`                                                            | RT8             |
 | The server entry, the image and the runtime cutover                                                                              | `deploy/server.ts`, `Dockerfile`, `deno.json` `serve`                                                        | RT11            |
 | Preact 10 → 11                                                                                                                   | `preact`, `@preact/signals`, `preact-render-to-string`                                                       | RT12            |
@@ -59,11 +59,10 @@ off Deno. What ships to the browser changes only in RT9's boot script and island
 | Build    | **RT4**  | Step 5 only: the `test:node` task (steps 1–4 landed)                                                    | After RT3.                                                                                                                                                                                                                   |
 | HTTP     | **RT5**  | `apps/web/features/http/core/api-prefixes.ts` (the switch-over); the four `_middleware.ts` files read only | Now (step 3). The owner ruled to run RT5 before CFG1 (2026-12-13): RT5 runs the `_middleware.ts` files through their own default exports, so CFG1 can edit them beside it. Never beside OPS8. |
 | Spike    | **RT6**  | Nothing in the shared tree (a copy outside it)                                                         | Now. Lands only its finding and the owner's ruling on §0.3 2.                                                                                                                                                                |
-| Backend  | **RT7**  | `packages/backend/services/media/pipeline.ts` and its decoder entry                                   | Now (RT1 met).                                                                                                                                                                                                               |
 | Tools    | **RT8**  | `scripts/**`, the root `package.json` scripts                                                          | After RT4 step 5.                                                                                                                                                                                                            |
 | Render   | **RT9**  | The new render package, `vite.config.ts`, `apps/web/client.ts`, the page parity harness                | After RT6's ruling and RT5 (it reuses RT5's route table); RT4's steps 1–4 have landed. Never beside a session editing `vite.config.ts`.                                                                                    |
 | Render   | **RT10** | The 108 `fresh` importers (by codemod), the Partials files, `deno.json` / `deno.lock`, `vite.config.ts` | After RT9. The staging flip needs OPS7 (staging must exist); the production flip is the owner's word (§0.3 3). The codemod runs from a script re-run on the current tree just before committing.                          |
-| Cutover  | **RT11** | `deploy/`, `Dockerfile`, `deno.json` tasks, DEPLOYMENT_RUNBOOK.md                                      | Last of the migration: after RT3–RT10 (RT1 and RT2 met) and OPS7.                                                                                                                                                            |
+| Cutover  | **RT11** | `deploy/`, `Dockerfile`, `deno.json` tasks, DEPLOYMENT_RUNBOOK.md                                      | Last of the migration: after RT3–RT6 and RT8–RT10 (RT1, RT2 and RT7 met) and OPS7.                                                                                                                                           |
 | Upgrade  | **RT12** | `preact`, `@preact/signals`, `preact-render-to-string` and what their majors break                     | After RT10. Independent of RT11; never in the same release as it.                                                                                                                                                            |
 
 ### 0.3 Human stops on this path
@@ -402,37 +401,6 @@ marker (W or C) with its CSS fix count, the serialiser decision, the Preact inte
 numbers, and a rewritten DESIGN block for RT9. Then ask the owner to rule §0.3 2. Do not start RT9.
 ```
 
-### RT7 — The media decoder sandbox works on both runtimes
-
-> **Status 2026-12-14:** open; nothing landed. Its wait on RT1 is met.
-
-```text
-PROMPT RT7: Move the media pipeline's decoder from a Deno permission-scoped Worker to a sandbox
-that works on Deno today and on Node, with the same refusals.
-
-ROLE: Backend engineer, security-sensitive. App lane: no migration.
-
-CONTEXT: packages/backend/services/media/pipeline.ts:135 spawns new Worker(url, { deno:
-{ permissions: { read: "inherit", env: false, net: false, write: false, run: false, ffi: false,
-sys: false } } }); deno.json's "unstable": ["worker-options"] exists for it; #512 (f) records why
-read must be "inherit". Node's worker_threads have no per-thread permissions; Node's permission
-model (--permission with --allow-fs-read) applies per process.
-
-STEPS:
-  1. A spawnDecoder() seam with two implementations chosen at runtime: the Deno Worker, unchanged,
-     and a Node child process (child_process.fork with --permission and --allow-fs-read scoped to
-     the codec WASM and the input), talking over the same message protocol.
-  2. Tests that prove the refusals on each runtime: no network, no write, no env, no child
-     process. The Node half runs in RT4's lane.
-  3. Delete pipeline.ts's line from RT1's allowlist.
-
-ACCEPTANCE: the media tests pass on Deno; the refusal tests pass on Node; an avatar and a gallery
-upload walk produce the same variants as before.
-
-SAME CHANGE: SYSTEM_ARCHITECTURE §The Public Profile's media pipeline paragraph and the deno.json
-unstable comment.
-```
-
 ### RT8 — Scripts and tasks run on Node
 
 > **Status 2026-12-14:** open; waits on RT4 step 5 (the fix list step 3 works down), which waits on
@@ -557,7 +525,7 @@ names Fresh.
 
 ### RT11 — The runtime cutover: Node serves production
 
-> **Status 2026-12-14:** open; waits on RT3–RT10 and OPS7 (RT1 and RT2 met). Not runnable.
+> **Status 2026-12-14:** open; waits on RT3–RT6, RT8–RT10 and OPS7 (RT1, RT2 and RT7 met). Not runnable.
 
 ```text
 PROMPT RT11: Serve Projective on Node.js LTS: Hono as the server, serving /api (RT5) and pages
@@ -568,10 +536,14 @@ ROLE: Platform engineer, with the owner for the hosted steps.
 
 STEPS:
   1. deploy/server.node.ts: @hono/node-server; liveness; the Hono app with /api and pages.
-  2. The Dockerfile on the chosen even-numbered Node LTS image, 24 or later: core/cache.ts's
-     ArcCache.through calls Promise.try, which Node has only from 24 (#757 (F)(b)); .env loading by
-     process.loadEnvFile in place of @std/dotenv; the permission set #512 (f) records, restated
-     for Node's permission model or recorded as dropped. The image keeps production
+  2. The Dockerfile on the chosen even-numbered Node LTS image, 26 or later: the media
+     decoder's sandbox refuses the network only from Node 25, and below it no decoder starts
+     (#756 (E)(d)), and core/cache.ts's ArcCache.through calls Promise.try, which Node has only
+     from 24 (#757 (F)(b)); .env loading by process.loadEnvFile in place of @std/dotenv; the
+     permission set #512 (f) records, restated for Node's permission model or recorded as
+     dropped. A server under --permission also needs --allow-child-process, or no decoder starts
+     (decoderSandboxProblem names it). Run decoder-sandbox.test.ts on the image's Node: its
+     network case is proven only from Node 25. The image keeps production
      dependencies only. Since RT4, the build stage's deno install also installs the package.json
      devDependencies (typescript, vitest, @types/node: about 35 MB unpacked on linux-x64), and the
      runtime stage copies them in with /app.

@@ -9,7 +9,7 @@
 		"./apps/web"
 	],
 	"nodeModulesDir": "auto",
-	"$comment:unstable": "worker-options lets the media pipeline spawn its decoder Worker with read-only permissions (packages/backend/services/media/pipeline.ts); without it `new Worker` with `deno.permissions` exits the process.",
+	"$comment:unstable": "worker-options lets the media pipeline spawn its decoder Worker with read-only permissions on Deno (spawnDecoder, packages/backend/services/media/decoder-sandbox.ts); without it `new Worker` with `deno.permissions` exits the process. On Node the same decoder runs in a child process under Node's permission model instead (RT7, Decision #756 (E)(d)), so this flag leaves with Deno at RT11.",
 	"unstable": ["worker-options"],
 	"$comment:compilerOptions": "Deno 2 type-checks a folder from the tsconfig.json beside its package.json whenever no deno.json above it sets compilerOptions. This block keeps Deno on deno.json alone (strict is already Deno's default, so it changes nothing), which leaves the tsconfig.json files to Node tooling: tsc, and Vite's and Vitest's esbuild (Decision #756, RT4). packages/backend/core/workspace-alias.contract.test.ts fails if it is removed.",
 	"compilerOptions": {

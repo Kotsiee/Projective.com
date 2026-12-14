@@ -22,7 +22,7 @@ import {
  * frame — and nothing past {@link decodeImage} knows which one produced a bitmap. Crop, rotation and
  * resampling are this module's own arithmetic, driven by the shared crop model.
  *
- * This module is CPU-bound and runs inside the pipeline Worker (`image-worker.ts`), never on the
+ * This module is CPU-bound and runs inside the decoder sandbox (`image-worker.ts`), never on the
  * request thread: a 12-megapixel decode is most of a second of JavaScript, and on the SSR thread it
  * would stall every other request the server is handling.
  */

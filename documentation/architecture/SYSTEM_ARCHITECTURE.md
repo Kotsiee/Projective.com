@@ -2428,11 +2428,21 @@ functions and writes through `org.save_profile` / `org.set_profile_avatar` / `or
    **sniffs the magic bytes** — the declared type and extension are never trusted — and refuses and
    deletes anything that is not a picture or video it can read (`quarantined` for an executable or
    markup file, `error` otherwise).
-3. **Decode + tier in a Worker pool** (`image-worker.ts`, `image-codec.ts`): decoding is itself the
-   proof the file is the picture it claims to be; three WebP tiers are written per the SSOT's
-   `TIER_LONG_EDGE`, never upscaled, with a BlurHash and colour summary for the placeholder. A video
-   is never decoded server-side: the browser extracts its poster still, which is sniffed and tiered
-   like any image.
+3. **Decode + tier in a sandboxed decoder pool** (`pipeline.ts`, `image-worker.ts`,
+   `image-codec.ts`): decoding is itself the proof the file is the picture it claims to be; three
+   WebP tiers are written per the SSOT's `TIER_LONG_EDGE`, never upscaled, with a BlurHash and
+   colour summary for the placeholder. A video is never decoded server-side: the browser extracts
+   its poster still, which is sniffed and tiered like any image. The decoder meets hostile bytes
+   first, so it runs with no environment (the service-role key), no network, no writes and no child
+   processes, behind one seam (`decoder-sandbox.ts` `spawnDecoder`; RT7, #756 (E)(d)). On Deno
+   it is a module Worker whose `deno.permissions` keep only the server's read (deno.json's
+   `"unstable": ["worker-options"]`; #512 (f)). On Node it is a child process under
+   `--permission` that reads only the media folder, `packages/types` and the installed npm
+   packages (`node_modules`). It starts with an empty environment, because Node's permission model
+   has no env scope, and checks its own grants before it reads a job (`decoder-host.ts`). Node
+   refuses the network only from 25 (`--allow-net`), so on an older Node the pool starts no
+   decoder and answers unavailable. `decoder-sandbox.test.ts` proves each refusal on each runtime,
+   and both runtimes write byte-identical variants.
 4. **Admit** the original to the owner's private library (`personal/users/{id}/library/{asset}/…`),
    write `files.item_variants`, mark `uploaded`, delete the quarantine object. A pipeline or storage
    failure resets the row so a retry can finish it.
@@ -3554,7 +3564,8 @@ Deno 2.x provides a hardened environment that we strictly configure through perm
   the S3-compatible endpoints cannot be a closed list (providers spec §2.2), and `env.ts` and the
   npm clients read many names. There is no `run`, `ffi`, `write` or `sys`: the image smoke
   needed none, and Deno KV's default store needs no grant. A Worker inherits its parent's
-  read, so the media decoder reads only the app and the cache. `scripts/deploy-image.test.ts` holds
+  read, so the media decoder reads only the app and the cache (under Node it is a child process
+  with a narrower read of its own, §The Public Profile). `scripts/deploy-image.test.ts` holds
   the task and the CMD equal; a new permission changes both, with its reason here. `deno task
   share` keeps `-A`: it runs on a developer's machine, never a hosted target.
 - **Runtime-neutral code (Decision #756):** runtime code under `packages/` and `apps/web/` calls
@@ -3571,8 +3582,8 @@ Deno 2.x provides a hardened environment that we strictly configure through perm
   `link-fetch.test.ts` pins each of these. `packages/backend/core/runtime-neutral.contract.test.ts`
   fails when a non-test file names `Deno` (comments and string text stripped). Its allowlist holds
   only the files another work order moves: `env.ts`, the one env reader (RT11),
-  `client-key.ts` (OPS8), the Deno KV adapter (`shared-store-deno-kv.ts`, RT11) and the media
-  decoder's Worker (RT7). Each of
+  `client-key.ts` (OPS8), the Deno KV adapter (`shared-store-deno-kv.ts`, RT11) and the test
+  shim's runner (`packages/testing/core/runner.ts`, RT11). Each of
   those orders deletes its own line, and the test fails on a line whose file no longer names `Deno`.
   Test files and test support move under RT3.
 - **Input Validation:** Every API route handler uses Zod schemas from `@projective/types` to parse
