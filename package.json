@@ -22,6 +22,7 @@
 		"./packages/backend",
 		"./packages/types",
 		"./packages/i18n",
+		"./packages/testing",
 		"./apps/web"
 	],
 	"scripts": {

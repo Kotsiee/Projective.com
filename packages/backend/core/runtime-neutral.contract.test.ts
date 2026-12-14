@@ -28,6 +28,7 @@ const ALLOWLIST: Readonly<Record<string, string>> = {
 	"apps/web/utils/csp.ts": "CFG1 (a direct env read)",
 	"apps/web/utils/client-key.ts": "OPS8 (Deno.Addr)",
 	"packages/backend/core/shared-store-deno-kv.ts": "RT11 (the Deno KV adapter; Decision #757)",
+	"packages/testing/core/runner.ts": "RT11 (the test shim hands tests to Deno.test)",
 	"packages/backend/services/media/pipeline.ts": "RT7 (the decoder Worker's sandbox)",
 };
 // #endregion

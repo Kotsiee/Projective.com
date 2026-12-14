@@ -141,6 +141,9 @@
 			"@projective/i18n/hooks": [
 				"./packages/i18n/hooks/useT.ts"
 			],
+			"@projective/testing": [
+				"./packages/testing/mod.ts"
+			],
 			"@projective/types": [
 				"./packages/types/mod.ts"
 			],
