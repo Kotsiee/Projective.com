@@ -40,6 +40,7 @@
 
 import { EMBED_FRAME_ORIGINS } from "@projective/types/files";
 import { isProductionEnv } from "@web/utils/app-env.ts";
+import { supabasePublicUrlEnv } from "@projective/backend/core/env.ts";
 
 /** Page-scoped loosenings of the platform policy; each is off unless a profile asks for it. */
 export interface CspRelaxations {
@@ -166,6 +167,14 @@ export function frameOptionsFor(policy: string | null): "DENY" | "SAMEORIGIN" {
 const cachedHeaders = new Map<CspProfile, string>();
 
 /**
+ * The Supabase origin the policy admits: the origin a browser reaches (`SUPABASE_PUBLIC_URL`, else
+ * `SUPABASE_URL`), the same one every public storage URL is built on. `null` when neither is set.
+ */
+export function cspSupabaseOrigin(): string | null {
+	return originOf(supabasePublicUrlEnv());
+}
+
+/**
  * The `Content-Security-Policy` header for a profile, built once per process on first use (it
  * depends only on the environment). Lazily, not at module load: under the dev server this module
  * can be imported before `main.ts` has loaded `.env`, and a policy built then silently omitted the
@@ -176,7 +185,7 @@ export function cspHeaderFor(profile: CspProfile): string {
 	if (cached !== undefined) return cached;
 	const header = contentSecurityPolicy({
 		dev: !isProductionEnv(),
-		supabaseOrigin: originOf(Deno.env.get("SUPABASE_PUBLIC_URL") ?? Deno.env.get("SUPABASE_URL")),
+		supabaseOrigin: cspSupabaseOrigin(),
 		relax: PROFILE_RELAXATIONS[profile],
 		base: profile === "inspector" ? "viewer" : undefined,
 	});

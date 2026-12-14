@@ -1,5 +1,13 @@
 import { assert, assertEquals } from "@std/assert";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { test } from "@projective/testing";
+import {
+	codeLinesMatching,
+	codeOnly,
+	isTestPath,
+	REPO,
+	sourceFiles,
+} from "./source-scan.testing.ts";
 
 /**
  * runtime-neutral.contract — runtime code under `packages/` and `apps/web/` names no `Deno` API
@@ -20,12 +28,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
  * (`PLATFORM_MIGRATION_BUILD_PROMPTS.md`, `OPERATIONS_BUILD_PROMPTS.md`).
  */
 const ALLOWLIST: Readonly<Record<string, string>> = {
-	"packages/backend/core/env.ts": "RT11 (the one env reader; CFG1 holds the file)",
-	"packages/backend/services/ops/ScheduledJobsBackendService.ts": "CFG1 (a direct env read)",
-	"apps/web/routes/_middleware.ts": "CFG1 (a direct env read)",
-	"apps/web/routes/api/_middleware.ts": "CFG1 (a direct env read)",
-	"apps/web/utils/app-env.ts": "CFG1 (a direct env read)",
-	"apps/web/utils/csp.ts": "CFG1 (a direct env read)",
+	"packages/backend/core/env.ts": "RT11 (the one env reader, env-contract.contract.test.ts)",
 	"apps/web/utils/client-key.ts": "OPS8 (Deno.Addr)",
 	"packages/backend/core/shared-store-deno-kv.ts": "RT11 (the Deno KV adapter; Decision #757)",
 	"packages/testing/core/runner.ts": "RT11 (the test shim hands tests to Deno.test)",
@@ -34,137 +37,16 @@ const ALLOWLIST: Readonly<Record<string, string>> = {
 // #endregion
 
 // #region Scan
-const REPO = new URL("../../../", import.meta.url);
 const ROOTS = ["packages", "apps/web"];
-const SKIP_DIRS = new Set(["node_modules", "_fresh", "dist", "coverage"]);
-const SOURCE = /\.(?:m?[jt]sx?)$/;
-const TEST_FILE = /(?:\.test\.tsx?|_test\.tsx?|\.testing\.tsx?|\.spec\.tsx?)$/;
-const TEST_DIRS = ["apps/web/tests/"];
-
-/** Every source file under the roots, as a repository path with `/` separators. */
-function sourceFiles(): string[] {
-	const files: string[] = [];
-	const walk = (rel: string) => {
-		for (const entry of readdirSync(new URL(`${rel}/`, REPO), { withFileTypes: true })) {
-			const path = `${rel}/${entry.name}`;
-			if (entry.isDirectory()) {
-				if (!SKIP_DIRS.has(entry.name) && !entry.name.startsWith(".")) walk(path);
-			} else if (entry.isFile() && SOURCE.test(entry.name)) files.push(path);
-		}
-	};
-	for (const root of ROOTS) walk(root);
-	return files.sort();
-}
-
-/** Whether a path is a test or test support, which RT3 moves rather than this rule. */
-function isTestPath(path: string): boolean {
-	return TEST_FILE.test(path) || TEST_DIRS.some((dir) => path.startsWith(dir));
-}
-
-/** Whether `/` at the end of `code` would open a regular expression rather than divide. */
-function regexMayStart(code: string): boolean {
-	const before = code.trimEnd();
-	const last = before.slice(-1);
-	return last === "" || /[(,=:[!&|?{};+\-*%~^]/.test(last) ||
-		/\b(?:return|typeof|case|in|of|void|delete|new|throw|yield|await)$/.test(before);
-}
-
-/**
- * `source` with its comments and the text of its string, template and regular-expression literals
- * blanked, line breaks kept so line numbers survive. A tripwire, not a parser: a quote in JSX text
- * blanks the rest of its line, which can hide a use there but never invents one.
- */
-function codeOnly(source: string): string {
-	let out = "";
-	let i = 0;
-	const n = source.length;
-	const templates: number[] = [];
-	let depth = 0;
-	const blank = (text: string) => text.replace(/[^\n]/g, " ");
-	const readTemplate = () => {
-		while (i < n) {
-			const ch = source[i];
-			if (ch === "\\") {
-				out += blank(source.slice(i, i + 2));
-				i += 2;
-			} else if (ch === "`") {
-				out += "`";
-				i++;
-				return;
-			} else if (ch === "$" && source[i + 1] === "{") {
-				out += "${";
-				i += 2;
-				templates.push(depth);
-				depth = 0;
-				return;
-			} else {
-				out += blank(ch);
-				i++;
-			}
-		}
-	};
-	while (i < n) {
-		const ch = source[i];
-		const next = source[i + 1];
-		if (ch === "/" && next === "/") {
-			while (i < n && source[i] !== "\n") i++;
-		} else if (ch === "/" && next === "*") {
-			const end = source.indexOf("*/", i + 2);
-			const stop = end === -1 ? n : end + 2;
-			out += blank(source.slice(i, stop));
-			i = stop;
-		} else if (ch === "'" || ch === '"') {
-			let j = i + 1;
-			while (j < n && source[j] !== ch && source[j] !== "\n") j += source[j] === "\\" ? 2 : 1;
-			out += ch + " ".repeat(Math.max(0, Math.min(j, n) - i - 1)) + ch;
-			i = j + 1;
-		} else if (ch === "`") {
-			out += "`";
-			i++;
-			readTemplate();
-		} else if (ch === "/" && regexMayStart(out)) {
-			let j = i + 1;
-			let inClass = false;
-			while (j < n && source[j] !== "\n") {
-				const c = source[j];
-				if (c === "\\") j++;
-				else if (c === "[") inClass = true;
-				else if (c === "]") inClass = false;
-				else if (c === "/" && !inClass) break;
-				j++;
-			}
-			if (j < n && source[j] === "/") {
-				out += "/" + " ".repeat(j - i - 1) + "/";
-				i = j + 1;
-			} else {
-				out += ch;
-				i++;
-			}
-		} else if (ch === "}" && depth === 0 && templates.length > 0) {
-			out += "}";
-			i++;
-			depth = templates.pop() ?? 0;
-			readTemplate();
-		} else {
-			if (ch === "{") depth++;
-			if (ch === "}") depth--;
-			out += ch;
-			i++;
-		}
-	}
-	return out;
-}
 
 /** The 1-based lines of `source` whose code names the `Deno` global. */
 function denoLines(source: string): number[] {
-	return codeOnly(source).split("\n").flatMap((line, index) =>
-		/(?<![\w$.])Deno\b|\bglobalThis\s*\.\s*Deno\b/.test(line) ? [index + 1] : []
-	);
+	return codeLinesMatching(source, /(?<![\w$.])Deno\b|\bglobalThis\s*\.\s*Deno\b/);
 }
 // #endregion
 
 // #region Contract
-Deno.test("codeOnly blanks comments and literal text, and keeps code and line numbers", () => {
+test("codeOnly blanks comments and literal text, and keeps code and line numbers", () => {
 	const source = [
 		"// Deno.env in a line comment",
 		"/* Deno.openKv in a block",
@@ -181,9 +63,9 @@ Deno.test("codeOnly blanks comments and literal text, and keeps code and line nu
 	assert(codeOnly(source).includes("total / count / 2"));
 });
 
-Deno.test("no runtime file under packages/ or apps/web/ names Deno, outside the allowlist", () => {
+test("no runtime file under packages/ or apps/web/ names Deno, outside the allowlist", () => {
 	const offenders: string[] = [];
-	for (const path of sourceFiles()) {
+	for (const path of sourceFiles(ROOTS)) {
 		if (isTestPath(path) || path in ALLOWLIST) continue;
 		const lines = denoLines(readFileSync(new URL(path, REPO), "utf8"));
 		for (const line of lines) offenders.push(`${path}:${line}`);
@@ -196,7 +78,7 @@ Deno.test("no runtime file under packages/ or apps/web/ names Deno, outside the 
 	);
 });
 
-Deno.test("every allowlisted file exists and still names Deno, so the allowlist only shrinks", () => {
+test("every allowlisted file exists and still names Deno, so the allowlist only shrinks", () => {
 	const stale = Object.entries(ALLOWLIST).flatMap(([path, owner]) => {
 		const url = new URL(path, REPO);
 		if (!existsSync(url)) return [`${path} (${owner}): the file is gone`];

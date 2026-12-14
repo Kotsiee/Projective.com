@@ -5,15 +5,15 @@
  * server-side cookies (`pj.dev.age`, `pj.dev.operator-mode`, `pj.dev.operator`, `pj.dev.payout`,
  * `pj.dev.plan-gates`) — is honoured only when `DENO_ENV` says `development` by name, so a deploy
  * that forgets the variable fails closed. The dev tasks (`deno task dev`, `dev:mock`) set it.
+ *
+ * The variable is read through `core/env.ts` (`denoEnv()`), the one environment reader.
  */
 
-/** The environment name: `DENO_ENV` lowercased, `production` when unset or unreadable. */
+import { denoEnv } from "@projective/backend/core/env.ts";
+
+/** The environment name: `DENO_ENV` lowercased, `production` when unset, empty or unreadable. */
 export function appEnv(): string {
-	try {
-		return (Deno.env.get("DENO_ENV") || "production").trim().toLowerCase();
-	} catch {
-		return "production";
-	}
+	return denoEnv().trim().toLowerCase();
 }
 
 /** Whether `DENO_ENV` is explicitly `development` — the only environment a dev override counts in. */

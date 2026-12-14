@@ -315,9 +315,9 @@ Deno.test("rule turnstile — Cloudflare's published test keys are refused (#447
 	);
 });
 
-Deno.test("rule use-mocks — either name of the no-database switch set true", async () => {
+Deno.test("rule use-mocks — the no-database switch set true", async () => {
 	await failsOn("staging", { USE_MOCKS: "true" }, "use-mocks", "USE_MOCKS");
-	await failsOn("production", { VITE_USE_MOCKS: "TRUE" }, "use-mocks", "VITE_USE_MOCKS");
+	await failsOn("production", { USE_MOCKS: "TRUE" }, "use-mocks", "USE_MOCKS");
 	assertEquals(broken("production", variant("production", { USE_MOCKS: "false" })), []);
 });
 
@@ -519,7 +519,7 @@ Deno.test("manifest — names are unique, planned keys name their work order, co
 		}
 	}
 	assertFalse(
-		requiredIn("production").includes("OPS_HEALTH_TOKEN"),
+		requiredIn("production").includes("CLIENT_ADDRESS_HEADER"),
 		"a planned key is never required",
 	);
 });

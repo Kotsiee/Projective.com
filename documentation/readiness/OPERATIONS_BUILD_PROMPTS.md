@@ -6,8 +6,8 @@
 > with OPS8–OPS10 around it) and the env contract and the vault key's rotation (CFG1, CFG2). Decision
 > #512 rules the deployment (ruled 2026-12-11); #444 governs the tracker.
 >
-> **Verified against code 2026-11-23 at `f2e25929`.** 4 open, 1 partly done, 11 done (§0 ledger).
-> Runnable now: CFG1, OPS8, OPS9, OPS10; OPS7 once you hold the accounts in §0.3 2.
+> **Verified against code 2026-11-23 at `f2e25929`.** 4 open, 12 done (§0 ledger).
+> Runnable now: OPS8, OPS9, OPS10; OPS7 once you hold the accounts in §0.3 2.
 >
 > **This file holds open work only.** A session that runs a prompt prunes it here when it finishes
 > (§1's closing duty; [`build-prompts.md`](../reference/build-prompts.md) §2).
@@ -42,6 +42,7 @@ proof ([COMMS_BUILD_PROMPTS.md](../architecture/COMMS_BUILD_PROMPTS.md)) and SAC
 | LD4                      | Production never serves fixtures: one rule, a 503 per refusing domain, a boot report (#738)                   | `e4b48571`               | `f72030d2`                                 |
 | CFG2                     | The vault key rotates: a two-key ring, a re-seal job under the refresh's own lease, a per-key census, the runbook; drilled (#754) | `fcd2c504` | `d11790c9` |
 | OPS6                     | Host ruled (#512): `Dockerfile`, `deploy/server.ts` + `/api/healthz`, `deploy:spec`, `DEPLOYMENT_RUNBOOK.md`  | `f3ba4c3b`, `51415704` | `19fc7356`                                |
+| CFG1                     | One env manifest held equal by `env-contract.contract.test.ts`; every env read through `env.ts`; planned keys named (#759) | `f3ba4c3b`, this commit | `96160da1` |
 
 ### 0.1 Row → work order
 
@@ -61,8 +62,8 @@ PRD-B1–B4, G1–G5, H1 and H3 are ✅. The open rows:
 | PRD-G10 | PROD | Normal   | — (found by OPS5, #518 (a); no work order)                                        | A channel says when an alert's condition has cleared                                                                              |
 | PRD-G11 | UAT  | Normal   | ✅ PM-WP5a (PM, #606) — an unfunded suspended ticket resumes to `todo`             | A report's way out resumes an unfunded ticket too                                                                                 |
 | PRD-H2  | PROD | High     | ✅ CFG2 (#754) — the vault key rotates by a re-seal under the refresh's own lease; runbook in SA §The token vault | The rotation drill ends with every row re-sealed under the new key, the old one removed, and every row opening                    |
-| PRD-H4  | PROD | Normal   | **CFG1**                                                                          | `env-contract.contract.test.ts` is green, and no code under `apps/` or `packages/` reads the env outside `env.ts`                 |
-| PRD-H5  | PROD | Normal   | **CFG1** (names them planned)                                                     | Every planned provider key is in the manifest, the contract and `.env.example`, each naming the work order that makes it live     |
+| PRD-H4  | PROD | Normal   | ✅ CFG1 (#759) — every copy of the env contract is held to the manifest; runtime code reads the env only through `env.ts` | `env-contract.contract.test.ts` is green, and no code under `apps/` or `packages/` reads the env outside `env.ts`                 |
+| PRD-H5  | PROD | Normal   | ✅ CFG1 (#759) — each planned provider key is a planned manifest entry naming its work order | Every planned provider key is in the manifest, the contract and `.env.example`, each naming the work order that makes it live     |
 
 Rows outside these sections that move: PRD-M3's remaining half (the data export's hosted dispatch)
 flips with OPS7. PRD-F9 stays MR4's; #507 (E)(3) holds it 🟡 until a hosted send.
@@ -71,8 +72,7 @@ flips with OPS7. PRD-F9 stays MR4's; #507 (E)(3) holds it 🟡 until a hosted se
 
 | Lane   | Prompt             | Holds                                                                                  | When                                                                                                                       |
 | :----- | :----------------- | :------------------------------------------------------------------------------------- | :------------------------------------------------------------------------------------------------------------------------- |
-| App    | **CFG1**           | `env.ts`, `env-manifest.ts`, `.env.example`, SA's contract, the direct-read files      | Any time. Other prompts add keys to these files, so rebase right before you commit: the new test names any key they added. |
-| App    | **OPS8**           | `apps/web/utils/client-key.ts`, `env.ts`, `env-manifest.ts`, `.env.example`, SA's contract | Now; rebase on CFG1 (same files). Before testers reach staging; its last step runs there.                                  |
+| App    | **OPS8**           | `apps/web/utils/client-key.ts`, `env.ts`, `env-manifest.ts`, `.env.example`, SA's contract | Now. CFG1 landed (#759): flip its planned `CLIENT_ADDRESS_HEADER` to live. Before testers reach staging; its last step runs there.                                  |
 | Tools  | **OPS10**          | `scripts/release-delta.ts`, `deno.json`, `DEPLOYMENT_RUNBOOK.md` §4                    | Now. Before the first release that changes `supabase/migrations/` after testers have data.                                 |
 | Config | **OPS9**           | `deploy/digitalocean/app-spec.ts`, `scripts/storage-copy.ts`, `DEPLOYMENT_RUNBOOK.md` §6 | Any time before the PROD gate. No migration.                                                                               |
 | Hosted | **OPS7**           | — (you and a session)                                                                  | Now, with you: OPS6 is on main and #512 is ruled. Needs DEPLOYMENT_RUNBOOK.md §1.                                          |
@@ -94,12 +94,13 @@ flips with OPS7. PRD-F9 stays MR4's; #507 (E)(3) holds it 🟡 until a hosted se
 4. **PRD-B7** was ruled 2026-12-11 (#497 (a): yes, refuse them) and built (#734). **PRD-B9**
    (🧑 #734 (b)), the board's own escrow side effects, has no prompt here until the owner rules it.
 
-CFG1 has no stop. Its architect defaults are written in the prompt, for you to confirm or override
-(CFG2's were confirmed and built, Decision #754):
+CFG1's architect defaults were built as the prompt wrote them (Decision #759), for you to confirm or
+override, as CFG2's were (Decision #754):
 
 - **CFG1:** planned keys sit in `.env.example` as commented lines in a "Planned" block, so a copied
   file sets nothing that nothing reads; tooling variables are listed in the contract, marked as
-  tooling.
+  tooling. #759 (D) asks you to rule COMMS NT5's `env(TWILIO_AUTH_TOKEN)` in `config.toml`
+  against the contract's rule that `config.toml` reads only Supabase CLI names.
 
 ---
 
@@ -309,8 +310,8 @@ Gates PRD-G9: testers are not invited to staging until it lands (DEPLOYMENT_RUNB
 ```text
 PROMPT OPS8: Every per-IP limit sees each caller behind DigitalOcean App Platform's edge
 
-ROLE: Platform engineer. App lane: no migration. env.ts, env-manifest.ts and .env.example are
-CFG1's files too, so rebase right before you commit.
+ROLE: Platform engineer. App lane: no migration. CFG1 has landed (#759): env-contract.contract.test.ts
+holds env.ts, env-manifest.ts, .env.example and SA's contract equal, so rebase right before you commit.
 
 CONTEXT:
   - apps/web/utils/client-key.ts: clientKey(remote, headers) keys on the socket's peer and trusts no
@@ -329,10 +330,11 @@ STEPS:
      page and the date. If it documents none that the edge owns, stop and report.
   2. One env key names that header (for example CLIENT_ADDRESS_HEADER): unset, clientKey keeps
      today's behaviour exactly; set, clientKey reads that header's value (trimmed, one address,
-     validated as IPv4 or IPv6) and falls back to the peer when it is missing or malformed. Add it
-     to env.ts, the manifest (reader app, kind config, required in staging and production),
-     .env.example and SA's contract, and give deploy:check a rule that it is set on both hosted
-     targets.
+     validated as IPv4 or IPv6) and falls back to the peer when it is missing or malformed. Read it in
+     env.ts and flip the manifest's planned CLIENT_ADDRESS_HEADER entry (reader app, kind config,
+     required in staging and production) to live, renamed if you settle on another name; its
+     .env.example line and its SA entry leave their Planned lists in the same change. Give
+     deploy:check a rule that it is set on both hosted targets.
   3. Tests: unset → the peer; set → the header; a malformed or absent header → the peer; a forged
      X-Forwarded-For never wins; the dev placeholder path unchanged.
   4. On staging, with the owner (OPS7): two testers on two networks each sign in wrongly until the
@@ -422,122 +424,6 @@ ACCEPTANCE: check, lint, test:unit green; DEPLOYMENT_RUNBOOK.md §4 names the co
 
 Readiness rows: none; PRD-G8 stays OPS7's.
 
-### CFG1 — One env manifest, and a contract test that keeps every copy of it equal
-
-Closes PRD-H4 and PRD-H5.
-
-> **Status 2026-11-23:** step 2 landed in `f3ba4c3b` (OPS6, Decision #512): `env-manifest.ts` exists
-> in this shape, plus a `confine` field (`development` · `operator`), and step 6 with it
-> (`deploy:check` reads `requiredIn` and keeps no list). Steps 1 and 3–5 below are open. The
-> manifest still marks `OPS_HEALTH_TOKEN` planned, though OPS5 made it live (#518 (d)).
-
-```text
-PROMPT CFG1: A contract test that keeps SYSTEM_ARCHITECTURE's contract, .env.example, env.ts and
-config.toml equal to the env manifest
-
-ROLE: Platform engineer. App lane: no migration. packages/backend/core/env.ts and .env.example are
-edited by many prompts, so rebase them right before you commit.
-
-CONTEXT (diffed by script on 2026-11-18 at b7280787, spot-checked at f2e25929):
-  - packages/backend/core/env-manifest.ts (f3ba4c3b) is the one list: pure data, one entry per name
-    (reader, kind, live or planned with its work order, requiredIn, confine), with requiredIn(),
-    liveAppGates() and isSchedulerBearer(). deploy:check (scripts/deploy-check.ts) reads it. Keep
-    those exports; adopt confine or say why not.
-  - SA's contract now names RESEND_API_KEY, MAIL_FROM, USE_MOCKS (LD3's paragraph) and PORT.
-  - env.ts reads VITE_USE_MOCKS as an alias of USE_MOCKS. Nothing sets it (deno.json, vite.config.ts,
-    scripts and .env* never do), and env.ts's header says "no fallback aliases remain". The
-    manifest's MOCK_SWITCHES, deploy:check's use-mocks rule and data-source.test.ts name it too.
-    SUPABASE_PUBLIC_URL falling back to SUPABASE_URL is another alias the header does not mention.
-  - .env.example carries seven keys env.ts never reads: OPENAI_API_KEY, S3_HOST, S3_REGION,
-    S3_ACCESS_KEY, S3_SECRET_KEY, SUPABASE_AUTH_EXTERNAL_APPLE_SECRET and
-    SUPABASE_AUTH_SMS_TWILIO_AUTH_TOKEN. All are env() references in supabase/config.toml (:114,
-    :489-495, :416, :384), which the Supabase CLI resolves; the app does not. So are
-    GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET (:499-500), SUPABASE_AUTH_CAPTCHA_SECRET (:245) and
-    SUPABASE_AUTH_SMTP_PASS / SUPABASE_AUTH_SMTP_ADMIN_EMAIL (:277-278). SA names this group only
-    as a category ("Google sign-in, Twilio, Apple, S3, GoTrue SMTP, the Turnstile secret"); the
-    manifest lists them as supabase-cli entries. SAML_PRIVATE_KEY (:343) and SECRET_VALUE (:53)
-    sit in commented examples: check that before listing them.
-  - Direct reads that bypass env.ts:
-      apps/web/routes/api/_middleware.ts:10: Deno.env.get("APP_URL") into
-        refuseCrossSiteWrite(req, appUrl?);
-      apps/web/routes/_middleware.ts:45: the same for page writes (SAC4);
-      apps/web/utils/csp.ts:150: SUPABASE_PUBLIC_URL ?? SUPABASE_URL;
-      apps/web/utils/app-env.ts:13: DENO_ENV, "matching serverEnv().appEnv" (unset means
-        production);
-      packages/backend/services/ops/ScheduledJobsBackendService.ts:23 (new since the diff):
-        readProcessEnv(key) reads a job's bearer by its registry secret_name for cron:run. Route
-        it through env.ts, or exempt it by name with the reason.
-    CAREFUL: serverEnv().appUrl DEFAULTS to http://localhost:<PORT> when APP_URL is unset, while
-    the CSRF guard is handed undefined today. Read refuseCrossSiteWrite and ownOrigins
-    (apps/web/utils/csrf.ts:106) before you switch. If undefined means "trust only the request's
-    own origin", the default would widen that to localhost on a misconfigured deploy. Keep today's
-    behaviour exactly, for example with an accessor that has no default.
-  - Tooling variables (PROBES_DB_CONTAINER, SMOKE_DB_CONTAINER, STRIPE_MOCK_URL, the E2E_* names,
-    SAC6's SUPABASE_PROJECT_REF and SUPABASE_ACCESS_TOKEN, OPS1's CRON_VAULT_DB_URL and
-    CRON_VAULT_DB_CA) are tooling entries in the manifest, and listed nowhere else.
-  - PRD-H5: the planned providers' keys. The manifest marks planned only COMMS NT5's
-    TWILIO_AUTH_TOKEN, T&S SN6's MODERATION_CRON_SECRET and the stale OPS_HEALTH_TOKEN. NT2, NT3,
-    NT4, OPS5, MR4, SAC6, OPS1, SSO1, T&S SN1 (#621) and SN3 (#645) have made theirs live.
-    Re-harvest before you trust that list: grep every documentation/architecture/*_BUILD_PROMPTS.md
-    and documentation/readiness/*_BUILD_PROMPTS.md for new env keys in FILES and SAME CHANGE
-    lines, and record which work order each comes from. Each of those prompts flips its own keys
-    to live in the manifest, in its own change.
-
-FILES:
-  - packages/backend/core/env-manifest.ts: corrections only (the stale planned entry, any name the
-    test finds missing). It stays pure data, with no Deno.env read and never a value.
-  - packages/backend/core/env.ts. Reads stay as they are, except:
-      USE_MOCKS without the VITE_ alias;
-      the accessors the four direct reads need, without defaults where today's code has none;
-      the header states which aliases remain, and why.
-  - The direct-read files: read through env.ts instead (serverEnv(), or the DENO_ENV reader env.ts
-    already has). Each then names no Deno API: delete its line from RT1's allowlist
-    (packages/backend/core/runtime-neutral.contract.test.ts, Decision #756).
-  - packages/backend/core/env-contract.contract.test.ts (new). Pure file reads, no network; follow
-    gotrue-config.contract.test.ts and captcha.contract.test.ts. It fails when any of these hold:
-      a name env.ts reads (any firstEnv argument) has no manifest entry, or an 'app' entry that is
-        live is not read by env.ts;
-      a non-comment env(NAME) in supabase/config.toml has no 'supabase-cli' entry, or vice versa;
-      any Deno.env.get(...) or import.meta.env.NAME exists under apps/ or packages/ outside
-        env.ts. Tests and scripts are exempt as tooling, and Vite's import.meta.env.DEV is allowed
-        by name;
-      a manifest name is missing from SA §Environment Variable Contract or from .env.example
-        (planned names appear there as commented lines in a "Planned" block);
-      .env.example holds a name the manifest does not;
-      a secret in .env.example holds anything but XXXX-XXXX (except Turnstile's published test
-        keys, #447), or a gate holds anything but false.
-    Each failure message names the key and the three places to add it.
-  - .env.example: the supabase-cli keys grouped and labelled; a Planned block (commented lines,
-    each naming its work order).
-  - SYSTEM_ARCHITECTURE.md §Environment Variable Contract: every manifest name, grouped by reader
-    (app · Supabase CLI · tooling) and by status (live · planned → its work order).
-  - documentation/reference/pr-checklist.md, one line: "A new env key goes in the manifest, SA's
-    contract and .env.example in the same change; env-contract.contract.test.ts enforces it. A
-    planned key flips to live when its feature lands."
-
-STEPS:
-  1. Write the test first, against today's tree. It must fail on exactly the gaps CONTEXT lists,
-     plus any a peer has added since; list those in your report.
-  3. Route the direct reads through env.ts without changing behaviour. One unit test per site pins
-     it: APP_URL unset gives the same guard result as today; SUPABASE_PUBLIC_URL unset falls back
-     to SUPABASE_URL's origin; DENO_ENV unset means production.
-  4. Remove VITE_USE_MOCKS once you have confirmed nothing sets it, from env.ts, the manifest's
-     MOCK_SWITCHES, deploy:check and their tests.
-  5. Fix the manifest, the docs and .env.example until the test is green.
-
-ACCEPTANCE:
-  - env-contract.contract.test.ts fails on today's tree (step 1, shown in your report) and passes
-    after.
-  - Adding firstEnv("FOO") with no manifest entry makes it fail, with a message that names FOO and
-    the three places to add it.
-  - The direct-read sites behave as before (their tests).
-  - deploy:check's tests stay green.
-  - check, lint, test:unit green.
-```
-
-Readiness rows: **PRD-H4 → ✅**. **PRD-H5 → ✅**: every planned provider key is named in the
-contract with its work order; making each one live belongs to that prompt.
-
 ---
 
 ## Map of merged files
@@ -553,12 +439,12 @@ either with `git show f2e25929:documentation/readiness/<file>`.
 | OPERATIONS §2.1 (PM-WP1 deltas D0–D8)                          | Done, §0.0                                                                                         |
 | OPERATIONS §3 OPS1–OPS5                                        | Done, §0.0                                                                                         |
 | OPERATIONS §3 OPS6, OPS7                                       | §2                                                                                                 |
-| SECRETS_CONFIG §0.1 (§H row map, PRD-H4's stale evidence)      | §0.1; the stale-evidence list is folded into CFG1's CONTEXT                                        |
+| SECRETS_CONFIG §0.1 (§H row map, PRD-H4's stale evidence)      | §0.1; the stale-evidence list went into CFG1's CONTEXT (done, §0.0)                                |
 | SECRETS_CONFIG §0.2 run order                                  | §0.2                                                                                               |
 | SECRETS_CONFIG §0.3 stops (architect defaults)                 | §0.3                                                                                               |
 | SECRETS_CONFIG §1.1 + §1.2                                     | §1 (its Secrets rules, its file categories and the §H readiness line)                              |
-| SECRETS_CONFIG §2 (the keys other prompts make live)           | CFG1's CONTEXT; NT2–NT4, OPS5, MR4, SAC6 and OPS1 have made theirs live                            |
-| SECRETS_CONFIG §3 CFG1, CFG2                                   | §2; CFG2 has since landed (§0.0, #754)                                                             |
+| SECRETS_CONFIG §2 (the keys other prompts make live)           | CFG1's CONTEXT (done, §0.0); the keys left planned are in the manifest                             |
+| SECRETS_CONFIG §3 CFG1, CFG2                                   | Done, §0.0 (CFG2 #754, CFG1 #759)                                                                  |
 | LIVE_DATA §0.1 (§B row map)                                    | §0.1                                                                                               |
 | LIVE_DATA §0.2 run order                                       | §0.2 until LD4 landed (`e4b48571`, §0.0)                                                             |
 | LIVE_DATA §0.3 stops                                           | Done: #505 ruled LD3's one default                                                                 |

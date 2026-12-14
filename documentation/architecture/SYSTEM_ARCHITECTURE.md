@@ -3570,7 +3570,7 @@ Deno 2.x provides a hardened environment that we strictly configure through perm
   (`pinnedTlsOptions`), under one deadline that destroys the socket.
   `link-fetch.test.ts` pins each of these. `packages/backend/core/runtime-neutral.contract.test.ts`
   fails when a non-test file names `Deno` (comments and string text stripped). Its allowlist holds
-  only the files another work order moves: `env.ts` and the direct env reads (CFG1, RT11),
+  only the files another work order moves: `env.ts`, the one env reader (RT11),
   `client-key.ts` (OPS8), the Deno KV adapter (`shared-store-deno-kv.ts`, RT11) and the media
   decoder's Worker (RT7). Each of
   those orders deletes its own line, and the test fails on a line whose file no longer names `Deno`.
@@ -5729,7 +5729,7 @@ The application relies on a strict set of environment variables. The canonical s
 > to the public key, so a rotation re-subscribes every device (EPI §8.2).
 
 > **`DENO_ENV` — unset means production (IW-M1 / K10).** `serverEnv().appEnv` and the web layer's
-> `apps/web/utils/app-env.ts` both read a missing `DENO_ENV` as `production`. Every development-only
+> `apps/web/utils/app-env.ts` (through `denoEnv()`) both read a missing `DENO_ENV` as `production`. Every development-only
 > switch (the Dev Context Switcher's server-side cookies, stub token trust, simulations, the
 > relaxed CSP, insecure cookies on plain HTTP) therefore needs `DENO_ENV=development` by name, so a
 > deploy that forgets the variable fails closed. `deno task dev`, `deno task dev:mock` and
@@ -5782,6 +5782,43 @@ The application relies on a strict set of environment variables. The canonical s
 > left off is a rollout state, not a fault, and the refusals already keep fixtures off every page.
 > Development prints nothing.
 
+**Who reads each name (CFG1, PRD-H4/H5).** `packages/backend/core/env-manifest.ts` lists every name
+Projective knows, who reads it (the app, the Supabase CLI or tooling) and whether it is live or
+planned by a named work order. `packages/backend/core/env-contract.contract.test.ts` holds
+`core/env.ts`, `supabase/config.toml`, this section and `.env.example` to that list. A name one of
+them adds or drops fails the test, and the failure names the key and the three places it belongs
+in: the manifest, this section and `.env.example`. Runtime code under `apps/` and `packages/` reads
+the environment only through `core/env.ts`; tests and scripts are tooling.
+
+- **App, live**: every name the block below assigns, each read by `core/env.ts`. Beside
+  `serverEnv()` it has single-fact readers for hot paths and guards: `denoEnv()`, `appUrlEnv()`,
+  `supabasePublicUrlEnv()` and `schedulerBearerEnv()`. `appUrlEnv()` has no default, so an unset
+  `APP_URL` leaves the CSRF guards trusting only a request's own origin, never `serverEnv()`'s
+  localhost default. `schedulerBearerEnv()` reads only a live scheduler bearer, whatever name a
+  registry row gives. The one fallback left is `SUPABASE_PUBLIC_URL` → `SUPABASE_URL`, a default
+  between two distinct facts rather than an alias.
+- **Supabase CLI, live**: `SUPABASE_AUTH_CAPTCHA_SECRET`, `SUPABASE_AUTH_SMTP_PASS`,
+  `SUPABASE_AUTH_SMTP_ADMIN_EMAIL`, `SUPABASE_AUTH_SMS_TWILIO_AUTH_TOKEN`,
+  `SUPABASE_AUTH_EXTERNAL_APPLE_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `OPENAI_API_KEY`,
+  `S3_HOST`, `S3_REGION`, `S3_ACCESS_KEY` and `S3_SECRET_KEY`. Read only by an `env()` in
+  `supabase/config.toml`, never by the app; `.env.example` groups them in its Supabase CLI block.
+- **Tooling, live**: `SUPABASE_PROJECT_REF`, `SUPABASE_ACCESS_TOKEN`, `STRIPE_PREFLIGHT_KEY`,
+  `CRON_APP_URL`, `CRON_VAULT_DB_URL`, `CRON_VAULT_DB_CA`, `PROBES_DB_CONTAINER`,
+  `SMOKE_DB_CONTAINER`, `STRIPE_MOCK_URL`, `SHARED_STORE_TEST_URL`, and the browser walks' `E2E_AREAS`,
+  `E2E_ARTIFACTS`, `E2E_BASE_URL`, `E2E_CHROMIUM`, `E2E_CONTACT_BASE_URL`, `E2E_DB_CONTAINER`,
+  `E2E_DOCKER`, `E2E_IDENTIFIER`, `E2E_LANDING_URL`, `E2E_PASSWORD`, `E2E_PATIENCE_MS`,
+  `E2E_PAYPAL_PATH`, `E2E_PUBLIC_BASE_URL`, `E2E_PUBLIC_BUDGET_BASE_URL`, `E2E_PUBLIC_ONLY`,
+  `E2E_PUBLIC_VARIANTS`, `E2E_SHOTS`, `E2E_SITE_ORIGIN` and `E2E_STRIPE_PAYPAL`. Read by `deno task`
+  scripts and test harnesses, never by the running app. An operator credential among them
+  (`confine: "operator"`) stays in the operator's own env, and `deploy:check` refuses it on a host.
+- **Planned**: `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` and `TWILIO_MESSAGING_SERVICE_SID` (app,
+  COMMS NT5, which also retires the CLI's Twilio token); `CLIENT_ADDRESS_HEADER` (app, required on
+  both hosted targets, OPS8, the name its prompt suggests); `DELIVERY_SMOKE_ORIGIN`,
+  `DELIVERY_SMOKE_SUPABASE_URL`, `DELIVERY_SMOKE_SERVICE_ROLE_KEY`, `DELIVERY_SMOKE_INBOX`,
+  `DELIVERY_SMOKE_PHONE` and `DELIVERY_SMOKE_DISPATCH_SECRET` (tooling, the operator's own shell,
+  COMMS CD2). Each sits commented in `.env.example`'s Planned block, naming its work order, and
+  moves to the lists above in the change that builds it.
+
 ```env
 # Application
 DENO_ENV=development   # unset = production; the dev tasks set development
@@ -5830,6 +5867,15 @@ GOOGLE_ONE_TAP_CLIENT_ID=XXXX-XXXX
 TURNSTILE_SITE_KEY=1x00000000000000000000AA
 TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA
 SUPABASE_AUTH_CAPTCHA_SECRET=1x0000000000000000000000000000000AA
+
+# Outbound email and Web Push (the two callouts above): off until each has its keys.
+RESEND_API_KEY=XXXX-XXXX
+MAIL_FROM=XXXX-XXXX
+MAIL_FROM_INVITES=XXXX-XXXX      # optional: the sender of mail to someone with no account
+RESEND_WEBHOOK_SECRET=XXXX-XXXX
+VAPID_PUBLIC_KEY=XXXX-XXXX
+VAPID_PRIVATE_KEY=XXXX-XXXX
+VAPID_SUBJECT=XXXX-XXXX
 
 # Integrations (connection OAuth) — a SEPARATE consent that stores a long-lived API grant.
 # Never share a client or a token store with the sign-in credentials above.

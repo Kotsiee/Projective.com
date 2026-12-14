@@ -3,8 +3,10 @@
  *
  * This is the one list the server's reader (`core/env.ts`), the Supabase CLI's `env()` references in
  * `supabase/config.toml`, the operator tooling under `scripts/` and `.env.example` are measured
- * against (OPERATIONS_BUILD_PROMPTS.md CFG1, PRD-H4/H5). `deno task deploy:check`
- * (`scripts/deploy-check.ts`, OPERATIONS_BUILD_PROMPTS.md OPS6, PRD-G8) reads its required list from
+ * against (CFG1, PRD-H4/H5). `env-contract.contract.test.ts` fails when env.ts or config.toml reads
+ * a name this list does not hold, or stops reading one it holds, and when SYSTEM_ARCHITECTURE's
+ * Environment Variable Contract or `.env.example` misses a name here or holds one that is not.
+ * `deno task deploy:check` (`scripts/deploy-check.ts`, OPS6, PRD-G8) reads its required list from
  * here and keeps no list of its own.
  *
  * It holds names and facts about names, never a value. Nothing here reads `Deno.env`.
@@ -13,7 +15,7 @@
 // #region Shape
 /** Who reads the variable. */
 export type EnvReader =
-	/** The app, through `core/env.ts` (or a direct read CFG1 routes through it). */
+	/** The app, through `core/env.ts`, the one place runtime code reads the environment. */
 	| "app"
 	/** The Supabase CLI, through an `env(NAME)` in `supabase/config.toml`. The app never reads it. */
 	| "supabase-cli"
@@ -185,7 +187,6 @@ export const ENV_MANIFEST: readonly EnvEntry[] = [
 
 	// Data source switches
 	app("USE_MOCKS", "gate"),
-	app("VITE_USE_MOCKS", "gate"),
 	...BACKEND_GATES.map((name) => app(name, "gate", HOSTED)),
 	app("EMBEDDINGS_ENABLED", "gate", HOSTED),
 	app("AUTH_SSO_ENABLED", "gate", HOSTED),
@@ -201,6 +202,10 @@ export const ENV_MANIFEST: readonly EnvEntry[] = [
 	app("STRIPE_CONNECT_WEBHOOK_SECRET", "secret", HOSTED),
 	app("NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY", "config", HOSTED),
 	{ ...app("STRIPE_API_BASE", "url"), confine: "development" },
+	// The onboarding walk's mock completions (Decision #691): a boolean env.ts honours only under
+	// DENO_ENV=development. A development override rather than a release gate, so it is `config`
+	// (liveAppGates() and deploy/release-gates.json leave it out), and a hosted env holding it is refused.
+	{ ...app("STRIPE_MOCK_MODE", "config"), confine: "development" },
 	app("STRIPE_PAYMENT_METHOD_DOMAINS", "config"),
 	app("STRIPE_APPLE_PAY_DOMAIN_ASSOCIATION", "config"),
 
@@ -219,6 +224,11 @@ export const ENV_MANIFEST: readonly EnvEntry[] = [
 	// it; required in production.
 	app("LEGAL_DEED_SIGNING_KEY", "secret", PRODUCTION),
 
+	// The purchased-code licence key (MARKETPLACE SC9 phase 6, Decision #656): read by the package
+	// registry and the licence gateway; unset, both answer 503 and a kit fails open. Kept apart from the
+	// deed key so each rotates alone. Optional until the owner rules it into a release contract.
+	app("LICENCE_SIGNING_KEY", "secret"),
+
 	// The erasure tombstones' off-database copy (IDENTITY ERA4, Decisions #610 (B), #631): read by
 	// tombstoneBucketConfig (services/user/erasure-tombstone-bucket.ts); unset, the erasure sweep sends
 	// nothing and reports the tombstones pending. Optional until the owner rules (#631 flag (f)).
@@ -230,6 +240,9 @@ export const ENV_MANIFEST: readonly EnvEntry[] = [
 	// Alerts (MR4, Decision #461)
 	app("OPS_ALERT_WEBHOOK_URL", "url", PRODUCTION),
 	app("OPS_ALERT_EMAIL", "config", PRODUCTION),
+	// The heartbeat's bearer (OPS5): an outside monitor presents it to GET /api/ops/health, which is
+	// what reports a dead scheduler. Not a Vault secret.
+	app("OPS_HEALTH_TOKEN", "secret", PRODUCTION),
 
 	// Files, links and the token vault
 	app("LINK_SAFETY_API_KEY", "secret"),
@@ -287,6 +300,9 @@ export const ENV_MANIFEST: readonly EnvEntry[] = [
 	app("TURNSTILE_SITE_KEY", "config", ALL),
 	app("TURNSTILE_SECRET_KEY", "secret", ALL),
 
+	// Google One Tap (Decision #665): the public web client id; unset, no prompt renders.
+	app("GOOGLE_ONE_TAP_CLIENT_ID", "config"),
+
 	// Read only by the Supabase CLI (supabase/config.toml)
 	cli("SUPABASE_AUTH_CAPTCHA_SECRET", "secret", DEVELOPMENT),
 	cli("SUPABASE_AUTH_SMTP_PASS", "secret"),
@@ -317,8 +333,20 @@ export const ENV_MANIFEST: readonly EnvEntry[] = [
 	...E2E_VARIABLES.map((name) => tool(name, "config", "development")),
 
 	// Planned: each flips to live in the change that builds it
-	planned("OPS_HEALTH_TOKEN", "app", "secret", "OPS5", PRODUCTION),
+	// SMS through Twilio (COMMS NT5), which also retires SUPABASE_AUTH_SMS_TWILIO_AUTH_TOKEN.
+	planned("TWILIO_ACCOUNT_SID", "app", "config", "COMMS NT5"),
 	planned("TWILIO_AUTH_TOKEN", "app", "secret", "COMMS NT5"),
+	planned("TWILIO_MESSAGING_SERVICE_SID", "app", "config", "COMMS NT5"),
+	// The header App Platform's edge sets with the client's address (OPS8). The name OPS8's prompt
+	// suggests; OPS8 renames this entry if it settles on another.
+	planned("CLIENT_ADDRESS_HEADER", "app", "config", "OPS8", HOSTED),
+	// The delivery smoke's target, exported in the operator's own shell (COMMS CD2).
+	planned("DELIVERY_SMOKE_ORIGIN", "tooling", "url", "COMMS CD2", NONE, "operator"),
+	planned("DELIVERY_SMOKE_SUPABASE_URL", "tooling", "url", "COMMS CD2", NONE, "operator"),
+	planned("DELIVERY_SMOKE_SERVICE_ROLE_KEY", "tooling", "secret", "COMMS CD2", NONE, "operator"),
+	planned("DELIVERY_SMOKE_INBOX", "tooling", "config", "COMMS CD2", NONE, "operator"),
+	planned("DELIVERY_SMOKE_PHONE", "tooling", "config", "COMMS CD2", NONE, "operator"),
+	planned("DELIVERY_SMOKE_DISPATCH_SECRET", "tooling", "secret", "COMMS CD2", NONE, "operator"),
 ];
 // #endregion
 
@@ -338,8 +366,8 @@ export function requiredIn(target: EnvTarget): string[] {
 		.map((entry) => entry.name);
 }
 
-/** The two names of the no-database switch (`env.ts` reads them in this order). Never on when hosted. */
-export const MOCK_SWITCHES = ["USE_MOCKS", "VITE_USE_MOCKS"] as const;
+/** The no-database switch's name (`env.ts` reads it). Never on when hosted. */
+export const MOCK_SWITCHES = ["USE_MOCKS"] as const;
 
 /**
  * The live feature gates the app reads, without the {@link MOCK_SWITCHES}: what a release declares

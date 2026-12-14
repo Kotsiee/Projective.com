@@ -1,4 +1,4 @@
-import { serverEnv } from "../../core/env.ts";
+import { schedulerBearerEnv, serverEnv } from "../../core/env.ts";
 import { getServiceClient, isSupabaseConfigured, useMocks } from "../../core/supabase.ts";
 import { fail, ok, type ServiceResult } from "../ServiceResult.ts";
 import type { JobRunReport, ScheduledJob } from "@projective/types/ops";
@@ -16,14 +16,6 @@ const HTTP_TIMEOUT_MS = 120_000;
 export interface JobRunOptions {
 	readEnv?: (key: string) => string | undefined;
 	fetchFn?: typeof fetch;
-}
-
-function readProcessEnv(key: string): string | undefined {
-	try {
-		return Deno.env.get(key);
-	} catch {
-		return undefined;
-	}
 }
 
 /**
@@ -90,7 +82,7 @@ export class ScheduledJobsBackendService {
 			return ok({ kind: "sql", job: name, result });
 		}
 
-		const plan = planHttpRun(job, serverEnv().appUrl, opts.readEnv ?? readProcessEnv);
+		const plan = planHttpRun(job, serverEnv().appUrl, opts.readEnv ?? schedulerBearerEnv);
 		if (!plan.ok) return fail(422, { message: plan.message });
 
 		let response: Response;

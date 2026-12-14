@@ -80,7 +80,7 @@ export function isSupabaseConfigured(): boolean {
 }
 
 /**
- * True when the MASTER mock switch is on (`USE_MOCKS` / `VITE_USE_MOCKS`).
+ * True when the MASTER mock switch is on (`USE_MOCKS`).
  *
  * It means no database. Every `isXBackendLive()` predicate below is ANDed with `!useMocks()`, so a
  * gated domain takes its fixture road, and every client factory refuses with {@link MocksForcedError},

@@ -65,13 +65,13 @@ const ALL_LIVE: Record<string, string> = {
 };
 
 Deno.test("USE_MOCKS unset is off — the pre-existing default is preserved", () => {
-	withEnv({ USE_MOCKS: undefined, VITE_USE_MOCKS: undefined }, () => {
+	withEnv({ USE_MOCKS: undefined }, () => {
 		assertFalse(useMocks(), "an unset USE_MOCKS must not force mocks");
 	});
 });
 
 Deno.test("USE_MOCKS=false leaves every per-domain gate in charge", () => {
-	withEnv({ ...ALL_LIVE, USE_MOCKS: "false", VITE_USE_MOCKS: undefined }, () => {
+	withEnv({ ...ALL_LIVE, USE_MOCKS: "false" }, () => {
 		assertFalse(useMocks());
 		for (const domain of MOCK_DOMAINS) {
 			assert(
@@ -132,17 +132,8 @@ Deno.test("describeDataSources computes its counts", () => {
 	});
 });
 
-Deno.test("VITE_USE_MOCKS is honoured as an alias", () => {
+Deno.test("VITE_USE_MOCKS is not read: USE_MOCKS is the switch's one name (CFG1)", () => {
 	withEnv({ ...ALL_LIVE, USE_MOCKS: undefined, VITE_USE_MOCKS: "true" }, () => {
-		assert(useMocks(), "VITE_USE_MOCKS must be read when USE_MOCKS is unset");
-		assertEquals(resolveDataSource("explore").status, "mock:forced");
-	});
-});
-
-Deno.test("USE_MOCKS wins over the alias when both are set", () => {
-	// firstEnv returns the FIRST set name, and USE_MOCKS is listed first. The canonical name has to
-	// win, or an alias left over in a shell profile could quietly override an explicit setting.
-	withEnv({ ...ALL_LIVE, USE_MOCKS: "false", VITE_USE_MOCKS: "true" }, () => {
 		assertFalse(useMocks());
 	});
 });

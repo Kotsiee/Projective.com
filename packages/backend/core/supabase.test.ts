@@ -49,7 +49,7 @@ const FACTORIES: ReadonlyArray<readonly [string, () => unknown]> = [
 ];
 
 Deno.test("USE_MOCKS=true: no client factory hands out a client, even fully configured", () => {
-	withEnv({ ...CONFIGURED, USE_MOCKS: "true", VITE_USE_MOCKS: undefined }, () => {
+	withEnv({ ...CONFIGURED, USE_MOCKS: "true" }, () => {
 		for (const [name, make] of FACTORIES) {
 			const error = assertThrows(make, MocksForcedError, undefined, `${name} must refuse`);
 			assert(isMocksForced(error), `${name}'s refusal is recognisable as MocksForced`);
@@ -57,14 +57,8 @@ Deno.test("USE_MOCKS=true: no client factory hands out a client, even fully conf
 	});
 });
 
-Deno.test("VITE_USE_MOCKS=true is the same refusal", () => {
-	withEnv({ ...CONFIGURED, USE_MOCKS: undefined, VITE_USE_MOCKS: "true" }, () => {
-		for (const [, make] of FACTORIES) assertThrows(make, MocksForcedError);
-	});
-});
-
 Deno.test("USE_MOCKS off: the factories hand out clients as before", () => {
-	withEnv({ ...CONFIGURED, USE_MOCKS: "false", VITE_USE_MOCKS: undefined }, () => {
+	withEnv({ ...CONFIGURED, USE_MOCKS: "false" }, () => {
 		for (const [name, make] of FACTORIES) assert(make(), `${name} returns a client`);
 	});
 });
@@ -72,7 +66,6 @@ Deno.test("USE_MOCKS off: the factories hand out clients as before", () => {
 Deno.test("an unconfigured Supabase is still a plain configuration error, not MocksForced", () => {
 	withEnv({
 		USE_MOCKS: "false",
-		VITE_USE_MOCKS: undefined,
 		SUPABASE_URL: undefined,
 		SUPABASE_ANON_KEY: undefined,
 		SUPABASE_SERVICE_ROLE_KEY: undefined,

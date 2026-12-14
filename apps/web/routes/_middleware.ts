@@ -10,6 +10,7 @@ import { runWithScreenShare } from "@web/utils/screen-share-scope.ts";
 import { readActor } from "@web/utils/api-session.ts";
 import { runForViewer } from "@server/services/files/suggestive-media.ts";
 import { cspHeaderFor, frameOptionsFor } from "@web/utils/csp.ts";
+import { appUrlEnv } from "@projective/backend/core/env.ts";
 
 /**
  * Global middleware — runs for every request. Resolves auth **site-wide** (chrome only) and adds
@@ -45,7 +46,7 @@ import { cspHeaderFor, frameOptionsFor } from "@web/utils/csp.ts";
  * gets the same headers below as any other answer.
  */
 export default define.middleware(async (ctx) => {
-	const refused = refuseCrossSitePageWrite(ctx.req, ctx.route, Deno.env.get("APP_URL"));
+	const refused = refuseCrossSitePageWrite(ctx.req, ctx.route, appUrlEnv());
 	const res = refused ?? await resolveAndRender(ctx);
 	if (!res.headers.has("content-security-policy")) {
 		res.headers.set("content-security-policy", cspHeaderFor("app"));

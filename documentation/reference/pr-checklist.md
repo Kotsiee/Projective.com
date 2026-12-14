@@ -48,6 +48,8 @@
       `DevOverrides` field, `DevOption` list, panel control, and `reflect()` `data-dev-*` write
       (§5).
 - [ ] `XXXX-XXXX` placeholders; RLS-aware queries.
+- [ ] A new env key goes in the manifest, SA's contract and .env.example in the same change;
+      env-contract.contract.test.ts enforces it. A planned key flips to live when its feature lands.
 - [ ] A new top-level route segment is added to `org.fn_is_reserved_handle` AND
       `packages/types` `RESERVED_HANDLES` in the same change (the handle namespace guard —
       `packages/types/workspace/workspace.contract.test.ts` fails otherwise; ROUTING.md

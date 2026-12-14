@@ -205,7 +205,7 @@ Deno.test("no page route is registered under /api/, where the page guard stands 
 Deno.test("the root middleware runs the page guard first, with the matched route; /api keeps its own", async () => {
 	const root = await Deno.readTextFile(new URL("_middleware.ts", ROUTES));
 	const guard = root.indexOf(
-		'refuseCrossSitePageWrite(ctx.req, ctx.route, Deno.env.get("APP_URL"))',
+		"refuseCrossSitePageWrite(ctx.req, ctx.route, appUrlEnv())",
 	);
 	assert(guard > 0, "the root middleware must call the page guard with ctx.route");
 	assert(root.includes("const res = refused ?? await resolveAndRender(ctx);"));
@@ -213,6 +213,6 @@ Deno.test("the root middleware runs the page guard first, with the matched route
 	assert(body.indexOf("refuseCrossSitePageWrite(") < body.indexOf("resolveRequestViewer("));
 	assert(body.indexOf("refuseCrossSitePageWrite(") < body.indexOf("ctx.next()"));
 	const api = await Deno.readTextFile(new URL("api/_middleware.ts", ROUTES));
-	assert(api.includes('refuseCrossSiteWrite(ctx.req, Deno.env.get("APP_URL"))'));
+	assert(api.includes("refuseCrossSiteWrite(ctx.req, appUrlEnv())"));
 });
 // #endregion

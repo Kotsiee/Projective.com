@@ -10,8 +10,20 @@
  * Environment Variable Contract (`SYSTEM_ARCHITECTURE.md`) are the single source of truth —
  * `DENO_ENV` / `APP_URL` / `SUPABASE_SERVICE_ROLE_KEY` / `GOOGLE_CLIENT_SECRET`. The former
  * `.env.development` aliases (`APP_ENV` / `URL` / `SB_SERVICE_ROLE_KEY` / `GOOGLE_SECRET`) were
- * renamed to match, so this reader reads each canonical name directly — no fallback aliases remain.
+ * renamed to match, and `VITE_USE_MOCKS` went with CFG1 (nothing set it), so this reader reads each
+ * canonical name directly.
+ *
+ * One fallback remains, and it is a default rather than an alias: `SUPABASE_PUBLIC_URL`, the origin a
+ * browser reaches, falls back to `SUPABASE_URL`, the origin the server reaches. They are distinct
+ * facts that are equal on most deployments, so one value serves both until a deployment needs them
+ * apart ({@link ServerEnv.supabasePublicUrl}).
+ *
+ * Every name read here has an entry in `core/env-manifest.ts`, and runtime code reads the environment
+ * nowhere else: `env-contract.contract.test.ts` holds both, and holds SYSTEM_ARCHITECTURE's
+ * Environment Variable Contract and `.env.example` to the same manifest.
  */
+
+import { isSchedulerBearer, manifestEntry } from "./env-manifest.ts";
 
 /** Read the first environment variable that is set among `names`, else `undefined`. */
 function firstEnv(...names: string[]): string | undefined {
@@ -76,12 +88,10 @@ export interface ServerEnv {
 	 * against a real project, which is the exact failure the per-domain gates exist to prevent — so
 	 * this composes with them by AND, never by OR.
 	 *
-	 * Read from `USE_MOCKS`, or `VITE_USE_MOCKS` as an alias. The canonical name carries no prefix
-	 * because it is resolved SERVER-side: islands never read the environment (root CLAUDE.md §2), and
-	 * the fixture-vs-database decision is made in the fat service layer, so a client-exposed
-	 * `VITE_`/`NEXT_PUBLIC_` variable would advertise a choice the browser does not make. The alias is
-	 * accepted so a `VITE_USE_MOCKS` already set in a shell or CI job is honoured rather than silently
-	 * ignored.
+	 * Read from `USE_MOCKS`. The name carries no prefix because it is resolved SERVER-side: islands
+	 * never read the environment (root CLAUDE.md §2), and the fixture-vs-database decision is made in
+	 * the fat service layer, so a client-exposed `VITE_`/`NEXT_PUBLIC_` variable would advertise a
+	 * choice the browser does not make.
 	 */
 	useMocks: boolean;
 	/**
@@ -673,17 +683,51 @@ export function supabasePublicUrlEnv(): string | undefined {
 	return firstEnv("SUPABASE_PUBLIC_URL", "SUPABASE_URL");
 }
 
+// #region [Single-fact readers]
+/**
+ * {@link ServerEnv.appEnv} on its own: `DENO_ENV`, else `production`. Unset means production, so a
+ * deploy that forgets the variable fails closed (`apps/web/utils/app-env.ts` normalises the case).
+ */
+export function denoEnv(): string {
+	return firstEnv("DENO_ENV") ?? "production";
+}
+
+/**
+ * `APP_URL` as configured, with **no default**. {@link ServerEnv.appUrl} defaults to
+ * `http://localhost:<PORT>` for building links; a guard that trusts the configured origin must not
+ * inherit that default, or an unset `APP_URL` would trust a localhost origin the deployment never
+ * named. The CSRF guards (`apps/web/utils/csrf.ts`) read this one.
+ */
+export function appUrlEnv(): string | undefined {
+	return firstEnv("APP_URL");
+}
+
+/**
+ * The scheduler bearer named by a job-registry row (`ops.scheduled_jobs.secret_name`), for
+ * `deno task cron:run`. The name comes from data, so only a live app entry the manifest marks as a
+ * scheduler bearer is read; any other name reads as unset, the same refusal as a missing key. The
+ * route the job calls checks the same key through {@link serverEnv}.
+ */
+export function schedulerBearerEnv(secretName: string): string | undefined {
+	const entry = manifestEntry(secretName);
+	if (entry?.reader !== "app" || entry?.status !== "live" || !isSchedulerBearer(secretName)) {
+		return undefined;
+	}
+	return firstEnv(secretName);
+}
+// #endregion
+
 /** Resolve the current server environment from the canonical Environment Variable Contract names. */
 export function serverEnv(): ServerEnv {
 	return {
-		appEnv: firstEnv("DENO_ENV") ?? "production",
-		appUrl: firstEnv("APP_URL") ?? `http://localhost:${firstEnv("PORT") ?? "3000"}`,
+		appEnv: denoEnv(),
+		appUrl: appUrlEnv() ?? `http://localhost:${firstEnv("PORT") ?? "3000"}`,
 		supabaseUrl: firstEnv("SUPABASE_URL"),
 		supabasePublicUrl: supabasePublicUrlEnv(),
 		supabaseAnonKey: firstEnv("SUPABASE_ANON_KEY"),
 		supabaseServiceRoleKey: firstEnv("SUPABASE_SERVICE_ROLE_KEY"),
 		supabaseJwtSecret: firstEnv("SUPABASE_JWT_SECRET"),
-		useMocks: (firstEnv("USE_MOCKS", "VITE_USE_MOCKS") ?? "false").toLowerCase() === "true",
+		useMocks: (firstEnv("USE_MOCKS") ?? "false").toLowerCase() === "true",
 		authBackendLive: (firstEnv("AUTH_BACKEND_LIVE") ?? "false").toLowerCase() === "true",
 		exploreBackendLive: (firstEnv("EXPLORE_BACKEND_LIVE") ?? "false").toLowerCase() === "true",
 		newsletterBackendLive: (firstEnv("NEWSLETTER_BACKEND_LIVE") ?? "false").toLowerCase() ===

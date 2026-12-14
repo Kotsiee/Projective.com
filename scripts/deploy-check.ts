@@ -256,7 +256,7 @@ export function checkEnv(input: CheckInput): CheckResult {
 		}
 	}
 
-	// use-mocks: either name of the switch turns every gate off and every client factory away.
+	// use-mocks: the switch turns every gate off and every client factory away.
 	for (const name of MOCK_SWITCHES) {
 		if (env[name]?.trim().toLowerCase() === "true") {
 			add("use-mocks", name, "is true: the app would reach no database");
