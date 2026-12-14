@@ -60,7 +60,7 @@ off Deno. What ships to the browser changes only in RT9's boot script and island
 | Build    | **RT4**  | Step 5 only: the `test:node` task (steps 1–4 landed)                                                    | After RT3.                                                                                                                                                                                                                   |
 | HTTP     | **RT5**  | `apps/web/features/http/core/api-prefixes.ts` (the switch-over); the four `_middleware.ts` files read only | Now (step 3). The owner ruled to run RT5 before CFG1 (2026-12-13): RT5 runs the `_middleware.ts` files through their own default exports, so CFG1 can edit them beside it. Never beside OPS8. |
 | Tools    | **RT8**  | `scripts/**`, the root `package.json` scripts                                                          | After RT4 step 5.                                                                                                                                                                                                            |
-| Render   | **RT9**  | The new render package, `vite.config.ts`, `apps/web/client.ts`, the page parity harness                | After the owner's ruling on §0.3 2 (RT6's finding has landed) and RT5 (it reuses RT5's route table); RT4's steps 1–4 have landed. Never beside a session editing `vite.config.ts`.                                                                                    |
+| Render   | **RT9**  | The new render package, `vite.config.ts`, `apps/web/client.ts`, the page parity harness                | After RT5 (it reuses RT5's route table). §0.3 2 is ruled (comment ranges, #756 (E)(a)), and RT4's steps 1–4 have landed. Never beside a session editing `vite.config.ts`.                                                                                    |
 | Render   | **RT10** | The 108 `fresh` importers (by codemod), the Partials files, `deno.json` / `deno.lock`, `vite.config.ts` | After RT9. The staging flip needs OPS7 (staging must exist); the production flip is the owner's word (§0.3 3). The codemod runs from a script re-run on the current tree just before committing.                          |
 | Cutover  | **RT11** | `deploy/`, `Dockerfile`, `deno.json` tasks, DEPLOYMENT_RUNBOOK.md                                      | Last of the migration: after RT3–RT5 and RT8–RT10 (RT1, RT2, RT6 and RT7 met) and OPS7.                                                                                                                                           |
 | Upgrade  | **RT12** | `preact`, `@preact/signals`, `preact-render-to-string` and what their majors break                     | After RT10. Independent of RT11; never in the same release as it.                                                                                                                                                            |
@@ -70,13 +70,13 @@ off Deno. What ships to the browser changes only in RT9's boot script and island
 1. **RT2: what replaces Deno KV. Ruled 2026-12-13 (#757) and built by RT2:** an in-process store
    and Valkey (DigitalOcean Managed Caching), beside Deno KV, behind one `SharedStore` interface
    that `SHARED_STORE_URL` picks (SA §The shared tier).
-2. **How islands are marked in the HTML** (#756 (E)(a)). RT6's finding (#756 (G)) recommends
-   comment ranges. They keep today's DOM, so no CSS changes, and they mount through Preact's public
-   `render()` / `hydrate()` over a root fragment: the premise that they lean on Preact internals
-   was wrong. A wrapper element would need 58 child selectors in 30 files fixed, 148 `:empty` uses
-   and 158 universal or structural selectors checked, and in the spike it broke a section of
-   `/explore`. Before RT9 starts, rule the marker, and whether RT9's parity harness accepts the four
-   serialisation deltas the server's HTML shows once JSX leaves `precompile` ((G)(4)(a)).
+2. **How islands are marked in the HTML. Ruled 2026-12-14 (#756 (E)(a)) on RT6's finding (#756
+   (G)): comment ranges.** They keep today's DOM, so no CSS changes, and they mount through
+   Preact's public `render()` / `hydrate()` over a root fragment, with no Preact internal. A
+   wrapper element would have needed 58 child selectors in 30 files fixed, 148 `:empty` uses and
+   158 universal or structural selectors checked, and in the spike it broke a section of
+   `/explore`. RT9's parity harness accepts the four serialisation deltas the server's HTML shows
+   once JSX leaves `precompile` ((G)(4)(a)).
 3. **RT10: the renderer flip in production.** Staging first, with the parity numbers in; production
    only on your word. Still on Deno.
 4. **RT11: the runtime cutover** runs on staging first, with you, through DEPLOYMENT_RUNBOOK.md.
@@ -371,13 +371,13 @@ SAME CHANGE: the root CLAUDE.md Key Commands table names both forms until RT11.
 
 ### RT9 — The page and island layer, built beside Fresh behind a build switch
 
-> **Status 2026-12-14:** open; waits on the owner's ruling on §0.3 2 (RT6's finding, #756 (G), has
-> landed) and RT5. RT4's steps 1–4, the Node resolution it builds on, have landed. Not runnable.
+> **Status 2026-12-14:** open; waits on RT5. §0.3 2 is ruled (comment ranges, #756 (E)(a)), and
+> RT4's steps 1–4, the Node resolution it builds on, have landed. Not runnable.
 
 ```text
-PROMPT RT9: Build the page and island layer the owner's ruling on §0.3 2 names, as a workspace
-package of our own, behind a build-time switch that defaults to Fresh, and prove it renders every
-page route the same as Fresh does.
+PROMPT RT9: Build the page and island layer the ruling on §0.3 2 names (comment ranges), as a
+workspace package of our own, behind a build-time switch that defaults to Fresh, and prove it
+renders every page route the same as Fresh does.
 
 ROLE: Framework engineer. Render lane. Production keeps Fresh (the switch's default) until RT10.
 
@@ -395,7 +395,7 @@ DESIGN (replace this block with RT6's rewritten DESIGN, #756 (G)(6), before star
     specifier. Its types match how the app uses them today, not all of Fresh's.
   - Page routes from RT5's route table; _app, _layout, _middleware and _error composed in Fresh's
     order, page before layouts included; HttpError statuses reaching _error as today.
-  - Islands: the build-time marker transform, the ruled marker (W or C), the ruled serialiser,
+  - Islands: the build-time marker transform, the ruled marker (comment ranges), the ruled serialiser,
     one boot module per page listing only the islands that rendered.
   - A Vite plugin of our own (projective:islands): island discovery (discoverFeatureIslands moves
     in), one client entry per island, the server build, dev SSR through Vite inside Hono,
@@ -410,13 +410,13 @@ STEPS:
   1. The package, the facade and its contract test (every name the app imports from "fresh"
      exists in the facade with a compatible type).
   2. The renderer and the layout order, with tests over the ordering trap.
-  3. Markers, serialiser, boot module; the CSS fixes RT6 counted, if the ruling was W, each in
-     the component's own sheet (DESIGN_SYSTEM Part E rules hold).
+  3. Markers (comment ranges, so no CSS fixes), serialiser, boot module.
   4. The Vite plugin, dev and build.
   5. A page parity harness (scripts/page-parity.ts, dev only): builds both ways, requests every
      page route (params from the seed personas, Seed.md) guest and signed in, and diffs status,
-     headers and HTML with island markers, build hashes and timestamps normalised; it also
-     compares the island set per page and JS bytes per route.
+     headers and HTML with island markers, build hashes, timestamps, `useId` counters and the
+     four serialisation deltas of #756 (G)(4)(a) normalised; it also compares the island set per
+     page and JS bytes per route.
   6. A hydration walk on ten routes in the browser pane or Playwright under "own": every island
      interactive, no console error.
 
@@ -424,8 +424,8 @@ ACCEPTANCE: parity clean on every page route; JS bytes per route no larger than 
 the totals); deno task test green; the e2e specs pass under both switch values; production
 builds unchanged under the default.
 
-SAME CHANGE: SYSTEM_ARCHITECTURE §2 names the layer and the switch; DESIGN_SYSTEM records the
-island marker if the ruling was W (selectors must not rely on an island being a direct child).
+SAME CHANGE: SYSTEM_ARCHITECTURE §2 names the layer, the switch and the comment-range island
+marker.
 ```
 
 ### RT10 — The renderer flips, client navigation moves, and Fresh leaves the tree
