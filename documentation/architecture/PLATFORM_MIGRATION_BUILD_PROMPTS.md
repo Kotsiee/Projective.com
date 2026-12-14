@@ -173,8 +173,8 @@ Closing duty (documentation/reference/build-prompts.md §2), in the same commit 
 
 ### RT8 — Scripts and tasks run on Node
 
-> **Status 2026-12-14:** partly done; step 3 is open and runnable. Steps 1–2 landed (`RT8SHA`, #756
-> (E)(g)):
+> **Status 2026-12-14:** partly done; step 3 is open and runnable. Steps 1–2 landed (`bc858b1a`,
+> #756 (E)(g)):
 >
 > - **Scripts on Node.** Every script under `scripts/`, and the four a task runs from elsewhere
 >   (`supabase/seeds/generate.ts` with `gen/resolve.ts`, `packages/i18n/scripts/audit-locales.ts`,
@@ -211,7 +211,7 @@ Closing duty (documentation/reference/build-prompts.md §2), in the same commit 
 > of step with `packages/types`, which HEAD has too, and with `--no-check` fails 28, none in a file
 > this change touches.
 >
-> Step 3's fix list, re-measured at `RT8SHA`. On Node 26.15.0, RT11's target, 91 of the 1,269 test
+> Step 3's fix list, re-measured at `bc858b1a`. On Node 26.15.0, RT11's target, 91 of the 1,269 test
 > files fail to load, and the rest run 11,390 tests: 11,304 pass, 58 fail and 28 skip (13 Valkey
 > conformance cases with no server to reach, 13 Deno KV ones with no Deno, and the 2 `test.denoOnly`
 > tests). 24 of the 58 are `deno test`'s own (it fails 28 at this commit; the other 4 are in files
