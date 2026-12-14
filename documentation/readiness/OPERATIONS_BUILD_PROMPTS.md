@@ -42,7 +42,7 @@ proof ([COMMS_BUILD_PROMPTS.md](../architecture/COMMS_BUILD_PROMPTS.md)) and SAC
 | LD4                      | Production never serves fixtures: one rule, a 503 per refusing domain, a boot report (#738)                   | `e4b48571`               | `f72030d2`                                 |
 | CFG2                     | The vault key rotates: a two-key ring, a re-seal job under the refresh's own lease, a per-key census, the runbook; drilled (#754) | `fcd2c504` | `d11790c9` |
 | OPS6                     | Host ruled (#512): `Dockerfile`, `deploy/server.ts` + `/api/healthz`, `deploy:spec`, `DEPLOYMENT_RUNBOOK.md`  | `f3ba4c3b`, `51415704` | `19fc7356`                                |
-| CFG1                     | One env manifest held equal by `env-contract.contract.test.ts`; every env read through `env.ts`; planned keys named (#759) | `f3ba4c3b`, this commit | `96160da1` |
+| CFG1                     | One env manifest held equal by `env-contract.contract.test.ts`; every env read through `env.ts`; planned keys named (#759) | `f3ba4c3b`, `5b7fffe1` | `96160da1` |
 
 ### 0.1 Row → work order
 
